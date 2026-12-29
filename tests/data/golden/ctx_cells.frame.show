@@ -1,0 +1,132 @@
+; sub_0851  r:$0851  [derived]  kind subroutine
+;   ranges $0851-$08BF
+;   inputs -  outputs a,x,y  stack min 0
+;   calls sub_08bf, sub_08c6, sub_08d0, sub_08da, sub_08e4
+;   called from r:$080E
+;   --- entry state, context [$081D]
+;     regs A={$00,$01,$02,$03,$08}  flags D0I0
+;     banking $01=$37
+;     $0000=$2F $0001=$37 $00FB=$1A $00FC=$09 $0314=$0B $0315=$09
+;     $0316=$66 $0317=$FE $0318=$47 $0319=$FE $0923={$00,$01} $0924={$00,$01,$02,$03}
+;     $0925=$03 $0927=$05 $0929=$04 $D011=$1B $D015=$00 $D016=$C8
+;     $D018=$15 $D01A=$00 $DC0D=$81 $DD00=$97 $DD02=$3F
+;   --- summary (what a call does)
+;     A sets {$00,$01,$02,$03}  X copies $0925  Y sets $00
+;     $0002 sets $09  $0400 clobbers  $0401 clobbers  $0402 clobbers
+;     $0403 copies $0927  $0404 sets $09  $0405 sets $09  $0406 sets $09
+;     $0407 sets $04  $0922 clobbers  $0923 sets {$00,$01}  $0924 sets {$00,$01,$02,$03}
+;     $0926 sets $02  $092A clobbers  $092B clobbers  $092C transforms +1
+;     $092D clobbers
+sub_0851:
+  0851  EE 22 09  inc dat_variable_0922
+  0854  AD 22 09  lda dat_variable_0922
+  0857  C9 28     cmp #$28
+  0859  D0 05     bne lbl_0860
+  085B  A9 00     lda #$00
+  085D  8D 22 09  sta dat_variable_0922
+lbl_0860:
+  0860  AD 23 09  lda dat_variable_0923
+  0863  F0 08     beq lbl_086d
+  0865  A9 00     lda #$00
+  0867  8D 23 09  sta dat_variable_0923
+  086A  4C 72 08  jmp lbl_0872
+lbl_086d:
+  086D  A9 01     lda #$01
+  086F  8D 23 09  sta dat_variable_0923
+lbl_0872:
+  0872  AE 25 09  ldx dat_variable_0925
+  0875  BD 1A 09  lda screen_data_091a,x
+  0878  8D 00 04  sta $0400                   // screen code "D"
+  087B  A0 00     ldy #$00
+  087D  B1 FB     lda (ptr_fb),y
+  087F  8D 01 04  sta $0401                   // screen code "A"
+  0882  A9 02     lda #$02
+  0884  8D 26 09  sta dat_variable_0926       // red (copied to EXTCOL)
+  0887  AD 27 09  lda screen_data_0927
+  088A  8D 03 04  sta $0403                   // screen code "E"
+  088D  AD 28 09  lda screen_data_0928
+  0890  8D 07 04  sta $0407                   // screen code "D"
+  0893  AD 29 09  lda dat_variable_0929
+  0896  29 04     and #$04
+  0898  F0 08     beq lbl_0872+48             // never taken
+  089A  A9 07     lda #$07
+  089C  8D 2A 09  sta screen_data_092a
+  089F  20 BF 08  jsr sub_08bf
+  08A2  AD 2B 09  lda dat_variable_092b
+  08A5  D0 03     bne lbl_08aa
+  08A7  EE 2B 09  inc dat_variable_092b
+lbl_08aa:
+  08AA  EE 2C 09  inc dat_variable_092c
+  08AD  D0 03     bne lbl_08b2
+  08AF  EE 2D 09  inc dat_variable_092d
+lbl_08b2:
+  08B2  20 C6 08  jsr sub_08c6
+  08B5  20 D0 08  jsr sub_08d0
+  08B8  20 DA 08  jsr sub_08da
+  08BB  20 E4 08  jsr sub_08e4
+  08BE  60        rts
+;   --- cells
+;     $0002 zp_02  w  steady  shapes -  stores $09  readers 3 writers 3  webs local sub_08c6; local sub_08d0; local sub_08da
+;     $0400  w  steady  shapes -  stores $04  readers 0 writers 1  webs local sub_0851
+;     $0401  w  steady  shapes -  stores $01  readers 0 writers 1  webs local sub_0851
+;     $0402  w  steady  shapes -  stores $07,$08  readers 0 writers 1  webs local sub_08bf
+;     $0403  w  steady  shapes -  stores $05  readers 0 writers 1  webs local sub_0851
+;     $0404  w  steady  shapes -  stores $09  readers 0 writers 1  webs local sub_08c6
+;     $0405  w  steady  shapes -  stores $09  readers 0 writers 1  webs local sub_08d0
+;     $0406  w  steady  shapes -  stores $09  readers 0 writers 1  webs local sub_08da
+;     $0407  w  steady  shapes -  stores $04  readers 0 writers 1  webs local sub_0851
+;     $0922 dat_variable_0922  rw  steady  shapes counter(step_1, 1 site)  stores $00  steps +1  compares $28  readers 1 writers 2  web all its readers and writers
+;     $0923 dat_variable_0923  rw  steady  shapes flag(pair_0_1, 4 sites)  stores $00,$01  tests 1  readers 1 writers 2  web all its readers and writers
+;     $0924 dat_variable_0924  rw  steady  shapes enum(stores_3, 5 sites)  stores $00,$01,$02,$03  compares $00  readers 1 writers 2  web all its readers and writers
+;     $0925 dat_variable_0925  r  init  shapes index(indexes, 1 site)  stores $03  indexes screen_data_091a  readers 1 writers 1  web all its readers and writers
+;     $0926 dat_variable_0926  w  steady  shapes shadow(copied, 1 site)  stores $02  copied to $D020  readers 1 writers 1  web all its readers and writers
+;     $0927 screen_data_0927  r  init  shapes -  stores $05  readers 2 writers 1  web all its readers and writers
+;     $0928 screen_data_0928  r  never  shapes -  readers 1 writers 0  web all its readers and writers
+;     $0929 dat_variable_0929  r  init  shapes -  stores $04  masks $04  readers 1 writers 1  web all its readers and writers
+;     $092A screen_data_092a  w  steady  shapes param(caller_stores, 2 sites)  stores $07,$08  readers 1 writers 2  web all its readers and writers
+;     $092B dat_variable_092b  rw  steady  shapes flag(pair_0_1, 2 sites) counter(step_1, 1 site)  stores $00  steps +1  tests 1  readers 1 writers 2  web all its readers and writers
+;       open: which reading holds: flag, counter
+;         flag pair_0_1 at $082E $08A5
+;         counter step_1 at $08A7
+;     $092C dat_variable_092c  rw  steady  shapes counter(step_1, 1 site)  steps +1  partner $092D lo inc_carry  readers 1 writers 1  web all its readers and writers
+;     $092D dat_variable_092d  rw  steady  shapes counter(step_1, 1 site)  steps +1  partner $092C hi inc_carry  readers 1 writers 1  web all its readers and writers
+;   --- context
+;     reads $0922-$0925 $0927-$0929 $092B-$092D
+;     writes $0002 $0400-$0407 $0922-$0924 $0926 $092A-$092D
+;     side mainline
+;     phase steady (reason loop, caller r:$080E, site $081D, loop loop:$081D@$080E)
+;   --- seen running  -
+;   --- calls
+;     $089F -> sub_08bf  $092A=$07  [derived]
+;     $08B2 -> sub_08c6  no inputs  [derived]
+;     $08B5 -> sub_08d0  no inputs  [derived]
+;     $08B8 -> sub_08da  no inputs  [derived]
+;     $08BB -> sub_08e4  $0924={$00,$01,$02,$03}  [derived]
+;   --- called with
+;     $081D in sub_080e  $0923={$00,$01}  $0924={$00,$01,$02,$03}  $0925=$03  $0927=$05  $0928=$04  $0929=$04  [inferred]
+;       selects $0875 abx $091A: $091D; $087D izy $00FB: $091A
+;       reaches $091A d:$091A screen_data
+;   --- data neighbours
+;     d:$091A screen_data_091a  screen_data  size fallback  (this routine reads)
+;       no other routine
+;     d:$091D screen_data_091d  screen_data  size counter  (this routine reads)
+;       no other routine
+;     d:$0927 screen_data_0927  screen_data  size bounds sink/sink  (this routine reads)
+;       writes       sub_0823  r:$0823  in - out a  init mainline
+;       reads        irq_090b  r:$090B  in - out a  steady irq
+;     d:$0928 screen_data_0928  screen_data  size bounds sink/sink  (this routine reads)
+;       no other routine
+;     d:$092A screen_data_092a  screen_data  size bounds sink/sink  (this routine writes)
+;       writes       sub_0823  r:$0823  in - out a  init mainline
+;       reads        sub_08bf  r:$08BF  in - out a  steady mainline
+;   --- callers
+;     sub_080e  r:$080E  in - out a  init mainline
+;   --- callees
+;     sub_08bf  r:$08BF  in - out a  steady mainline
+;     sub_08c6  r:$08C6  in - out a  steady mainline
+;     sub_08d0  r:$08D0  in - out a  steady mainline
+;     sub_08da  r:$08DA  in - out a  steady mainline
+;     sub_08e4  r:$08E4  in - out a  steady mainline
+;   --- same shape  -
+;   --- known algorithms (inferred)  -
+;   --- open questions  -

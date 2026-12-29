@@ -1,0 +1,255 @@
+{
+ "id": "basic-wedge",
+ "title": "BASIC wedge",
+ "group": "basic",
+ "keywords": [
+  "wedge",
+  "IGONE",
+  "$0308",
+  "CHRGET",
+  "GONE",
+  "$A7E4",
+  "!command",
+  "FRMNUM",
+  "GETADR"
+ ],
+ "summary": "Extend BASIC with new commands by pointing IGONE ($0308/$0309) at a routine that peeks the statement and handles a prefix such as '!'.",
+ "how_it_works": [
+  "Point IGONE at own routine; it gets control on every statement dispatch.",
+  "Routine does CHRGET and tests for the prefix; if absent, JMP GONE+3 ($A7E7) to continue normally (CHRGET already done).",
+  "Parse command letters one CHRGET each; unknown letter falls back to JMP (IERROR) ($0300)."
+ ],
+ "steps": [
+  "Set IGONE ($0308/$0309) to the new routine.",
+  "On entry CHRGET and compare with '!'.",
+  "Read command letters, consuming the rest of the word with CHRGET.",
+  "Arguments: CHKCOM $AEFD, FRMNUM $AD8A, GETADR $B7F7 (16-bit value: high in A, low in Y).",
+  "Finish: decrement TXTPTR ($7A/$7B) by one and JMP $A7E4 so BASIC rereads the terminator."
+ ],
+ "gotchas": [
+  "Sample HELP prints a fixed 170 bytes and TITLE a fixed 23; editing text means fixing CPY counts by hand.",
+  "Sample restores IMAIN ($0302) to $A483 after an RTS in INIT: dead code, never runs."
+ ],
+ "re_signals": [
+  "Store of a routine address to $0308/$0309, then CMP #'!' after JSR $0073.",
+  "JMP $A7E4 or JMP $A7E7 at the end of handlers."
+ ],
+ "addresses": [
+  {
+   "addr": "$0308",
+   "role": "IGONE statement dispatch vector"
+  },
+  {
+   "addr": "$A7E4",
+   "role": "GONE: continue program"
+  },
+  {
+   "addr": "$A7E7",
+   "role": "GONE+3, skip CHRGET"
+  },
+  {
+   "addr": "$B7F7",
+   "role": "GETADR, FAC1 to integer"
+  },
+  {
+   "addr": "$AD8A",
+   "role": "FRMNUM"
+  },
+  {
+   "addr": "$AEFD",
+   "role": "CHKCOM"
+  },
+  {
+   "addr": "$0300",
+   "role": "IERROR error vector"
+  }
+ ],
+ "related_topics": [
+  "basic-vectors"
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$0308-$0309"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$A7E4",
+    "$A7E7"
+   ],
+   "access": "any",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "hook-the-basic-dispatcher-and-test-for-a-prefix-character",
+   "title": "Hook the BASIC dispatcher and test for a prefix character",
+   "shows": "Points the BASIC statement-execute vector at a custom routine that reads a character with CHRGET, passes anything but the prefix on to the normal interpreter, and branches on the next letter.",
+   "code": "INIT        LDX #<NEWBASIC\n            LDY #>NEWBASIC\n            STX IGONE\n            STY IGONE+1\n    ...\nNEWBASIC    JSR CHRGET    \t; GET CHARACTER\n            CMP #'!'      \t; IS IT A \"!\" ?\n            BEQ CHK       \t; YES, CONTINUE\n            JMP GONE+3    \t; NORMAL WORD\n    ...\nCHK         JSR CHRGET    \t; GET NEXT CHARACTER\n            CMP #'C'      \t; IS IT A \"C\" ?\n            BEQ CLS       \t; YES, JUMP TO CLS\n            CMP #'B'      \t; IS IT A \"B\" ?\n            BEQ BDR       \t; YES, JUMP TO BRD\n            CMP #'S'      \t; IS IT A \"S\" ?\n            BEQ SCR\t\t; YES, JUMP SCR\n            CMP #'T' \t\t; IS IT A \"T\" ?\n            BEQ TEX\t\t; YES, JUMP TEX\n\t    CMP #'H'\t\t; IS IT A \"H\" ?\n\t    BEQ HELP\t        ; YES, JUMP HELP\n            JMP (IERROR)\t; JUMP TO ERROR CHECK ",
+   "addresses": [
+    "$0308",
+    "$0309",
+    "$0073",
+    "$A7E7",
+    "$0300"
+   ],
+   "notes": "The vector at $0308 is the usual wedge hook; unrecognised words are handed back to the ROM by jumping three bytes into the original entry.",
+   "also": [
+    "basic-vectors",
+    "vectors"
+   ]
+  },
+  {
+   "id": "parse-a-numeric-argument-in-a-wedge-command-and-rewind-the-t",
+   "title": "Parse a numeric argument in a wedge command and rewind the text pointer",
+   "shows": "Skips a comma, evaluates a BASIC expression into a 16-bit value with ROM routines, uses the result, then steps the text pointer back one byte before returning to the interpreter.",
+   "code": "SCR\tJSR CHRGET  \t\t; GET THE C\n\tJSR CHRGET  \t\t; GET THE R\n        JSR CHRGET  \t\t; GET THE ,\n        JSR CHKCOM  \t\t; SKIP THE COMMA\n        JSR FRMNUM \t \t; EVALUATE NUMBER\n        JSR GETADR  \t\t; CONVERT TO A 2-BYTE INTEGER\n                        \t; A HAS HI BYTE\n                        \t; Y HAS LO BYTE\n        STY SCREEN   \t\t; PUT IN SCREEN COLOUR\n        JMP END2\n    ...\nEND2    SEC\n        LDA TXTPTR\n        SBC #$01\n        STA TXTPTR\n        LDA TXTPTR+1\n        SBC #$00\n        STA TXTPTR+1\n        JMP GONE",
+   "addresses": [
+    "$AEFD",
+    "$AD8A",
+    "$B7F7",
+    "$7A",
+    "$7B",
+    "$A7E4",
+    "$D021"
+   ],
+   "notes": "The low byte comes back in Y and the high byte in A. The pointer is backed up so the interpreter sees the end of statement correctly.",
+   "also": [
+    "basic-internals"
+   ]
+  },
+  {
+   "id": "basic-command-wedge-through-the-0308-vector",
+   "title": "BASIC command wedge through the $0308 vector",
+   "shows": "Code is copied into low RAM and the BASIC execute vector at $0308/$0309 is pointed at it; the handler uses CHRGOT, tests for a marker character and a letter, and otherwise falls through to the ROM routines.",
+   "code": "\t\tlda\t#$a7\n\t\tldx\t#2\n\t\tsta\t$308\t; basic\tcaracter dispatch\n\t\tstx\t$309\n\t\tjmp\t$a474\t; restart basic\n    ...\n\t\tJSR\t$73\n\t\tBEQ\tloc_0_2B0\n\t\tCMP\t#$5F\n\t\tBEQ\tloc_0_2B3\n\nloc_0_2B0:\t\t\t\t; CODE XREF: 02AA\u0018j\n\t\tJMP\t$A7E7\n;============================================================================\n\nloc_0_2B3:\t\t\t\t; CODE XREF: 02AE\u0018j\n\t\tJSR\t$73\n\t\tCMP\t#$4C\n\t\tBEQ\tloc_0_2C1\n\t\tCMP\t#$53\n\t\tBEQ\tloc_0_2C4\n\t\tJMP\t$AF08",
+   "addresses": [
+    "$0308",
+    "$0309",
+    "$0073",
+    "$A7E7",
+    "$AF08",
+    "$A474"
+   ],
+   "notes": "The wedge lives in the cassette buffer area at $02A7; unrecognised commands must jump back into BASIC's own handler.",
+   "also": [
+    "basic-vectors",
+    "relocation"
+   ]
+  },
+  {
+   "id": "basic-execute-vector-wedge-for-a-new-command-character",
+   "title": "BASIC execute-vector wedge for a new command character",
+   "shows": "The handler checks the next text character, handles it if it matches, and otherwise jumps through a saved copy of the original $0308 vector; the setup saves and replaces the vector.",
+   "code": "        LDY #$01\n        LDA ($7A),Y\n        CMP #$26\n        BEQ $0347\n        JMP ($03A0)\n        JSR $0073\n        LDY #$00\n        LDA #$2A\n        INY\n        CPY #$0A\n        LDA #$0D\n        JSR $FFD2\n        JMP $0344\n        LDA $0308\n        STA $03A0\n        LDA $0309\n        STA $03A1\n        LDA #$3C\n        STA $0308\n        LDA #$03\n        STA $0309\n        RTS",
+   "addresses": [
+    "$7A",
+    "$0073",
+    "$FFD2",
+    "$0308",
+    "$0309"
+   ],
+   "notes": "Placed in the cassette buffer.",
+   "also": [
+    "basic-vectors"
+   ]
+  },
+  {
+   "id": "save-the-basic-crunch-list-and-execute-vectors-before-hookin",
+   "title": "Save the BASIC crunch, list and execute vectors before hooking them",
+   "shows": "ICRUNCH, IQPLOP and IGONE sit at $0304, $0306 and $0308; six bytes are copied into a save area so the old vectors can be chained to later.",
+   "code": "ICRUNCH  = $0304          ;Crunch ASCII into token\nIQPLOP   = $0306          ;List\nIGONE    = $0308          ;Execute next BASIC token\n    ...\n         LDX #5           ;Copy CURRENT vectors\n:LOOP3   LDA ICRUNCH,X\n         STA OLDCRNCH,X\n         DEX\n         BPL :LOOP3",
+   "addresses": [
+    "$0304",
+    "$0306",
+    "$0308"
+   ],
+   "notes": "The save area label is defined elsewhere in the source.",
+   "also": [
+    "basic-vectors",
+    "vectors"
+   ]
+  },
+  {
+   "id": "basic-execute-hook-token-dispatch-with-address-minus-one-tab",
+   "title": "BASIC execute hook: token dispatch with address-minus-one table",
+   "shows": "After CHRGET, tokens in an own range are turned into a table index, the table entry is pushed on the stack and JMP CHRGET exits into the routine, while any other token falls through to the normal ROM entry.",
+   "code": "EXECUTE  JSR CHRGET\n         PHP\n         CMP #$E0\n         BCC :NOTMINE\n         CMP #HITOKEN\n         BCS :NOTMINE\n         PLP\n         JSR :DISP\n         JMP $A7AE        ;Exit through NEWSTT\n:DISP    EOR #$E0\n         ASL              ;Mult by two\n         TAX\n         LDA TOKENLOC+1,X\n         PHA\n         LDA TOKENLOC,X\n         PHA\n         JMP CHRGET       ;Exit to routine\n:NOTMINE PLP\n         JMP $A7E7        ;Normal routine",
+   "addresses": [
+    "$A7AE",
+    "$A7E7"
+   ],
+   "notes": "The table holds routine addresses minus one. HITOKEN and TOKENLOC are defined elsewhere.",
+   "also": [
+    "dispatch-tables",
+    "basic-vectors"
+   ]
+  },
+  {
+   "id": "basic-wedge-hook-0308-and-dispatch-commands-through-an-rts-t",
+   "title": "BASIC wedge: hook $0308 and dispatch @-commands through an RTS table",
+   "shows": "Replace the execute vector, test the first character for '@', otherwise resume the original GONE after its CHRGET; for '@x' compute a table index, push the handler address minus one, and RTS into it.",
+   "code": "    lda #<newgone    \n    sta $0308    \n    lda #>newgone\n    sta $0309\n    rts\n    ...\n    jsr chrget\n    php\n    cmp #'@'\n    beq newdispatch\n\n// not our @ token ... jmp back\n// into gone\n    plp\n// jump past the JSR chrget call in gone\n    jmp gone+3\n\nnewdispatch:\n    plp\n    jsr dispatch\n    jmp newstt\n    ...\n    jsr chrget\n    cmp #'a'\n    bcs contin1\n    jmp snerr\ncontin1:\n    cmp #'z'+1\n    bcc contin2\n    jmp snerr\ncontin2:\n    sec\n    sbc #'a'\n    cmp #'z'\n    asl\n    tax\n    lda table+1,x\n    pha\n    lda table,x\n    pha\n    jmp chrget",
+   "addresses": [
+    "$0308",
+    "$0309",
+    "$0073",
+    "$A7E4",
+    "$A7AE",
+    "$AF08"
+   ],
+   "notes": "Table entries are address-1 because RTS adds one; the jmp to gone+3 skips the CHRGET already performed.",
+   "also": [
+    "basic-vectors",
+    "dispatch-tables"
+   ]
+  },
+  {
+   "id": "hook-the-basic-execute-vector",
+   "title": "Hook the BASIC execute vector",
+   "shows": "Points the BASIC statement-execute vector at a custom routine so every statement passes through it first.",
+   "code": "    lda #<newgone    \n    sta $0308    \n    lda #>newgone\n    sta $0309\n    rts",
+   "addresses": [
+    "$0308",
+    "$0309"
+   ],
+   "notes": "Vector is the indirect GONE vector; the new routine must chain back to the original handler.",
+   "also": [
+    "basic-vectors"
+   ]
+  },
+  {
+   "id": "wedge-entry-test-for-a-custom-token-and-chain-on",
+   "title": "Wedge entry: test for a custom token and chain on",
+   "shows": "Replacement GONE handler reads the next byte via CHRGET, branches on its own marker character, otherwise restores flags and jumps three bytes into the original routine to skip its CHRGET call.",
+   "code": "newgone:\n    jsr chrget\n    php\n    cmp #'@'\n    beq newdispatch\n\n// not our @ token ... jmp back\n// into gone\n    plp\n// jump past the JSR chrget call in gone\n    jmp gone+3",
+   "addresses": [
+    "$0073",
+    "$0079"
+   ],
+   "notes": "Jumping to gone+3 skips the original JSR CHRGET since it was already done; the processor status is preserved with PHP/PLP.",
+   "also": [
+    "basic-internals"
+   ]
+  },
+  {
+   "id": "letter-indexed-command-dispatch-via-rts-trick",
+   "title": "Letter-indexed command dispatch via RTS trick",
+   "shows": "Validates a letter after the marker, converts it to a table index, pushes the address from a table onto the stack and jumps to CHRGET so its RTS lands in the command routine.",
+   "code": "newdispatch:\n    plp\n    jsr dispatch\n    jmp newstt\n\ndispatch:\n    jsr chrget\n    cmp #'a'\n    bcs contin1\n    jmp snerr\ncontin1:\n    cmp #'z'+1\n    bcc contin2\n    jmp snerr\ncontin2:\n    sec\n    sbc #'a'\n    cmp #'z'\n    asl\n    tax\n    lda table+1,x\n    pha\n    lda table,x\n    pha\n    jmp chrget",
+   "addresses": [
+    "$0073"
+   ],
+   "notes": "Table entries must hold address minus one; error exit is the BASIC syntax error routine.",
+   "also": [
+    "dispatch-tables"
+   ]
+  }
+ ]
+}

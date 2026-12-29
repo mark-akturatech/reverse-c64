@@ -1,0 +1,12 @@
+{
+ "space": "c64-ram",
+ "region": "ram",
+ "records": [
+  {
+   "key": "E000-FFFF",
+   "addr": "$E000",
+   "name": "RAM under KERNAL",
+   "summary": "RAM."
+  }
+ ]
+}

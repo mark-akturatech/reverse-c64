@@ -1,0 +1,353 @@
+{
+ "id": "6502-instructions",
+ "title": "6502/6510 instruction set",
+ "group": "cpu",
+ "keywords": [
+  "6510",
+  "6502",
+  "nmos",
+  "opcodes",
+  "addressing modes",
+  "cycle counts",
+  "flags",
+  "decimal mode",
+  "bcd",
+  "jmp indirect bug",
+  "rmw double write",
+  "dummy read",
+  "b flag",
+  "brk",
+  "stack",
+  "page crossing",
+  "branch range",
+  "65c02",
+  "so pin",
+  "rts dispatch",
+  "bit skip",
+  "clv"
+ ],
+ "summary": "NMOS 6502/6510 instruction set as it behaves on the C64: addressing modes, flags, cycle counts, opcode layout, and the NMOS quirks (JMP ($xxFF), RMW double write, dummy reads, decimal mode, B flag) that real code relies on.",
+ "how_it_works": [
+  "Registers: A, X, Y, P, S, PC. Stack is page 1 ($0100-$01FF); push writes $0100+S then decrements, pull increments then reads; S points at the next free slot.",
+  "S is only reachable via TSX/TXS; TXS sets no flags, every other transfer sets N,Z. PC is readable only by pushing it (JSR/interrupt); P via PHP or interrupt.",
+  "P bits 7..0: N V 1 B D I Z C. Bit 5 reads as 1. B exists only in a pushed copy: 1 from BRK/PHP, 0 from hardware IRQ/NMI. PLP/RTI ignore B and bit 5.",
+  "Operands are little endian: LDA $102E = $AD $2E $10; LDA #$05 = $A9 $05.",
+  "Zero-page indexing (zp,X / zp,Y) wraps inside page 0: LDA $FE,X with X=4 reads $0002. Only LDX/STX have zp,Y; only JMP has plain (ind).",
+  "(zp),Y (indirect indexed): 16-bit pointer at zp, +Y with carry into high byte; reaches any address. (zp,X) (indexed indirect): zp+X (no carry) selects a pointer pair.",
+  "Pointer fetches wrap in zero page: ($FF),Y reads the pointer from $FF/$00; ($FF,X) with X=1 reads $00/$01.",
+  "Branches: signed 8-bit offset from the address after the branch, -128..+127 (e.g. $08D4 -> $08C4 is $EE).",
+  "JSR pushes PCH then PCL of the address of its last operand byte (return-1); RTS pulls PCL, PCH then adds 1. RTI pulls P, PCL, PCH with no +1.",
+  "BRK: 1 byte opcode but pushes PC+2 (leaves a signature byte), pushes P with B=1, sets I, vectors via $FFFE. Not maskable by I. 7 cycles.",
+  "IRQ/BRK/NMI entry sets I. RESET loads PC from $FFFC, sets I, and decrements S by 3 through suppressed dummy pushes; D is left undefined, so reset code must CLD and set up S.",
+  "Carry on subtract is inverted borrow: SBC = A + NOT(M) + C, so SEC before a single SBC, CLC before ADC. C clear after SBC means a borrow.",
+  "CMP/CPX/CPY subtract without storing and ignore C-in and D: reg<op C=0; reg=op Z=1,C=1; reg>op C=1,Z=0. BCS = reg >= op (unsigned); N = bit 7 of difference.",
+  "V: signed overflow from ADC/SBC (same-sign inputs, opposite-sign result; $40+$40 sets N and V). Changed only by ADC, SBC, BIT, PLP, RTI, CLV; no SEV.",
+  "BIT: Z from A AND M, N and V copied from M bits 7 and 6; A and C unchanged.",
+  "Shifts: ASL/LSR insert 0, ROL/ROR rotate through C. Flags: ADC/SBC N,Z,C,V; shifts N,Z,C; loads/transfers N,Z; stores and TXS none.",
+  "Opcode layout aaabbbcc: cc=01 ALU group (ORA AND EOR ADC STA LDA CMP SBC by aaa, at $01/$21/.../$E1), bbb = mode; cc=10 shifts/INC/DEC/LDX/STX; cc=00 misc, Y ops and branches ($x0, odd high nybble).",
+  "6510 = 6502 plus a 6-bit I/O port at $00/$01; 8500 is its HMOS version; 8502 (C128) adds 2 MHz and a 7-bit port; 7501 is the TED-machine variant.",
+  "Stack-op bus cycles: JSR = opcode, addr lo, dummy stack read, push PCH, push PCL, addr hi; RTS = dummy read, dummy stack read, pull PCL, PCH, PC+1.",
+  "PHA/PHP: dummy operand read, then write $0100+S. PLA/PLP: dummy read, dummy read at $0100+S, then pull."
+ ],
+ "steps": [
+  "Multi-byte add: CLD once, CLC, then LDA/ADC/STA per byte low to high with nothing touching C in between.",
+  "Multi-byte subtract: SEC, then LDA/SBC/STA per byte low to high.",
+  "Negate A: EOR #$FF / CLC / ADC #$01 (two's complement; bit 7 is the sign tested by BPL/BMI)."
+ ],
+ "gotchas": [
+  "JMP ($xxFF) takes the high byte from $xx00 of the same page: JMP ($11FF) uses $11FF/$1100; JMP ($01FF) uses $01FF/$0100. Fixed on 65C02 (+1 cycle).",
+  "RMW (ASL LSR ROL ROR INC DEC and illegal combos) writes the old value back, then the new: two writes. INC/ASL on $D019, $DC0D, $DD0D strobes them twice.",
+  "Indexed reads crossing a page first do a dummy read at the unfixed address (one page low); stores and RMW always do it. The dummy read can hit I/O such as $DC0D and ack it.",
+  "Decimal mode is not cleared by IRQ/NMI/BRK on NMOS (65C02 does clear it). Handlers using ADC/SBC must CLD if main code may run with D set.",
+  "D is undefined after hardware reset on NMOS; the KERNAL reset does CLD. Code should still set or clear D explicitly.",
+  "Decimal ADC flags on NMOS: Z from the binary sum, N and V after the low-nybble fixup only, C correct. Deterministic for non-BCD nybbles: $AA+$01 gives $11, C=1.",
+  "Decimal SBC flags equal binary SBC flags; only the result is fixed up. SED/SEC/LDA #0/SBC #1 gives $99, C=0. D affects only ADC/SBC, not INC/DEC/CMP.",
+  "The PHP/BRK B bit is 1 in a pushed byte; PHP/PLA inside a handler always reads 1. Only the stacked P from hardware entry tells IRQ from BRK (test bit 4).",
+  "An NMI arriving during BRK's sequence vectors via $FFFA but the stacked P keeps B=1; an IRQ hitting BRK likewise swallows the BRK.",
+  "On the C64, BRK goes through $FFFE to the KERNAL, which dispatches via the RAM vector $0316 (monitor/BASIC warm start); fine for monitor tests only.",
+  "Plain LSR clears the sign: arithmetic shift right of a signed byte is CMP #$80 / ROR A (copies bit 7 to C first); illegal ANC #$FE / ROR also works.",
+  "CLC/ADC #n and SEC/ADC #n-1 give the same A and the same C for n=1..255 (identical 9-bit sum); they differ only at n=0, where SEC/ADC #$FF always sets C (like SBC #0, no borrow) and CLC/ADC #0 clears it.",
+  "Accumulator ROR A is $6A; $7A is an implied NOP (illegal), not a rotate. Do not read unknown 'implied' opcodes as real instructions.",
+  "65C02/65816 opcodes (BRA, PHX/PHY/PLX/PLY, STZ, TSB/TRB, LDA (zp), INC A) do not exist on the 6510; source using them must be rewritten.",
+  "Many documents label (zp),Y 'indexed indirect' and (zp,X) 'indirect indexed' backwards; go by syntax, not the name.",
+  "V has no set instruction but the SO pin sets it externally; the 1541 wires byte-ready there, so drive code loops BVC * / CLV.",
+  "S wraps inside page 1 with no check: over-pushing silently overwrites old stack data. Under BASIC S starts near $FA; BASIC errors OUT OF MEMORY below about $40."
+ ],
+ "tips": [
+  "Out-of-range branch: invert the condition and branch over a JMP.",
+  "(zp,X) picks one of several zero-page pointers by X (step 2), letting one X serve both the indirect access and the pointer update.",
+  "BIT as a flag test: BIT flag / BMI or BVS, no register lost. LDA #mask / BIT var gives Z from var&mask plus N,V from bits 7,6; PHP can save them.",
+  "BIT-plus-ROR flag idiom (MS BASIC): ROR flag sets bit 7 from C; BIT flag / BMI tests it later. BIT leaves C intact.",
+  "Range test [x,y) in one compare: SEC / SBC #x / CMP #(y-x) / BCS out; values below x wrap high and fail.",
+  "Clear 256 bytes: Y=0 / loop DEY / STA (ptr),Y / BNE; fewer registers and cycles than INC/DEX forms.",
+  "Divide by constant: chains of STA tmp / LSR / ADC tmp / ROR approximate x*(1/n); /6,/10 shift once then divide by 3,5.",
+  "Conditional negate: BCS *+4 / EOR #$FF flips a difference when the subtraction borrowed.",
+  "Bit-reverse A: 8x (LSR / TAY / TXA / ROL / TAX / TYA), result via TXA; a 256-byte table is faster if used often.",
+  "BCD scores/timers: SED around ADC/SBC, CLD after; compare multi-byte BCD from the most significant byte down.",
+  "CPU detect: LDA #0 / $1A (INC A, a NOP on NMOS) / CMP #1 / BCC nmos; then XBA ($EB) / DEC A / XBA / INC A gives 1 on 65C02, 2 on 65816 (SuperCPU).",
+  "Hand-built RTI: push PCH, PCL, P then RTI jumps to the exact address (no +1, unlike RTS); push P with I clear or IRQs stay off; B and bit 5 are discarded.",
+  "Decrement X by n with illegal SBX: TXA / SBX #n ($CB) = 4 cycles, 3 bytes, vs TXA/SEC/SBC/TAX; ignores D and C-in, sets C like CMP.",
+  "Instruction-length table packs into 32 bytes: $xC-$xF are 3 bytes, $x4-$x7 2 bytes, the rest 2-bit entries indexed by the high bits.",
+  "Shared-tail entry chain: LDA #n1 / .BYTE $2C / LDA #n2 / .BYTE $2C ... lets several labels reach one tail with different A (KERNAL error numbers, status bits).",
+  "RTS dispatch: push (target-1) high then low from two tables indexed by X, then RTS; a routine can also read its caller from the stack.",
+  "Relocatable always-branch: SEC / BCS or CLV / BVC in place of JMP; slower and limited to -128..+127.",
+  "8-bit rotate without carry in the ring: CMP #$80 / ROL A (or ASL / ADC #0); used for wrap-around char-row scrolling.",
+  "Binary to decimal: SED, then repeatedly double a BCD accumulator with ADC buf,X adding each binary bit; print nybbles +48. Exact for any length.",
+  "INC var (6 cycles) beats LDX var / INX / STX var (10) when the value is not needed."
+ ],
+ "variants": [
+  "NMOS vs 65C02: CMOS fixes JMP ($xxFF), does read-read-write RMW, clears D on interrupt, makes undefined opcodes NOPs; NMOS undefined opcodes run as illegal ops or JAM.",
+  "Unused opcodes ('future expansion' in Commodore tables) execute as illegal opcodes on the 6510; crunchers, loaders and demos use them.",
+  "Illegal RMW combos (SLO SRE RLA RRA ISC DCP) follow INC/DEC timing: zp 5, zp,X 6, abs 6, abs,X/Y 7, (zp,X)/(zp),Y 8, no page-cross variance.",
+  "RRA and ISC inherit ADC/SBC decimal behaviour; DCP and SBX ignore D (CMP-derived), so SBX is safe in IRQs that may see D set."
+ ],
+ "timing": [
+  "Read ops: imm 2, zp 3, zp,X/Y 4, abs 4, abs,X/Y 4+1, (zp,X) 6, (zp),Y 5+1; +1 only when indexing crosses a page.",
+  "Stores never get the penalty but always pay it: STA abs,X/Y 5, STA (zp),Y 6.",
+  "RMW: zp 5, zp,X 6, abs 6, abs,X 7; accumulator form 2. Illegal RMW (zp,X)/(zp),Y 8.",
+  "Branches: 2 not taken, 3 taken, 4 taken across a page (page of the next instruction vs target).",
+  "JMP abs 3, JMP (ind) 5, JSR 6, RTS 6, RTI 6, BRK/IRQ 7, PHA/PHP 3, PLA/PLP 4, transfers and flag ops 2. JSR+RTS = 12 cycles overhead.",
+  "Zero page saves one cycle and one byte over absolute; abs (not abs,X) in unrolled code saves the indexed penalty and loop overhead (7 cycles per INX/CPX #imm/BNE taken: 2+2+3).",
+  "Every instruction does at least 2 reads (opcode + next byte); one not writing on its last cycle overlaps it with the next opcode fetch.",
+  "A taken branch that does not cross a page delays IRQ recognition by one extra cycle (matters for stable raster code).",
+  "CPU ignores RDY on write cycles and never does more than 3 writes in a row (BRK/IRQ push), so VIC pulls BA 3 cycles before stealing the bus on badlines.",
+  "Align tables and tight loops so indexes and branches stay inside one page to keep timing fixed."
+ ],
+ "re_signals": [
+  "PLA / PLA then JMP: routine discards its return address to abort the caller (common in game state checks).",
+  "BRK at the end of a small routine: monitor-typed test code; BRK mid-program with a following byte: signature/debug trap, often with a custom handler hooked at $0316.",
+  "SED ... ADC/SBC ... CLD around score/timer bytes means BCD counters; CLD at IRQ entry means the author guarded against inherited D.",
+  "TSX / LDA $0104,X / AND #$10 after pushing A,X,Y in an IRQ handler is the BRK-versus-IRQ test on the stacked P.",
+  "Immediate values like $A9, $20, $4C, $6C, $60 stored into code bytes are opcodes: self-modifying code patching instructions.",
+  "CMP #$80 / ROR A is a signed arithmetic shift right, CMP #$80 / ROL A an 8-bit rotate; EOR #$FF / CLC / ADC #1 is negation; STA/LSR/ADC/ROR chains divide.",
+  "Opcodes $1A, $3A, $EB with INC A / XBA reads are CPU type detection, not junk.",
+  "Bytes $7A, $1A, $DA, $FA, $80, $02 etc. in code are illegal NOPs or JAM: either illegal-opcode use or you are disassembling data.",
+  "BRK, CLV and SED never appear in the KERNAL/BASIC ROMs; code using them is not ROM-derived (SED: BCD maths, CLV: SO-pin sync or BVC always-branch).",
+  "LDA/LDX var then DEX / BEQ a / DEX / BEQ b ...: multi-way dispatch on a small state value.",
+  "BRK followed by one byte the handler reads via the stacked PC: a trap passing a parameter in the signature byte."
+ ],
+ "addresses": [
+  {
+   "addr": "$0100",
+   "end": "$01FF",
+   "role": "hardware stack, S is the offset"
+  },
+  {
+   "addr": "$FFFE",
+   "role": "IRQ/BRK vector; BRK distinguished by stacked B bit"
+  },
+  {
+   "addr": "$FFFA",
+   "role": "NMI vector; can hijack a BRK in progress"
+  },
+  {
+   "addr": "$FFFC",
+   "role": "reset vector; reset sets I but leaves D undefined, so reset code must CLD"
+  },
+  {
+   "addr": "$0316",
+   "role": "KERNAL BRK RAM vector"
+  },
+  {
+   "addr": "$D019",
+   "role": "RMW double write acks VIC IRQ flags"
+  },
+  {
+   "addr": "$DC0D",
+   "role": "dummy reads and RMW writes have side effects on CIA ICR"
+  },
+  {
+   "addr": "$0000",
+   "end": "$0001",
+   "role": "6510 on-chip I/O port"
+  }
+ ],
+ "related_topics": [
+  "illegal-opcodes",
+  "irq-handling",
+  "raster-timing",
+  "stable-raster",
+  "optimisation",
+  "speedcode",
+  "self-modifying-code",
+  "zeropage-usage",
+  "maths",
+  "dispatch-tables",
+  "supercpu",
+  "nmi",
+  "cia-timers",
+  "relocation",
+  "1541-internals"
+ ],
+ "model_notes": [
+  "BIT abs ($2C) and BIT zp ($24) are used as 'skip next 2/1 bytes' so several entry points share one tail; a $2C before LDA #imm is this trick, not data.",
+  "Push (address-1) high, low then RTS is the common jump-table dispatch; the -1 follows from RTS adding 1.",
+  "The KERNAL reset at $FCE2 begins LDX #$FF / SEI / TXS / CLD."
+ ],
+ "pull_only": true,
+ "snippets": [
+  {
+   "ref": "tape/writing-turbo-tape-bits-by-toggling-the-cassette-output-bit"
+  },
+  {
+   "ref": "relocation/decode-6502-instruction-length-from-the-opcode-with-a-packed"
+  },
+  {
+   "id": "unsigned-16-bit-compare-using-high-byte-then-low-byte",
+   "title": "Unsigned 16-bit compare using high byte then low byte",
+   "shows": "Compares the high bytes first and branches on carry/zero, falling through to the low-byte compare only when the high bytes are equal.",
+   "code": ".C:1000   8D 11 D0   STA $D011\n.C:1003   AD 11 D0   LDA $D011\n.C:1006   4D 12 D0   EOR $D012\n.C:1009   C9 6A      CMP #$6A\n.C:100b   D0 F6      BNE $1003\n.C:100d   20 A5 EE   JSR $EEA5\n.C:1010   8E 20 D0   STX $D020\n.C:1013   A0 38      LDY #$38\n.C:1015   A9 80      LDA #$80\n.C:1017   78         SEI\n.C:1018   8D 18 D0   STA $D018\n.C:101b   8C 11 D0   STY $D011",
+   "notes": "Unsigned only; the signed case needs overflow handling.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "id": "16-bit-add-and-subtract-with-carry-chaining",
+   "title": "16-bit add and subtract with carry chaining",
+   "shows": "CLC then ADC low and high bytes for addition; SEC then SBC low and high for subtraction, with carry propagating the borrow or overflow.",
+   "code": "add\tclc\t\t\t\t; clear carry\n\tlda num1lo\n\tadc num2lo\n\tsta reslo\t\t\t; store sum of LSBs\n\tlda num1hi\n\tadc num2hi\t\t\t; add the MSBs using carry from\n\tsta reshi\t\t\t; the previous calculation\n\trts\n\n; subtracts number 2 from number 1 and writes result out\n\nsub\tsec\t\t\t\t; set carry for borrow purpose\n\tlda num1lo\n\tsbc num2lo\t\t\t; perform subtraction on the LSBs\n\tsta reslo\n\tlda num1hi\t\t\t; do the same for the MSBs, with carry\n\tsbc num2hi\t\t\t; set according to the previous result\n\tsta reshi",
+   "notes": "The label operands in the sample are reslo/reshi."
+  },
+  {
+   "id": "16-bit-integer-square-root-by-subtracting-odd-numbers",
+   "title": "16-bit integer square root by subtracting odd numbers",
+   "shows": "Subtracts successive odd numbers 1, 3, 5, ... from the input, counting steps in Y; the count is the root and the last remainder is returned.",
+   "code": "sqrt16\n\tLDY #$01 ; lsby of first odd number = 1\n\tSTY $22\n\tDEY\n\tSTY $23 ; msby of first odd number (sqrt = 0)\nagain\n\tSEC\n\tLDA $20 ; save remainder in X register\n\tTAX ; subtract odd lo from integer lo\n\tSBC $22\n\tSTA $20\n\tLDA $21 ; subtract odd hi from integer hi\n\tSBC $23\n\tSTA $21 ; is subtract result negative?\n\tBCC nomore ; no. increment square root\n\tINY\n\tLDA $22 ; calculate next odd number\n\tADC #$01\n\tSTA $22\n\tBCC again\n\tINC $23\n\tJMP again\nnomore\n\tSTY $20 ; all done, store square root\n\tSTX $21 ; and remainder\n\tRTS",
+   "notes": "Result in $20, remainder in $21; slow for large inputs.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "id": "16-bit-unsigned-shift-subtract-division",
+   "title": "16-bit unsigned shift-subtract division",
+   "shows": "Shifts the dividend through a 16-bit remainder, trial-subtracts the divisor, and keeps the result only when no borrow, with the quotient built in place in the dividend.",
+   "code": "divide\tlda #0\t        ;preset remainder to 0\n\tsta remainder\n\tsta remainder+1\n\tldx #16\t        ;repeat for each bit: ...\n\ndivloop\tasl dividend\t;dividend lb & hb*2, msb -> Carry\n\trol dividend+1\t\n\trol remainder\t;remainder lb & hb * 2 + msb from carry\n\trol remainder+1\n\tlda remainder\n\tsec\n\tsbc divisor\t;substract divisor to see if it fits in\n\ttay\t        ;lb result -> Y, for we may need it later\n\tlda remainder+1\n\tsbc divisor+1\n\tbcc skip\t;if carry=0 then divisor didn't fit in yet\n\n\tsta remainder+1\t;else save substraction result as new remainder,\n\tsty remainder\t\n\tinc result\t;and INCrement result cause divisor fit in 1 times\n\nskip\tdex\n\tbne divloop\t\n\trts",
+   "notes": "Y holds the low trial difference; the quotient bit is set with INC after the ASL freed bit 0."
+  },
+  {
+   "id": "16x16-to-32-bit-shift-and-add-multiply",
+   "title": "16x16 to 32-bit shift-and-add multiply",
+   "shows": "Shifts the multiplier right, adds the multiplicand into the upper product when a 1-bit falls out, and rotates the whole 32-bit product right each step.",
+   "code": "mult16 \t\tlda\t#$00\n\t\tsta\tproduct+2\t; clear upper bits of product\n\t\tsta\tproduct+3 \n\t\tldx\t#$10\t\t; set binary count to 16 \nshift_r\t\tlsr\tmultiplier+1\t; divide multiplier by 2 \n\t\tror\tmultiplier\n\t\tbcc\trotate_r \n\t\tlda\tproduct+2\t; get upper half of product and add multiplicand\n\t\tclc\n\t\tadc\tmultiplicand\n\t\tsta\tproduct+2\n\t\tlda\tproduct+3 \n\t\tadc\tmultiplicand+1\nrotate_r\tror\t\t\t; rotate partial product \n\t\tsta\tproduct+3 \n\t\tror\tproduct+2\n\t\tror\tproduct+1 \n\t\tror\tproduct \n\t\tdex\n\t\tbne\tshift_r \n\t\trts",
+   "notes": "Multiplier is destroyed; the low product bytes accumulate from the multiplier's shifted-out bits."
+  },
+  {
+   "id": "16x16-to-32-bit-shift-and-add-multiply-2",
+   "title": "16x16 to 32-bit shift-and-add multiply",
+   "shows": "Classic shift-right multiply: each of 16 passes shifts the multiplier out through carry, adds the multiplicand into the upper half of the product when the bit was set, then rotates the whole 32-bit product right.",
+   "code": "mult16\t\t\t\t\nlda #0\t\t\t\t; product\nsta temp4\nlda #0\nsta temp5  \t \t\t\t\t\t\nlda #$00\nsta temp6 \t\t        ; clear upper bits of product\nsta temp7 \nldx #$10 \t\t\t; set binary count to 16 \nshift_r \t\t\t\nlsr temp1 \t\t\t; divide multiplier by 2 \nror temp0\nbcc rotate_r \nlda temp6 \t\t\t; get upper half of product and add multiplicand\nclc\nadc temp2\nsta temp6\nlda temp7\nadc temp3\nrotate_r \t\t\t\nror \t\t\t\t; rotate partial product \nsta temp7 \nror temp6\nror temp5 \nror temp4 \ndex\nbne shift_r \nrts\t\t\t\t\t",
+   "notes": "Works on zero-page style temporaries; result lands in four consecutive bytes, low byte first. A reader should look for the lsr/ror then conditional add then ror chain inside a 16-count loop.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "text-output/convert-16-bit-value-to-five-decimal-digits-by-repeated-divi"
+  },
+  {
+   "ref": "optimisation/test-a-value-against-a-range-with-sec-sbc-cmp"
+  },
+  {
+   "ref": "optimisation/branchless-compare-results"
+  },
+  {
+   "ref": "maths/16-bit-addition-with-carry"
+  },
+  {
+   "ref": "sorting/bubble-sort-of-a-byte-list-with-an-exchange-flag"
+  },
+  {
+   "ref": "optimisation/signed-8x8-multiply-with-a-table-of-quarter-squares"
+  },
+  {
+   "ref": "optimisation/16-bit-to-8-bit-integer-square-root-by-bit-testing"
+  },
+  {
+   "ref": "optimisation/16-bit-binary-to-packed-bcd-with-decimal-mode-doubling"
+  },
+  {
+   "id": "reverse-subtraction-constant-minus-a",
+   "title": "Reverse subtraction: constant minus A",
+   "shows": "EOR #$FF then SEC and ADC computes number minus A, since the complement plus carry-set add is a negate followed by an add.",
+   "code": " eor #$ff\n sec\n adc number",
+   "notes": "Result is memory operand minus A, the reverse of the usual SEC / SBC order.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "optimisation/three-decimal-digits-to-a-byte-with-multiply-by-10-helper"
+  },
+  {
+   "ref": "kickassembler/16-bit-decrement-idiom"
+  },
+  {
+   "ref": "maths/16-bit-arithmetic-shift-right"
+  },
+  {
+   "ref": "maths/8-bit-binary-to-bcd-by-doubling-in-decimal-mode"
+  },
+  {
+   "ref": "optimisation/unrolled-bit-reversal-using-lsr-rol"
+  },
+  {
+   "ref": "optimisation/compact-bit-reversal-with-a-sentinel-bit"
+  },
+  {
+   "ref": "maths/score-addition-in-decimal-mode"
+  },
+  {
+   "ref": "maths/sign-extension-of-a-byte-into-y"
+  },
+  {
+   "ref": "illegal-opcodes/anc-to-clear-carry-before-adc"
+  },
+  {
+   "ref": "maths/multi-byte-two-s-complement-negate-by-subtracting-from-zero"
+  },
+  {
+   "ref": "state-machines/bit-based-status-byte-off-kill-sound-init-or-play"
+  },
+  {
+   "ref": "relocation/opcode-length-walker-that-relocates-absolute-operands"
+  },
+  {
+   "ref": "maths/24-bit-binary-to-packed-decimal-by-shifting-through-decimal-"
+  },
+  {
+   "ref": "optimisation/bit-skip-chain-byte-2c-hides-the-next-lda"
+  },
+  {
+   "ref": "rr-net/cs8900a-reset-and-bring-up-through-packetpage-registers"
+  },
+  {
+   "id": "unsigned-16-bit-compare-with-branches",
+   "title": "Unsigned 16-bit compare with branches",
+   "shows": "Compares high bytes first and only looks at the low bytes when the high bytes are equal; carry from the low CMP decides greater-or-equal.",
+   "code": "; Val1 \u2265 Val2 ?\n  LDA Val1 +1    ; high bytes\n  CMP Val2+1\n  BCC LsThan     ; hiVal1 < hiVal2 --> Val1 < Val2\n  BNE GrtEqu     ; hiVal1 \u2260 hiVal2 --> Val1 > Val2\n  LDA Val1       ; low bytes\n  CMP Val2\n  ;BEQ Equal     ; Val1 = Val2\n  BCS GrtEqu     ; loVal1 \u2265 loVal2 --> Val1 \u2265 Val2\nLsThan\n...\nGrtEqu\n...",
+   "notes": "Unsigned comparison only; the sign is ignored.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "id": "add-a-constant-to-a-16-bit-value",
+   "title": "Add a constant to a 16-bit value",
+   "shows": "CLC, ADC on the low byte, then INC the high byte only when the add did not carry (BCC skips it); a cheap form valid for small positive constants.",
+   "code": "add\tclc\t\t\n\tlda my16bit_lsb\n\tadc #40\n\tsta my16bit_lsb\n        bcc ok             \n        inc my16bit_msb\nok\n        rts",
+   "notes": "The INC on the high byte is taken when carry is set, so the branch skips on carry clear. Typical for stepping a screen pointer by 40."
+  },
+  {
+   "id": "range-test-n-m-in-two-adcs",
+   "title": "Range test n..m in two ADCs",
+   "shows": "Adding $FF-m then m-n+1 sets carry only when A is within n to m, with no compare or branch chain.",
+   "code": "\tCLC\t; clear carry for add\n\tADC\t#$FF-m; make m = $FF\n\tADC\t#m-n+1; carry set if in range n to m",
+   "notes": "n and m are assembler constants; the first ADC must not already carry, hence the CLC. A is destroyed.",
+   "also": [
+    "optimisation"
+   ]
+  }
+ ]
+}

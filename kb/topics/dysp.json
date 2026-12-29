@@ -1,0 +1,172 @@
+{
+ "id": "dysp",
+ "title": "DYSP (Different Y Sprite Positioning)",
+ "group": "vic",
+ "keywords": [
+  "dysp",
+  "different y sprite positioning",
+  "side border sprites",
+  "sprite dma cycles",
+  "cycle table",
+  "d017 stretcher",
+  "bpl operand delay",
+  "fld",
+  "open side border",
+  "sine scroller sprites"
+ ],
+ "summary": "Sprites moving freely in Y inside an opened side border. Every line must hit cycle-exact $D016 writes, so the routine must cancel the varying sprite-DMA cost per line.",
+ "how_it_works": [
+  "Opening the side border needs a $D016 CSEL toggle at a fixed cycle on every line; sprite DMA steals a variable number of cycles depending on which sprites are on that line.",
+  "Badlines are suppressed FLD-style: each line writes $D011 with YSCROLL never matching the line, so every line is 63 cycles minus sprite DMA.",
+  "Method 1 (cycle table): build a per-line sprite-presence mask, look up a delay per mask, and waste exactly that many cycles each line.",
+  "Method 2 ($D017 stretcher): keep all 8 sprites present on every line (constant DMA) and use per-line $D017 writes to decide which sprite advances a data row."
+ ],
+ "steps": [
+  "Enable all 8 sprites ($D015=$FF) only for the DYSP area and clear to 0 after it, freeing raster time for music and table building.",
+  "Place 8 sprites side by side at X $00,$18,...,$A8 (MSB 0), a 192-pixel band starting in the left border, or move X via summed sines with carry into $D010 bits.",
+  "Cycle method: clear a 256-line mask table; for each sprite ORA its bit into 21 rows starting at (Y-$32); map each mask through a 256-entry cycles table into timing+2+row.",
+  "$D017 method: fill a 64-entry table with $FF; for each sprite AND out its bit for 19 consecutive rows from its Y offset.",
+  "Per line (cycle method): lda d021_table,x / dec $D016 / sta $D021 / sty $D016 (Y=8) / lda d011_table,x / sta $D011 / self-modified BPL delay / inx / cpx / bne.",
+  "Per line ($D017 method): sty $D017 (Y=0) / lda d017_table,x / sta $D017 / lda d011_table,x / padding / dec $D016 / sta $D011 / inc $D016."
+ ],
+ "gotchas": [
+  "Cycle table values were found by brute force and are not monotonic in sprite count: spr0 alone=3, spr1 or spr3 alone=5, 3+0=8, 3+1=9, 4+1=10, all 8=$11 (17).",
+  "First 2 timing-table entries are padding because the raster code starts before the first DYSP line; delays are stored at timing+2+row.",
+  "$D017 method limits sprites to 19 visible lines: data rows 0 and 20 must be blank because they are the rows stretched across the rest of the area.",
+  "In the $D017 method a sprite row advances only on lines where its table bit is clear; a set bit repeats the current row.",
+  "Any page crossing in the loop branches or indexed table reads adds a cycle and breaks the count; loop and tables are .align 256.",
+  "Border-opening glitches can show at the routine's first line; they are hidden only if the border colour is black."
+ ],
+ "tips": [
+  "Variable delay: 'bpl *+2' with a self-modified operand jumps into a chain of 8x CPX #$E0 ending in BIT $EA; offsets 0-17 waste 19 down to 2 cycles, a 17-cycle adjustable range.",
+  "Landing on an odd byte executes operands as opcodes ($E0 CPX, $24 BIT zp, $EA NOP), giving 1-cycle granularity.",
+  "Unroll the line loop and store each line's delay directly in the code; makes adding further raster splits (colour changes) easy.",
+  "Unroll the mask-building loops (.for over 21 rows per sprite); the per-line table work is otherwise too slow for one frame.",
+  "Leaving row 0 blank in the $D017 method hides the stretched row, so the visible sprite starts exactly where its table bit goes low."
+ ],
+ "variants": [
+  "Cycle-table DYSP: sprites enabled per natural Y, delay compensates DMA; full 21-line sprites.",
+  "$D017 stretcher DYSP: constant DMA, software Y positioning via per-line stretch bits; 19-line sprites, 64-line area in the example.",
+  "Same stretcher technique used during a linecrunch for the swinging logo in Doolittle by Focus."
+ ],
+ "timing": [
+  "With badlines suppressed each line is 63 cycles minus sprite DMA; the measured delay table differs by 17 between no sprites and all 8 (actual 8-sprite DMA steals about 19 cycles; the table compensates the net effect at the write points).",
+  "Cycle version d011_table = $18+((row+3)&7); $D017 version = (row&7)|$10; both keep YSCROLL off the current line mod 8."
+ ],
+ "re_signals": [
+  "Tight X-indexed loop with dec $D016 / sta $D021 / sty $D016 (or inc $D016) and a table store to $D011 every iteration.",
+  "'sta label+1' into the operand of a BPL followed by a run of CPX #$E0 ($E0 $E0 bytes) and BIT $EA: cycle-waste ladder.",
+  "Per-line writes of 0 then a table value to $D017 inside the border-opening loop: $D017 DYSP.",
+  "256-byte table indexed by an 8-bit sprite mask, results stored into a per-line timing table; ORA #1,#2..#128 over 21 rows per sprite.",
+  "$D015 set to $FF right before the loop and cleared after; sprite Y written from summed sine tables plus $32."
+ ],
+ "addresses": [
+  {
+   "addr": "$D016",
+   "role": "CSEL toggled each line (dec, then sty with Y=8 or inc) to open the side border"
+  },
+  {
+   "addr": "$D011",
+   "role": "rewritten each line with YSCROLL off the line to suppress badlines (FLD)"
+  },
+  {
+   "addr": "$D017",
+   "role": "stretcher method: cleared then set from table each line to select which sprites advance"
+  },
+  {
+   "addr": "$D015",
+   "role": "$FF over the DYSP area, 0 elsewhere; the per-line sprite mask that indexes the cycles table is a software table built from sprite Y, not read from $D015"
+  },
+  {
+   "addr": "$D021",
+   "role": "per-line background colour from a table in the cycle version"
+  },
+  {
+   "addr": "$D000",
+   "role": "sprite X/Y; X at $18 steps, Y from summed sines + $32"
+  },
+  {
+   "addr": "$D010",
+   "role": "X MSB built in a temp with ORA #(1<<n) on carry from summed sines, written in the IRQ"
+  },
+  {
+   "addr": "$D020",
+   "role": "keep black to hide border-opening glitches at the start"
+  }
+ ],
+ "related_topics": [
+  "open-borders",
+  "sprites",
+  "fld",
+  "raster-timing",
+  "stable-raster",
+  "self-modifying-code",
+  "vsp-dma-delay",
+  "raster-bars",
+  "demo-effects"
+ ],
+ "model_notes": [
+  "The per-line $D017 clear/set works through the VIC sprite Y-expansion flip-flop: a clear bit sets it, so MC base advances; a set bit with the flip-flop toggled repeats the row.",
+  "A source note attributes a related stretch side-effect trick to a Pasi Ojala article; treat the attribution as unverified."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D016"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D017"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D011"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "dysp-loop-with-per-line-cycle-delay-patched-into-a-branch",
+   "title": "DYSP loop with per-line cycle delay patched into a branch",
+   "shows": "Per raster line the loop sets colour and $D011 from tables, then stores a delay value into the operand of a BPL that branches into a run of cpx instructions, so the cycles wasted vary with how many sprites steal cycles that line.",
+   "code": "dysp\n        ldy #8\n        ldx #0\n-       lda d021_table,x\n        dec $d016\n        sta $d021\n        sty $d016\n        lda d011_table,x\n        sta $d011\n\u00a0\n        ; this is the interesting bit, for each raster line\n        ; we alter the branch so it wastes the correct number\n        ; of cycles for the next iteration of the loop:\n        lda timing,x\n        sta _delay + 1\n_delay  bpl * + 2\n        cpx #$e0\n        cpx #$e0\n        cpx #$e0\n        cpx #$e0\n        cpx #$e0\n        cpx #$e0\n        cpx #$e0\n        cpx #$e0\n        bit $ea\n        inx\n        cpx #DYSP_HEIGHT\n        bne -\n        rts",
+   "addresses": [
+    "$D016",
+    "$D021",
+    "$D011"
+   ],
+   "notes": "The loop and its tables must not cross a page boundary or branch timing changes. The branch is always taken because the flag is known.",
+   "also": [
+    "raster-timing",
+    "sprite-crunch"
+   ]
+  },
+  {
+   "ref": "sprite-stretching/d017-stretcher-loop-with-fld-and-side-border-opening"
+  },
+  {
+   "id": "building-the-d017-table-by-masking-bits-per-sprite",
+   "title": "Building the $D017 table by masking bits per sprite",
+   "shows": "The table is filled with $FF, then for a sprite the code walks 19 consecutive entries from its Y position clearing that sprite's bit with and, so those lines are not stretched and the sprite appears at that vertical position.",
+   "code": "clear_d017_table\n        lda #$ff\n        ldx #$3f\n-       sta d017_table,x\n        dex\n        bpl -\n        rts\n\u00a0\n\u00a0\n; Update the $d017 'stretcher' table\n;\n; This is what creates the D.Y.S.P. effect\n;\n; For each sprite, we get its Y-position and mask out the proper bits in the\n; $d017 table. We only mask out bits for 19 lines, line 0 and line 20 are\n; always stretched to keep the timing in the loop constant\nupdate_d017_table\n        ; sprite 0\n        ldx siny_table + 0\n        ldy #18\n-       lda d017_table,x\n        and #%11111110\n        sta d017_table,x\n        inx\n        dey\n        bpl -",
+   "addresses": [
+    "$D017"
+   ],
+   "notes": "Repeated for each of the eight sprites with a different mask.",
+   "also": [
+    "sprite-stretching"
+   ]
+  }
+ ]
+}

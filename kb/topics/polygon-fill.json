@@ -1,0 +1,99 @@
+{
+ "id": "polygon-fill",
+ "title": "Polygon scanline fill",
+ "group": "vic",
+ "keywords": [
+  "polygon fill",
+  "scanline fill",
+  "filled vector",
+  "3d graphics",
+  "inverse slope",
+  "span fill",
+  "unrolled fill",
+  "fill pattern",
+  "bitmap mask merge",
+  "hidden face",
+  "divxy",
+  "log division"
+ ],
+ "summary": "Fill convex polygons on a hires bitmap one scanline at a time: track left and right edge x by inverse slope DX/DY and blast the span with self-modified unrolled STA (zp),Y code.",
+ "how_it_works": [
+  "Start at the lowest vertex, step y one line at a time, add dx=DX/DY to left and right edge x; only span endpoints are computed. Edges with DY=0 are skipped.",
+  "Edge limits: DX 9 bits, DY 8 bits; vertex coordinates full 16-bit signed, so partly or fully offscreen polygons work. Bigger shapes need more sides.",
+  "Divide by logs: EXP(LOG(DX)-LOG(DY)) gives a guess, a fast multiply checks it, add/sub corrects it; remainder 256*R/DY from a second EXP table (difference always negative).",
+  "Tables replace division by 8: XCOLUMN (x/8), COLTAB (col*8), LBITP/RBITP endpoint masks, LOBROW/HIBROW char-row bases added to BITMAP.",
+  "Span fill: unrolled LDY #n / STA (BPOINT),Y per column, 4 bytes each, INC BPOINT+1 after column 31.",
+  "Entry by patching a JMP operand low byte from table FILLENT; exit by writing RTS ($60) over the STA ($91) at an offset from FILLRTS.",
+  "Endpoints merged under a mask: ((pattern EOR bitmap) AND mask) EOR pattern, mask bit 1 keeps bitmap. One bitmap read, no temporaries; works with holey patterns and overlapping polygons.",
+  "Eight edge routines (left/right, plus/minus slope), plus a set that tracks edges without plotting while y is outside 0-199.",
+  "Row step: DEC BPOINT with YCOUNT 7..0, then the next char row from LOBROW/HIBROW plus BITMAP; ROWHIGH restores BPOINT+1.",
+  "Hidden-face test: faces list point indices counter-clockwise; a back face runs clockwise, its right edge ends up left of its left edge, and it is skipped."
+ ],
+ "gotchas": [
+  "Edges only meet if the division is accurate; a slightly wrong quotient leaves gaps or overlaps between adjacent polygons.",
+  "DIVXY returns A=$FF as remainder only for DY=1, where the quotient DX can be 9 bits; every other DY gives 8 bits. Needs its own path (LINELP2).",
+  "Left and right endpoints in the same column: combine the (inverted) masks with EOR before one merge; AND fails and ORA breaks on overlapping bits.",
+  "After a fill, restore the patched STA (zp),Y opcode $91 at the exit point or the next span stops early."
+ ],
+ "tips": [
+  "Clean edge joins: first step is dx/2; left edges plot then add dx, right edges add dx then plot, so each uses the right end of its segment.",
+  "DY uses only low bytes of y since drawing is bottom-up; an overflow check on the high bytes still catches negative DY from rounding on tiny polygons.",
+  "Exit at the right column's RTS leaves Y = column offset and A = pattern, so the right endpoint merges straight away; X is preserved.",
+  "Offscreen x: high byte 0/1 with x<320 is onscreen; larger sets LCOL=$FF; negative uses column 0 and starts the fill at column 1 (FILL+1=4), avoiding a test in the inner loop."
+ ],
+ "variants": [
+  "A fixed per-bitmap fill blaster (absolute STA per column) is about 3 cycles per column faster but tied to one bitmap; the (BPOINT),Y form works in any bank."
+ ],
+ "timing": [
+  "40-column span worst case about 325 cycles with STA (zp),Y versus about 200 for an absolute-address blaster; overall difference typically within 5 percent."
+ ],
+ "re_signals": [
+  "Self-modified JMP operand low byte plus $91/$60 (STA (zp),Y / RTS) opcode patching inside a column-unrolled STA (zp),Y block: polygon or span fill.",
+  "EOR (zp),Y / AND mask / EOR pattern / STA (zp),Y sequence: masked pattern merge at span ends.",
+  "Tables of x/8, col*8, left/right bit masks and row base lo/hi near a log/exp table pair: filled-vector engine."
+ ],
+ "related_topics": [
+  "3d-graphics",
+  "bitmap-graphics",
+  "line-drawing",
+  "speedcode",
+  "self-modifying-code",
+  "maths"
+ ],
+ "pull_only": true,
+ "snippets": [
+  {
+   "id": "zero-page-self-modified-polygon-edge-filler-loop",
+   "title": "Zero-page self-modified polygon edge filler loop",
+   "shows": "The inner loop of a polygon filler copied into zero page: a Bresenham step for the right edge, with operands patched in place each line, then an indirect jump into a pre-generated span-drawing chunk chosen by the left x.",
+   "code": "fill\n;fills a line either in bank 1 or 2 with a pattern\n;x = x2\n;y = y2\n!ifdef BY_2 {\n         lsr+1 f_err+1\n}\noutline1 nop                    ;either dex or nop will cause a full area or one with outline on right edges\n\u00a0\nf_bnk1   lda to_index_col_b1,x\n         sta+1 f_jmp+1\nf_back                          ;directly jump to here if something is wrong with speedcode setup\n         dey\nf_yend   cpy #$00               ;forces carry to be set\n         bcc f_end\n;--------CALCULATE X2-----------------------------------------\nf_err    lda #$00               ;restore error\nf_dx1    sbc #$00               ;do that bresenhamthingy for xend, code will be setup for either flat or steep slope\nf_code   bcs +\nbcs_start\n         dex\nf_dx2    adc #$00\n         sta+1 f_err+1\nf_bnk2   lda to_index_col_b1,x  ;load index from $00..$20 depending on x -> x / 4 & $1e | bank_offset ($00|$20)\n         sta+1 f_jmp+1          ;save 1 cycle due to zeropage\n         jmp ++\nbcs_end\n+\n         sta+1 f_err+1          ;save error\n++\n;-------------------------------------------------------------\n         lda xstart,y           ;load startx for loading maskl and A for upcoming dirty trick:\n         sta+1 f_msk+1          ;setup mask without tainting X\n         arr #$f8               ;-> carry is still set, and so is bit 7. This way we generate values from $c0 .. $fc, a range to which we adopt the memory layout of the row tables\n         sta+1 f_jmp+2          ;update byte of jump responsible to select all code-segments that start with xstart ;save 1 cycle due to zeropage\nf_msk    lda maskl              ;the next two instructions could be moved to speedcode, but would just make it bloated, however meshes that throw errors get a penalty from that as an undef case wastes more cycles that way.\n!ifdef MULTI_PATTERN {\nf_patt   and patt_0,y           ;fetch pattern\n}\nf_jmp    jmp ($1000)            ;do it! \\o/",
+   "notes": "Operands of sbc/adc/lda are overwritten by the setup code before each edge, so the immediate #$00 values are placeholders. The loop is copied to zero page for speed (sta+1 style patches cost one cycle less).",
+   "also": [
+    "speedcode",
+    "self-modifying-code",
+    "zeropage-usage"
+   ]
+  },
+  {
+   "ref": "speedcode/unrolled-slope-table-generator-entered-by-computed-jump"
+  },
+  {
+   "ref": "bitmap-graphics/masked-pattern-merge-with-a-single-bitmap-read"
+  },
+  {
+   "ref": "self-modifying-code/patch-rts-into-unrolled-fill-and-restore"
+  },
+  {
+   "id": "polygon-span-loop-bresenham-for-the-right-edge-and-a-jump-in",
+   "title": "Polygon span loop: Bresenham for the right edge and a jump into speedcode",
+   "shows": "The edge's error term lives in operands of the loop's own LDA/SBC, updated on a step; each scanline loads a mask and an entry address from tables and jumps into a pre-built filler.",
+   "code": "fill\nf_bnk1   lda to_index_col_b1,x\n         sta+1 f_jmp+1\nf_back\n         dey\nf_yend   cpy #$00               ;forces carry to be set\n         bcc f_end\nf_err    lda #$00               ;restore error\nf_code   bcs +\n         dex\nf_dx2    adc #$00\n         sta+1 f_err+1\nf_bnk2   lda to_index_col_b1,x\n         sta+1 f_jmp+1\n         jmp ++\n+\n         sta+1 f_err+1\n++\n         lda xstart,y\n         sta+1 f_msk+1\n         sta+1 f_jmp+2\nf_msk    lda maskl\nf_jmp    jmp ($1000)\nf_end\n         rts",
+   "notes": "Uses ARR to derive the address low byte; assembler syntax sta+1 means a store to the operand byte of the labelled instruction.",
+   "also": [
+    "self-modifying-code",
+    "speedcode",
+    "line-drawing"
+   ]
+  }
+ ]
+}

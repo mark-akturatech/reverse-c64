@@ -1,0 +1,37 @@
+{
+ "schema": 1,
+ "name": "integrate",
+ "row": "A6",
+ "title": "the whole-program pass: reconcile, the architect, the overview refreshed (/re-integrate)",
+ "needs": [
+  "routines"
+ ],
+ "after": [
+  "labels",
+  "variables",
+  "pokes",
+  "data",
+  "cut",
+  "research"
+ ],
+ "makes": [
+  "architecture"
+ ],
+ "run": {
+  "batch": "integrate"
+ },
+ "estimate": {
+  "pass": "integrate",
+  "tasks": [
+   "architect",
+   "architect-triage",
+   "overview",
+   "overview-triage"
+  ],
+  "per_unit": {
+   "calls": 5,
+   "output": 60000
+  },
+  "grows": 3.7
+ }
+}

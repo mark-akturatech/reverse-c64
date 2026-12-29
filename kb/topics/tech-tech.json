@@ -1,0 +1,190 @@
+{
+ "id": "tech-tech",
+ "title": "Tech-tech",
+ "group": "vic",
+ "keywords": [
+  "tech-tech",
+  "techtech",
+  "sine wobble",
+  "horizontal wave",
+  "per-line xscroll",
+  "fli tech-tech",
+  "videoram banks",
+  "charset switching",
+  "logo wave",
+  "shower routine",
+  "sprite tech-tech",
+  "logo warp",
+  "border tech-tech"
+ ],
+ "summary": "Horizontal per-rasterline wave of a logo or graphic: $D016 XSCROLL gives the 0-7 pixel part, and switching $D018 (screen or charset) per line gives whole-character shifts beyond 8 pixels.",
+ "how_it_works": [
+  "Each rasterline gets its own X offset from a sine table; offset&7 goes to $D016 XSCROLL (OR $10 if multicolour).",
+  "XSCROLL alone caps the wave at 7 pixels; screen RAM is only fetched on badlines, so wider waves need extra tricks.",
+  "Videoram method: N copies of the screen, copy n shifted n columns right; $D018 high nybble picks the copy = offset>>3. Needs FLI so $D018 latches every line.",
+  "Charset method: N charsets each shifted one char; switch $D018 charset bits per line. 7 charsets + screen fit a 16K bank: 56 px. Picture uses sequential char codes.",
+  "FLI variant forces a badline every line by writing $D011 = $18+((row+3)&7), then sets $D018 and $D016 in the same line."
+ ],
+ "steps": [
+  "Copy the charset (e.g. CHARGEN) into the VIC bank and build the shifted screen copies or shifted charsets.",
+  "Precalculate per-register byte tables from the sine: sinus_d016 = s&7, sinus_d018 = ((s>>3)<<4)+base.",
+  "Generate or assemble an unrolled per-line routine (lda #/sta $D011, lda #/sta $D018, lda #/sta $D016; 15 bytes per line).",
+  "Stabilise the raster (e.g. double IRQ) and JSR the unrolled routine at the right cycle.",
+  "Each frame, a second unrolled routine copies table values (offset by row, indexed by X) into the display routine's immediate operands; advance X by the speed."
+ ],
+ "gotchas": [
+  "$D018 videoram pointer only takes effect on badlines, so per-line screen switching requires FLI; $D016 changes work on any line.",
+  "FLI bug covers the leftmost 3 chars, and $D016 scrolling drags one more char in: cover 4 chars, e.g. with an X/Y-expanded sprite pair ($D017/$D01D).",
+  "Cover sprite pointers must be set in every videoram bank used ($xxF8/$xxF9 of each screen), since each line may show a different screen.",
+  "Last FLI line uses invalid mode ($D011 = $78|row&7, or $7B) to blank the garbage while switching back.",
+  "Row offset plus X index overflows 256: duplicate the tables to 512 bytes so indexing never wraps."
+ ],
+ "tips": [
+  "Videoram-bank formula with charset at $4000 ($DD00=2): $D016 = o&7, $D018 = ((o>>3)<<4)+$20, i.e. screens at $4800+$400*n; 14 banks give 112 pixels.",
+  "Switch VIC bank via $DD00 to apply the effect to bitmap graphics or to gain room for a wider shift.",
+  "Combined waves: sum two sine tables (sine,X + sine,Y, then LSR) per line; a spread parameter sets the phase step between lines.",
+  "Shower code may only need updating every 4th line, the other cycles are NOPs; a cheaper routine allows about 20% bigger sines.",
+  "Charset tables: $D016 = (s&7)|$08 (keep CSEL for 40 columns), $D018 = screen nybble | (s>>3)*2; two tables because badlines leave no time to compute.",
+  "Decrement the table start each frame to scroll the wave vertically; store shifts as 2x pixels for half-pixel speed and bounce at the limits.",
+  "Bank switch around the effect: IRQ writes $96 to $DD00 (bank 1, $4000) at the top and $97 (bank 0) at the end."
+ ],
+ "variants": [
+  "Plain XSCROLL wobble: $D016 only, max 7 pixels, no FLI.",
+  "FLI videoram tech-tech: per-line $D011/$D018/$D016, one charset and many shifted screens.",
+  "Charset tech-tech: per-line $D018 charset bits, charsets shifted one char each.",
+  "FLI plasma with tech-tech wobble: per-line $D016 from a lookup ($D8 | ((index>>1)&7)) on top of colour plasma, multicolour bitmap.",
+  "AFLI plasma: hires, $D016 base $00 (38 columns) with XSCROLL patched per line from sine tables (AND #7 / EOR #$C7 forms).",
+  "Preset-driven: effect parameter records (spread, speed, offset, timer, update type) cycled per frame; fades by flipping $D011 bits.",
+  "Sprite tech-tech: sprites side by side; a per-line $D018 write (8 cycles) moves the matrix and so all 8 sprite pointers: up to 16 shifted image sets per bank.",
+  "Sprite X rewrite instead: only ~5 X registers fit per line; X still moves in 1-pixel steps. Pre-shifted multicolour image sets only shift in 2-pixel (bit-pair) steps.",
+  "Sprite logo warp: kill badlines over the 21 logo lines via $D011 per line (~52 free cycles), rewrite 4 sprite X per line (~32 cycles, LDA/LDX/LDY then STA/STX/STY).",
+  "Border tech-tech: $3FFF idle graphics in the opened border obey $D016 XSCROLL (multicolour bit has no effect), so a per-line $D016 table waves them too."
+ ],
+ "timing": [
+  "FLI line is 15 bytes of code: three lda #imm/sta abs pairs, fitting a badline's remaining cycles.",
+  "Sine table index commonly advances by 2 per frame.",
+  "Non-FLI charset loop: IRQ one line before the first badline, per-line STA $D016/STA $D018 padded with NOPs, a shorter special path on each badline."
+ ],
+ "re_signals": [
+  "Unrolled block repeating lda #$18..$1F / sta $D011 / lda # / sta $D018 / lda # / sta $D016 with rising $D011 low bits.",
+  "Unrolled loop of lda table+row,x / sta code+row*15+6 (and +11): self-modifying per-line operand patching.",
+  "Setup loop storing the same screen byte to $4800,x, $4C00+1,x, $5000+2,x ... (screen copies shifted one column each).",
+  "Two 512-byte tables derived from one sine: one AND #7, one ASL/AND #$F0/ADC #base.",
+  "Sum of two sine lookups indexing a jump/segment table per line (jsrlut/div64-style) selects per-line shift code.",
+  "Loop storing two parallel tables to $D016 and $D018 every line, NOP-padded, with no $D011 writes = charset tech-tech.",
+  "Per-line LDA/LDX/LDY table loads then STA/STX/STY to $D000/$D002/$D004/$D006 over a logo = sprite warp/tech-tech."
+ ],
+ "addresses": [
+  {
+   "addr": "$D016",
+   "role": "XSCROLL bits 0-2: per-line 0-7 pixel shift; bit 4 multicolour"
+  },
+  {
+   "addr": "$D018",
+   "role": "screen (high nybble) or charset bits switched per line for 8-pixel column steps"
+  },
+  {
+   "addr": "$D011",
+   "role": "YSCROLL forced to (row+3)&7 to make every line a badline; invalid mode to hide bugs"
+  },
+  {
+   "addr": "$DD00",
+   "role": "VIC bank select for room for screens/charsets or for graphics"
+  },
+  {
+   "addr": "$D017",
+   "role": "Y-expand of FLI-bug cover sprites"
+  },
+  {
+   "addr": "$D01D",
+   "role": "X-expand of FLI-bug cover sprites"
+  },
+  {
+   "addr": "$D015",
+   "role": "enable cover sprites"
+  },
+  {
+   "addr": "$07F8",
+   "role": "sprite pointers move with the $D018 matrix: per-line image switch for sprite tech-tech"
+  },
+  {
+   "addr": "$D000",
+   "role": "sprite X registers rewritten per line in sprite warps"
+  },
+  {
+   "addr": "$3FFF",
+   "role": "idle graphics byte shown in opened borders; shifted by $D016"
+  }
+ ],
+ "related_topics": [
+  "fli",
+  "smooth-scrolling",
+  "stable-raster",
+  "self-modifying-code",
+  "speedcode",
+  "vic-memory-pointers",
+  "demo-effects",
+  "sprites",
+  "open-borders"
+ ],
+ "model_notes": [
+  "Without FLI, a $D018 videoram (screen) switch only shows once per 8-line char row, since screen codes are fetched only on badlines; the charset method can switch per line without FLI, since charset data is fetched every line."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D016"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D018"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "table_cand",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "split-a-sine-offset-into-fine-scroll-and-screen-bank",
+   "title": "Split a sine offset into fine scroll and screen bank",
+   "shows": "The low 3 bits of the offset go to $D016 and the upper bits, times 16 plus a base, select the videoram bank in $D018, giving pixel-exact horizontal shift per line.",
+   "code": "lda logo_offset  ; some value from the sinus table\nand #7           ; ORA with $10 for multi-color\nsta $d016\nlda logo_offset\nasl              ; divide by 8, multiply by 16 == multiply by 2\nand #$f0         ; mask out lower nybble\nclc\nadc #$20         ; add $20 to skip the first two videoram banks\n                 ; since the character set occupies those banks\nsta $d018",
+   "addresses": [
+    "$D016",
+    "$D018"
+   ],
+   "notes": "Needs one shifted copy of the screen per bank.",
+   "also": [
+    "fli",
+    "smooth-scrolling"
+   ]
+  },
+  {
+   "id": "tech-tech-line-loop-writing-scroll-and-charset-per-raster-li",
+   "title": "Tech-tech line loop writing scroll and charset per raster line",
+   "shows": "The IRQ walks two tables, writing x-scroll to $D016 and charset pointer to $D018 on every line, with a shorter path on bad lines and NOP padding for the rest.",
+   "code": "IRQ     LDA #BANK       ; Change the video bank, some timing\n        STA $DD00\n        NOP\n        NOP\n\n        LDY POINTER     ; Y-register will point to x-shift\n        JMP BAD         ; next line is a bad line\nLOOP5   NOP\nLOOP6   LDA SHIFTL,Y    ; Do the shift\n        STA $D016       ; 3 lowest bits\n        LDA SHIFTH,Y\n        STA $D018       ; another 3 bits\n        NOP : NOP : NOP : NOP : NOP : NOP ; waste some time\n        NOP : NOP : NOP : NOP : NOP : NOP\n        NOP : NOP : NOP\n        LDA $D012       ; check if it is time to stop\n        CMP #$78\n        BPL OVER\n        INY   ; next position in table\n        DEX\n        BNE LOOP5       ; No bad line, loop\nBAD     LDA SHIFTL,Y    ; This is a bad line, a bit more hurry\n        STA $D016\n        LDA SHIFTH,Y\n        STA $D018\n        INY\n        LDX #7          ; New bad line coming up\n        JMP LOOP6",
+   "addresses": [
+    "$D016",
+    "$D018",
+    "$D012",
+    "$DD00"
+   ],
+   "notes": "PAL timing. Tables are indexed by Y so the effect pattern comes from the table contents.",
+   "also": [
+    "raster-bars",
+    "vic-banks"
+   ]
+  }
+ ]
+}

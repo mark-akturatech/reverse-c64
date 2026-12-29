@@ -1,0 +1,3 @@
+{"task": "routine-analyst", "subject": "r:$0815", "prompt_version": "t1", "packet": "routine r:$0815\n  lda #$20\n  ldx #$00\nloop: sta $0400,x\n  dex\n  bne loop\n  rts\n"}
+{"task": "routine-analyst", "subject": "r:$0820", "prompt_version": "t1", "packet": "routine r:$0820\n  ldx #$02\nloop: lda $082C,x\n  sta $0400,x\n  dex\n  bpl loop\n  rts\n"}
+{"task": "data-labeller", "subject": "d:$082C", "prompt_version": "t1", "packet": "data d:$082C\n  .byte $01,$02,$03\n  read by r:$0820 (lda $082C,x, x 0-2)\n"}

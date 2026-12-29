@@ -1,0 +1,1811 @@
+{
+ "about": "where each known music player keeps its song data: per player (keyed by the name the signature matcher gives), the structures, each found from the player's code (`find`: a byte pattern, `operand` the address in it, `add` a correction; `at`: an instruction offset from the signature match; `cand`: the frequency table the sampler found; `targets`: the entries of a pointer table), a size rule and the row format. Read by `split_music`, which replays the player to check the result",
+ "roles": [
+  "song_table",
+  "order_list",
+  "pattern_table",
+  "pattern",
+  "instrument",
+  "wave_table",
+  "pulse_table",
+  "filter_table",
+  "freq_table",
+  "speed_table",
+  "sfx_table",
+  "variables",
+  "code_table",
+  "constants"
+ ],
+ "players": {
+  "GoatTracker_V2.x": {
+   "source": "written from the player in (HVSC 424.sid) and the song data description in the GoatTracker 2 readme, in our own words; the anchors are byte patterns of the player's table reads with every address wildcarded",
+   "init": {
+    "A": 0
+   },
+   "structures": [
+    {
+     "name": "effect_jump",
+     "role": "code_table",
+     "anchor": {
+      "find": "B9 ?? ?? 8D ?? ?? 8D ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "low bytes of the effect routines"
+     }
+    },
+    {
+     "name": "tick0_jump",
+     "role": "code_table",
+     "anchor": {
+      "find": "B9 ?? ?? 8D ?? ?? BC ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "low bytes of the first-tick effect routines"
+     }
+    },
+    {
+     "name": "channel_state",
+     "role": "variables",
+     "anchor": {
+      "find": "B9 ?? ?? 85 FC BC ?? ?? B1 FB C9 FF",
+      "operand": 1
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex"
+     }
+    },
+    {
+     "name": "freq_lo",
+     "role": "freq_table",
+     "anchor": {
+      "cand": "freq_table",
+      "column": "lo"
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "note frequencies, low bytes"
+     }
+    },
+    {
+     "name": "freq_hi",
+     "role": "freq_table",
+     "anchor": {
+      "cand": "freq_table",
+      "column": "hi"
+     },
+     "size": {
+      "rule": "same",
+      "as": "freq_lo"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "note frequencies, high bytes"
+     }
+    },
+    {
+     "name": "song_lo",
+     "role": "song_table",
+     "anchor": {
+      "find": "B9 ?? ?? 85 FB B9 ?? ?? 85 FC BC ?? ?? B1 FB C9 FF",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "lo"
+     }
+    },
+    {
+     "name": "song_hi",
+     "role": "song_table",
+     "anchor": {
+      "find": "B9 ?? ?? 85 FB B9 ?? ?? 85 FC BC ?? ?? B1 FB C9 FF",
+      "operand": 1
+     },
+     "size": {
+      "rule": "same",
+      "as": "song_lo"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "hi"
+     }
+    },
+    {
+     "name": "patt_lo",
+     "role": "pattern_table",
+     "anchor": {
+      "find": "B9 ?? ?? 85 FB B9 ?? ?? 85 FC BC ?? ?? B1 FB C9 40",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "lo"
+     }
+    },
+    {
+     "name": "patt_hi",
+     "role": "pattern_table",
+     "anchor": {
+      "find": "B9 ?? ?? 85 FB B9 ?? ?? 85 FC BC ?? ?? B1 FB C9 40",
+      "operand": 1
+     },
+     "size": {
+      "rule": "same",
+      "as": "patt_lo"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "hi"
+     }
+    },
+    {
+     "name": "ins_ad",
+     "role": "instrument",
+     "anchor": {
+      "find": "B9 ?? ?? 9D ?? ?? BD ?? ?? 20 ?? ??",
+      "operand": 0,
+      "add": 1
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "attack/decay"
+     }
+    },
+    {
+     "name": "ins_sr",
+     "role": "instrument",
+     "anchor": {
+      "find": "B9 ?? ?? 9D ?? ?? B9 ?? ?? 9D ?? ?? BD ?? ?? 20 ?? ??",
+      "operand": 0,
+      "add": 1
+     },
+     "size": {
+      "rule": "same",
+      "as": "ins_ad"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "sustain/release"
+     }
+    },
+    {
+     "name": "ins_wave",
+     "role": "instrument",
+     "anchor": {
+      "find": "B9 ?? ?? 9D ?? ?? B9 ?? ?? 9D ?? ?? B9 ?? ?? 9D ?? ?? BD ?? ?? 20 ?? ??",
+      "operand": 0,
+      "add": 1
+     },
+     "size": {
+      "rule": "same",
+      "as": "ins_ad"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "wave table start"
+     }
+    },
+    {
+     "name": "ins_pulse",
+     "role": "instrument",
+     "anchor": {
+      "find": "B9 ?? ?? F0 08 9D ?? ??",
+      "operand": 0,
+      "add": 1
+     },
+     "size": {
+      "rule": "same",
+      "as": "ins_ad"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "pulse table start"
+     }
+    },
+    {
+     "name": "ins_filter",
+     "role": "instrument",
+     "anchor": {
+      "find": "B9 ?? ?? F0 08 8D ?? ??",
+      "operand": 0,
+      "add": 1
+     },
+     "size": {
+      "rule": "same",
+      "as": "ins_ad"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "filter table start"
+     }
+    },
+    {
+     "name": "wave_left",
+     "role": "wave_table",
+     "anchor": {
+      "find": "B9 ?? ?? C9 FF C8 98 90 03 B9 ?? ?? 9D ?? ?? B9 ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "waveform, delay or command"
+     }
+    },
+    {
+     "name": "wave_right",
+     "role": "wave_table",
+     "anchor": {
+      "find": "B9 ?? ?? 9D ?? ?? B9 ?? ?? C9 E0",
+      "operand": 0,
+      "add": 1
+     },
+     "size": {
+      "rule": "same",
+      "as": "wave_left"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "note or command parameter"
+     }
+    },
+    {
+     "name": "pulse_time",
+     "role": "pulse_table",
+     "anchor": {
+      "find": "B9 ?? ?? C9 FF C8 98 90 03 B9 ?? ?? 9D ?? ?? 4C ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "modulation time, or set-pulse high nybble"
+     }
+    },
+    {
+     "name": "pulse_speed",
+     "role": "pulse_table",
+     "anchor": {
+      "find": "79 ?? ?? 69 00",
+      "operand": 0,
+      "add": 1
+     },
+     "size": {
+      "rule": "same",
+      "as": "pulse_time"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "modulation speed, or pulse low byte"
+     }
+    },
+    {
+     "name": "filter_time",
+     "role": "filter_table",
+     "anchor": {
+      "find": "B9 ?? ?? C9 FF C8 98 90 03 B9 ?? ?? 8D ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "modulation time, or set-filter parameters"
+     }
+    },
+    {
+     "name": "filter_speed",
+     "role": "filter_table",
+     "anchor": {
+      "find": "B9 ?? ?? 18 6D ?? ??",
+      "operand": 0,
+      "add": 1
+     },
+     "size": {
+      "rule": "same",
+      "as": "filter_time"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "modulation speed, or cutoff"
+     }
+    },
+    {
+     "name": "speed_left",
+     "role": "speed_table",
+     "anchor": {
+      "find": "B9 ?? ?? 85 FC A9 00",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex"
+     }
+    },
+    {
+     "name": "speed_right",
+     "role": "speed_table",
+     "anchor": {
+      "find": "B9 ?? ?? 85 FB 4C ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "same",
+      "as": "speed_left"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex"
+     }
+    },
+    {
+     "name": "orders",
+     "role": "order_list",
+     "anchor": {
+      "targets": {
+       "lo": "song_lo",
+       "hi": "song_hi"
+      }
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "pattern numbers, repeats and transposes; $FF and the restart position"
+     }
+    },
+    {
+     "name": "patterns",
+     "role": "pattern",
+     "anchor": {
+      "targets": {
+       "lo": "patt_lo",
+       "hi": "patt_hi"
+      }
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "packed rows; $00 ends the pattern"
+     }
+    }
+   ]
+  },
+  "GoatTracker_V1.x": {
+   "source": "written from the player in (HVSC GoatTracker_Classical_Example.sid), in our own words; the anchors are byte patterns of the player's table reads with every address wildcarded",
+   "init": {
+    "A": 0
+   },
+   "structures": [
+    {
+     "name": "jump_a",
+     "role": "code_table",
+     "anchor": {
+      "find": "B9 ?? ?? 8D ?? ?? BD ?? ?? 4C ?? ?? A9 01",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "low bytes of the command routines"
+     }
+    },
+    {
+     "name": "jump_b",
+     "role": "code_table",
+     "anchor": {
+      "find": "B9 ?? ?? 8D ?? ?? BD ?? ?? 4C ?? ?? B9 ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "fixed",
+      "bytes": 8
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "low bytes of the command routines"
+     }
+    },
+    {
+     "name": "freq_hi",
+     "role": "freq_table",
+     "anchor": {
+      "find": "B9 ?? ?? 9D ?? ?? 9D ?? ?? BD ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "note frequencies, high bytes"
+     }
+    },
+    {
+     "name": "freq_lo",
+     "role": "freq_table",
+     "anchor": {
+      "find": "B9 ?? ?? 9D ?? ?? 9D ?? ?? B9 ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "same",
+      "as": "freq_hi"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "note frequencies, low bytes"
+     }
+    },
+    {
+     "name": "channel_state",
+     "role": "variables",
+     "anchor": {
+      "find": "BD ?? ?? A6 FC 9D ?? ??",
+      "operand": 1
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex"
+     }
+    },
+    {
+     "name": "instruments",
+     "role": "instrument",
+     "anchor": {
+      "find": "B9 ?? ?? 9D ?? ?? B9 ?? ?? 9D ?? ?? B9 ?? ??",
+      "operand": 0,
+      "add": 8
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 8,
+      "format": "hex",
+      "comment": "one instrument"
+     }
+    },
+    {
+     "name": "wave_left",
+     "role": "wave_table",
+     "anchor": {
+      "find": "B9 ?? ?? C9 FF",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "waveform or jump"
+     }
+    },
+    {
+     "name": "wave_right",
+     "role": "wave_table",
+     "anchor": {
+      "find": "B9 ?? ?? F0 0C",
+      "operand": 0
+     },
+     "size": {
+      "rule": "same",
+      "as": "wave_left"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "note or jump position"
+     }
+    },
+    {
+     "name": "song_lo",
+     "role": "song_table",
+     "anchor": {
+      "find": "B9 ?? ?? 9D ?? ?? B9 ?? ?? 9D ?? ?? C8",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "lo"
+     }
+    },
+    {
+     "name": "song_hi",
+     "role": "song_table",
+     "anchor": {
+      "find": "B9 ?? ?? 9D ?? ?? B9 ?? ?? 9D ?? ?? C8",
+      "operand": 2
+     },
+     "size": {
+      "rule": "same",
+      "as": "song_lo"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "hi"
+     }
+    },
+    {
+     "name": "patt_lo",
+     "role": "pattern_table",
+     "anchor": {
+      "find": "B9 ?? ?? 85 FC",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "lo"
+     }
+    },
+    {
+     "name": "patt_hi",
+     "role": "pattern_table",
+     "anchor": {
+      "find": "B9 ?? ?? 85 FD",
+      "operand": 0
+     },
+     "size": {
+      "rule": "same",
+      "as": "patt_lo"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "hi"
+     }
+    },
+    {
+     "name": "orders",
+     "role": "order_list",
+     "anchor": {
+      "targets": {
+       "lo": "song_lo",
+       "hi": "song_hi"
+      }
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "pattern numbers and commands; $FF and the restart position"
+     }
+    },
+    {
+     "name": "patterns",
+     "role": "pattern",
+     "anchor": {
+      "targets": {
+       "lo": "patt_lo",
+       "hi": "patt_hi"
+      }
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "rows of note, instrument and command"
+     }
+    }
+   ]
+  },
+  "Rob_Hubbard": {
+   "source": "written from the player in (HVSC Monty_on_the_Run.sid): tracks of pattern numbers, patterns of note bytes and eight-byte instruments, described in our own words; the anchors are byte patterns of the player's table reads with every address wildcarded",
+   "init": {
+    "A": 0
+   },
+   "structures": [
+    {
+     "name": "frequencies",
+     "role": "freq_table",
+     "anchor": {
+      "find": "B9 ?? ?? 8D ?? ?? B9 ?? ?? AC ?? ?? 99 ?? ?? 9D ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 2,
+      "format": "word",
+      "comment": "note frequencies"
+     }
+    },
+    {
+     "name": "voice_offsets",
+     "role": "constants",
+     "anchor": {
+      "find": "BD ?? ?? 8D ?? ?? A8",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "SID register offset of each voice"
+     }
+    },
+    {
+     "name": "state",
+     "role": "variables",
+     "anchor": {
+      "find": "BD ?? ?? 8D ?? ?? A8",
+      "operand": 1
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex"
+     }
+    },
+    {
+     "name": "songs",
+     "role": "song_table",
+     "anchor": {
+      "find": "BD ?? ?? 99 ?? ?? E8",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 6,
+      "format": "hex",
+      "comment": "one song: the low bytes, then the high bytes, of its three tracks"
+     }
+    },
+    {
+     "name": "patt_lo",
+     "role": "pattern_table",
+     "anchor": {
+      "find": "B9 ?? ?? 85 04",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "lo"
+     }
+    },
+    {
+     "name": "patt_hi",
+     "role": "pattern_table",
+     "anchor": {
+      "find": "B9 ?? ?? 85 05",
+      "operand": 0
+     },
+     "size": {
+      "rule": "same",
+      "as": "patt_lo"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "hi"
+     }
+    },
+    {
+     "name": "tracks",
+     "role": "order_list",
+     "anchor": {
+      "targets": {
+       "records": "songs",
+       "stride": 6,
+       "lo": [
+        0,
+        1,
+        2
+       ],
+       "hi": [
+        3,
+        4,
+        5
+       ]
+      }
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "pattern numbers; $FF restarts the track, $FE ends the music"
+     }
+    },
+    {
+     "name": "patterns",
+     "role": "pattern",
+     "anchor": {
+      "targets": {
+       "lo": "patt_lo",
+       "hi": "patt_hi"
+      }
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "notes: length and flags, then instrument or portamento, then pitch; $FF ends the pattern"
+     }
+    },
+    {
+     "name": "instruments",
+     "role": "instrument",
+     "anchor": {
+      "find": "BD ?? ?? 99 ?? ?? BD ?? ?? 99 ?? ?? BD ?? ?? 99 ?? ?? BD ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 8,
+      "format": "hex",
+      "comment": "pulse width low and high, control, attack/decay, sustain/release, vibrato depth, pulse speed, effect flags"
+     }
+    }
+   ]
+  },
+  "FutureComposer_V1.0": {
+   "source": "written from the player in (HVSC April_Ranking.sid): three tracks of pattern numbers, patterns ended by $FF and eight-byte instruments, described in our own words from what the player's code reads; the anchors are byte patterns of those reads with every address wildcarded",
+   "init": {
+    "A": 0
+   },
+   "structures": [
+    {
+     "name": "freq_lo",
+     "role": "freq_table",
+     "anchor": {
+      "find": "BD ?? ?? 99 ?? ?? BD ?? ?? 99 ?? ?? A6 FF",
+      "operand": 0
+     },
+     "size": {
+      "rule": "fixed",
+      "bytes": 96
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "note frequencies, low bytes"
+     }
+    },
+    {
+     "name": "freq_hi",
+     "role": "freq_table",
+     "anchor": {
+      "find": "BD ?? ?? 99 ?? ?? BD ?? ?? 99 ?? ?? A6 FF",
+      "operand": 2
+     },
+     "size": {
+      "rule": "same",
+      "as": "freq_lo"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "note frequencies, high bytes"
+     }
+    },
+    {
+     "name": "freq_tail",
+     "role": "constants",
+     "anchor": {
+      "find": "BD ?? ?? 99 ?? ?? BD ?? ?? 99 ?? ?? A6 FF",
+      "operand": 2,
+      "add": 96
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "read through the frequency tables with indexes past the last note"
+     }
+    },
+    {
+     "name": "fx_a_lo",
+     "role": "constants",
+     "anchor": {
+      "find": "BD ?? ?? 8D ?? ?? BD ?? ?? 8D ?? ?? BD ?? ?? 8D ?? ?? BD ?? ?? 8D ?? ?? A6 FF",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "lo"
+     }
+    },
+    {
+     "name": "fx_a_hi",
+     "role": "constants",
+     "anchor": {
+      "find": "BD ?? ?? 8D ?? ?? BD ?? ?? 8D ?? ?? BD ?? ?? 8D ?? ?? BD ?? ?? 8D ?? ?? A6 FF",
+      "operand": 2
+     },
+     "size": {
+      "rule": "same",
+      "as": "fx_a_lo"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "hi"
+     }
+    },
+    {
+     "name": "fx_b_lo",
+     "role": "constants",
+     "anchor": {
+      "find": "BD ?? ?? 8D ?? ?? BD ?? ?? 8D ?? ?? BD ?? ?? 8D ?? ?? BD ?? ?? 8D ?? ?? A6 FF",
+      "operand": 4
+     },
+     "size": {
+      "rule": "same",
+      "as": "fx_a_lo"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "lo"
+     }
+    },
+    {
+     "name": "fx_b_hi",
+     "role": "constants",
+     "anchor": {
+      "find": "BD ?? ?? 8D ?? ?? BD ?? ?? 8D ?? ?? BD ?? ?? 8D ?? ?? BD ?? ?? 8D ?? ?? A6 FF",
+      "operand": 6
+     },
+     "size": {
+      "rule": "same",
+      "as": "fx_a_lo"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "hi"
+     }
+    },
+    {
+     "name": "fx_a",
+     "role": "constants",
+     "anchor": {
+      "targets": {
+       "lo": "fx_a_lo",
+       "hi": "fx_a_hi"
+      }
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "a table read through an address the player patches into its code"
+     }
+    },
+    {
+     "name": "fx_b",
+     "role": "constants",
+     "anchor": {
+      "targets": {
+       "lo": "fx_b_lo",
+       "hi": "fx_b_hi"
+      }
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "a table read through an address the player patches into its code"
+     }
+    },
+    {
+     "name": "table_c",
+     "role": "constants",
+     "anchor": {
+      "find": "BD ?? ?? 85 41",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex"
+     }
+    },
+    {
+     "name": "table_d",
+     "role": "constants",
+     "anchor": {
+      "find": "B9 ?? ?? DD ?? ?? 90 03",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex"
+     }
+    },
+    {
+     "name": "track_lo",
+     "role": "song_table",
+     "anchor": {
+      "find": "BD ?? ?? 85 FB",
+      "operand": 0
+     },
+     "size": {
+      "rule": "fixed",
+      "bytes": 3
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "lo"
+     }
+    },
+    {
+     "name": "track_hi",
+     "role": "song_table",
+     "anchor": {
+      "find": "BD ?? ?? 85 FC",
+      "operand": 0
+     },
+     "size": {
+      "rule": "same",
+      "as": "track_lo"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "hi"
+     }
+    },
+    {
+     "name": "patt_ptrs",
+     "role": "pattern_table",
+     "anchor": {
+      "find": "B9 ?? ?? 85 FD",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 2,
+      "format": "address"
+     }
+    },
+    {
+     "name": "setup",
+     "role": "constants",
+     "anchor": {
+      "find": "CD ?? ?? D0 12 BD ?? ?? 85 FB",
+      "operand": 0
+     },
+     "size": {
+      "rule": "fixed",
+      "bytes": 4
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "read when a song starts and at the end of a track"
+     }
+    },
+    {
+     "name": "state",
+     "role": "variables",
+     "anchor": {
+      "find": "CD ?? ?? D0 12 BD ?? ?? 85 FB",
+      "operand": 0,
+      "add": 4
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex"
+     }
+    },
+    {
+     "name": "instruments",
+     "role": "instrument",
+     "anchor": {
+      "find": "BD ?? ?? 48 BD ?? ?? A6 FF",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 8,
+      "format": "hex",
+      "comment": "one instrument"
+     }
+    },
+    {
+     "name": "tracks",
+     "role": "order_list",
+     "anchor": {
+      "targets": {
+       "lo": "track_lo",
+       "hi": "track_hi"
+      }
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "one voice: pattern numbers and commands"
+     }
+    },
+    {
+     "name": "patterns",
+     "role": "pattern",
+     "anchor": {
+      "targets": {
+       "words": "patt_ptrs"
+      }
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "notes and commands; $FF ends the pattern"
+     }
+    }
+   ]
+  },
+  "DMC_V4.x": {
+   "source": "written from the player in (HVSC Accordion.sid): eight-byte song records, tracks of sector numbers, sectors found through a low and a high pointer column, and eleven-byte instruments, described in our own words from what the player's code reads; the anchors are byte patterns of those reads with every address wildcarded",
+   "init": {
+    "A": 0
+   },
+   "structures": [
+    {
+     "name": "channel_flags",
+     "role": "variables",
+     "anchor": {
+      "find": "BD ?? ?? F0 10 AD ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "fixed",
+      "bytes": 13
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex"
+     }
+    },
+    {
+     "name": "freq_lo",
+     "role": "freq_table",
+     "anchor": {
+      "find": "A8 B9 ?? ?? 9D ?? ?? B9 ?? ?? 9D ?? ?? FE ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "fixed",
+      "bytes": 96
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "note frequencies, low bytes"
+     }
+    },
+    {
+     "name": "freq_hi",
+     "role": "freq_table",
+     "anchor": {
+      "find": "A8 B9 ?? ?? 9D ?? ?? B9 ?? ?? 9D ?? ?? FE ?? ??",
+      "operand": 2
+     },
+     "size": {
+      "rule": "same",
+      "as": "freq_lo"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "note frequencies, high bytes"
+     }
+    },
+    {
+     "name": "track_state",
+     "role": "variables",
+     "anchor": {
+      "find": "B9 ?? ?? 9D ?? ?? B9 ?? ?? 9D ?? ?? C8",
+      "operand": 1
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex"
+     }
+    },
+    {
+     "name": "voice_offsets",
+     "role": "constants",
+     "anchor": {
+      "find": "BC ?? ?? A9 08",
+      "operand": 0
+     },
+     "size": {
+      "rule": "fixed",
+      "bytes": 3
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "SID register offset of each voice"
+     }
+    },
+    {
+     "name": "filter_on",
+     "role": "constants",
+     "anchor": {
+      "find": "1D ?? ?? 8D ?? ?? B9 ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "fixed",
+      "bytes": 3
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "filter routing bit of each voice"
+     }
+    },
+    {
+     "name": "filter_off",
+     "role": "constants",
+     "anchor": {
+      "find": "3D ?? ?? 8D ?? ?? BC ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "fixed",
+      "bytes": 3
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "mask that clears each voice's bit"
+     }
+    },
+    {
+     "name": "state",
+     "role": "variables",
+     "anchor": {
+      "find": "B9 ?? ?? 8D ?? ?? B9 ?? ?? 8D ?? ?? 8D ?? ??",
+      "operand": 1
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex"
+     }
+    },
+    {
+     "name": "note_table",
+     "role": "constants",
+     "anchor": {
+      "find": "B9 ?? ?? 18 9D ?? ??",
+      "operand": 0,
+      "add": 6
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "one value per note"
+     }
+    },
+    {
+     "name": "instruments",
+     "role": "instrument",
+     "anchor": {
+      "find": "B9 ?? ?? 48 B9 ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 11,
+      "format": "hex",
+      "comment": "one instrument"
+     }
+    },
+    {
+     "name": "wave_left",
+     "role": "wave_table",
+     "anchor": {
+      "find": "4C ?? ?? BC ?? ?? B9 ?? ?? C9 90",
+      "operand": 2
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "waveform, or a command from $90 up"
+     }
+    },
+    {
+     "name": "wave_right",
+     "role": "wave_table",
+     "anchor": {
+      "find": "B9 ?? ?? 18 7D ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "the value that goes with each wave table step"
+     }
+    },
+    {
+     "name": "filters",
+     "role": "filter_table",
+     "anchor": {
+      "find": "B9 ?? ?? 48 29 F0 8D ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex"
+     }
+    },
+    {
+     "name": "songs",
+     "role": "song_table",
+     "anchor": {
+      "find": "B9 ?? ?? 9D ?? ?? B9 ?? ?? 9D ?? ?? C8",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 8,
+      "format": "hex",
+      "comment": "one song: its three track addresses and two tempo bytes"
+     }
+    },
+    {
+     "name": "sector_lo",
+     "role": "pattern_table",
+     "anchor": {
+      "find": "B9 ?? ?? 85 F8",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "lo"
+     }
+    },
+    {
+     "name": "sector_hi",
+     "role": "pattern_table",
+     "anchor": {
+      "find": "B9 ?? ?? 85 F9",
+      "operand": 0
+     },
+     "size": {
+      "rule": "same",
+      "as": "sector_lo"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "hi"
+     }
+    },
+    {
+     "name": "sectors",
+     "role": "pattern",
+     "anchor": {
+      "targets": {
+       "lo": "sector_lo",
+       "hi": "sector_hi"
+      }
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "notes and commands; $7F ends the sector"
+     }
+    },
+    {
+     "name": "tracks",
+     "role": "order_list",
+     "anchor": {
+      "targets": {
+       "records": "songs",
+       "stride": 8,
+       "lo": [
+        0,
+        2,
+        4
+       ],
+       "hi": [
+        1,
+        3,
+        5
+       ]
+      }
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "sector numbers and commands; $FF restarts the track"
+     }
+    }
+   ]
+  },
+  "JCH_NewPlayer": {
+   "source": "written from the player in (HVSC Araber-Anna.sid, NewPlayer 20): eight-byte song records, three tracks of sequence numbers, sequences found through a low and a high pointer column, eight-byte instruments and four-byte pulse and filter steps, described in our own words from what the player's code reads; the anchors are byte patterns of those reads with every address wildcarded",
+   "init": {
+    "A": 0
+   },
+   "structures": [
+    {
+     "name": "channel_flags",
+     "role": "variables",
+     "anchor": {
+      "find": "BD ?? ?? D0 03 4C ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "fixed",
+      "bytes": 3
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "one byte per voice: zero skips it"
+     }
+    },
+    {
+     "name": "play_flag",
+     "role": "variables",
+     "anchor": {
+      "find": "AD ?? ?? F0 2B",
+      "operand": 0
+     },
+     "size": {
+      "rule": "fixed",
+      "bytes": 1
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex"
+     }
+    },
+    {
+     "name": "frequencies",
+     "role": "freq_table",
+     "anchor": {
+      "find": "B9 ?? ?? 18 7D ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "fixed",
+      "bytes": 192
+     },
+     "row": {
+      "bytes": 2,
+      "format": "word",
+      "comment": "note frequencies"
+     }
+    },
+    {
+     "name": "track_state",
+     "role": "variables",
+     "anchor": {
+      "find": "B9 ?? ?? 9D ?? ?? 9D ?? ?? B9 ?? ??",
+      "operand": 1
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex"
+     }
+    },
+    {
+     "name": "filter_on",
+     "role": "constants",
+     "anchor": {
+      "find": "1D ?? ?? 0D ?? ?? D0 07",
+      "operand": 0
+     },
+     "size": {
+      "rule": "fixed",
+      "bytes": 3
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "filter routing bit of each voice"
+     }
+    },
+    {
+     "name": "filter_off",
+     "role": "constants",
+     "anchor": {
+      "find": "3D ?? ?? 8D ?? ?? 8D ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "fixed",
+      "bytes": 3
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "mask that clears each voice's bit"
+     }
+    },
+    {
+     "name": "voice_offsets",
+     "role": "constants",
+     "anchor": {
+      "find": "BC ?? ?? A9 0F",
+      "operand": 0
+     },
+     "size": {
+      "rule": "fixed",
+      "bytes": 3
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "SID register offset of each voice"
+     }
+    },
+    {
+     "name": "voice_detune",
+     "role": "constants",
+     "anchor": {
+      "find": "7D ?? ?? 9D ?? ?? B9 ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "fixed",
+      "bytes": 3
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "added to the low byte of each voice's frequency"
+     }
+    },
+    {
+     "name": "state",
+     "role": "variables",
+     "anchor": {
+      "find": "B9 ?? ?? 8D ?? ?? CE ?? ??",
+      "operand": 1
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex"
+     }
+    },
+    {
+     "name": "songs",
+     "role": "song_table",
+     "anchor": {
+      "find": "B9 ?? ?? 9D ?? ?? 9D ?? ?? B9 ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 8,
+      "format": "hex",
+      "comment": "one song: its three track addresses, its tempo and a spare byte"
+     }
+    },
+    {
+     "name": "wave_left",
+     "role": "wave_table",
+     "anchor": {
+      "find": "B9 ?? ?? 30 1B",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "first byte of each wave table step"
+     }
+    },
+    {
+     "name": "wave_right",
+     "role": "wave_table",
+     "anchor": {
+      "find": "B9 ?? ?? 9D ?? ?? DE ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "second byte of each wave table step"
+     }
+    },
+    {
+     "name": "filters",
+     "role": "filter_table",
+     "anchor": {
+      "find": "B9 ?? ?? C9 FF F0 03 8D ?? ?? AC ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 4,
+      "format": "hex",
+      "comment": "one filter step"
+     }
+    },
+    {
+     "name": "pulses",
+     "role": "pulse_table",
+     "anchor": {
+      "find": "B9 ?? ?? 48 29 7F",
+      "operand": 0,
+      "add": -1
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 4,
+      "format": "hex",
+      "comment": "one pulse step"
+     }
+    },
+    {
+     "name": "instruments",
+     "role": "instrument",
+     "anchor": {
+      "find": "B9 ?? ?? BC ?? ?? 99 ?? ??",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 8,
+      "format": "hex",
+      "comment": "one instrument"
+     }
+    },
+    {
+     "name": "seq_lo",
+     "role": "pattern_table",
+     "anchor": {
+      "find": "B9 ?? ?? 85 FB",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "lo"
+     }
+    },
+    {
+     "name": "seq_hi",
+     "role": "pattern_table",
+     "anchor": {
+      "find": "B9 ?? ?? 85 FC",
+      "operand": 0
+     },
+     "size": {
+      "rule": "same",
+      "as": "seq_lo"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "hi"
+     }
+    },
+    {
+     "name": "sequences",
+     "role": "pattern",
+     "anchor": {
+      "targets": {
+       "lo": "seq_lo",
+       "hi": "seq_hi"
+      }
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "notes and commands; $7F ends the sequence"
+     }
+    },
+    {
+     "name": "tracks",
+     "role": "order_list",
+     "anchor": {
+      "targets": {
+       "records": "songs",
+       "stride": 8,
+       "lo": [
+        0,
+        2,
+        4
+       ],
+       "hi": [
+        1,
+        3,
+        5
+       ]
+      }
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "sequence numbers and transposes; $FF ends the track"
+     }
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,5874 @@
+{
+ "space": "c64",
+ "region": "sid",
+ "records": [
+  {
+   "key": "D400",
+   "space": "c64",
+   "addr": "$D400",
+   "symbol": "FRELO1",
+   "name": "Voice 1 frequency low",
+   "group": "sid",
+   "subgroup": "voice1",
+   "keywords": [
+    "sid",
+    "voice 1",
+    "frequency",
+    "pitch",
+    "ghost registers",
+    "write-only",
+    "53248+",
+    "54272"
+   ],
+   "summary": "Voice 1 frequency, low byte; with $D401 forms the 16-bit oscillator increment. SID is write-only.",
+   "access": {
+    "read": "write-only (reads return bus/undefined data)",
+    "write": "frequency bits 0-7"
+   },
+   "usage": [
+    "Fout = Fn * Fclk / 2^24: PAL Fn*0.058725 Hz (985248), NTSC Fn*0.060959 Hz (1022727).",
+    "Note tables are 96 entries (8 octaves) as separate lo and hi byte arrays; code writes both indexed with a voice offset (X=0/7/14).",
+    "Formant speech synth: F1/F2/F3 pitch via FreqTabLo/Hi lookups into $D400/$D401, $D407/8, $D40E/F; value 0 = 0 Hz.",
+    "Vibrato: step = (freq(note+1) - freq(note)) >> depth, added 0-3 times per frame by a triangle from frame AND 7 (0,1,2,3,3,2,1,0).",
+    "Portamento: signed per-frame add of a step (bit 0 direction, bits 1-6 amount) to a saved 16-bit frequency; both bytes rewritten.",
+    "Arpeggio: semitone offsets from the base note (0,3,7 minor; or note/note+12 on alternate frames) with lo/hi rewritten every tick.",
+    "Hard restart writes $00 to $D400-$D406 about 2 frames before the next note's attack so the 6581 ADSR restarts cleanly."
+   ],
+   "gotchas": [
+    {
+     "text": "Write-only: vibrato/pitch bend and gate changes need a RAM mirror (ghost registers) holding the current value.",
+     "when": [
+      "read",
+      "rmw"
+     ]
+    },
+    {
+     "text": "Reset routines: KERNAL IOINIT does not clear SID; zero $D400-$D417 manually.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "SID repeats every 32 bytes through $D400-$D7FF; avoid the images.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "Players keep ghost copies of all registers and dump them to SID at the end of the frame (tight write timing, sharpest sound).",
+    "Copy $D400-$D419 to ghost RAM after the player runs so effects (spectrometer, VU meter) can read notes and sustain."
+   ],
+   "scene": [
+    "Music IRQ wrapper sets $01=$30 (all RAM) while the player runs, copies SID regs to ghost RAM, restores $01; also lets the player live under ROM.",
+    "Menu return clears $D400-$D41B with LDX #$1B / STA $D400,X / DEX / BPL."
+   ],
+   "timing": [
+    {
+     "text": "C-0: $010C with NTSC clock (6567R8, 1022727 Hz), $0116 with PAL clock; 6567R56A (64 cycles/line) is slightly off. A4 NTSC = $1C32.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "chip_diff": [
+    "Note tables are clock dependent: separate PAL and NTSC lo/hi tables, e.g. TinyMidi's is PAL-tuned."
+   ],
+   "re_signals": [
+    "Tables of 96 lo/hi bytes starting $0116/$010C = SID note table",
+    "(ptr),Y bytes through ASL/BCC bitmask chain storing to $D402,$D403,$D406,$D405,$D400,$D401,$D404 with X=0/7/14 = delta-encoded SID sfx player",
+    "Copy loop $D400-$D418 from a RAM buffer (X from $18 down) in an IRQ = ghost-register player",
+    "Lo-byte table starting $16,$27,$38,$4B,$5E,$73 next to a hi table starting $01: PAL note table (C-0 = $0116).",
+    "Note table indexed by pitch*2 (interleaved lo/hi words) is the other common layout besides split lo/hi arrays."
+   ],
+   "related": [
+    {
+     "addr": "$D401",
+     "why": "frequency high byte"
+    },
+    {
+     "addr": "$D400-D418",
+     "why": "SID register overview"
+    },
+    {
+     "addr": "$D404",
+     "why": "control/gate"
+    },
+    {
+     "addr": "$D400-D401",
+     "why": "16-bit frequency pair"
+    }
+   ],
+   "topics": [
+    "sid-registers",
+    "sid-music-players",
+    "note-frequency-tables",
+    "sid-sound-effects",
+    "sid-hard-restart"
+   ],
+   "part_of": "D400-D401",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "FREQ1LO",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "banking-01/read-write-only-sid-registers-from-a-ram-copy",
+    "chip-revisions/detect-sid-6581-vs-8580-via-voice-3-oscillator",
+    "note-frequency-tables/note-index-to-sid-frequency-via-split-lo-hi-tables",
+    "sid-music-players/play-tune-then-mirror-sid-registers-to-shadow-copy",
+    "sid-music-players/portamento-add-or-subtract-a-16-bit-step-each-frame",
+    "sid-music-players/reading-a-pattern-note-length-byte-flags-and-pitch-to-freque",
+    "sid-music-players/tiny-three-voice-tick-player-with-sequence-jumps",
+    "sid-music-players/two-step-octave-arpeggio-on-odd-and-even-frames",
+    "sid-music-players/vibrato-by-adding-a-shrinking-pitch-difference-a-varying-num",
+    "sid-registers/clear-sid-and-play-a-single-note",
+    "sid-sound-effects/per-voice-effect-countdown-with-frequency-sweep",
+    "sid-sound-effects/sid-init-and-a-one-voice-triangle-tick-effect"
+   ]
+  },
+  {
+   "key": "D400-D401",
+   "space": "c64",
+   "addr": "$D400",
+   "end": "$D401",
+   "name": "SID voice 1 frequency (16-bit)",
+   "group": "sid",
+   "subgroup": "voice1",
+   "keywords": [
+    "FRELO1",
+    "FREHI1",
+    "voice 1 pitch",
+    "note frequency",
+    "oscillator frequency",
+    "54272",
+    "54273"
+   ],
+   "summary": "16-bit oscillator frequency of voice 1, $D400 low byte, $D401 high byte; write-only.",
+   "access": {
+    "read": "not readable (write-only; returns bus noise)",
+    "write": "Fn = lo + 256*hi; Hz = Fn * clock / 16777216"
+   },
+   "values": [
+    {
+     "value": "Hz per unit",
+     "meaning": "PAL (985248 Hz) 0.058725; NTSC (1022727 Hz) 0.060959"
+    },
+    {
+     "value": "$1D45",
+     "meaning": "A-4 440 Hz on PAL"
+    },
+    {
+     "value": "$1C32",
+     "meaning": "A-4 440 Hz on NTSC (some tables $1C31)"
+    },
+    {
+     "value": "$0116 / $010C",
+     "meaning": "C-0 on PAL / NTSC: first entry of the usual 96-note table"
+    },
+    {
+     "value": "$FD2E-$FD2F",
+     "meaning": "B-7 on NTSC, top of the 8-octave table"
+    },
+    {
+     "value": "$4000",
+     "meaning": "wave counter +4 per cycle: 8-bit counter part wraps every 64 cycles; base rate of PWM sample players"
+    }
+   ],
+   "usage": [
+    "Players index separate 96-byte lo/hi note tables (index = octave*12 + semitone) and write $D400,X / $D401,X with X = 0/7/14 voice offset.",
+    "Linear in Hz and fine-grained, so portamento, vibrato and pitch bend are done by adding deltas each frame.",
+    "Vibrato/siren in BASIC examples: add voice 3 output $D41B to this voice's frequency each loop.",
+    "Vibrato: step = (freq(note+1) - freq(note)) >> depth, added 0-3 times per frame from triangle (frame AND 7, EOR #7 fold: 0,1,2,3,3,2,1,0).",
+    "Portamento: per-frame signed add of a step (bit 0 direction, bits 1-6 amount) to a saved 16-bit frequency, then both bytes written.",
+    "Arpeggio: semitone offsets from base note (0,3,7 = minor) or note/note+12 on alternate frames; lo/hi rewritten every tick.",
+    "Hard restart: players write $00 to $D400-$D406 of a voice about 2 frames before the next note's attack."
+   ],
+   "gotchas": [
+    {
+     "text": "Write-only: vibrato/bend code must keep a RAM copy (ghost register) and add to that, not read the SID back.",
+     "when": [
+      "read",
+      "rmw"
+     ]
+    },
+    {
+     "text": "A table built for one clock is off on the other: NTSC tables play slightly flat on PAL; PAL tables sharp on NTSC.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "PAL B-7 would exceed $FFFF, so PAL tables cannot fully cover octave 7.",
+     "when": [
+      "write",
+      "pal"
+     ]
+    },
+    {
+     "text": "Kernal init only writes 0 to $D418 (IOINIT, $FDC4); a software reset leaves the other SID registers as they were, so programs clear $D400-$D418 themselves.",
+     "when": []
+    },
+    {
+     "text": "Frequency 0 gives silence even with gate on and volume up.",
+     "when": [
+      "write",
+      "value:$00"
+     ]
+    }
+   ],
+   "tips": [
+    "Ghost registers: player writes into a RAM image and the IRQ copies it to $D400-$D418 in one tight loop, for sharp timing and readable state (e.g. visualisers).",
+    "Octave step = halving or doubling Fn, so one top-octave table plus LSR/ROR can generate the rest.",
+    "Waveform resolution is the full 12 bits only for Fn < 4096; it falls towards 8 bits near $FFFF as the accumulator takes big strides.",
+    "Rapid frequency rewrites within a cycle of the wave reshape the waveform itself, since the output is read from the accumulator."
+   ],
+   "scene": [
+    "Formant/speech synths drive $D400/$D401, $D407/$D408, $D40E/$D40F from 256-entry lo/hi lookup tables per formant value.",
+    "Laser effect: high frequency swept down by DEC $D401 each frame with fast decay.",
+    "Skydive: DEC the high byte every second frame down to 0, a long slow slide to silence; only the high byte is touched.",
+    "Drums: fast downward slide on the high byte with fast decay; bass drum noise ($80) on the first frame only, hi-hats keep noise.",
+    "PWM digi: voice 1 at $4000 with Test-bit resets times the pulse width per sample, so the SID does the duty-cycle timing."
+   ],
+   "re_signals": [
+    "LDA lo_table,Y / STA $D400,X / LDA hi_table,Y / STA $D401,X with X in {0,7,14}: music or sfx player note set.",
+    "Two adjacent 96-byte tables starting $16,$01 (PAL) or $0C,$01 (NTSC) lo/hi: note frequency table; tells you the target clock.",
+    "LDX #$18 / LDA mirror,X / STA $D400,X / DEX / BPL: ghost-register dump of a player.",
+    "LDX #$1B or #$18 / STA $D400,X / DEX / BPL with A=0: SID clear.",
+    "AND #7 / (EOR #7) on a frame counter, then a loop adding a shifted note-gap to a saved frequency: vibrato."
+   ],
+   "related": [
+    {
+     "addr": "$D400",
+     "why": "low byte detail"
+    },
+    {
+     "addr": "$D401",
+     "why": "high byte detail"
+    },
+    {
+     "addr": "$D404",
+     "why": "voice 1 control: waveform and gate"
+    },
+    {
+     "addr": "$D407",
+     "why": "voice 2 frequency (+7)"
+    },
+    {
+     "addr": "$D40E-$D40F",
+     "why": "voice 3 frequency (+14)"
+    },
+    {
+     "addr": "$D41B",
+     "why": "voice 3 oscillator output as LFO"
+    },
+    {
+     "addr": "$DE00",
+     "why": "common address of a second SID on /IO1, same layout"
+    }
+   ],
+   "topics": [
+    "sid-registers",
+    "note-frequency-tables",
+    "sid-music-players",
+    "sid-sound-effects",
+    "pal-ntsc",
+    "digi-samples"
+   ],
+   "model_notes": [
+    "PAL B-7 overflow: 3951 Hz / 0.058725 = 67280 > 65535; derived from the PAL factor in the notes.",
+    "Reads of write-only SID registers return the last value on the data bus, not the register."
+   ],
+   "timing": [
+    {
+     "text": "Oscillator is a 24-bit phase accumulator adding Fn every phi2 cycle; its top 12 bits feed the waveform generators.",
+     "when": []
+    }
+   ],
+   "members": [
+    "D400",
+    "D401"
+   ],
+   "part_of": "D400-D418"
+  },
+  {
+   "key": "D400-D418",
+   "space": "c64",
+   "addr": "$D400",
+   "end": "$D418",
+   "name": "SID registers",
+   "group": "sid",
+   "subgroup": "overview",
+   "keywords": [
+    "sid",
+    "voice layout",
+    "7 bytes"
+   ],
+   "summary": "SID register block: three 7-byte voices then filter and volume registers.",
+   "usage": [
+    "Per voice at $D400, $D407, $D40E: freq lo/hi, pulse width lo/hi (12 bit), control, AD, SR."
+   ],
+   "related": [
+    {
+     "addr": "$D407-D414",
+     "why": "voices 2 and 3"
+    },
+    {
+     "addr": "$D400",
+     "why": "voice 1 frequency low"
+    }
+   ],
+   "topics": [
+    "sid-registers"
+   ],
+   "members": [
+    "D400-D401",
+    "D402-D403",
+    "D404",
+    "D405-D406",
+    "D407-D414",
+    "D415-D418"
+   ],
+   "part_of": "D400-D41C"
+  },
+  {
+   "key": "D400-D41C",
+   "space": "c64",
+   "addr": "$D400",
+   "end": "$D41C",
+   "name": "Sound Interface Device (SID) registers",
+   "group": "sid",
+   "subgroup": "register-block",
+   "keywords": [
+    "sid",
+    "6581",
+    "8580",
+    "sound",
+    "voice",
+    "register map",
+    "ghost registers",
+    "sid mirror",
+    "sid clear",
+    "54272"
+   ],
+   "summary": "29 SID registers: 3 voices x 7 regs ($D400/$D407/$D40E), filter+volume $D415-$D418, read-only $D419-$D41C; mirrored every $20 to $D7FF.",
+   "access": {
+    "read": "Only $D419-$D41C (paddles, OSC3, ENV3) are readable; reads of $D400-$D418 return no register contents.",
+    "write": "$D400-$D418 write-only; writes to $D419-$D41C and unused $1D-$1F are ignored."
+   },
+   "values": [
+    {
+     "value": "+$00/$01",
+     "meaning": "voice freq lo/hi (16-bit)"
+    },
+    {
+     "value": "+$02/$03",
+     "meaning": "voice pulse width lo/hi (12-bit)"
+    },
+    {
+     "value": "+$04",
+     "meaning": "voice control: waveform, test, ring, sync, gate"
+    },
+    {
+     "value": "+$05/$06",
+     "meaning": "voice attack/decay, sustain/release"
+    },
+    {
+     "value": "voice base",
+     "meaning": "voice 1 $D400, voice 2 $D407, voice 3 $D40E (X = 0/7/14 offset)"
+    },
+    {
+     "value": "$D415-$D418",
+     "meaning": "filter cutoff lo/hi, resonance/routing, mode/volume"
+    },
+    {
+     "value": "$D419-$D41C",
+     "meaning": "POTX, POTY, OSC3 output, ENV3 output (read-only)"
+    }
+   ],
+   "mirrors": "SID decodes only 5 address lines: whole block repeats every $20 bytes through $D400-$D7FF. A C128 in C64 mode answers only in $D400-$D4FF; use $D400-$D41C.",
+   "usage": [
+    "Init: zero $D400-$D418 (LDX #$18 / STA $D400,X / DEX / BPL), then $0F to $D418 for full volume.",
+    "Some code clears $D400-$D41B (LDX #$1B); the extra writes hit read-only regs and are harmless.",
+    "Note sequence: volume $D418, freq, ADSR, then waveform with gate bit set in control reg.",
+    "Music player tick: writes freq/control of all three voices each frame from precomputed per-voice data; gate off on a note's last tick.",
+    "Frame-based sfx player writes regs directly per tick from data streams; first byte 0 marks voice finished; init zeroes freq, PW, control, AD, SR."
+   ],
+   "gotchas": [
+    {
+     "text": "Release needs gate cleared with the waveform bit still set; clearing the waveform too cuts the sound dead.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Frequency 0 silences a voice (oscillator stops); volume 0 in $D418 silences all three voices.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Write-only regs cannot be read back for state: players or visualisers keep a RAM copy (ghost/shadow regs).",
+     "when": [
+      "read",
+      "rmw"
+     ]
+    },
+    {
+     "text": "Tune data at $D000-$DFFF: hidden under I/O with $01=$35; with $01=$30 the player's SID writes land in RAM and corrupt data at $D400-$D418.",
+     "when": [
+      "write",
+      "rom_banked_out"
+     ]
+    },
+    {
+     "text": "6581 DC offset shifts with waveform and filter settings, causing audible clicks.",
+     "when": [
+      "chip:6581"
+     ]
+    },
+    {
+     "text": "Combined waveform bits behave differently from chip to chip and from the old spec sheet; code relying on them is chip-specific.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Ghost registers: run the player with $01=$30 so its SID writes go to a RAM mirror, restore $01, copy 25 bytes to $D400-$D418.",
+    "Sfx using 1 or 2 free voices: put sync/ring-mod bits only in the 2nd stream, since that stream is dropped when only one voice is free."
+   ],
+   "scene": [
+    "Spectrum/VU displays read player output from a ghost copy of the regs, not the chip.",
+    "Note tables often hold only the top octave (12 x 16-bit); lower octaves come from shifting right once per octave.",
+    "Some games coded to an inaccurate early SID spec play out of tune or with muffled filters on real chips."
+   ],
+   "chip_diff": [
+    "6581: 12V Vdd, 470pF filter caps, darker filter, large DC offset (enables $D418 volume-click digis).",
+    "8580: 9V, 22nF caps, brighter filter, minimal DC offset (volume digis nearly silent).",
+    "Early C64 boards fitted 2200pF filter caps (muffled), changed to 470pF; the 8580 narrow-board 64C uses 22nF."
+   ],
+   "re_signals": [
+    "STA $D400,X with X stepping 0/7/14 = per-voice routine.",
+    "Countdown loop from #$18 (or #$1B) storing 0 to $D400,X = SID reset/silence.",
+    "(ptr),Y reads under an ASL/BCC bitmask chain storing to $D402,$D403,$D406,$D405,$D400,$D401,$D404 = delta-encoded sfx player.",
+    "LDA #$30/STA $01, JSR play, restore $01, copy 25 bytes RAM->$D400 = ghost-register playback of tune under I/O.",
+    "Writes to $D420-$D7FF are SID mirror accesses (sometimes used to obfuscate).",
+    "Pitch is linear with no built-in note table, so any lo/hi table feeding the freq regs is the program's own equal-tempered note table."
+   ],
+   "related": [
+    {
+     "addr": "$D404",
+     "why": "voice 1 control: waveform and gate"
+    },
+    {
+     "addr": "$D418",
+     "why": "master volume and filter mode"
+    },
+    {
+     "addr": "$D41D",
+     "why": "start of unused $1D-$1F slots"
+    },
+    {
+     "addr": "$0001",
+     "why": "I/O banking decides whether writes reach the chip or RAM"
+    },
+    {
+     "addr": "$DE00",
+     "why": "second SID wired to /IO1 (cartridge pin 7); mirrors this layout"
+    }
+   ],
+   "topics": [
+    "sid-registers",
+    "sid-music-players",
+    "sid-sound-effects",
+    "sid-hard-restart",
+    "sid-filters",
+    "ram-under-rom"
+   ],
+   "model_notes": [
+    "Reading a write-only SID reg returns the last value written to any SID register, decaying toward 0 over time (bus latch); not usable as storage.",
+    "Mirror writes outside $D400-$D41F: $D420-$D7FF hit the same chip; dual-SID setups often occupy $D420 or $D500 instead."
+   ],
+   "members": [
+    "D400-D418",
+    "D419-D41C"
+   ],
+   "part_of": "D000-DFFF"
+  },
+  {
+   "key": "D401",
+   "space": "c64",
+   "addr": "$D401",
+   "symbol": "FREHI1",
+   "name": "Voice 1 frequency high",
+   "group": "sid",
+   "subgroup": "voice1",
+   "keywords": [
+    "sid",
+    "voice 1",
+    "frequency high",
+    "pitch",
+    "drum",
+    "54273"
+   ],
+   "summary": "Voice 1 frequency, high byte; writing only this register gives coarse pitch (steps of 256).",
+   "access": {
+    "read": "write-only",
+    "write": "frequency bits 8-15"
+   },
+   "usage": [
+    "16-bit value HI*256+LO; lowest octave of a note table is ~$010C and each octave doubles it (halve per octave step).",
+    "Typical player: read note table, write freq lo/hi, then gate with waveform.",
+    "$40 here (Fn $4000) advances the wave counter 4 per cycle, one 8-bit sweep per 64 cycles: base rate of PWM sample players.",
+    "Note table high bytes run from $01 in the lowest octave to about $F8 (PAL, A#-7) or $FD (NTSC, B-7) at the top."
+   ],
+   "tips": [
+    "Cheap drums: write only $D401 per frame with a waveform for fast-falling pitch (kick/snare/hihat on one voice).",
+    "Laser SFX: high freq swept down by DEC $D401 each frame with fast decay; kick = noise burst, then triangle at low frequency after 1-2 frames."
+   ],
+   "scene": [
+    "Voice 1 as a drum track writing only freq hi is a classic cheap percussion trick.",
+    "Voice 3 oscillator ($D41B) can be added to this register as an LFO for vibrato (PEEK/2) or siren (*3.5), with voice 3 muted via $D418 bit 7.",
+    "Skydive: DEC the high byte every second frame down to 0, a long slow slide to silence without 16-bit maths.",
+    "Drums: noise on the first frame, then the instrument waveform while the high byte is decremented each frame (fast pitch drop)."
+   ],
+   "re_signals": [
+    "DEC $D401 or STA $D401 alone per frame with no $D400 write = pitch-drop percussion or laser effect"
+   ],
+   "related": [
+    {
+     "addr": "$D400",
+     "why": "low byte"
+    },
+    {
+     "addr": "$D41B",
+     "why": "voice 3 oscillator output used as LFO"
+    },
+    {
+     "addr": "$D418",
+     "why": "bit 7 mutes voice 3"
+    }
+   ],
+   "topics": [
+    "sid-music-players",
+    "sid-sound-effects",
+    "note-frequency-tables",
+    "digi-samples"
+   ],
+   "part_of": "D400-D401",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "FREQ1HI",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "note-frequency-tables/note-index-to-sid-frequency-via-split-lo-hi-tables",
+    "sid-music-players/drum-effect-noise-on-first-frame-then-a-fast-frequency-drop",
+    "sid-music-players/portamento-add-or-subtract-a-16-bit-step-each-frame",
+    "sid-music-players/reading-a-pattern-note-length-byte-flags-and-pitch-to-freque",
+    "sid-music-players/tiny-three-voice-tick-player-with-sequence-jumps",
+    "sid-music-players/two-step-octave-arpeggio-on-odd-and-even-frames",
+    "sid-music-players/vibrato-by-adding-a-shrinking-pitch-difference-a-varying-num",
+    "sid-registers/clear-sid-and-play-a-single-note",
+    "sid-sound-effects/bit-flagged-sid-register-stream",
+    "sid-sound-effects/per-voice-effect-countdown-with-frequency-sweep"
+   ]
+  },
+  {
+   "key": "D402",
+   "space": "c64",
+   "addr": "$D402",
+   "symbol": "PWLO1",
+   "name": "Voice 1 pulse width low",
+   "group": "sid",
+   "subgroup": "voice1",
+   "keywords": [
+    "pulse width low",
+    "pwm",
+    "nybble swap",
+    "54274"
+   ],
+   "summary": "Voice 1 pulse width, low byte (PW bits 0-7); $D403 holds bits 8-11.",
+   "access": {
+    "write": "PW bits 0-7; write-only"
+   },
+   "usage": [
+    "PW is a 12-bit compare against the top 12 bits of the 24-bit phase accumulator; the pulse edge comes when the counter reaches PW, so PW also works as a timer.",
+    "Music drivers write PW lo every frame from a running value kept in the instrument table, so the sweep state belongs to the instrument, not the voice."
+   ],
+   "gotchas": [
+    {
+     "text": "Some sources label bytes as HIGH PULSE ($D402) / LOW PULSE ($D403); that is swapped, $D402 is the low byte.",
+     "when": []
+    },
+    {
+     "text": "Driver pulse-speed byte often does double duty: bits 0-4 = frames between steps, bits 5-7 (AND #$E0) = step added to PW lo.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Compact one-byte PW: store value with nybbles swapped and STA to both $D402,x and $D403,x; the stray bits in the unused high nibble are harmless.",
+    "Ping-pong sweep stored in one byte per step, with direction markers 1 (forward) and $FD (backward)."
+   ],
+   "scene": [
+    "Driller instrument record (8 bytes): +0 pulse lo/hi nybbles, +1 waveform/gate, +2 AD, +3 SR, +4 PW sweep speed, +5 arpeggio, +6 start control ($80 noise, $40 pulse), +7 flags; sweep range PW hi $08-$0E.",
+    "Typical PWM params: initial width, speed, low limit, high limit; reverse at limits.",
+    "Stock-SID 8-bit digi: $D403=0, sample to $D402, then test bit on/off in $D404; at freq $4000 the counter climbs 4/cycle, so the edge comes sample/4 cycles after reset.",
+    "Test-bit reset every sample removes the ~4 kHz carrier limit of plain PW modulation: the SID times the duty cycle, the CPU only paces the loop.",
+    "~7.5-bit variant: write the sample to PW lo of all three voices, each slightly larger, so carries from the low bits make voices end one cycle apart.",
+    "CPU-timed PW modulation (~7 bits at ~16 kHz) needs SuperCPU speed; the test-bit method works on a stock machine. 8-bit volume DAC does not exist, hence PWM.",
+    "Hubbard-style 8-byte instrument: PW lo, PW hi, control, AD, SR, vibrato depth, pulse speed, fx flags; table offset = instrument*8.",
+    "Instrument PW sweep changed in place: up by step until PW hi nybble hits $0E, then down to $08 (range $0800-$0EFF), one step every delay frames."
+   ],
+   "timing": [
+    {
+     "text": "Test-bit PWM loop: 64 cycles for a full 8-bit PW span at freq $4000, plus 4 for STA/STX $D404 = ~68 cycles per sample, roughly 15 kHz replay.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "LDA pw,Y / STA $D402,X / STA $D403,X pair = nybble-swapped 8-bit pulse packing",
+    "MIDI/sound-editor code writes patch PW, waveform|1, AD, SR plus a $D4xx RAM mirror",
+    "Tight loop: load sample, STA $D402, then $49 and $41 to $D404 (often STA/STX preloaded), freq hi $40, $D403=0 = test-bit PWM digi player."
+   ],
+   "related": [
+    {
+     "addr": "$D402-D403",
+     "why": "12-bit pulse width semantics"
+    },
+    {
+     "addr": "$D403",
+     "why": "high nibble"
+    },
+    {
+     "addr": "$D404",
+     "why": "test bit restarts the oscillator each sample in PWM digis"
+    },
+    {
+     "addr": "$D401",
+     "why": "freq hi $40 ($4000) sets 4 counts per cycle for PWM digis"
+    },
+    {
+     "addr": "$D418",
+     "why": "4-bit volume DAC, the older digi method PWM replaces"
+    }
+   ],
+   "topics": [
+    "sid-music-players",
+    "sid-sound-effects",
+    "digi-samples"
+   ],
+   "part_of": "D402-D403",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "PW1LO",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "sid-music-players/loading-an-8-byte-instrument-definition-into-the-sid-voice",
+    "sid-music-players/pulse-width-sweep-between-two-limits",
+    "sid-registers/pulse-width-sweep-with-12-bit-mask",
+    "sid-sound-effects/bit-flagged-sid-register-stream"
+   ]
+  },
+  {
+   "key": "D402-D403",
+   "space": "c64",
+   "addr": "$D402",
+   "end": "$D403",
+   "name": "SID voice 1 pulse width (12-bit)",
+   "group": "sid",
+   "subgroup": "voice1",
+   "keywords": [
+    "PWLO1",
+    "PWHI1",
+    "pulse width",
+    "duty cycle",
+    "PWM",
+    "54274",
+    "54275"
+   ],
+   "summary": "12-bit pulse width of voice 1: $D402 bits 0-7, $D403 bits 0-3 (bits 4-7 unused); only matters with the pulse waveform; write-only.",
+   "access": {
+    "read": "not readable (write-only)",
+    "write": "PW = lo + 256*(hi AND $0F); duty % = PW/40.95"
+   },
+   "bits": [
+    {
+     "bits": "$D402 0-7",
+     "name": "PW0-7",
+     "meaning": "pulse width low byte"
+    },
+    {
+     "bits": "$D403 0-3",
+     "name": "PW8-11",
+     "meaning": "pulse width high nybble; bits 4-7 ignored"
+    }
+   ],
+   "values": [
+    {
+     "value": "$0800",
+     "meaning": "50% duty, square wave"
+    },
+    {
+     "value": "$000 / $FFF",
+     "meaning": "constant DC output: pulse voice silent"
+    },
+    {
+     "value": "$0800-$0EFF",
+     "meaning": "common sweep window: reverse when hi nybble reaches $0E or falls to $08"
+    }
+   ],
+   "usage": [
+    "PWM sweep each frame (speed, low/high limits, reverse at limits) is the classic animated pulse sound.",
+    "Driller-style sweep: add speed to lo, carry into hi, reverse when hi reaches $0E or drops below $08.",
+    "Instrument PW lo/hi copied to $D402/$D403 at note-on (usually only for pulse waveform $40); the sweep then runs from that value.",
+    "Some players write only $D403 for PW changes; pulse-width vibrato uses a larger LFO amplitude than pitch vibrato."
+   ],
+   "gotchas": [
+    {
+     "text": "Letting PW wrap $FFF to $000 gives an audible click: players bounce between limits instead.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "When incrementing a 16-bit counter for PW, mask the high byte with $0F to stay in 12 bits.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Only audible with the pulse waveform ($D404 bit 6) selected.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Player PW may live in the instrument table and be swept in place, so all voices sharing that instrument share one sweep.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "PWM digi code can lock the SID up non-deterministically; test/gate toggles do not reliably recover it, a reset or tune init does.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Two voices each carrying 7-bit PW samples do not sum to clean 8 bits: the two writes are not simultaneous and the gap adds noise.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Packed 8-bit pulse with swapped nybbles: same value written to $D402,X and $D403,X sets both; stray low-nybble bits are harmless.",
+    "Sweep byte double duty: low 5 bits = frames between steps, top 3 bits (AND #$E0) = step added to PW lo.",
+    "~7.5-bit PWM digi: play on all three voices with slightly larger values on some, so low bits carry into one extra cycle.",
+    "At zero frequency PW sets the voice's DC output level (~6.34 V at $000 to ~5.69 V at $FFF at volume 15)."
+   ],
+   "re_signals": [
+    "LDA pw,Y / STA $D402,X / STA $D403,X: one-byte packed pulse width (common in compact music players).",
+    "ADC speed into $D402 mirror, carry into $D403 mirror, CMP limit, flip direction flag: PWM routine.",
+    "STA $D402 of a sample byte followed by $49/$41 (or two preloaded regs) to $D404 in a timed loop: PWM digi player.",
+    "$D403 toggled $00/$FF inside DEX/BNE delay loops, or voices at pulse $49 with sustain $F: PWM digi or 8580 boost code.",
+    "AND #$0F before STA $D403: masking a PW high byte to 12 bits."
+   ],
+   "related": [
+    {
+     "addr": "$D402",
+     "why": "low byte detail"
+    },
+    {
+     "addr": "$D403",
+     "why": "high nybble detail"
+    },
+    {
+     "addr": "$D404",
+     "why": "pulse waveform bit 6"
+    },
+    {
+     "addr": "$D400-$D401",
+     "why": "voice 1 frequency"
+    },
+    {
+     "addr": "$D409-$D40A",
+     "why": "voice 2 pulse width (+7)"
+    },
+    {
+     "addr": "$D418",
+     "why": "4-bit volume DAC, the older digi method PWM replaces"
+    }
+   ],
+   "topics": [
+    "sid-registers",
+    "sid-music-players",
+    "digi-samples"
+   ],
+   "scene": [
+    "PWM digi: $D403 = 0, 8-bit sample to $D402, then test bit on/off in $D404 ($49 then $41); pulse output goes low on test release and high again sample/4 cycles later at Fn $4000.",
+    "PWM digis exist because $D418 is only a 4-bit volume DAC; low-pass filtering voice 1 smooths the output to about 8 bits."
+   ],
+   "timing": [
+    {
+     "text": "PWM digi at ~8.2 kHz gives pulse widths of about 1-127 cycles (~7 bits), with a residual squeal at the sample rate; ~16 kHz needs a SuperCPU.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "PWM digi loop = 64 cycles + test-bit write time; oscillator is reset every sample so there is no 4 kHz limit.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "depends_on": [
+    "PWM digi needs $D403 = 0 so the 8-bit $D402 value is the whole pulse width."
+   ],
+   "members": [
+    "D402",
+    "D403"
+   ],
+   "part_of": "D400-D418"
+  },
+  {
+   "key": "D403",
+   "space": "c64",
+   "addr": "$D403",
+   "end": "$D403",
+   "symbol": "PWHI1",
+   "name": "Voice 1 pulse width high",
+   "group": "sid",
+   "subgroup": "voice1",
+   "keywords": [
+    "pulse width high",
+    "pwm",
+    "duty cycle",
+    "high nybble",
+    "voice 1",
+    "54275"
+   ],
+   "summary": "Voice 1 pulse width bits 8-11 in the low nybble; $D402 holds bits 0-7.",
+   "access": {
+    "write": "bits 0-3 = PW bits 8-11, bits 4-7 ignored; write-only"
+   },
+   "bits": [
+    {
+     "bits": "0-3",
+     "name": "PW11-8",
+     "meaning": "pulse width bits 8-11"
+    },
+    {
+     "bits": "4-7",
+     "meaning": "unused"
+    }
+   ],
+   "values": [
+    {
+     "value": "$08",
+     "meaning": "with low byte $00: PW $800, 50% square",
+     "bytes": [
+      "$08"
+     ]
+    },
+    {
+     "value": "$00 / $FF",
+     "meaning": "with freq 0 and pulse selected ($41), $D402/$D403 at $000 or $FFx gives a fixed DC level; used for measurements and PWM digis",
+     "bytes": [
+      "$00",
+      "$FF"
+     ]
+    }
+   ],
+   "usage": [
+    "Only audible effect with the pulse waveform (bit 6) set in $D404; duty % = PW/40.95.",
+    "Many drivers' pulse macro writes only $D403; pulse-width vibrato uses an LFO with larger amplitude than pitch vibrato.",
+    "Instrument sweeps typically bounce the PW hi nybble between $08 and $0E (PW $0800-$0EFF)."
+   ],
+   "gotchas": [
+    {
+     "text": "Upper nybble is ignored, so players often store a nybble-swapped byte to both PW registers or let a 16-bit add spill into bits 4-7.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "PW $000 holds the pulse output high (constant DC, silent); $FFF gives a very thin 1/4096 pulse, not DC as the PRG says; sweeps reverse at limits to avoid a click.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "PW modulation driven by the oscillator frequency tops out near a 4 kHz carrier, a piercing tone; the carrier must go above hearing or be filtered out.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "CPU-timed PWM: pulse voice at freq 0, write $00/$FF to $D403 to flip the output level at CPU speed; unlike $D418 digis this output passes the filter."
+   ],
+   "scene": [
+    "CPU PWM loop: output one level for X ticks, the other for 256-X; rate = clock/(tick*2^bits), so 6 bits at 1-cycle ticks is ~15.6 kHz on a stock C64.",
+    "SuperCPU PWM: NOP,NOP,DEX,BNE ticks (9 cycles at 20 MHz) give ~17 kHz at 7 bits, 8 bits ~15-19 kHz with chained DEX/BEQ; LDA $D011 syncs to the 1 MHz bus.",
+    "Test-bit PWM digi keeps $D403=0 so the 8-bit sample in $D402 alone sets PW; the test bit in $D404 restarts the counter each sample."
+   ],
+   "chip_diff": [
+    "Measured frozen-voice DC output at volume 15 shifts with PW: ~6.34 V at $000, ~5.69 V at $FFF; swing about 1 V per voice (single-chip measurement)."
+   ],
+   "re_signals": [
+    "ADC into $D402 then ADC #0 into $D403 (often AND #$0F) once per frame = PWM sweep",
+    "Loop toggling $D403 between $00 and $FF timed by DEX/BNE ticks, or voices at $49 with sustain $F = CPU-timed PWM digi or 8580 digi boost."
+   ],
+   "related": [
+    {
+     "addr": "$D402",
+     "why": "pulse width low byte"
+    },
+    {
+     "addr": "$D404",
+     "why": "pulse waveform bit 6"
+    },
+    {
+     "addr": "$D402-D403",
+     "why": "voice register group"
+    },
+    {
+     "addr": "$D418",
+     "why": "4-bit volume digis; PWM via $D403 is filterable"
+    }
+   ],
+   "topics": [
+    "sid-music-players",
+    "digi-samples"
+   ],
+   "authority": "inferred",
+   "basis": "SID register map and model knowledge; no source notes",
+   "part_of": "D402-D403",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "PW1HI",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "sid-music-players/loading-an-8-byte-instrument-definition-into-the-sid-voice",
+    "sid-music-players/pulse-width-sweep-between-two-limits",
+    "sid-registers/pulse-width-sweep-with-12-bit-mask",
+    "sid-sound-effects/bit-flagged-sid-register-stream"
+   ]
+  },
+  {
+   "key": "D404",
+   "space": "c64",
+   "addr": "$D404",
+   "end": null,
+   "symbol": "VCREG1",
+   "name": "SID voice 1 control register",
+   "group": "sid",
+   "subgroup": "voice1",
+   "keywords": [
+    "waveform",
+    "gate",
+    "sync",
+    "ring modulation",
+    "test bit",
+    "noise",
+    "pulse",
+    "sawtooth",
+    "triangle",
+    "hard restart",
+    "note on",
+    "note off",
+    "54276"
+   ],
+   "summary": "Voice 1 waveform select, gate (envelope trigger), hard sync, ring mod and test bit; write-only.",
+   "access": {
+    "write": "All bits; takes effect immediately.",
+    "read": "Write-only; reads do not return the register, so players keep a RAM shadow copy."
+   },
+   "bits": [
+    {
+     "bits": "0",
+     "name": "GATE",
+     "meaning": "0->1 starts attack/decay/sustain; 1->0 starts release. Toggle allowed in any phase; envelope continues from current level."
+    },
+    {
+     "bits": "1",
+     "name": "SYNC",
+     "meaning": "Hard sync: osc 1 accumulator cleared each time osc 3's accumulator MSB rises. Osc 3 needs nonzero freq (ideally lower); no other voice 3 setting matters."
+    },
+    {
+     "bits": "2",
+     "name": "RING",
+     "meaning": "Triangle output of voice 1 replaced by ring mod with osc 3; needs triangle (bit 4) set and osc 3 freq nonzero. Voice 3 need not be audible."
+    },
+    {
+     "bits": "3",
+     "name": "TEST",
+     "meaning": "Resets and holds osc 1 at zero, resets noise LFSR, pulse output held at DC (high); clearing restarts phase from zero."
+    },
+    {
+     "bits": "4",
+     "name": "TRI",
+     "meaning": "Triangle waveform ($10)."
+    },
+    {
+     "bits": "5",
+     "name": "SAW",
+     "meaning": "Sawtooth waveform ($20)."
+    },
+    {
+     "bits": "6",
+     "name": "PULSE",
+     "meaning": "Pulse waveform ($40); width from $D402/$D403."
+    },
+    {
+     "bits": "7",
+     "name": "NOISE",
+     "meaning": "Noise ($80); noise clocks at oscillator rate: low freq rumble, high freq hiss."
+    }
+   ],
+   "values": [
+    {
+     "value": "$11/$21/$41/$81",
+     "meaning": "triangle/saw/pulse/noise + gate (note on); same with bit 0 clear ($10/$20/$40/$80) = release",
+     "bytes": [
+      "$11",
+      "$21",
+      "$41",
+      "$81"
+     ]
+    },
+    {
+     "value": "$13",
+     "meaning": "triangle+sync+gate",
+     "bytes": [
+      "$13"
+     ]
+    },
+    {
+     "value": "$15",
+     "meaning": "triangle+ring+gate: bells/gongs with voice 3 at fixed non-harmonic freq",
+     "bytes": [
+      "$15"
+     ]
+    },
+    {
+     "value": "$09",
+     "meaning": "test+gate: first frame of testbit hard restart",
+     "bytes": [
+      "$09"
+     ]
+    },
+    {
+     "value": "$08",
+     "meaning": "test only: oscillator reset/silence; also unlocks stuck noise",
+     "bytes": [
+      "$08"
+     ]
+    },
+    {
+     "value": "$30/$50/$60",
+     "meaning": "combined waveforms tri+saw, tri+pulse, saw+pulse: metallic timbres; weak on 6581, stronger on 8580",
+     "bytes": [
+      "$30",
+      "$50",
+      "$60"
+     ]
+    },
+    {
+     "value": "$00",
+     "meaning": "all off: gate cleared, no waveform; used by init/stop routines",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$49",
+     "meaning": "pulse+test+gate: oscillator frozen at a DC level, freq and PW irrelevant; 8580 digi boost (with SR $FF, all three voices for more); PWM digi reset",
+     "bytes": [
+      "$49"
+     ]
+    },
+    {
+     "value": "$41 (freq 0)",
+     "meaning": "pulse+gate with frozen oscillator: PW $000 or $FFF gives a fixed high or low DC level; measurements, PWM digis",
+     "bytes": [
+      "$41"
+     ]
+    }
+   ],
+   "mirrors": "Same layout at $D40B (voice 2, source osc 1) and $D412 (voice 3, source osc 2); voice offsets +7/+14.",
+   "usage": [
+    "Note on = write waveform|1 after freq/ADSR; note off = rewrite with bit 0 clear (AND #$FE), waveform kept so release is heard.",
+    "Players index voices as STA $D404,X with X = 0/7/14 and per-voice tables of 7-byte stride.",
+    "Players keep a shadow byte (ORA #1 / AND #$FE on the copy, then store) because the register is write-only; sync/ring bits must be preserved deliberately.",
+    "Music init idiom: clear $D400-$D40D, then $08 then $00 to $D404/$D40B (and $D412) to reset oscillators.",
+    "Wave tables store waveform bytes per frame (with 0 meaning leave unchanged) alongside arpeggio notes; drums switch noise->tri/pulse over 1-2 frames.",
+    "Speech/digi code may use TEST to stop the oscillator for software-generated waveforms; sample players set ctrl $01 or $21 with SR $F0 for a DC offset ('digiboost').",
+    "Internals: saw = accumulator top 12 bits; triangle = MSB XORed into next 11 bits, shifted left; pulse = 12-bit compare with PW; noise = 23-bit LFSR.",
+    "Waveform macro tick writes (table byte AND #$FE) OR gate state, so the table never toggles gate itself but can change sync/ring bits per step.",
+    "TEST can sync the oscillator to external events in real-time code: set then clear restarts the phase from zero at a chosen cycle."
+   ],
+   "gotchas": [
+    {
+     "text": "Clearing the waveform bits together with the gate cuts the sound instead of letting release play; output level is the envelope, waveform need not be cleared.",
+     "when": [
+      "write",
+      "bit:0"
+     ]
+    },
+    {
+     "text": "Multiple waveform bits combine roughly, not cleanly, as an AND (not a mix); chip-specific. On 6581 most are faint; on 8580 louder and more usable.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Noise combined with another waveform can lock the noise LFSR silent until TEST is set (write $08, then the wanted waveform).",
+     "when": [
+      "write",
+      "bit:7",
+      "bit:3"
+     ]
+    },
+    {
+     "text": "ADSR delay bug: retriggering gate (or lowering A/D/R) can stall the attack up to ~1.7 frames; hence hard restart.",
+     "when": [
+      "write",
+      "bit:0"
+     ]
+    },
+    {
+     "text": "Re-gating during release restarts attack from the current level, not from zero.",
+     "when": [
+      "write",
+      "bit:0"
+     ]
+    },
+    {
+     "text": "Sync and ring sources are fixed: voice 1 from 3, 2 from 1, 3 from 2. Sync source must run at nonzero freq.",
+     "when": [
+      "write",
+      "bit:1",
+      "bit:2"
+     ]
+    },
+    {
+     "text": "Ring mod is not multiplication: voice 1's accumulator MSB is XORed with osc 3's MSB before the triangle fold, giving a broken triangle with sum and difference tones.",
+     "when": [
+      "write",
+      "bit:2"
+     ]
+    },
+    {
+     "text": "Release does not reach full silence; to mute completely also clear waveform bits, set freq 0 or volume 0.",
+     "when": [
+      "write",
+      "bit:0"
+     ]
+    },
+    {
+     "text": "Noise is not white: spectrum is biased toward high frequencies.",
+     "when": [
+      "write",
+      "bit:7"
+     ]
+    },
+    {
+     "text": "PWM digi code can lock the SID up non-deterministically; toggling test or gate does not reliably clear it, a reset or playing a tune usually does.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Classic hard restart (Hubbard): ~2 frames before note end clear gate and set AD/SR to 0; new note writes waveform, AD, SR in memory order. PAL/NTSC safe.",
+    "Testbit hard restart (JCH, DMC): 2+ frames early preset ADSR ($0000/$0F00/$F800) and gate off; first note frame write AD/SR then $09; real waveform next frame.",
+    "During hard restart silence with waveform 0 or a silent combination so the oscillator keeps running for sync/ring on other voices.",
+    "SFX engines using two voices should put sync/ring bits only in the second stream, which is dropped when only one voice is free.",
+    "Demos copy SID writes to a RAM ghost of $D400-$D418 to drive VU meters, since $D404 cannot be read back.",
+    "Ring mod and sync can produce pitches far above the ~4 kHz frequency-register limit; sync adds harmonics and can shift perceived pitch.",
+    "Probe combined waveforms: freeze voice 3 pulse output at $FF (pulse, tiny freq, set PW 0 once output hits $FF), add another waveform and read $D41B.",
+    "Tie/append note: AND the instrument control byte with a flag ($FF normally, DECed to $FE for an appended note) before writing, so the gate bit is not set and the new note gets no fresh attack."
+   ],
+   "scene": [
+    "Fred Gray routine: LDA #$40 / STA $D404 / INC $D404 uses the RMW double write for two writes one cycle apart, toggling gate.",
+    "Mosquito: sync triangle to a slightly detuned voice 3. Bell: ring-mod high triangle by non-harmonic voice 3, short attack, medium decay.",
+    "Hand clap: $81/$80 noise bursts with fast decay through high-pass filter, repeated; kick: noise burst then low triangle.",
+    "Hubbard-style drums: $80 (noise) on the first frame, then the instrument control byte AND #$FE; control byte 0 means noise throughout; freq hi DECed per frame.",
+    "Hubbard-style release: at note length 0, unless length bit 5 (no release) is set, AND the control copy with $FE and zero AD/SR, killing rather than releasing.",
+    "Test-bit PWM digi: $49 then $41 to $D404 after every $D402 sample write, voice 1 at freq $4000, sustain max, volume max, often through a low-pass filter."
+   ],
+   "timing": [
+    {
+     "text": "Testbit hard restart is reliable only on PAL; AD/SR must precede the waveform write, possibly with extra delay between writes.",
+     "when": [
+      "write",
+      "bit:3",
+      "pal"
+     ]
+    },
+    {
+     "text": "Hard restart needs ~2 frames lead so the ~1.7-frame ADSR bug window passes.",
+     "when": [
+      "write",
+      "bit:0"
+     ]
+    }
+   ],
+   "chip_diff": [
+    "Combined waveforms ($30/$50/$60/$70) are faint on 6581 and markedly stronger on 8580; tunes relying on them sound different between chips."
+   ],
+   "re_signals": [
+    "Immediate $11/$21/$41/$81 then the same minus 1 stored here: note on/off; AND #$FE on a shadow byte: note-off.",
+    "$09 written on a note's first frame then the real waveform next frame: testbit hard restart player.",
+    "$08 then $00 to $D404/$D40B/$D412 in init: oscillator reset; $08 alone to all three: music stop/reset.",
+    "$13/$15 control values with fixed $D40E/$D40F: sync lead or ring-mod bell/gong.",
+    "STA $D404,X/Y with X in {0,7,14}: per-voice player loop.",
+    "$49/$41 alternated to $D404 inside a sample loop after STA $D402: test-bit PWM digi. $49 to all three control regs with SR $FF: 8580 digi boost."
+   ],
+   "related": [
+    {
+     "addr": "$D400",
+     "why": "voice 1 frequency; set before gating"
+    },
+    {
+     "addr": "$D402",
+     "why": "pulse width, matters only with bit 6"
+    },
+    {
+     "addr": "$D405",
+     "why": "attack/decay; order vs control write matters in hard restart"
+    },
+    {
+     "addr": "$D406",
+     "why": "sustain/release; envelope triggered by gate"
+    },
+    {
+     "addr": "$D40E",
+     "why": "voice 3 frequency: sync/ring source"
+    },
+    {
+     "addr": "$D40B",
+     "why": "voice 2 control, same layout"
+    },
+    {
+     "addr": "$D412",
+     "why": "voice 3 control, same layout"
+    },
+    {
+     "addr": "$D418",
+     "why": "master volume; must be nonzero to hear anything"
+    }
+   ],
+   "topics": [
+    "sid-registers",
+    "sid-hard-restart",
+    "sid-music-players",
+    "sid-sound-effects",
+    "digi-samples"
+   ],
+   "model_notes": [
+    "Reading a write-only SID register returns the last value on the SID's internal bus (decays over time), not a reliable register value.",
+    "The INC $D404 trick works because 6502 RMW writes the unmodified value then the incremented one ($40 then $41), giving back-to-back control writes.",
+    "Decimal 54276."
+   ],
+   "part_of": "D400-D418",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "GATE",
+     "kind": "flag",
+     "labels": {
+      "0": "gate off (release)",
+      "1": "gate on (attack)"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "SYNC",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "sync on"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "RING",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "ring mod on"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "TEST",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "test bit on"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "TRI",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "triangle"
+     }
+    },
+    {
+     "bits": "5",
+     "name": "SAW",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "sawtooth"
+     }
+    },
+    {
+     "bits": "6",
+     "name": "PULSE",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "pulse"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "NOISE",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "noise"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "note-frequency-tables/note-index-to-sid-frequency-via-split-lo-hi-tables",
+    "sid-hard-restart/hard-restart-before-a-note-with-voice-3-envelope-reset",
+    "sid-hard-restart/per-voice-duration-countdown-with-hard-restart",
+    "sid-hard-restart/three-step-hard-restart-of-a-sid-voice",
+    "sid-music-players/drum-effect-noise-on-first-frame-then-a-fast-frequency-drop",
+    "sid-music-players/loading-an-8-byte-instrument-definition-into-the-sid-voice",
+    "sid-music-players/music-init-copy-song-s-track-pointers-and-reset-sid",
+    "sid-music-players/tiny-three-voice-tick-player-with-sequence-jumps",
+    "sid-registers/clear-sid-and-play-a-single-note",
+    "sid-registers/pulse-width-sweep-with-12-bit-mask",
+    "sid-sound-effects/per-voice-effect-countdown-with-frequency-sweep",
+    "state-machines/bit-based-status-byte-off-kill-sound-init-or-play"
+   ]
+  },
+  {
+   "key": "D405",
+   "space": "c64",
+   "addr": "$D405",
+   "symbol": "ATDCY1",
+   "name": "Voice 1 attack/decay",
+   "group": "sid",
+   "subgroup": "voice1",
+   "keywords": [
+    "attack",
+    "decay",
+    "adsr",
+    "envelope",
+    "hard restart",
+    "ad byte",
+    "54277"
+   ],
+   "summary": "Voice 1 envelope: attack rate in bits 4-7, decay rate in bits 0-3 (value = A*16+D).",
+   "access": {
+    "write": "AD byte; write-only"
+   },
+   "bits": [
+    {
+     "bits": "4-7",
+     "name": "ATTACK",
+     "meaning": "attack rate 0-15"
+    },
+    {
+     "bits": "0-3",
+     "name": "DECAY",
+     "meaning": "decay rate 0-15"
+    }
+   ],
+   "values": [
+    {
+     "value": "attack ms 0-15",
+     "meaning": "2,8,16,24,38,56,68,80,100,250,500,800, then 1,3,5,8 s"
+    },
+    {
+     "value": "decay/release ms 0-15",
+     "meaning": "6,24,48,72,114,168,204,240,300,750, then 1.5,2.4,3,9,15,24 s (3x attack)"
+    },
+    {
+     "value": "$2D",
+     "meaning": "saw buzzer effect (with SR $A5)",
+     "bytes": [
+      "$2D"
+     ]
+    },
+    {
+     "value": "$28 / $2A",
+     "meaning": "simple player init AD, paired with SR $A8 / $AD",
+     "bytes": [
+      "$28",
+      "$2A"
+     ]
+    }
+   ],
+   "usage": [
+    "ADSR presets (A/D/S/R): strings $A/8/$A/9; cymbal 0/9/0/9; piano 0/9/0/0; organ 0/0/$F/0; backwards $A/0/$F/3.",
+    "Each nibble indexes a divider table tuned by ear, so the times are irregular; release reuses the decay table.",
+    "Instrument tables carry AD next to SR, copied on each new note (byte 3 of an 8-byte Hubbard instrument)."
+   ],
+   "gotchas": [
+    {
+     "text": "Hard restart: ADSR bug (15-bit LFSR rate prescaler) can stall a new rate up to a 32768-cycle wrap (~1.7 PAL frames); so clear gate and zero AD/SR about 2 frames before the next note.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "New-note write order matters: old (Hubbard) method writes waveform, AD, SR; testbit method writes AD/SR first, then $09 (test+gate), real waveform on the next frame.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Some stdlib comments call the high nibble 'decay length'; it is the attack rate.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Zeroing AD/SR together with gate off kills the note instantly rather than releasing; drivers keep a no-release flag to skip it.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "TinyMidi: release ANDs gate byte with $21; hard restart SR=$01, AD=$0F with gate off, retrigger AD=$01, SR=$DA.",
+    "Presets before testbit: ADSR $0000, $0F00 or $F800."
+   ],
+   "re_signals": [
+    "$09 written to $D404 on first note frame, real waveform next frame = testbit hard restart",
+    "Gate cleared and AD/SR zeroed 2 frames before note end = classic hard restart",
+    "Driver clearing $D405/$D406 and gate a frame or two before writing the next note's freq/ADSR = hard restart, typical of quality players."
+   ],
+   "related": [
+    {
+     "addr": "$D406",
+     "why": "sustain/release"
+    },
+    {
+     "addr": "$D404",
+     "why": "gate and waveform"
+    }
+   ],
+   "topics": [
+    "sid-hard-restart",
+    "sid-music-players",
+    "sid-sound-effects"
+   ],
+   "part_of": "D405-D406",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "DECAY",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "ATTACK",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "sid-filters/gating-voice-3-with-the-lead-as-a-filter-envelope-source",
+    "sid-hard-restart/hard-restart-before-a-note-with-voice-3-envelope-reset",
+    "sid-hard-restart/per-voice-duration-countdown-with-hard-restart",
+    "sid-hard-restart/three-step-hard-restart-of-a-sid-voice",
+    "sid-music-players/loading-an-8-byte-instrument-definition-into-the-sid-voice",
+    "sid-music-players/tiny-three-voice-tick-player-with-sequence-jumps",
+    "sid-registers/clear-sid-and-play-a-single-note",
+    "sid-sound-effects/bit-flagged-sid-register-stream"
+   ]
+  },
+  {
+   "key": "D405-D406",
+   "space": "c64",
+   "addr": "$D405",
+   "end": "$D406",
+   "name": "SID voice 1 envelope (ADSR)",
+   "group": "sid",
+   "subgroup": "voice1",
+   "keywords": [
+    "ATDCY1",
+    "SUREL1",
+    "ADSR",
+    "attack",
+    "decay",
+    "sustain",
+    "release",
+    "envelope",
+    "hard restart",
+    "54277",
+    "54278"
+   ],
+   "summary": "Voice 1 envelope: $D405 attack (bits 7-4) / decay (3-0) rates, $D406 sustain level (7-4) / release rate (3-0); gate in $D404 drives it; write-only.",
+   "access": {
+    "read": "not readable (write-only)",
+    "write": "AD = A*16+D, SR = S*16+R"
+   },
+   "bits": [
+    {
+     "bits": "$D405 4-7",
+     "name": "ATTACK",
+     "meaning": "attack rate, 0 to peak: 2,8,16,24,38,56,68,80,100,250,500,800 ms, 1,3,5,8 s"
+    },
+    {
+     "bits": "$D405 0-3",
+     "name": "DECAY",
+     "meaning": "decay rate, peak to sustain; 3x attack: 6,24,48,72,114,168,204,240,300,750 ms, 1.5,2.4,3,9,15,24 s"
+    },
+    {
+     "bits": "$D406 4-7",
+     "name": "SUSTAIN",
+     "meaning": "sustain level 0-15 (linear, 15 = peak), held while gate is on"
+    },
+    {
+     "bits": "$D406 0-3",
+     "name": "RELEASE",
+     "meaning": "release rate after gate off; same table as decay"
+    }
+   ],
+   "values": [
+    {
+     "value": "AD $00 SR $F0",
+     "meaning": "organ: instant full level, instant cutoff",
+     "bytes": [
+      "$00",
+      "$F0"
+     ]
+    },
+    {
+     "value": "AD $09 SR $00",
+     "meaning": "piano/pluck: decays while held, cut fast on gate off",
+     "bytes": [
+      "$09",
+      "$00"
+     ]
+    },
+    {
+     "value": "AD $09 SR $09",
+     "meaning": "cymbal/xylophone: decays to zero regardless of gate",
+     "bytes": [
+      "$09",
+      "$09"
+     ]
+    },
+    {
+     "value": "AD $A8 SR $A9",
+     "meaning": "strings/violin: slow swell, holds until gate off",
+     "bytes": [
+      "$A8",
+      "$A9"
+     ]
+    },
+    {
+     "value": "AD $A0 SR $F3",
+     "meaning": "backwards-tape: slow rise, abrupt end",
+     "bytes": [
+      "$A0",
+      "$F3"
+     ]
+    },
+    {
+     "value": "AD $2D SR $A5",
+     "meaning": "saw buzzer effect; a triangle bell uses SR $F7",
+     "bytes": [
+      "$2D",
+      "$A5"
+     ]
+    },
+    {
+     "value": "AD $EA SR $A8",
+     "meaning": "slow test envelope handy for watching voice 3 via $D41C",
+     "bytes": [
+      "$EA",
+      "$A8"
+     ]
+    }
+   ],
+   "usage": [
+    "Times are for 1 MHz and the full swing; scale by 1 MHz/actual clock. Decay/release curve is exponential-like (non-linear counter).",
+    "Gate can change at any phase: gate off mid-attack releases from the current level; regate mid-release restarts attack from the current level, not zero.",
+    "Speech/sample tricks set AD=0 and use the sustain nibble as a per-voice volume.",
+    "Envelope is an 8-bit up/down counter: attack climbs 0-255 linearly, decay falls to sustain, release to 0; decay/release go exponential by clock halving at set counts.",
+    "Each rate is a 4-bit index into a divider table tuned by ear, which is why the times look irregular.",
+    "Instrument tables usually carry AD and SR as adjacent bytes copied to $D405/$D406 on each new note (e.g. bytes 3/4 of an 8-byte Hubbard instrument)."
+   ],
+   "gotchas": [
+    {
+     "text": "ADSR bug: rate changes compare against a 15-bit LFSR prescaler; if it already passed the new value, the counter wraps 32768 cycles (about 1.7 PAL frames) and the attack is delayed.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Hard restart works around it: about 2 frames before the next note clear gate and set ADSR to a known value (0, $0F00, $F800).",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Release does not quite reach zero; residue is silenced by clearing the waveform, frequency 0 or volume 0.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Sustain matches the counter's top 4 bits (16 levels, $11 apart). Lowering S while sustaining makes the envelope fall to it; raising S does not make it climb.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Sustain levels are even digitally but not in volts: measured steps ~0.03-0.08 V for one voice, and two voices do not sum linearly (odd step at $D).",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Zeroing AD/SR at the moment the gate clears kills the note instantly instead of releasing; drivers use a no-release flag to skip it.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Old (Hubbard) hard restart: new note writes waveform, AD, SR in memory order; testbit (JCH/DMC): AD/SR, then $09 to $D404, real waveform next frame.",
+    "Digi playback init: sustain $F0 with gate on all voices gives the DC offset used for volume-register samples ('digiboost').",
+    "8580 digi boost needs sustain $F: SR $FF with $49 (pulse+test+gate) in $D404, on all three voices for more; sustain 0 gives no DC and no boost."
+   ],
+   "scene": [
+    "Using a second voice at sustain 1 as a 1/16 low-bit offset for PWM digis barely helps: the real ratio is ~1/12.8 to 1/20.5."
+   ],
+   "re_signals": [
+    "Player zeroing $D405/$D406 and clearing gate a couple of frames before a note ends: hard restart.",
+    "Writes $D406,$D40D,$D414 = $F0 with $D404 gate at init, then fast $D418 writes: digi sample player.",
+    "Ghost copy of $D400-$D418 read back for sustain values: VU meter / spectrometer."
+   ],
+   "related": [
+    {
+     "addr": "$D405",
+     "why": "attack/decay detail"
+    },
+    {
+     "addr": "$D406",
+     "why": "sustain/release detail"
+    },
+    {
+     "addr": "$D404",
+     "why": "gate bit starts attack/release; test bit for hard restart"
+    },
+    {
+     "addr": "$D40C-$D40D",
+     "why": "voice 2 ADSR (+7)"
+    },
+    {
+     "addr": "$D41C",
+     "why": "voice 3 envelope output, readable"
+    },
+    {
+     "addr": "$D418",
+     "why": "master volume, digi playback"
+    }
+   ],
+   "topics": [
+    "sid-registers",
+    "sid-hard-restart",
+    "sid-music-players",
+    "sid-sound-effects",
+    "digi-samples"
+   ],
+   "members": [
+    "D405",
+    "D406"
+   ],
+   "part_of": "D400-D418"
+  },
+  {
+   "key": "D406",
+   "space": "c64",
+   "addr": "$D406",
+   "symbol": "SUREL1",
+   "name": "Voice 1 sustain/release",
+   "group": "sid",
+   "subgroup": "voice1",
+   "keywords": [
+    "sustain",
+    "release",
+    "adsr",
+    "envelope",
+    "sr byte",
+    "54278"
+   ],
+   "summary": "Voice 1 envelope: sustain level in bits 4-7 (15 = peak), release rate in bits 0-3 (value = S*16+R).",
+   "access": {
+    "write": "SR byte; write-only"
+   },
+   "bits": [
+    {
+     "bits": "4-7",
+     "name": "SUSTAIN",
+     "meaning": "sustain level 0-15, linear, 15 = peak"
+    },
+    {
+     "bits": "0-3",
+     "name": "RELEASE",
+     "meaning": "release rate 0-15, same table as decay"
+    }
+   ],
+   "values": [
+    {
+     "value": "release ms 0-15",
+     "meaning": "6,24,48,72,114,168,204,240,300,750, then 1.5,2.4,3,9,15,24 s"
+    },
+    {
+     "value": "$FF",
+     "meaning": "with $49 (pulse+test+gate) in $D404: 8580 digi boost DC offset; repeat on $D40D/$D414 for more",
+     "bytes": [
+      "$FF"
+     ]
+    }
+   ],
+   "usage": [
+    "Speech synth sets loudness through the sustain nybble ($D406/$D40D/$D414) with AD=0, gate off and waveform rewritten each frame, instead of master volume; A1 & $F0, A2/A3 shifted right twice then masked.",
+    "Sample players init all voices with SR=$F0, ctrl $01/$21 so the oscillator DC level can be moved by volume writes ('digiboost'); with filter hi $10 and $D417=$F7.",
+    "Sustain is held only while gate=1; clearing the gate with the waveform bit kept starts the release from the current level."
+   ],
+   "gotchas": [
+    {
+     "text": "Sustain is a level, not a duration (some comments mislabel it 'Sustain Cycle Duration').",
+     "when": []
+    },
+    {
+     "text": "Gate can be toggled at any envelope phase: clearing mid-attack starts release from the current level; re-gating mid-release restarts attack from the current level.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Digiboost source writes $D496 (sta $d496+14); not SID, meant $D406+14 = voice 3 SR $D414.",
+     "when": []
+    },
+    {
+     "text": "Digi boost needs sustain $F: sustain 0 gives no DC level and no gain.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Sustain steps are even digitally but not in volts (~0.03-0.08 V per step for one voice); summed voices are nonlinear, with an odd step at $D.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "A second voice at sustain 1 used as a 1/16 low-bit offset for digis measures ~1/12.8 to 1/20.5, so the extra bits come out wrong.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Zeroing SR with AD as the gate clears kills the note instantly rather than releasing; drivers keep a no-release flag to skip it.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "chip_diff": [
+    "Measured: sustain $F gated with no waveform (or pulse PW $FFF at freq 0) pulls output to ~5.21 V (one voice ~5.29 V), below the idle level."
+   ],
+   "re_signals": [
+    "$D406=$F0 with $D404=$21 and $D418=$0F in init = digi sample player",
+    "SR=$01, AD=$0F then gate off before retrigger = hard restart",
+    "$FF to $D406/$D40D/$D414 plus $49 to $D404/$D40B/$D412 at init = 8580 digi boost before $D418 sample writes."
+   ],
+   "related": [
+    {
+     "addr": "$D405",
+     "why": "attack/decay and hard restart write order"
+    },
+    {
+     "addr": "$D404",
+     "why": "gate bit"
+    },
+    {
+     "addr": "$D40D",
+     "why": "voice 2 SR"
+    },
+    {
+     "addr": "$D414",
+     "why": "voice 3 SR"
+    },
+    {
+     "addr": "$D418",
+     "why": "volume-register digis that the sustain DC offset boosts"
+    }
+   ],
+   "topics": [
+    "sid-hard-restart",
+    "digi-samples",
+    "sid-registers",
+    "sid-sound-effects"
+   ],
+   "part_of": "D405-D406",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "RELEASE",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "SUSTAIN",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "sid-filters/gating-voice-3-with-the-lead-as-a-filter-envelope-source",
+    "sid-hard-restart/hard-restart-before-a-note-with-voice-3-envelope-reset",
+    "sid-hard-restart/per-voice-duration-countdown-with-hard-restart",
+    "sid-hard-restart/three-step-hard-restart-of-a-sid-voice",
+    "sid-music-players/loading-an-8-byte-instrument-definition-into-the-sid-voice",
+    "sid-registers/clear-sid-and-play-a-single-note",
+    "sid-sound-effects/bit-flagged-sid-register-stream"
+   ]
+  },
+  {
+   "key": "D407-D414",
+   "space": "c64",
+   "addr": "$D407",
+   "end": "$D414",
+   "name": "SID voice 2 and voice 3",
+   "group": "sid",
+   "subgroup": "voice",
+   "keywords": [
+    "voice 2",
+    "voice 3",
+    "sync",
+    "ring mod",
+    "oscillator"
+   ],
+   "summary": "Voice 2 ($D407-$D40D) and voice 3 ($D40E-$D414) repeat voice 1's layout at +7 and +14.",
+   "usage": [
+    "Offsets per voice: +0/+1 freq lo/hi, +2/+3 PW lo/hi, +4 control, +5 AD, +6 SR."
+   ],
+   "gotchas": [
+    {
+     "text": "Sync and ring mod source is the previous oscillator: voice 1 uses osc 3, voice 2 uses osc 1, voice 3 uses osc 2.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$D404",
+     "why": "voice 1 control"
+    },
+    {
+     "addr": "$D40B",
+     "why": "voice 2 control"
+    },
+    {
+     "addr": "$D412",
+     "why": "voice 3 control"
+    }
+   ],
+   "topics": [
+    "sid-registers"
+   ],
+   "members": [
+    "D408",
+    "D409",
+    "D40A",
+    "D40B",
+    "D40C",
+    "D40D",
+    "D40E-D40F",
+    "D410",
+    "D411",
+    "D412",
+    "D413",
+    "D414"
+   ],
+   "part_of": "D400-D418"
+  },
+  {
+   "key": "D408",
+   "space": "c64",
+   "addr": "$D408",
+   "symbol": "FREHI2",
+   "name": "Voice 2 frequency high",
+   "group": "sid",
+   "subgroup": "voice2",
+   "keywords": [
+    "voice 2",
+    "frequency high",
+    "sample player",
+    "seek",
+    "dac"
+   ],
+   "summary": "Voice 2 frequency, high byte (voice 1 layout +7).",
+   "access": {
+    "write": "frequency bits 8-15; write-only"
+   },
+   "usage": [
+    "Two-voice sample player: write the sample byte here to seek the DAC level, 0 to freeze it."
+   ],
+   "scene": [
+    "Seek method: set test bit ($D40B=$09) to clear the accumulator, write sample level as frequency, clear test with waveform $00, wait constant N cycles (<=256 or the accumulator wraps); accumulator = N*freq; then $11 triangle+gate plays the level."
+   ],
+   "re_signals": [
+    "Test-bit set, store sample to $D408, clear, fixed delay loop = SID 8-bit sample replay without $D418"
+   ],
+   "related": [
+    {
+     "addr": "$D40B",
+     "why": "voice 2 control: $09 test+gate, $00 off, $11 triangle+gate"
+    },
+    {
+     "addr": "$D407",
+     "why": "voice 2 low byte"
+    }
+   ],
+   "topics": [
+    "digi-samples"
+   ],
+   "part_of": "D407-D414",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "FREQ2HI",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  {
+   "key": "D409",
+   "space": "c64",
+   "addr": "$D409",
+   "end": "$D409",
+   "symbol": "PWLO2",
+   "name": "Voice 2 pulse width low",
+   "group": "sid",
+   "subgroup": "voice2",
+   "keywords": [
+    "pulse width low",
+    "pwm",
+    "duty cycle",
+    "voice 2",
+    "54281"
+   ],
+   "summary": "Voice 2 pulse width, low byte (PW bits 0-7); $D40A low nybble holds bits 8-11.",
+   "access": {
+    "write": "PW bits 0-7; write-only"
+   },
+   "usage": [
+    "12-bit PW = ($D40A & $0F)*256 + $D409; only matters with pulse waveform set in $D40B."
+   ],
+   "gotchas": [
+    {
+     "text": "Some listings swap the LOW/HIGH labels of the two PW bytes; the lower address is the low byte.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "STA $D409,X / STA $D40A,X of the same byte = nybble-swapped compact PW storage",
+    "Per-frame add to $D409 with carry into $D40A = PWM sweep"
+   ],
+   "related": [
+    {
+     "addr": "$D40A",
+     "why": "pulse width bits 8-11"
+    },
+    {
+     "addr": "$D40B",
+     "why": "pulse waveform bit 6"
+    },
+    {
+     "addr": "$D407-D414",
+     "why": "voice register group"
+    }
+   ],
+   "topics": [
+    "sid-music-players"
+   ],
+   "authority": "inferred",
+   "basis": "SID register map and model knowledge; no source notes",
+   "part_of": "D407-D414",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "PW2LO",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  {
+   "key": "D40A",
+   "space": "c64",
+   "addr": "$D40A",
+   "end": "$D40A",
+   "symbol": "PWHI2",
+   "name": "Voice 2 pulse width high",
+   "group": "sid",
+   "subgroup": "voice2",
+   "keywords": [
+    "pulse width high",
+    "pwm",
+    "duty cycle",
+    "high nybble",
+    "voice 2",
+    "54282"
+   ],
+   "summary": "Voice 2 pulse width bits 8-11 in the low nybble; $D409 holds bits 0-7.",
+   "access": {
+    "write": "bits 0-3 = PW bits 8-11, bits 4-7 ignored; write-only"
+   },
+   "bits": [
+    {
+     "bits": "0-3",
+     "name": "PW11-8",
+     "meaning": "pulse width bits 8-11"
+    },
+    {
+     "bits": "4-7",
+     "meaning": "unused"
+    }
+   ],
+   "values": [
+    {
+     "value": "$08",
+     "meaning": "with low byte $00: PW $800, 50% square",
+     "bytes": [
+      "$08"
+     ]
+    }
+   ],
+   "usage": [
+    "Only audible effect with the pulse waveform (bit 6) set in $D40B; duty % = PW/40.95."
+   ],
+   "gotchas": [
+    {
+     "text": "Upper nybble is ignored, so players often store a nybble-swapped byte to both PW registers or let a 16-bit add spill into bits 4-7.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "PW $000 holds the pulse output high (constant DC, silent); $FFF gives a very thin 1/4096 pulse, not DC as the PRG says; sweeps reverse at limits to avoid a click.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "ADC into $D409 then ADC #0 into $D40A (often AND #$0F) once per frame = PWM sweep"
+   ],
+   "related": [
+    {
+     "addr": "$D409",
+     "why": "pulse width low byte"
+    },
+    {
+     "addr": "$D40B",
+     "why": "pulse waveform bit 6"
+    },
+    {
+     "addr": "$D407-D414",
+     "why": "voice register group"
+    }
+   ],
+   "topics": [
+    "sid-music-players"
+   ],
+   "authority": "inferred",
+   "basis": "SID register map and model knowledge; no source notes",
+   "part_of": "D407-D414",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "PW2HI",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  {
+   "key": "D40B",
+   "space": "c64",
+   "addr": "$D40B",
+   "symbol": "VCREG2",
+   "name": "Voice 2 control register",
+   "group": "sid",
+   "subgroup": "voice2",
+   "keywords": [
+    "voice 2 control",
+    "waveform select",
+    "gate",
+    "sync",
+    "ring mod",
+    "test bit",
+    "54283"
+   ],
+   "summary": "Voice 2 waveform/gate control; same bit layout as $D404, but sync and ring-mod source is oscillator 1.",
+   "access": {
+    "write": "write-only; keep a shadow copy in RAM"
+   },
+   "bits": [
+    {
+     "bits": "7",
+     "name": "NOISE",
+     "meaning": "noise waveform"
+    },
+    {
+     "bits": "6",
+     "name": "PULSE",
+     "meaning": "pulse waveform"
+    },
+    {
+     "bits": "5",
+     "name": "SAW",
+     "meaning": "sawtooth"
+    },
+    {
+     "bits": "4",
+     "name": "TRI",
+     "meaning": "triangle"
+    },
+    {
+     "bits": "3",
+     "name": "TEST",
+     "meaning": "holds and clears own oscillator 2 (accumulator reset)"
+    },
+    {
+     "bits": "2",
+     "name": "RING",
+     "meaning": "ring mod triangle with osc 1; triangle must be set"
+    },
+    {
+     "bits": "1",
+     "name": "SYNC",
+     "meaning": "hard sync to osc 1"
+    },
+    {
+     "bits": "0",
+     "name": "GATE",
+     "meaning": "1 starts attack/decay/sustain, 0 starts release"
+    }
+   ],
+   "values": [
+    {
+     "value": "$08",
+     "meaning": "test only: reset oscillator and silence (music init/restart idiom)",
+     "bytes": [
+      "$08"
+     ]
+    },
+    {
+     "value": "$09",
+     "meaning": "test+gate: zero accumulator (sample seek step)",
+     "bytes": [
+      "$09"
+     ]
+    },
+    {
+     "value": "$11",
+     "meaning": "triangle+gate: plays accumulator level",
+     "bytes": [
+      "$11"
+     ]
+    },
+    {
+     "value": "$81",
+     "meaning": "noise+gate (speech synth unvoiced)",
+     "bytes": [
+      "$81"
+     ]
+    }
+   ],
+   "usage": [
+    "Pairings fixed: voice 1 syncs/rings from 3, voice 2 from 1, voice 3 from 2.",
+    "Players gate on by ORing 1 and off by ANDing $FE, mirroring to a shadow byte since SID is write-only."
+   ],
+   "gotchas": [
+    {
+     "text": "Sync source needs nonzero frequency, ideally lower than the synced voice; ring mod needs triangle set and a running source oscillator, which need not be audible.",
+     "when": [
+      "write",
+      "bit:1",
+      "bit:2"
+     ]
+    }
+   ],
+   "tips": [
+    "Init idiom: clear $D400-$D40D, then write $08 then $00 to $D404 and $D40B to reset oscillators; restartmusic writes $08 to all three controls.",
+    "Driller reset_voices zeroes $D404/$D40B/$D412 and sets $D418=$0F."
+   ],
+   "scene": [
+    "Digi playback: voice 2 and 3 alternate each IRQ; one seeks (test $09, write sample to freq, $00, wait) while the other plays ($11 with freq 0). Wait outside IRQ, so no stable raster."
+   ],
+   "re_signals": [
+    "Alternating STA $D40B / STA $D412 with $09,$00,$11 values plus freq writes = two-voice sample player.",
+    "$11 vs $81 chosen by amplitude compare = formant speech synth."
+   ],
+   "related": [
+    {
+     "addr": "$D404",
+     "why": "voice 1 control, same layout"
+    },
+    {
+     "addr": "$D412",
+     "why": "voice 3 control"
+    },
+    {
+     "addr": "$D408",
+     "why": "voice 2 freq high; sample value goes here"
+    }
+   ],
+   "topics": [
+    "sid-registers",
+    "digi-samples",
+    "sid-music-players"
+   ],
+   "model_notes": [
+    "Test-bit OCR in one source names oscillator 1; it affects voice 2's own oscillator."
+   ],
+   "part_of": "D407-D414",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "GATE",
+     "kind": "flag",
+     "labels": {
+      "0": "gate off (release)",
+      "1": "gate on (attack)"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "SYNC",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "sync on"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "RING",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "ring mod on"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "TEST",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "test bit on"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "TRI",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "triangle"
+     }
+    },
+    {
+     "bits": "5",
+     "name": "SAW",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "sawtooth"
+     }
+    },
+    {
+     "bits": "6",
+     "name": "PULSE",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "pulse"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "NOISE",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "noise"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "sid-music-players/music-init-copy-song-s-track-pointers-and-reset-sid",
+    "sid-registers/silence-the-sid-and-set-up-voice-3-as-a-noise-source",
+    "state-machines/bit-based-status-byte-off-kill-sound-init-or-play"
+   ]
+  },
+  {
+   "key": "D40C",
+   "space": "c64",
+   "addr": "$D40C",
+   "end": "$D40C",
+   "symbol": "ATDCY2",
+   "name": "Voice 2 attack/decay",
+   "group": "sid",
+   "subgroup": "voice2",
+   "keywords": [
+    "attack",
+    "decay",
+    "adsr",
+    "envelope",
+    "hard restart",
+    "voice 2",
+    "54284"
+   ],
+   "summary": "Voice 2 envelope: attack rate bits 4-7, decay rate bits 0-3 (A*16+D); same as $D405 at +7.",
+   "access": {
+    "write": "AD byte; write-only"
+   },
+   "bits": [
+    {
+     "bits": "4-7",
+     "name": "ATTACK",
+     "meaning": "attack rate 0-15 (2 ms to 8 s)"
+    },
+    {
+     "bits": "0-3",
+     "name": "DECAY",
+     "meaning": "decay rate 0-15 (6 ms to 24 s)"
+    }
+   ],
+   "usage": [
+    "Rate tables and presets identical to voice 1 ($D405); takes effect on gate on in $D40B."
+   ],
+   "gotchas": [
+    {
+     "text": "ADSR delay bug applies: rate changes can stall up to ~32768 cycles, so players hard-restart (gate off, AD/SR zeroed) a couple of frames before a new note.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "STA $D405,X with X=7 reaches here; player loops use X = 0/7/14 voice offsets",
+    "Write of AD then SR then waveform|gate to $D40B = note start on voice 2"
+   ],
+   "related": [
+    {
+     "addr": "$D405",
+     "why": "voice 1 AD, full details"
+    },
+    {
+     "addr": "$D40D",
+     "why": "voice 2 sustain/release"
+    },
+    {
+     "addr": "$D40B",
+     "why": "voice 2 gate"
+    },
+    {
+     "addr": "$D407-D414",
+     "why": "voice register group"
+    }
+   ],
+   "topics": [
+    "sid-hard-restart",
+    "sid-music-players"
+   ],
+   "authority": "inferred",
+   "basis": "SID register map and model knowledge; no source notes",
+   "part_of": "D407-D414",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "DECAY",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "ATTACK",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  {
+   "key": "D40D",
+   "space": "c64",
+   "addr": "$D40D",
+   "end": "$D40D",
+   "symbol": "SUREL2",
+   "name": "Voice 2 sustain/release",
+   "group": "sid",
+   "subgroup": "voice2",
+   "keywords": [
+    "sustain",
+    "release",
+    "adsr",
+    "envelope",
+    "voice 2",
+    "54285"
+   ],
+   "summary": "Voice 2 envelope: sustain level bits 4-7 (15 = peak), release rate bits 0-3 (S*16+R); same as $D406 at +7.",
+   "access": {
+    "write": "SR byte; write-only"
+   },
+   "bits": [
+    {
+     "bits": "4-7",
+     "name": "SUSTAIN",
+     "meaning": "sustain level 0-15, 15 = peak"
+    },
+    {
+     "bits": "0-3",
+     "name": "RELEASE",
+     "meaning": "release rate 0-15, decay table (6 ms to 24 s)"
+    }
+   ],
+   "usage": [
+    "Speech and sample code may set voice 2 loudness via the sustain nybble instead of $D418."
+   ],
+   "gotchas": [
+    {
+     "text": "Sustain is a level, not a time; release starts when gate in $D40B is cleared, from the current level.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "STA $D406,X with X=7 reaches here",
+    "SR=$F0 with ctrl $01/$21 in init = digi/sample setup"
+   ],
+   "related": [
+    {
+     "addr": "$D406",
+     "why": "voice 1 SR, full details"
+    },
+    {
+     "addr": "$D40C",
+     "why": "voice 2 attack/decay"
+    },
+    {
+     "addr": "$D40B",
+     "why": "voice 2 gate"
+    },
+    {
+     "addr": "$D407-D414",
+     "why": "voice register group"
+    }
+   ],
+   "topics": [
+    "sid-hard-restart",
+    "sid-music-players"
+   ],
+   "authority": "inferred",
+   "basis": "SID register map and model knowledge; no source notes",
+   "part_of": "D407-D414",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "RELEASE",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "SUSTAIN",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  {
+   "key": "D40E",
+   "space": "c64",
+   "addr": "$D40E",
+   "symbol": "FRELO3",
+   "name": "Voice 3 frequency low byte",
+   "group": "sid",
+   "subgroup": "voice3",
+   "keywords": [
+    "voice 3 frequency",
+    "osc3",
+    "noise rate",
+    "random",
+    "wavelength",
+    "54286"
+   ],
+   "summary": "Low byte of voice 3's 16-bit oscillator frequency; paired with $D40F. Voice 3 is the one readable via $D41B/$D41C.",
+   "access": {
+    "write": "write-only"
+   },
+   "timing": [
+    {
+     "text": "Wavelength in cycles = $100000/freq: $8000 gives 32, $4000 gives 64, $1000 gives $100, $0100 gives $1000; $FFFF about 16 cycles.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Noise value changes every 32 cycles at $8000, so sampling $D41B at that rate reads each value once; $8000 is the highest fully cycle-aligned rate.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Phase delay register drops by freq per cycle and reloads +$8000 on underflow, so freq above $8000 advances more than once per cycle.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Triangle OSC3 counter runs 0..511 (value = counter, else 511-counter), saw is counter/2; at $8000 the value changes every cycle.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Sampling delay after STA/STX starting the waveform is about 3 cycles.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Prebuild a table of ~$2000 noise values sampled every 32 cycles so voice 3 stays free for music.",
+    "Random source: run voice 3 (any waveform, freq set, gate irrelevant, e.g. $0FFF), mute it with $D418 bit 7, read $D41B for free random bytes.",
+    "Freq 0 freezes the oscillator, so $D41B holds its last value until a nonzero freq is written again."
+   ],
+   "scene": [
+    "Chime/bell: triangle+ring+gate ($15) or sync ($13) with voice 3 at fixed nonzero freq.",
+    "Formant speech synth: F3 pitch from FreqTabLo/Hi tables, value 0 = 0 Hz.",
+    "Safe SID detect (Dag Lem): freq $FFFF, $D412=$FF then $20, read $D41B: 6581 gives 3, 8580 gives 2.",
+    "Model detect: freq $2020 in both bytes, $D412=$31 (tri+saw), keep max of 256 $D41B reads; 8580 reaches bit 7 set, 6581 stays below $80 (often $3F).",
+    "Exit from RAM under I/O: steer OSC3 to hold $60 (RTS) by slowing freq near the target (e.g. ~$FF00 then $0E00), CPX #$60 to stop, then freq 0 to freeze; code in RAM just below $D41B ends with STA $01 switching I/O in, so the next opcode fetch at $D41B is the RTS."
+   ],
+   "chip_diff": [
+    "One-cycle oscillator delay differs between 6581 and 8580; used by safe type detection.",
+    "Combined tri+saw output differs: 8580 OSC3 bursts near $FF, 6581 stays below $80; another model check."
+   ],
+   "re_signals": [
+    "STA $D40E/$D40F then LDA $D41B = hardware RNG or SID model check.",
+    "Fixed voice 3 freq plus $D404 values $13/$15 = sync/ring effect.",
+    "LDA #$20 to $D40E and $D40F, $31 to $D412, max-of-256 $D41B loop = 6581/8580 detection.",
+    "Polling $D41B for $60 then zeroing $D40E/$D40F = building an RTS opcode in OSC3 for code under I/O."
+   ],
+   "related": [
+    {
+     "addr": "$D40F",
+     "why": "high byte"
+    },
+    {
+     "addr": "$D40E-$D40F",
+     "why": "pair"
+    },
+    {
+     "addr": "$D41B",
+     "why": "OSC3 readback"
+    },
+    {
+     "addr": "$D412",
+     "why": "voice 3 control"
+    }
+   ],
+   "topics": [
+    "sid-random",
+    "chip-revisions",
+    "sid-registers",
+    "ram-under-rom"
+   ],
+   "usage": [
+    "Output Hz = freq * clock / 16777216; about 0.0587 Hz/step on PAL (985248 Hz), 0.0610 on NTSC (1022727 Hz); range 0 to about 4 kHz.",
+    "Voice 3 freq is the sync/ring source for voice 1 ($D404 bits 1/2); it must be nonzero, but no other voice 3 setting matters."
+   ],
+   "part_of": "D40E-D40F",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "FREQ3LO",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "chip-revisions/detect-6581-versus-8580-sid",
+    "chip-revisions/safe-sid-model-detection-by-test-bit-and-sawtooth",
+    "chip-revisions/sid-model-probe-and-pal-ntsc-flag",
+    "chip-revisions/tell-6581-from-8580-by-a-one-cycle-oscillator-delay",
+    "reu/record-the-sid-noise-oscillator-output-with-an-reu-transfer",
+    "sid-random/sid-noise-voice-3-as-random-number-source",
+    "sid-registers/silence-the-sid-and-set-up-voice-3-as-a-noise-source",
+    "sid-registers/voice-3-as-a-free-running-oscillator-read-through-d41b"
+   ]
+  },
+  {
+   "key": "D40E-D40F",
+   "space": "c64",
+   "addr": "$D40E",
+   "end": "$D40F",
+   "name": "SID voice 3 frequency (16-bit)",
+   "group": "sid",
+   "subgroup": "voice3",
+   "keywords": [
+    "FRELO3",
+    "FREHI3",
+    "voice 3 pitch",
+    "random",
+    "noise rate",
+    "oscillator 3",
+    "54286",
+    "54287"
+   ],
+   "summary": "16-bit oscillator frequency of voice 3 ($D40E low, $D40F high); besides pitch it sets the rate of the readable OSC3 output $D41B and the ring/sync source for voice 1.",
+   "access": {
+    "read": "not readable (write-only)",
+    "write": "Fn = lo + 256*hi; same scale as $D400-$D401"
+   },
+   "values": [
+    {
+     "value": "$FFFF",
+     "meaning": "fastest: noise value changes about every 16 cycles; usual RNG setting"
+    },
+    {
+     "value": "$8000",
+     "meaning": "noise changes exactly every 32 cycles; highest cycle-aligned rate; triangle OSC3 changes every cycle, sawtooth every 2 cycles"
+    },
+    {
+     "value": "$0000",
+     "meaning": "freezes the phase accumulator (used by waveform-DAC sample players)"
+    },
+    {
+     "value": "$2020",
+     "meaning": "SID detect: tri+saw ($31) on voice 3, keep the max of 256 $D41B reads; 8580 reaches $80+, 6581 stays below (often $3F)"
+    }
+   ],
+   "usage": [
+    "Hardware RNG: set a frequency, select noise in $D412, mute voice 3 with $D418 bit 7, read $D41B.",
+    "LFO source: run voice 3 slowly and add $D41B to other voices' frequency or filter for vibrato/siren.",
+    "Ring modulation and hard sync of voice 1 ($D404 bits 2/1) take voice 3 as the modulator: fixed voice 3 frequency gives bell/gong and sync-lead sounds.",
+    "Third formant of SID speech synths."
+   ],
+   "timing": [
+    {
+     "text": "Noise wavelength in cycles is about $100000/Fn: $8000=32, $4000=64, $1000=$100, $0100=$1000; $FFFF about 16.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Triangle OSC3 is accumulator bits 23-15 as a 0-511 counter folded at 256; sawtooth is bits 23-16 (counter/2), so triangle steps twice as often as sawtooth.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "OSC3 sampling starts about 3 cycles after the STA that set the frequency.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Sample $D41B every 32 cycles at Fn $8000 to read each noise value once; prebuild a table (~$2000 values) to keep voice 3 free for music."
+   ],
+   "scene": [
+    "Waveform-DAC (Vicious SID) digis: write the 8-bit sample to $D40F as a seek frequency, then 0 to freeze and select saw/triangle to output the accumulator; about 8 kHz with screen on.",
+    "SID model detection: $D40F=2 with waveform $30 and poll $D41B bit 7 (set on 8580 only), or Fn $FFFF + test bit then saw and read $D41B (6581 gives 3, 8580 gives 2).",
+    "OSC3 as code: run voice 3 until $D41B reaches $40+, drop Fn (~$FF00 then $0E00) to step slowly, stop at $60 (CPX #$60), set Fn 0 to freeze; JMP $D41B executes an RTS."
+   ],
+   "re_signals": [
+    "$D40E/$D40F = $FF, $D412 = $80/$81, then reads of $D41B: random number generator, voice 3 not used for music.",
+    "Writes to $D40F from a sample buffer followed by $D40F=0 and $D412 writes: waveform-DAC sample player.",
+    "Same byte ($80/$81) stored to both $D40F and $D412, then LDA $D41B (often AND #$03 etc.): compact noise RNG."
+   ],
+   "related": [
+    {
+     "addr": "$D40E",
+     "why": "low byte detail"
+    },
+    {
+     "addr": "$D40F",
+     "why": "high byte detail"
+    },
+    {
+     "addr": "$D412",
+     "why": "voice 3 control: waveform, test bit"
+    },
+    {
+     "addr": "$D41B",
+     "why": "OSC3 output read back"
+    },
+    {
+     "addr": "$D418",
+     "why": "bit 7 mutes voice 3"
+    },
+    {
+     "addr": "$D404",
+     "why": "voice 1 ring/sync bits use voice 3"
+    },
+    {
+     "addr": "$D400-$D401",
+     "why": "voice 1 frequency, formula and tables"
+    }
+   ],
+   "topics": [
+    "sid-registers",
+    "sid-random",
+    "random-numbers",
+    "digi-samples",
+    "chip-revisions"
+   ],
+   "members": [
+    "D40E",
+    "D40F"
+   ],
+   "part_of": "D407-D414"
+  },
+  {
+   "key": "D40F",
+   "space": "c64",
+   "addr": "$D40F",
+   "symbol": "FREHI3",
+   "name": "Voice 3 frequency high byte",
+   "group": "sid",
+   "subgroup": "voice3",
+   "keywords": [
+    "voice 3 frequency",
+    "osc3",
+    "digi sample",
+    "seek frequency",
+    "54287"
+   ],
+   "summary": "High byte of voice 3's frequency; also the sample-seek value in SID DAC sample players.",
+   "access": {
+    "write": "write-only"
+   },
+   "usage": [
+    "Sample player: receives the 8-bit sample as seek frequency, then 0 to freeze the 24-bit accumulator.",
+    "RNG setup: high byte $80-$FF (low byte left as is) with $D412=$80/$81 noise makes $D41B change fast; gate is not needed."
+   ],
+   "timing": [
+    {
+     "text": "Wavelength = $100000/freq cycles: $8000 = 32, $4000 = 64, $1000 = $100; $FFFF about 16.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Noise changes once per 32 cycles at $8000, so sample $D41B at that rate.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Digi (Vicious Sid): accumulator is += freq each cycle, output via saw/triangle; works on 6581 and 8580 at ~8 kHz with screen on.",
+    "Seek: set test (clears accumulator), write level to freq, clear test with waveform $00, wait constant N cycles (<=256, or it wraps); accumulator then equals N*freq.",
+    "Play: freq 0 freezes accumulator, then select saw/triangle to send it to the DAC.",
+    "One-voice variant: waveform $00 sustains the DAC level for seconds so one voice seeks and plays; needs stable raster, sounds cleaner.",
+    "Two-voice variant: one voice plays while the other seeks, swapped by alternating IRQs; wait is outside IRQ.",
+    "Smallest RNG init: LDA #$81 / STA $D412 / STA $D40F, one value serving as noise+gate and as a high freq byte."
+   ],
+   "chip_diff": [
+    "SID model detect (Mathematica): voice 3 freq $0200, waveform $30; poll $D41B bit 7, set eventually on 8580, never on 6581.",
+    "Dag Lem method: $FFFF freq, read $D41B after $D412=$20: 6581 gives 3, 8580 gives 2.",
+    "Tri+saw model detect: freq $2020 in both bytes, $D412=$31, max of 256 $D41B reads; bit 7 set means 8580, 6581 stays below $80."
+   ],
+   "re_signals": [
+    "$D40F written with data bytes from a pointer in an IRQ = digi playback.",
+    "$D404 values $13/$15 with fixed voice 3 freq = sync/ring bell.",
+    "Same value stored to $D412 and $D40F ($80/$81), then LDA $D41B / AND #$03 = random pick, e.g. one of four directions."
+   ],
+   "related": [
+    {
+     "addr": "$D40E",
+     "why": "low byte"
+    },
+    {
+     "addr": "$D412",
+     "why": "voice 3 control, test/gate steps"
+    },
+    {
+     "addr": "$D41B",
+     "why": "OSC3 readback"
+    }
+   ],
+   "topics": [
+    "digi-samples",
+    "sid-random",
+    "chip-revisions"
+   ],
+   "part_of": "D40E-D40F",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "FREQ3HI",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "chip-revisions/detect-6581-versus-8580-sid",
+    "chip-revisions/detect-sid-6581-vs-8580-via-voice-3-oscillator",
+    "chip-revisions/safe-sid-model-detection-by-test-bit-and-sawtooth",
+    "chip-revisions/sid-model-probe-and-pal-ntsc-flag",
+    "chip-revisions/tell-6581-from-8580-by-a-one-cycle-oscillator-delay",
+    "digi-samples/timer-irq-playing-4-bit-samples-through-sid-voice-test-bit",
+    "reu/record-the-sid-noise-oscillator-output-with-an-reu-transfer",
+    "sid-random/random-value-from-sid-voice-3-noise",
+    "sid-random/sid-noise-voice-3-as-random-number-source",
+    "sid-registers/silence-the-sid-and-set-up-voice-3-as-a-noise-source",
+    "sid-registers/voice-3-as-a-free-running-oscillator-read-through-d41b"
+   ]
+  },
+  {
+   "key": "D410",
+   "space": "c64",
+   "addr": "$D410",
+   "end": "$D410",
+   "symbol": "PWLO3",
+   "name": "Voice 3 pulse width low",
+   "group": "sid",
+   "subgroup": "voice3",
+   "keywords": [
+    "pulse width low",
+    "pwm",
+    "duty cycle",
+    "voice 3",
+    "54288"
+   ],
+   "summary": "Voice 3 pulse width, low byte (PW bits 0-7); $D411 low nybble holds bits 8-11.",
+   "access": {
+    "write": "PW bits 0-7; write-only"
+   },
+   "usage": [
+    "12-bit PW = ($D411 & $0F)*256 + $D410; only matters with pulse waveform set in $D412."
+   ],
+   "gotchas": [
+    {
+     "text": "Some listings swap the LOW/HIGH labels of the two PW bytes; the lower address is the low byte.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "STA $D410,X / STA $D411,X of the same byte = nybble-swapped compact PW storage",
+    "Per-frame add to $D410 with carry into $D411 = PWM sweep"
+   ],
+   "related": [
+    {
+     "addr": "$D411",
+     "why": "pulse width bits 8-11"
+    },
+    {
+     "addr": "$D412",
+     "why": "pulse waveform bit 6"
+    },
+    {
+     "addr": "$D407-D414",
+     "why": "voice register group"
+    }
+   ],
+   "topics": [
+    "sid-music-players"
+   ],
+   "authority": "inferred",
+   "basis": "SID register map and model knowledge; no source notes",
+   "part_of": "D407-D414",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "PW3LO",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "sid-registers/silence-the-sid-and-set-up-voice-3-as-a-noise-source"
+   ]
+  },
+  {
+   "key": "D411",
+   "space": "c64",
+   "addr": "$D411",
+   "end": "$D411",
+   "symbol": "PWHI3",
+   "name": "Voice 3 pulse width high",
+   "group": "sid",
+   "subgroup": "voice3",
+   "keywords": [
+    "pulse width high",
+    "pwm",
+    "duty cycle",
+    "high nybble",
+    "voice 3",
+    "54289"
+   ],
+   "summary": "Voice 3 pulse width bits 8-11 in the low nybble; $D410 holds bits 0-7.",
+   "access": {
+    "write": "bits 0-3 = PW bits 8-11, bits 4-7 ignored; write-only"
+   },
+   "bits": [
+    {
+     "bits": "0-3",
+     "name": "PW11-8",
+     "meaning": "pulse width bits 8-11"
+    },
+    {
+     "bits": "4-7",
+     "meaning": "unused"
+    }
+   ],
+   "values": [
+    {
+     "value": "$08",
+     "meaning": "with low byte $00: PW $800, 50% square",
+     "bytes": [
+      "$08"
+     ]
+    }
+   ],
+   "usage": [
+    "Only audible effect with the pulse waveform (bit 6) set in $D412; duty % = PW/40.95."
+   ],
+   "gotchas": [
+    {
+     "text": "Upper nybble is ignored, so players often store a nybble-swapped byte to both PW registers or let a 16-bit add spill into bits 4-7.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "PW $000 holds the pulse output high (constant DC, silent); $FFF gives a very thin 1/4096 pulse, not DC as the PRG says; sweeps reverse at limits to avoid a click.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "ADC into $D410 then ADC #0 into $D411 (often AND #$0F) once per frame = PWM sweep"
+   ],
+   "related": [
+    {
+     "addr": "$D410",
+     "why": "pulse width low byte"
+    },
+    {
+     "addr": "$D412",
+     "why": "pulse waveform bit 6"
+    },
+    {
+     "addr": "$D407-D414",
+     "why": "voice register group"
+    }
+   ],
+   "topics": [
+    "sid-music-players"
+   ],
+   "authority": "inferred",
+   "basis": "SID register map and model knowledge; no source notes",
+   "part_of": "D407-D414",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "PW3HI",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "sid-registers/silence-the-sid-and-set-up-voice-3-as-a-noise-source"
+   ]
+  },
+  {
+   "key": "D412",
+   "space": "c64",
+   "addr": "$D412",
+   "end": null,
+   "symbol": "VCREG3",
+   "name": "SID voice 3 control register",
+   "group": "sid",
+   "subgroup": "voice3",
+   "keywords": [
+    "voice 3",
+    "control register",
+    "waveform",
+    "gate",
+    "test bit",
+    "ring modulation",
+    "hard sync",
+    "osc3",
+    "random",
+    "sid detection",
+    "digi",
+    "54290"
+   ],
+   "summary": "Write-only voice 3 waveform/gate/test/ring/sync control; same layout as $D404, but sync and ring source is oscillator 2.",
+   "access": {
+    "read": "write-only; reads return bus/latch garbage, so players keep a shadow copy",
+    "write": "any time; takes effect on the next SID cycle"
+   },
+   "bits": [
+    {
+     "bits": "7",
+     "name": "NOISE",
+     "meaning": "noise waveform; with osc 3 running, $D41B reads give random bytes"
+    },
+    {
+     "bits": "6",
+     "name": "PULSE",
+     "meaning": "pulse waveform, width from $D410/$D411"
+    },
+    {
+     "bits": "5",
+     "name": "SAW",
+     "meaning": "sawtooth: top 8 bits of the phase accumulator go to the DAC"
+    },
+    {
+     "bits": "4",
+     "name": "TRI",
+     "meaning": "triangle; rises twice as fast as saw, needed for ring mod"
+    },
+    {
+     "bits": "3",
+     "name": "TEST",
+     "meaning": "1 holds oscillator 3 at 0 (accumulator cleared); clearing restarts it at a known phase; also resets the noise LFSR"
+    },
+    {
+     "bits": "2",
+     "name": "RING",
+     "meaning": "ring-modulate triangle with oscillator 2 (osc 2 must run, need not be audible)"
+    },
+    {
+     "bits": "1",
+     "name": "SYNC",
+     "meaning": "hard sync: osc 3 phase resets each time osc 2 wraps; osc 2 freq must be nonzero, ideally lower"
+    },
+    {
+     "bits": "0",
+     "name": "GATE",
+     "meaning": "1 starts attack/decay/sustain, 0 starts release; drives ENV3 ($D41C)"
+    }
+   ],
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "all off; DAC holds last level (does not drop to 0)",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$01",
+     "meaning": "gate only, no waveform, oscillator running (sample seek)",
+     "bytes": [
+      "$01"
+     ]
+    },
+    {
+     "value": "$08",
+     "meaning": "test: hold oscillator at 0; used to silence/reset voices and noise",
+     "bytes": [
+      "$08"
+     ]
+    },
+    {
+     "value": "$09",
+     "meaning": "test+gate: reset phase accumulator (sample players)",
+     "bytes": [
+      "$09"
+     ]
+    },
+    {
+     "value": "$11/$21/$41/$81",
+     "meaning": "triangle/saw/pulse/noise + gate",
+     "bytes": [
+      "$11",
+      "$21",
+      "$41",
+      "$81"
+     ]
+    },
+    {
+     "value": "$20",
+     "meaning": "saw, gate off: enough for OSC3 readout (envelope not needed)",
+     "bytes": [
+      "$20"
+     ]
+    },
+    {
+     "value": "$80",
+     "meaning": "noise, gate off: usual RNG setup for $D41B",
+     "bytes": [
+      "$80"
+     ]
+    },
+    {
+     "value": "$30/$31",
+     "meaning": "tri+saw combined (gate off/on): output differs by SID model, used for 6581/8580 detection",
+     "bytes": [
+      "$30",
+      "$31"
+     ]
+    }
+   ],
+   "default": {
+    "kernal": "not initialised by KERNAL; programs commonly write $00 or $08 on reset"
+   },
+   "usage": [
+    "Normal note: write waveform|$01 to start, AND #$FE to release; preserve bits 1-2 deliberately when changing waveform.",
+    "RNG: set voice 3 freq ($D40E/$D40F, often $FFFF or $0FFF) and noise ($80/$81), then read $D41B; gate irrelevant.",
+    "Mute voice 3 from the mix with $D418 bit 7 while still using OSC3/ENV3 as RNG or modulation source.",
+    "ENV3 ($D41C) needs gate set to start attack; after gate is cleared it keeps falling through release to 0. OSC3 ($D41B) works without gate.",
+    "Speech synth example writes the same value ($11 voiced or $81 unvoiced) to $D40B and $D412.",
+    "Player init and music-off write $00 to $D404/$D40B/$D412 (gate off, no waveform) to silence all voices."
+   ],
+   "gotchas": [
+    {
+     "text": "Oscillator counts even with no waveform selected; only TEST=1 holds it at 0. Clearing TEST and selecting a waveform in one write starts counting at once.",
+     "when": [
+      "write",
+      "bit:3"
+     ]
+    },
+    {
+     "text": "Waveform $00 does not zero the voice output: the DAC holds the last level, decaying over seconds. Exploited by digi players.",
+     "when": [
+      "write",
+      "value:$00"
+     ]
+    },
+    {
+     "text": "Test bit resets the noise LFSR only after a long, variable delay ($2000-$8000 cycles); programs hold it ~50 frames.",
+     "when": [
+      "write",
+      "bit:3"
+     ]
+    },
+    {
+     "text": "Noise sequence after a test reset is reproducible; reset only once and start reading after a user event to vary results.",
+     "when": [
+      "write",
+      "bit:3"
+     ]
+    },
+    {
+     "text": "SID detection timing code must run with SEI and off badlines (wait for $D012=$FF) or cycle stealing breaks it.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Write $08 then later $80 to restart noise from a known state for reproducible sampling.",
+    "Test set then cleared synchronises osc 3 phase to 0 at a known cycle, for deterministic waveform sampling via $D41B.",
+    "Write $40 then $00 (pulse with width 0, then none) to park the voice output at $FF, e.g. to watch the waveform-$00 decay on OSC3.",
+    "Hard-restart alternative to zeroing ADSR: set TEST ($08) in the control register before the attack."
+   ],
+   "scene": [
+    "Safe SID model detection: $FF to $D412/$D40E/$D40F, then $20 to $D412, LDA $D41B at once: 6581 gives 3, 8580 gives 2 (one-cycle start delay); LSR, carry set = 6581.",
+    "Alternative detection: freq $0200, waveform $30 (tri+saw); poll $D41B bit 7: eventually set on 8580, never on 6581.",
+    "Vicious Sid digis: $09 test+gate clears accumulator, sample byte to freq, clear test, wait N cycles (<=256), freq 0, then $11/$21 outputs the level.",
+    "Two-voice digi: voices 2 and 3 alternate seek/play each IRQ; one-voice variant uses $00 sustain and needs a stable raster.",
+    "Stable hard restart (shrydar/lft): $D412=$00/$01 with cycle-exact voice 3 ADSR writes (9-cycle multiples) puts the rate counter in a known state, observed via ENV3.",
+    "Max-sample detection: freq $2020, $31 here, keep max of 256 $D41B reads: 8580 bursts near $FF (bit 7 set), 6581 stays below $80, often $3F.",
+    "Saw with gate off ($20) makes OSC3 a program-steerable byte: walk it to $60 and freeze, giving an RTS at $D41B for exits from RAM under I/O."
+   ],
+   "timing": [
+    {
+     "text": "STA $D412 is 4 cycles; an immediate LDA $D41B sees the waveform 4 cycles after the write. Clearing test with an earlier separate store shifts samples a further 4 cycles ($09 vs $05).",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Digi seek wait must be <=256 cycles with saw (<=128 with triangle for double volume) or the accumulator top byte wraps.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "chip_diff": [
+    "8580 starts the oscillator one cycle later than 6581 after test is cleared: basis of safe model detection.",
+    "Combined tri+saw ($30) gives a nonzero MSB on 8580 only."
+   ],
+   "re_signals": [
+    "Write $80/$81 here plus voice 3 freq, then reads of $D41B: hardware random number generator.",
+    "$FF then $20 to $D412 followed by LDA $D41B/LSR under SEI: SID 6581/8580 detection.",
+    "Rapid $09/$01/$11 writes with $D40F stores in an IRQ: Vicious Sid style 8-bit sample playback.",
+    "$08 to $D404/$D40B/$D412 together: player reset/silence; $00 to all three: voice reset.",
+    "ORA #$01 / AND #$FE on a shadow byte then STA $D412: note on/off in a music player.",
+    "LDA #$81 / STA $D412 / STA $D40F, then LDA $D41B (often AND #$03) = compact noise RNG, e.g. random direction."
+   ],
+   "related": [
+    {
+     "addr": "$D404",
+     "why": "voice 1 control, same bit layout"
+    },
+    {
+     "addr": "$D40B",
+     "why": "voice 2 control; osc 2 is voice 3's sync/ring source"
+    },
+    {
+     "addr": "$D40E",
+     "why": "voice 3 frequency low"
+    },
+    {
+     "addr": "$D40F",
+     "why": "voice 3 frequency high; digi sample level target"
+    },
+    {
+     "addr": "$D413",
+     "why": "voice 3 attack/decay"
+    },
+    {
+     "addr": "$D414",
+     "why": "voice 3 sustain/release"
+    },
+    {
+     "addr": "$D41B",
+     "why": "OSC3: top 8 bits of oscillator 3 output, readable"
+    },
+    {
+     "addr": "$D41C",
+     "why": "ENV3: voice 3 envelope; gate 1 starts attack, gate 0 runs release"
+    },
+    {
+     "addr": "$D418",
+     "why": "bit 7 mutes voice 3 from the mix"
+    }
+   ],
+   "depends_on": [
+    "voice 3 frequency nonzero for oscillator output",
+    "oscillator 2 running for sync/ring"
+   ],
+   "topics": [
+    "sid-registers",
+    "sid-random",
+    "digi-samples",
+    "sid-hard-restart",
+    "chip-revisions",
+    "sid-music-players",
+    "random-numbers",
+    "ram-under-rom"
+   ],
+   "model_notes": [
+    "Write-only read behaviour and the 8580-only MSB for waveform $30 phrased from general SID knowledge.",
+    "Test bit also holds pulse output high on real chips; not stated by the sources."
+   ],
+   "part_of": "D407-D414",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "GATE",
+     "kind": "flag",
+     "labels": {
+      "0": "gate off (release)",
+      "1": "gate on (attack)"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "SYNC",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "sync on"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "RING",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "ring mod on"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "TEST",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "test bit on"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "TRI",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "triangle"
+     }
+    },
+    {
+     "bits": "5",
+     "name": "SAW",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "sawtooth"
+     }
+    },
+    {
+     "bits": "6",
+     "name": "PULSE",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "pulse"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "NOISE",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "noise"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "chip-revisions/detect-6581-versus-8580-sid",
+    "chip-revisions/detect-sid-6581-vs-8580-via-voice-3-oscillator",
+    "chip-revisions/safe-sid-model-detection-by-test-bit-and-sawtooth",
+    "chip-revisions/sid-model-probe-and-pal-ntsc-flag",
+    "chip-revisions/tell-6581-from-8580-by-a-one-cycle-oscillator-delay",
+    "digi-samples/timer-irq-playing-4-bit-samples-through-sid-voice-test-bit",
+    "sid-filters/gating-voice-3-with-the-lead-as-a-filter-envelope-source",
+    "sid-hard-restart/cycle-exact-sid-envelope-state-reset-on-voice-3",
+    "sid-music-players/music-init-copy-song-s-track-pointers-and-reset-sid",
+    "sid-random/random-value-from-sid-voice-3-noise",
+    "sid-random/sid-noise-voice-3-as-random-number-source",
+    "state-machines/bit-based-status-byte-off-kill-sound-init-or-play"
+   ]
+  },
+  {
+   "key": "D413",
+   "space": "c64",
+   "addr": "$D413",
+   "symbol": "ATDCY3",
+   "name": "Voice 3 attack/decay",
+   "group": "sid",
+   "subgroup": "voice3",
+   "keywords": [
+    "voice 3 envelope",
+    "attack decay",
+    "rate counter",
+    "hard restart",
+    "54291"
+   ],
+   "summary": "Voice 3 attack (high nibble) and decay (low nibble) rates.",
+   "access": {
+    "write": "write-only"
+   },
+   "tips": [
+    "Stable hard restart (shrydar/lft 2015): write $D413/$D414 at exact multiples of 9 cycles to capture the envelope rate counter: ADSR $4444 (rate 4, limit 149), then $40F0, then $11/$F1 to force decay-then-attack overflow.",
+    "Leaves env3 quiescent, ADSR 0000 and rate counter at a known value; the critical part is ~10 raster lines, DMA and IRQs off for the last ~600 cycles."
+   ],
+   "re_signals": [
+    "Voice 3 ADSR writes separated by exact cycle padding = hard restart rate-counter stabiliser."
+   ],
+   "related": [
+    {
+     "addr": "$D414",
+     "why": "voice 3 sustain/release"
+    },
+    {
+     "addr": "$D41C",
+     "why": "ENV3 readback"
+    }
+   ],
+   "topics": [
+    "sid-hard-restart"
+   ],
+   "part_of": "D407-D414",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "DECAY",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "ATTACK",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "sid-filters/gating-voice-3-with-the-lead-as-a-filter-envelope-source",
+    "sid-hard-restart/cycle-exact-sid-envelope-state-reset-on-voice-3",
+    "sid-hard-restart/hard-restart-before-a-note-with-voice-3-envelope-reset",
+    "sid-registers/silence-the-sid-and-set-up-voice-3-as-a-noise-source",
+    "sid-registers/voice-3-as-a-free-running-oscillator-read-through-d41b"
+   ]
+  },
+  {
+   "key": "D414",
+   "space": "c64",
+   "addr": "$D414",
+   "symbol": "SUREL3",
+   "name": "Voice 3 sustain/release",
+   "group": "sid",
+   "subgroup": "voice3",
+   "keywords": [
+    "voice 3 envelope",
+    "sustain",
+    "release",
+    "hard restart",
+    "54292"
+   ],
+   "summary": "Voice 3 sustain level (high nibble) and release rate (low nibble).",
+   "access": {
+    "write": "write-only"
+   },
+   "usage": [
+    "Speech synth uses the sustain nibble as formant loudness: A1 & $F0 here (A2/A3 shifted right twice then masked $F0 for $D40D/$D414), attack/decay zero, instead of master volume."
+   ],
+   "tips": [
+    "Cycle-exact $D413/$D414 writes capture the envelope rate counter in the stable SID hard restart."
+   ],
+   "related": [
+    {
+     "addr": "$D413",
+     "why": "voice 3 attack/decay"
+    },
+    {
+     "addr": "$D40D",
+     "why": "voice 2 equivalent"
+    }
+   ],
+   "topics": [
+    "sid-hard-restart",
+    "sid-registers",
+    "digi-samples"
+   ],
+   "scene": [
+    "Digi volume boost (DC offset): $FF here and $49 (pulse+test+gate) in $D412, same on all three voices, makes a DC offset that boosts $D418 digis on 8580; sustain must be $F."
+   ],
+   "re_signals": [
+    "$FF to $D406/$D40D/$D414 with $49 to $D404/$D40B/$D412 before a $D418 sample loop = digi boost setup."
+   ],
+   "part_of": "D407-D414",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "RELEASE",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "SUSTAIN",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "sid-filters/gating-voice-3-with-the-lead-as-a-filter-envelope-source",
+    "sid-hard-restart/cycle-exact-sid-envelope-state-reset-on-voice-3",
+    "sid-hard-restart/hard-restart-before-a-note-with-voice-3-envelope-reset",
+    "sid-registers/silence-the-sid-and-set-up-voice-3-as-a-noise-source"
+   ]
+  },
+  {
+   "key": "D415",
+   "space": "c64",
+   "addr": "$D415",
+   "symbol": "CUTLO",
+   "name": "Filter cutoff low",
+   "group": "sid",
+   "subgroup": "filter",
+   "keywords": [
+    "filter cutoff",
+    "cutlo",
+    "11-bit cutoff",
+    "54293"
+   ],
+   "summary": "Low 3 bits of the 11-bit filter cutoff; bits 3-7 unused. High 8 bits are in $D416.",
+   "access": {
+    "write": "write-only"
+   },
+   "bits": [
+    {
+     "bits": "0-2",
+     "name": "CUTLO",
+     "meaning": "cutoff bits 2-0"
+    },
+    {
+     "bits": "3-7",
+     "name": "-",
+     "meaning": "unused"
+    }
+   ],
+   "usage": [
+    "Music editors expose it raw (Element 114 FLL block command); effect tables write it when an effect starts."
+   ],
+   "tips": [
+    "Most players never write it (Microtracker sweeps only $D416): a sweep via the high byte is enough."
+   ],
+   "re_signals": [
+    "Absent writes to $D415 around $D416 sweeps are normal, not a bug."
+   ],
+   "related": [
+    {
+     "addr": "$D416",
+     "why": "cutoff high byte"
+    },
+    {
+     "addr": "$D415-$D416",
+     "why": "combined 11-bit cutoff"
+    },
+    {
+     "addr": "$D417",
+     "why": "resonance and routing"
+    }
+   ],
+   "topics": [
+    "sid-filters",
+    "sid-registers"
+   ],
+   "part_of": "D415-D416",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-2",
+     "name": "FC LO",
+     "kind": "number"
+    },
+    {
+     "bits": "3-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "sid-filters/route-voice-through-filter-and-write-the-11-bit-cutoff",
+    "sid-registers/silence-the-sid-and-set-up-voice-3-as-a-noise-source"
+   ]
+  },
+  {
+   "key": "D415-D416",
+   "space": "c64",
+   "addr": "$D415",
+   "end": "$D416",
+   "name": "SID filter cutoff frequency (11-bit)",
+   "group": "sid",
+   "subgroup": "filter",
+   "keywords": [
+    "CUTLO",
+    "CUTHI",
+    "filter cutoff",
+    "filter sweep",
+    "wah",
+    "54293",
+    "54294"
+   ],
+   "summary": "11-bit filter cutoff shared by all voices: $D415 bits 0-2 = cutoff bits 0-2, $D416 = cutoff bits 3-10; write-only.",
+   "access": {
+    "read": "not readable (write-only)",
+    "write": "cutoff = $D416*8 + ($D415 AND 7), 0-2047"
+   },
+   "bits": [
+    {
+     "bits": "$D415 0-2",
+     "name": "FC0-2",
+     "meaning": "cutoff low 3 bits; bits 3-7 unused"
+    },
+    {
+     "bits": "$D416 0-7",
+     "name": "FC3-10",
+     "meaning": "cutoff high 8 bits"
+    }
+   ],
+   "usage": [
+    "Most players ignore $D415 and sweep only $D416 from a per-frame table (e.g. $C0 down to $04, 0 terminates).",
+    "Cutoff only affects voices routed through the filter ($D417 bits 0-2) in the mode chosen by $D418 bits 4-6.",
+    "Nominal mapping is roughly linear: cutoff Hz = 30 + 5.8 * value (0-2047); real 6581s deviate strongly."
+   ],
+   "gotchas": [
+    {
+     "text": "The filter is shared: only one voice/instrument should own cutoff at a time or sweeps fight each other.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Same register values sound very different on 6581 and 8580; filter tables are tuned for one chip.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Filter response also varies chip to chip within a model (production-lot FET variation); some games let the user trim cutoff to compensate.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Cutoff, resonance and mode are global: player code adding a voice offset to $D416/$D417 writes the wrong register.",
+     "when": [
+      "write",
+      "indexed"
+     ]
+    }
+   ],
+   "chip_diff": [
+    "6581: about 200 Hz-12 kHz, strongly non-linear and temperature dependent; the lowest ~256 values change little.",
+    "8580: about 30 Hz-12 kHz, much more linear and stable."
+   ],
+   "scene": [
+    "Wah/filter sweep: copy voice 3 output $D41B into $D416; voice 3 waveform shapes the sweep, noise gives sample-and-hold.",
+    "Size-coding trick: 256-byte player advances a sweep counter by JSR $B5FF (BASIC ROM INC $23 / LDX $23 / LDY #0 / RTS)."
+   ],
+   "re_signals": [
+    "Table walk storing to $D416 each frame until a 0 byte: filter sweep in a music or sfx player.",
+    "Init writing $D416-$D418 from a 3-byte table (cutoff, resonance/routing, mode/volume): player filter setup."
+   ],
+   "related": [
+    {
+     "addr": "$D415",
+     "why": "low 3 bits detail"
+    },
+    {
+     "addr": "$D416",
+     "why": "high byte detail"
+    },
+    {
+     "addr": "$D417",
+     "why": "resonance and voice routing"
+    },
+    {
+     "addr": "$D418",
+     "why": "filter mode bits 4-6 and volume"
+    },
+    {
+     "addr": "$D41B",
+     "why": "OSC3 as sweep source"
+    }
+   ],
+   "topics": [
+    "sid-filters",
+    "sid-music-players",
+    "chip-revisions"
+   ],
+   "members": [
+    "D415",
+    "D416"
+   ],
+   "part_of": "D415-D418"
+  },
+  {
+   "key": "D415-D418",
+   "space": "c64",
+   "addr": "$D415",
+   "end": "$D418",
+   "name": "SID filter and volume controls",
+   "group": "sid",
+   "subgroup": "filter",
+   "keywords": [
+    "filter",
+    "cutoff",
+    "resonance",
+    "filter routing",
+    "low-pass",
+    "band-pass",
+    "high-pass",
+    "notch",
+    "master volume",
+    "3off",
+    "filter sweep",
+    "54293-54296"
+   ],
+   "summary": "Write-only SID filter block: 11-bit cutoff ($D415 lo 3 bits, $D416 hi 8), resonance+routing ($D417), mode+volume ($D418).",
+   "access": {
+    "write": "all four write-only; reads return bus garbage, so players keep RAM shadow copies"
+   },
+   "bits": [
+    {
+     "bits": "$D415 0-2",
+     "name": "FC_LO",
+     "meaning": "cutoff bits 0-2; bits 3-7 unused"
+    },
+    {
+     "bits": "$D416 0-7",
+     "name": "FC_HI",
+     "meaning": "cutoff bits 3-10; cutoff = hi*8 + (lo&7), 0-2047"
+    },
+    {
+     "bits": "$D417 0-3",
+     "name": "FILT1-3/FILTEX",
+     "meaning": "route voice 1/2/3 (bits 0-2) and EXT IN (bit 3) through the filter; unrouted voices bypass it"
+    },
+    {
+     "bits": "$D417 4-7",
+     "name": "RES",
+     "meaning": "resonance 0 (flat) to 15 (strong peak at cutoff)"
+    },
+    {
+     "bits": "$D418 0-3",
+     "name": "VOL",
+     "meaning": "master volume 0-15"
+    },
+    {
+     "bits": "$D418 4-6",
+     "name": "LP/BP/HP",
+     "meaning": "filter output modes, combinable on one cutoff; LP+HP = notch"
+    },
+    {
+     "bits": "$D418 7",
+     "name": "3OFF",
+     "meaning": "1 = voice 3 direct output off (only when voice 3 not routed through filter)"
+    }
+   ],
+   "values": [
+    {
+     "value": "$D416-$D418 = $00,$F4,$1F",
+     "meaning": "Microtracker init: cutoff hi 0, res 15 + voice 3 filtered, LP + vol 15",
+     "bytes": [
+      "$00",
+      "$F4",
+      "$1F"
+     ]
+    },
+    {
+     "value": "$D417=$B4, $D418=$1F",
+     "meaning": "resonance 11, voice 3 filtered, low-pass, vol 15 (player init before cutoff sweep)",
+     "bytes": [
+      "$B4",
+      "$1F"
+     ]
+    },
+    {
+     "value": "$D417=$01, $D418=$4F",
+     "meaning": "voice 1 filtered, high-pass + vol 15 (noise hand clap)",
+     "bytes": [
+      "$01",
+      "$4F"
+     ]
+    },
+    {
+     "value": "$D417=$C2, $D418=$2F",
+     "meaning": "res 12, voice 2 filtered, band-pass + vol 15 (explosion sfx, cutoff hi 100)",
+     "bytes": [
+      "$C2",
+      "$2F"
+     ]
+    },
+    {
+     "value": "$D417=$F7, $D416=$10",
+     "meaning": "all voices filtered, res 15: digi-boost setup for $D418 sample playback",
+     "bytes": [
+      "$F7",
+      "$10"
+     ]
+    },
+    {
+     "value": "$D417=$08",
+     "meaning": "only EXT IN routed, no mode selected: mutes the noisy EXT IN pin",
+     "bytes": [
+      "$08"
+     ]
+    },
+    {
+     "value": "$D416=128",
+     "meaning": "cutoff roughly mid-range",
+     "bytes": [
+      "$80"
+     ]
+    }
+   ],
+   "default": {
+    "kernal": "IOINIT writes $D418=0 (volume off); $D415-$D417 are not touched"
+   },
+   "usage": [
+    "Cutoff nominal Hz ~ value*5.8+30 (about 30 Hz-12 kHz); LP/HP slope 12 dB/oct, BP 6 dB/oct.",
+    "Filter does nothing unless a mode bit in $D418 is set and at least one voice is routed in $D417; volume must be nonzero for any sound.",
+    "One filter is shared by all voices and EXT IN: players give one voice ownership of it or drive it only from pattern commands.",
+    "Cutoff sweeps are table-driven: one $D416 value per frame/tick, often ending on a 0 terminator; many players never write $D415.",
+    "$D418 volume nibble doubles as a 4-bit DAC for digis; see $D418.",
+    "LP/BP/HP are taps of one state-variable filter, so modes mix but always share one cutoff and resonance.",
+    "Instrument change in players writes all four (cutoff lo/hi, resonance+routing, mode|$0F); unfiltered instruments write $D417=0."
+   ],
+   "gotchas": [
+    {
+     "text": "Write-only: LDA $D417 / ORA / STA does not work; read-modify-write must go through a RAM shadow copy.",
+     "when": [
+      "read",
+      "rmw"
+     ]
+    },
+    {
+     "text": "$D417 low nibble is routing, not part of resonance: writing a raw resonance byte can unroute voices; players OR #$0F (or a voice mask) into it.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "3OFF only mutes voice 3 when it is not routed through the filter; with it routed, voice 3 is heard via the filter.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "$D418 holds volume too: writing a filter mode alone (e.g. $10) sets volume 0; players write mode|$0F.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Filter inverts phase: toggling a sounding voice's route bit gives a loud click (about 2x DC offset).",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Filters sit before the volume stage, so they cannot smooth $D418 volume digis; they do help voice-based (PWM) digis.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Filter registers are global: a player adding a voice offset to $D416/$D417 writes the wrong register.",
+     "when": [
+      "write",
+      "indexed"
+     ]
+    }
+   ],
+   "scene": [
+    "Voice 3 as silent LFO (3OFF set) with scaled $D41B added to cutoff for wah sweeps; noise waveform gives sample-and-hold filter.",
+    "256-byte tune player drives its filter sweep via JSR $B5FF (BASIC ROM INC $23/LDX $23/LDY #0/RTS) as a free counter.",
+    "Prince of Persia sfx: 2-byte filter stream per frame: byte1 -> $D416 (0 ends), byte2 hi nibble|voice mask -> $D417, lo nibble<<4|$0F -> $D418."
+   ],
+   "re_signals": [
+    "Table of bytes stored to $D416 each frame/IRQ until a 0: filter sweep.",
+    "AND #$F0 / ORA #$0F (or ORA voice mask) before STA $D417: resonance change keeping filter routing.",
+    "ASL x4 / ORA #$0F then STA $D418: filter mode from data with volume forced to 15.",
+    "STA $D416 / $D417 / $D418 also mirrored to RAM: player keeps shadow registers for later modulation.",
+    "LDX #$18 loop storing 0 to $D400,X then LDA #$0F STA $D418: standard SID init.",
+    "LDA #0 STA $D418: tune stop / silence (Driller stop, 4K demos before JAM $02)."
+   ],
+   "related": [
+    {
+     "addr": "$D415",
+     "why": "cutoff low 3 bits"
+    },
+    {
+     "addr": "$D416",
+     "why": "cutoff high byte"
+    },
+    {
+     "addr": "$D417",
+     "why": "resonance and voice routing"
+    },
+    {
+     "addr": "$D418",
+     "why": "mode, volume, 3OFF; volume-register digis"
+    },
+    {
+     "addr": "$D41B",
+     "why": "OSC3 read-back used as LFO for cutoff"
+    },
+    {
+     "addr": "$D400-$D41C",
+     "why": "whole SID register map"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT clears $D418 (silence)"
+    }
+   ],
+   "topics": [
+    "sid-filters",
+    "sid-registers"
+   ],
+   "model_notes": [
+    "The *5.8+30 cutoff formula is the datasheet nominal; real 6581 curves are nonlinear and differ per chip, 8580 is close to linear. Do not infer Hz from code values.",
+    "A SID reset (C64 reset line) zeroes all SID registers; IOINIT then only rewrites $D418."
+   ],
+   "chip_diff": [
+    "Range depends on the board's filter capacitors: 6581 boards used 2200pF, later 470pF; 8580 boards use 22nF, giving a different curve."
+   ],
+   "members": [
+    "D415-D416",
+    "D417",
+    "D418"
+   ],
+   "part_of": "D400-D418"
+  },
+  {
+   "key": "D416",
+   "space": "c64",
+   "addr": "$D416",
+   "symbol": "CUTHI",
+   "name": "Filter cutoff high byte",
+   "group": "sid",
+   "subgroup": "filter",
+   "keywords": [
+    "filter cutoff",
+    "cuthi",
+    "filter sweep",
+    "wah",
+    "54294"
+   ],
+   "summary": "High 8 bits (cutoff bits 10-3) of the 11-bit filter cutoff; the byte players actually sweep.",
+   "access": {
+    "write": "write-only; shadow in RAM if modulating"
+   },
+   "values": [
+    {
+     "value": "128",
+     "meaning": "mid-range cutoff"
+    },
+    {
+     "value": "$00,$F4,$1F",
+     "meaning": "Microtracker init for $D416-$D418: cutoff 0, res $F, voice 3 filtered, low-pass vol 15",
+     "bytes": [
+      "$00",
+      "$F4",
+      "$1F"
+     ]
+    }
+   ],
+   "usage": [
+    "Cutoff = hi*8 + ($D415 & 7).",
+    "Per-frame sweep: table of steps (e.g. $C0 down to $04, 0 terminates), one write per tick.",
+    "SFX streams use 2-byte entries: byte1 to $D416 (0 ends), byte2 high nibble to $D417 ORed with the active voice mask, low nibble to $D418 high nibble with $0F volume.",
+    "Per-effect setup: explosion uses cutoff high 100, resonance 12, voice 2 filtered, band-pass, volume 15."
+   ],
+   "gotchas": [
+    {
+     "text": "Filter is shared by all voices: only one voice (track) should own it at a time, or drive it from pattern commands; cutoff modulation is table-driven.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Registers are write-only, so sound engines mirror them in RAM when adding vibrato/bend.",
+     "when": [
+      "read",
+      "rmw"
+     ]
+    },
+    {
+     "text": "Cutoff is global, not per voice: player code adding a voice offset to $D416/$D417 hits the wrong register.",
+     "when": [
+      "write",
+      "indexed"
+     ]
+    }
+   ],
+   "tips": [
+    "Tiny player trick: filter sweep via counter in $23 incremented by jsr $B5FF (BASIC ROM inc/ldx/ldy/rts).",
+    "Keep a 16-bit cutoff in RAM and write its top byte here for smooth slow sweeps (TB-303 style acid sweeps)."
+   ],
+   "scene": [
+    "Filter sweeps/wah by copying OSC3 ($D41B) into cutoff; noise on voice 3 gives sample-and-hold.",
+    "Player init $B4 to $D417 (res 11, voice 3 filtered) and $1F to $D418, then sweep table into $D416 until 0."
+   ],
+   "re_signals": [
+    "Loop writing successive table bytes to $D416 each IRQ until 0 = filter sweep.",
+    "Writes of $D416-$D418 from a 3-byte table = player init."
+   ],
+   "related": [
+    {
+     "addr": "$D415",
+     "why": "cutoff low 3 bits"
+    },
+    {
+     "addr": "$D415-$D416",
+     "why": "combined cutoff"
+    },
+    {
+     "addr": "$D417",
+     "why": "resonance/routing"
+    },
+    {
+     "addr": "$D418",
+     "why": "mode/volume"
+    },
+    {
+     "addr": "$D41B",
+     "why": "OSC3 as sweep source"
+    }
+   ],
+   "topics": [
+    "sid-filters",
+    "sid-music-players",
+    "sid-sound-effects"
+   ],
+   "model_notes": [
+    "Explosion line is OCR-suspect; resonance/mode values may be misread."
+   ],
+   "part_of": "D415-D416",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "FC HI",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "sid-filters/route-voice-through-filter-and-write-the-11-bit-cutoff",
+    "sid-filters/voice-3-envelope-as-filter-cutoff",
+    "sid-music-players/player-tick-dispatching-through-a-task-table",
+    "sid-registers/silence-the-sid-and-set-up-voice-3-as-a-noise-source"
+   ]
+  },
+  {
+   "key": "D417",
+   "space": "c64",
+   "addr": "$D417",
+   "end": null,
+   "symbol": "RESON",
+   "name": "SID filter resonance and voice routing",
+   "group": "sid",
+   "subgroup": "filter",
+   "keywords": [
+    "resonance",
+    "res/filt",
+    "filter routing",
+    "filt1",
+    "filt2",
+    "filt3",
+    "filtex",
+    "external input",
+    "ext in",
+    "54295"
+   ],
+   "summary": "High nybble sets filter resonance 0-15; low nybble picks which voices (and EXT IN) pass through the shared filter.",
+   "access": {
+    "write": "write-only"
+   },
+   "bits": [
+    {
+     "bits": "4-7",
+     "name": "RES",
+     "meaning": "resonance 0-15: 0 flat, 15 strongest peak at cutoff"
+    },
+    {
+     "bits": "3",
+     "name": "FILTEX",
+     "meaning": "1 = route external audio input (A/V port pin 5) through filter"
+    },
+    {
+     "bits": "2",
+     "name": "FILT3",
+     "meaning": "1 = voice 3 through filter"
+    },
+    {
+     "bits": "1",
+     "name": "FILT2",
+     "meaning": "1 = voice 2 through filter"
+    },
+    {
+     "bits": "0",
+     "name": "FILT1",
+     "meaning": "1 = voice 1 through filter; unrouted voices bypass the filter"
+    }
+   ],
+   "values": [
+    {
+     "value": "$01",
+     "meaning": "voice 1 filtered, resonance 0",
+     "bytes": [
+      "$01"
+     ]
+    },
+    {
+     "value": "$08",
+     "meaning": "only EXT IN routed, resonance 0: with no filter mode in $D418 this silences a noisy EXT IN line",
+     "bytes": [
+      "$08"
+     ]
+    },
+    {
+     "value": "$A2",
+     "meaning": "resonance 10, voice 2 filtered",
+     "bytes": [
+      "$A2"
+     ]
+    },
+    {
+     "value": "$B4",
+     "meaning": "resonance 11, voice 3 filtered",
+     "bytes": [
+      "$B4"
+     ]
+    },
+    {
+     "value": "$C2",
+     "meaning": "resonance 12, voice 2 filtered (explosion sfx with band-pass)",
+     "bytes": [
+      "$C2"
+     ]
+    },
+    {
+     "value": "$F4",
+     "meaning": "resonance 15, voice 3 filtered",
+     "bytes": [
+      "$F4"
+     ]
+    },
+    {
+     "value": "$F7",
+     "meaning": "resonance 15, all three voices filtered",
+     "bytes": [
+      "$F7"
+     ]
+    }
+   ],
+   "usage": [
+    "One multimode filter shared by all voices plus EXT IN; cutoff in $D415/$D416, mode and volume in $D418.",
+    "Music players give filter ownership to one voice at a time (pattern command selects owner) or drive it purely from pattern commands.",
+    "Sfx players write $D417 from an effect/filter table when an effect starts or each tick, ORing in the mask of voices the sfx is using.",
+    "Prince of Persia sfx filter stream: byte 2 AND #$F0 ORA active-voice mask -> $D417; same byte's low nybble ASLx4 ORA #$0F -> $D418.",
+    "Element 114 editor FLC command writes its operand straight to $D417 (FLC:F7 = res 15, voices 1-3 filtered)."
+   ],
+   "gotchas": [
+    {
+     "text": "Routing alone does nothing audible: $D418 needs a mode bit (4-6) set and nonzero volume, and a filtered voice with no mode selected is silenced.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Players mask resonance bytes (AND #$F0 / ORA #$0F or a voice mask) so table data cannot accidentally switch a voice's filter routing on or off.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "ORA #$0F sets FILTEX too, not just voices 1-3; harmless on most machines but routes EXT IN noise into the filter.",
+     "when": [
+      "write",
+      "bit:3"
+     ]
+    },
+    {
+     "text": "3OFF ($D418 bit 7) only mutes voice 3 when it is NOT routed through the filter; with FILT3 set voice 3 is still heard.",
+     "when": [
+      "write",
+      "bit:2"
+     ]
+    },
+    {
+     "text": "6581 filter distorts when several loud voices are routed through it.",
+     "when": [
+      "chip:6581"
+     ]
+    },
+    {
+     "text": "Filter inverts phase: toggling a playing voice's route bit clicks loudly (about 2x DC offset); with $D418 digis even routing an idle voice shifts DC and clicks.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Filter registers are global: player code adding a voice offset to $D416/$D417 writes the wrong register.",
+     "when": [
+      "write",
+      "indexed"
+     ]
+    }
+   ],
+   "tips": [
+    "Digi players init $D417=$F7 with all voices held at sustain $F0 and a low cutoff; the extra DC offset makes $D418 volume samples louder ('digiboost').",
+    "$D417=$0F with no $D418 mode bits cuts every voice and EXT IN from the mixer, leaving only mixer DC offset: a quiet baseline for offset tests."
+   ],
+   "scene": [
+    "Typical player init: $D416-$D418 = $00,$F4,$1F (Microtracker) or $B4 then $1F, followed by a per-tick cutoff sweep table into $D416."
+   ],
+   "chip_diff": [
+    "Resonance response differs: 8580 peak is much stronger and cleaner than 6581; same value sounds different across chips.",
+    "8580 with the 330k digi hack: EXT IN routed through the filter (an early-board noise fix some tunes use) shifts the filter DC point and can distort."
+   ],
+   "re_signals": [
+    "AND #$F0 then ORA zp mask then STA $D417: sfx/music player combining table resonance with a per-voice filter mask.",
+    "STA $D416 / STA $D417 / STA $D418 run together: filter setup or per-frame filter sweep.",
+    "LDA #$F7 STA $D417 near volume-register writes: digi sample player init.",
+    "LDA #$08 STA $D417: EXT IN noise suppression, not a sound setting."
+   ],
+   "related": [
+    {
+     "addr": "$D415",
+     "why": "filter cutoff low 3 bits"
+    },
+    {
+     "addr": "$D416",
+     "why": "filter cutoff high byte, usually written alongside"
+    },
+    {
+     "addr": "$D418",
+     "why": "filter mode, voice 3 off, master volume; needed for routing to matter"
+    },
+    {
+     "addr": "$D41B",
+     "why": "voice 3 oscillator readout when voice 3 is muted as a modulator"
+    }
+   ],
+   "topics": [
+    "sid-filters",
+    "sid-sound-effects",
+    "sid-music-players",
+    "digi-samples"
+   ],
+   "model_notes": [
+    "Write-only like all SID registers below $D419; reading returns the last value on the data bus, so players keep a shadow copy (e.g. sfx_zp_filtering).",
+    "8580 resonance is markedly stronger than 6581; on many 6581s the resonance setting has a weak, nonlinear effect."
+   ],
+   "part_of": "D415-D418",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "FILT1",
+     "kind": "flag",
+     "labels": {
+      "0": "voice 1 unfiltered",
+      "1": "voice 1 filtered"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "FILT2",
+     "kind": "flag",
+     "labels": {
+      "0": "voice 2 unfiltered",
+      "1": "voice 2 filtered"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "FILT3",
+     "kind": "flag",
+     "labels": {
+      "0": "voice 3 unfiltered",
+      "1": "voice 3 filtered"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "FILTEX",
+     "kind": "flag",
+     "labels": {
+      "0": "external unfiltered",
+      "1": "external filtered"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "RES",
+     "kind": "number",
+     "note": "filter resonance"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "sid-filters/route-voice-through-filter-and-write-the-11-bit-cutoff",
+    "sid-filters/voice-3-envelope-as-filter-cutoff",
+    "sid-music-players/music-init-copy-song-s-track-pointers-and-reset-sid",
+    "sid-music-players/tiny-three-voice-tick-player-with-sequence-jumps",
+    "sid-registers/silence-the-sid-and-set-up-voice-3-as-a-noise-source"
+   ]
+  },
+  {
+   "key": "D418",
+   "space": "c64",
+   "addr": "$D418",
+   "end": null,
+   "symbol": "SIGVOL",
+   "name": "SID volume and filter mode select",
+   "group": "sid",
+   "subgroup": "filter",
+   "keywords": [
+    "master volume",
+    "filter mode",
+    "low-pass",
+    "band-pass",
+    "high-pass",
+    "notch",
+    "3off",
+    "mute voice 3",
+    "digi",
+    "4-bit sample",
+    "volume register samples",
+    "tremolo",
+    "54296"
+   ],
+   "summary": "Write-only SID register: master volume (bits 0-3), filter mode LP/BP/HP (bits 4-6), voice 3 direct-output mute (bit 7).",
+   "access": {
+    "write": "all bits; every write changes output level immediately"
+   },
+   "bits": [
+    {
+     "bits": "0-3",
+     "name": "VOL",
+     "meaning": "master volume 0-15; scales all output incl. EXT IN; 0 = silence",
+     "values": {
+      "15": "full volume"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "LP",
+     "meaning": "low-pass filter output on (12 dB/oct)"
+    },
+    {
+     "bits": "5",
+     "name": "BP",
+     "meaning": "band-pass filter output on (6 dB/oct)"
+    },
+    {
+     "bits": "6",
+     "name": "HP",
+     "meaning": "high-pass filter output on (12 dB/oct)"
+    },
+    {
+     "bits": "7",
+     "name": "3OFF",
+     "meaning": "1 = disconnect voice 3 direct audio; oscillator/envelope keep running and stay readable"
+    }
+   ],
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "silence; KERNAL IOINIT value, typical tune stop / exit",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$0F",
+     "meaning": "volume 15, no filter mode; standard player/sfx init",
+     "bytes": [
+      "$0F"
+     ]
+    },
+    {
+     "value": "$1F",
+     "meaning": "volume 15 + low-pass",
+     "bytes": [
+      "$1F"
+     ]
+    },
+    {
+     "value": "$4F",
+     "meaning": "volume 15 + high-pass",
+     "bytes": [
+      "$4F"
+     ]
+    },
+    {
+     "value": "$5F",
+     "meaning": "volume 15 + LP+HP = notch",
+     "bytes": [
+      "$5F"
+     ]
+    },
+    {
+     "value": "$8F",
+     "meaning": "volume 15, voice 3 muted: voice 3 used as silent LFO / random source via $D41B/$D41C",
+     "bytes": [
+      "$8F"
+     ]
+    }
+   ],
+   "default": {
+    "kernal": "IOINIT ($FDA3) writes $00: SID silent after reset"
+   },
+   "usage": [
+    "Init pattern: clear $D400-$D417 in a loop (X=$18..0), then write $0F here.",
+    "Players write filter mode + volume together, e.g. mode<<4 | $0F, or table mode value + 15.",
+    "Fade-out: write 15 down to 0, one step per frame, ending on 0.",
+    "4-bit digis: each sample nybble written to the volume bits from a CIA timer IRQ/NMI or delay loop.",
+    "Tremolo: change master volume rapidly (e.g. from scaled $D41B with voice 3 muted).",
+    "5-bit dither: store sample>>1, then ADC #0 (shifted-out bit in carry) and store again half a period later, so volume toggles N/N+1."
+   ],
+   "gotchas": [
+    {
+     "text": "Volume must be nonzero for any sound at all.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Filter needs both a mode bit here and a voice routed via $D417; routed voices with no mode bit set are silenced.",
+     "when": [
+      "write",
+      "bit:4",
+      "bit:5",
+      "bit:6"
+     ]
+    },
+    {
+     "text": "3OFF only mutes voice 3 when it is not routed through the filter ($D417 bit 2 clear).",
+     "when": [
+      "write",
+      "bit:7"
+     ]
+    },
+    {
+     "text": "Every write clicks on the 6581 in proportion to the volume change (same-value writes slightly); digis and volume tricks disturb music.",
+     "when": [
+      "chip:6581"
+     ]
+    },
+    {
+     "text": "Writing raw sample bytes here lets the high nybble toggle filter modes and 3OFF; mask to $0F and OR in the wanted mode bits.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Write-only: cannot read back the current volume/mode; code keeps a shadow copy in RAM.",
+     "when": [
+      "read",
+      "rmw"
+     ]
+    },
+    {
+     "text": "Filter is shared by all voices: one owner (voice or pattern command) should set the mode at a time.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Dither needs double the sample rate, and a 5-bit 31 becomes volume 16: clip to 15 (CMP #$10) or the high nybble sets LP.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Anything that moves mixer DC changes digi loudness and clicks: with volume 15, setting a route bit in $D417 clicks even with no input.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Filters sit before the volume stage, so they cannot smooth volume digis; they only shift the DC offset.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Voices leak into the output even at zero amplitude; stopping the oscillator reduces the noise floor.",
+     "when": []
+    },
+    {
+     "text": "EXT IN takes only about 1V rms (3V p-p); drive it through a series resistor and diode clamp.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "Mode bits are additive: LP+HP = notch; LP+BP or HP+BP give wider responses.",
+    "LDA #$08 STA $D417 with no mode bit here routes EXT IN to the filter and so mutes a noisy EXT IN pin.",
+    "Digiboost: voices at sustain $F0, gate on, all routed through the filter ($D417=$F7) add DC offset that makes volume digis loud, also on 8580.",
+    "In the sample NMI/IRQ, store to $D418 first, before any branch, so the output instant is constant.",
+    "Digi over running music: store 3-bit sample + 8 to centre it and reduce cross-modulation (3+1 channel players).",
+    "Higher resolution on 4 bits: add a random value (triangular density is cleanest) to a 16-bit sample, output top 4 bits, clip on overflow.",
+    "8580 boost variant: SR $FF plus control $49 (pulse+test+gate) on the voices; sustain must be $F, sustain 0 gives no offset."
+   ],
+   "scene": [
+    "4K demos end with LDA #0 STA $D418 then JAM ($02): silence SID, stop only the CPU.",
+    "Decrunchers make a ticking noise by INC $D418 every other loop iteration (alt. to $D020 bars).",
+    "Exomizer -x style effect: ORA #$05, STA $D021 and STA $D418 together during decrunch.",
+    "Formant speech synth toggles a volume bit (base $0F) every 5 ms IRQ for a ~100 Hz F0 buzz; writes 0 when all formant amplitudes are 0.",
+    "NMI sample player: CIA2 timer A ($DD04/$DD05) sets the rate, NMI writes the nybble here and acks via $DD0D.",
+    "Nybble-packed samples: LSR x4 then ORA #$10 for the first (high) nybble, AND #$0F ORA #$10 for the second.",
+    "Volume-change click itself used as a sound source by demos; digi tricks grew from it."
+   ],
+   "timing": [
+    {
+     "text": "Volume digis typically run at 4-8 kHz from a CIA timer; delay-loop players set pitch by loop count.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Volume digis are limited to 4 bits; PWM digis reach ~12 bits but whine at ~4 kHz and take all raster time.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Plain 4-bit raw digi ceilings: about 44 kHz from RAM, about 30 kHz from REU on a 1 MHz C64.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "chip_diff": [
+    "6581: the volume DAC scales a large built-in DC offset (early chip: idle ~5.5V, ~5.43V once warm, ~6.15V at volume 15, so ~0.72V swing), which is what makes volume digis audible.",
+    "8580 (most C64C, C128DCR; earlier C128/128D mostly 6581): almost no volume DC offset, so volume digis are near silent unless boosted (digiboost voice setup or ~330k resistor EXT IN to ground).",
+    "Early SIDs click on any volume change even with all voices silent; a later revision removed the click and a still later one brought it back.",
+    "The ~330k EXT IN offset is negative and can distort if EXT IN is also routed through the filter ($D417 bit 3)."
+   ],
+   "re_signals": [
+    "LDA #$0F / STA $D418 after a SID clear loop: music or sfx init.",
+    "LDA #0 / STA $D418: music stop, exit or reset path.",
+    "Frequent nybble stores here from a timer IRQ/NMI or tight delay loop: 4-bit sample playback, not music.",
+    "Value ORed with $0F before the store: filter mode from a table with volume forced to 15.",
+    "$8F or bit 7 set plus reads of $D41B/$D41C: voice 3 as silent random source or LFO.",
+    "INC $D418 inside a decrunch loop: decrunch sound effect.",
+    "Two $D418 stores per sample with ADC #0 / CMP #$10 clipping, under SEI with $D011=$0B: dithered 5-bit sample player."
+   ],
+   "related": [
+    {
+     "addr": "$D417",
+     "why": "filter resonance and voice routing; mode bits here need a routed voice"
+    },
+    {
+     "addr": "$D415",
+     "why": "filter cutoff low bits"
+    },
+    {
+     "addr": "$D416",
+     "why": "filter cutoff high byte"
+    },
+    {
+     "addr": "$D41B",
+     "why": "voice 3 oscillator readback, used with 3OFF"
+    },
+    {
+     "addr": "$D41C",
+     "why": "voice 3 envelope readback, used with 3OFF"
+    },
+    {
+     "addr": "$DD04",
+     "why": "CIA2 timer A sets NMI digi sample rate"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT writes $00 (SID volume off)"
+    }
+   ],
+   "topics": [
+    "sid-filters",
+    "sid-registers",
+    "digi-samples",
+    "sid-random",
+    "sid-sound-effects",
+    "sid-music-players"
+   ],
+   "model_notes": [
+    "SID mirrors every $20 bytes through $D400-$D7FF, so $D438, $D458 etc. may appear in code as $D418.",
+    "Reads return a stale bus value, not the register contents.",
+    "LP+BP+HP sums all filter outputs; it is not a true flat all-pass despite some descriptions."
+   ],
+   "part_of": "D415-D418",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "VOL",
+     "kind": "number"
+    },
+    {
+     "bits": "4",
+     "name": "LP",
+     "kind": "flag",
+     "labels": {
+      "0": "low-pass off",
+      "1": "low-pass on"
+     }
+    },
+    {
+     "bits": "5",
+     "name": "BP",
+     "kind": "flag",
+     "labels": {
+      "0": "band-pass off",
+      "1": "band-pass on"
+     }
+    },
+    {
+     "bits": "6",
+     "name": "HP",
+     "kind": "flag",
+     "labels": {
+      "0": "high-pass off",
+      "1": "high-pass on"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "3OFF",
+     "kind": "flag",
+     "labels": {
+      "0": "voice 3 audible",
+      "1": "voice 3 off (unless filtered)"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "digi-samples/4-bit-digi-playback-through-d418-with-nibble-toggle",
+    "digi-samples/4-bit-sample-playback-via-sid-volume",
+    "digi-samples/5-bit-sample-playback-by-dithering-the-sid-volume-nibble",
+    "digi-samples/8-bit-sample-byte-to-d418-volume-digi-cia-timer-driven",
+    "digi-samples/simplest-4-bit-sample-player-via-volume-register",
+    "sid-filters/route-voice-through-filter-and-write-the-11-bit-cutoff",
+    "sid-filters/voice-3-envelope-as-filter-cutoff",
+    "sid-music-players/music-init-copy-song-s-track-pointers-and-reset-sid",
+    "sid-registers/clear-sid-and-play-a-single-note",
+    "sid-registers/voice-3-as-a-free-running-oscillator-read-through-d41b",
+    "sid-sound-effects/sid-init-and-a-one-voice-triangle-tick-effect",
+    "state-machines/bit-based-status-byte-off-kill-sound-init-or-play"
+   ]
+  },
+  {
+   "key": "D419",
+   "space": "c64",
+   "addr": "$D419",
+   "symbol": "POTX",
+   "name": "Paddle X (paddle 1 or 3)",
+   "group": "sid",
+   "subgroup": "pot",
+   "keywords": [
+    "paddle 1",
+    "potx",
+    "1351 mouse x",
+    "54297"
+   ],
+   "summary": "Read-only paddle ADC X value (paddle 1 or 3, by port select), or 1351 mouse X counter.",
+   "access": {
+    "read": "0-$FF"
+   },
+   "usage": [
+    "1351 mouse X: bits 1-6 = position mod 64, bit 0 noise, bit 7 unused; subtract previous, AND #$7F, treat >= $40 as negative (sign-extend).",
+    "NEOS mouse: right button reads as POTY $D41A/$D419 $FF; left is port 2 fire in $DC00 bit 4 with $DC02=0 (inverted)."
+   ],
+   "gotchas": [
+    {
+     "text": "BASIC reads are unreliable; select pair via $DC00, wait, then read. Keyscan IRQ overwrites $DC00.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "re_signals": [
+    "LDA $D419 minus stored old value, AND #$7F, branch on $40 = 1351 mouse delta."
+   ],
+   "related": [
+    {
+     "addr": "$D41A",
+     "why": "POTY"
+    },
+    {
+     "addr": "$D419-$D41A",
+     "why": "pair"
+    },
+    {
+     "addr": "$DC00",
+     "why": "port select"
+    }
+   ],
+   "topics": [
+    "paddles-pots",
+    "input-handling"
+   ],
+   "timing": [
+    {
+     "text": "New value every 512 phi2 cycles.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "tips": [
+    "Average many reads (e.g. 256) to smooth paddle jitter."
+   ],
+   "part_of": "D419-D41A",
+   "write_mode": "read_only",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "POTX",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "input-handling/read-a-mouse-on-port-2",
+    "paddles-pots/1351-mouse-delta-reader-from-potx-poty",
+    "paddles-pots/read-a-1351-mouse-from-the-sid-pot-registers",
+    "paddles-pots/read-four-paddles-via-sid-pot-registers"
+   ]
+  },
+  {
+   "key": "D419-D41A",
+   "space": "c64",
+   "addr": "$D419",
+   "end": "$D41A",
+   "name": "SID paddle (POT) inputs",
+   "group": "sid",
+   "subgroup": "input",
+   "keywords": [
+    "paddle",
+    "potx",
+    "poty",
+    "pot",
+    "1351 mouse",
+    "neos mouse",
+    "analog input",
+    "adc",
+    "54297",
+    "54298"
+   ],
+   "summary": "Read-only SID A/D converters: $D419 POTX, $D41A POTY, 0-255, for the control port selected via CIA1 $DC00 bits 6-7.",
+   "access": {
+    "read": "8-bit pot value, always valid, refreshed every 512 cycles",
+    "write": "no effect"
+   },
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "minimum resistance",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$FF",
+     "meaning": "maximum/open; NEOS mouse right button pressed shows as $FF",
+     "bytes": [
+      "$FF"
+     ]
+    }
+   ],
+   "usage": [
+    "Port select: $DC02 bits 6-7 as outputs, then $DC00 bits 7-6 = %01 for port 1 pots, %10 for port 2.",
+    "Paddle fire buttons are on CIA1 bits 2/3, active low: port 1 in $DC01, port 2 in $DC00; all four readable at once.",
+    "Read routine: SEI, $DC02=$C0, select pair in $DC00, wait (about 128 DEX loops), read $D419/$D41A, read buttons, restore $DC02, CLI.",
+    "Recommended hardware: 470k pot with 1000 pF capacitor.",
+    "1351 mouse sends X/Y movement as analog pot values in $D419/$D41A, not digital joystick bits; byte = bits 1-6 position mod 64, bit 0 noise, bit 7 unused."
+   ],
+   "gotchas": [
+    {
+     "text": "KERNAL keyscan IRQ rewrites $DC00 60 times a second, wrecking the port select; read pots with IRQ off or from your own IRQ.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "After switching ports the value is stale until a full 512-cycle conversion completes; code waits first.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Paddle reads from BASIC alone are unreliable for the same reasons; a machine code routine is needed.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "timing": [
+    {
+     "text": "New conversion every 512 phi2 cycles (~0.5 ms).",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "re_signals": [
+    "LDA $D419 / SEC / SBC old / AND #$7F / CMP #$40 with sign extend: 1351 mouse delta decoding.",
+    "Y delta negated after decoding: mouse driver mapping rising POTY to cursor up.",
+    "$DC02=$C0 + $40/$80 to $DC00 + delay loop + LDA $D419/$D41A: paddle read.",
+    "CMP #$FF on $D419: NEOS mouse right button test."
+   ],
+   "related": [
+    {
+     "addr": "$D419",
+     "why": "POTX"
+    },
+    {
+     "addr": "$D41A",
+     "why": "POTY"
+    },
+    {
+     "addr": "$DC00",
+     "why": "bits 6-7 select pot port; port 2 fire/buttons"
+    },
+    {
+     "addr": "$DC01",
+     "why": "port 1 paddle buttons"
+    },
+    {
+     "addr": "$DC02",
+     "why": "DDR must make bits 6-7 outputs"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "disable keyscan IRQ during reads"
+    }
+   ],
+   "topics": [
+    "paddles-pots",
+    "input-handling"
+   ],
+   "model_notes": [
+    "1351 mouse (proportional mode): POTX/POTY bits 1-6 hold the position mod 64, bit 0 is a noise bit and bit 7 is don't-care (Commodore 1351 manual).",
+    "1351 delta rarely exceeds 6 bits per frame, which is why $40 is the sign threshold; poll at least once per frame."
+   ],
+   "tips": [
+    "1351 bit 0 jitters while the mouse moves, so it can flag motion.",
+    "Holding the 1351 right button at power-up puts it in joystick mode: movement then appears on CIA1 port bits, not the pots.",
+    "Average many samples (e.g. 256) per paddle to remove reading jitter."
+   ],
+   "members": [
+    "D419",
+    "D41A"
+   ],
+   "part_of": "D419-D41C"
+  },
+  {
+   "key": "D419-D41C",
+   "space": "c64",
+   "addr": "$D419",
+   "end": "$D41C",
+   "name": "SID read-only registers",
+   "group": "sid",
+   "subgroup": "read",
+   "keywords": [
+    "sid",
+    "read only",
+    "potx",
+    "poty",
+    "osc3",
+    "env3",
+    "random",
+    "paddle",
+    "mouse",
+    "54297",
+    "54300"
+   ],
+   "summary": "The four readable SID registers: $D419 POTX, $D41A POTY, $D41B voice 3 oscillator, $D41C voice 3 envelope.",
+   "access": {
+    "read": "live values; pots refresh every 512 cycles, OSC3/ENV3 continuously",
+    "write": "no effect"
+   },
+   "values": [
+    {
+     "value": "$D419/$D41A",
+     "meaning": "paddle/mouse A/D, 0-255; port chosen by CIA1 $DC00 bits 6-7"
+    },
+    {
+     "value": "$D41B",
+     "meaning": "upper 8 bits of voice 3 waveform output"
+    },
+    {
+     "value": "$D41C",
+     "meaning": "voice 3 envelope counter, 0-255"
+    }
+   ],
+   "usage": [
+    "Voice 3 noise ($80/$81 to $D412, high $D40F) read via $D41B is the common cheap RNG.",
+    "OSC3/ENV3 as modulators: copy to cutoff or frequency for sweeps, vibrato, sirens; $D418 bit 7 mutes voice 3 but keeps them running.",
+    "1351 mouse: POTX/POTY bits 1-6 hold position mod 64, bit 0 is noise, bit 7 unused; drivers take new-old AND #$7F, treat >= $40 as negative, then drop bit 0. NEOS mouse right button shows as a pot reading $FF.",
+    "SID 6581/8580 detection samples $D41B with combined waveforms on voice 3."
+   ],
+   "gotchas": [
+    {
+     "text": "Pot port select in $DC00 is overwritten by the keyscan IRQ; read with IRQ off and wait a 512-cycle conversion after switching.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Reading noise several times or shuffling bytes does not improve randomness.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "scene": [
+    "Sampling $D41B every cycle by REU DMA with fixed C64 address records waveforms exactly.",
+    "An RTS ($60) built in OSC3 output lets code return through $D41B when exiting RAM under I/O."
+   ],
+   "re_signals": [
+    "Reads in $D419-$D41C are the only meaningful SID loads; loads from $D400-$D418 are bugs or open-bus tricks."
+   ],
+   "related": [
+    {
+     "addr": "$D419",
+     "end": "$D41A",
+     "why": "paddle/POT inputs"
+    },
+    {
+     "addr": "$D419",
+     "why": "POTX"
+    },
+    {
+     "addr": "$D41A",
+     "why": "POTY"
+    },
+    {
+     "addr": "$D41B",
+     "why": "OSC3 voice 3 oscillator"
+    },
+    {
+     "addr": "$D41C",
+     "why": "ENV3 voice 3 envelope"
+    },
+    {
+     "addr": "$D412",
+     "why": "voice 3 control sets OSC3 waveform"
+    },
+    {
+     "addr": "$D418",
+     "why": "bit 7 mutes voice 3"
+    },
+    {
+     "addr": "$DC00",
+     "why": "pot port select"
+    }
+   ],
+   "topics": [
+    "sid-registers",
+    "paddles-pots",
+    "sid-random",
+    "random-numbers"
+   ],
+   "model_notes": [
+    "SID registers mirror every $20 bytes through $D400-$D7FF, so $D439-$D43C etc. read the same.",
+    "Write-only SID registers read back the last value on the SID data bus, fading to 0, not a register value."
+   ],
+   "members": [
+    "D419-D41A",
+    "D41B",
+    "D41C"
+   ],
+   "part_of": "D400-D41C"
+  },
+  {
+   "key": "D41A",
+   "space": "c64",
+   "addr": "$D41A",
+   "symbol": "POTY",
+   "name": "Paddle Y (paddle 2 or 4)",
+   "group": "sid",
+   "subgroup": "pot",
+   "keywords": [
+    "paddle 2",
+    "poty",
+    "1351 mouse y",
+    "54298"
+   ],
+   "summary": "Read-only paddle ADC Y value (paddle 2 or 4), or 1351 mouse Y counter.",
+   "access": {
+    "read": "0-$FF, updated every 512 cycles"
+   },
+   "usage": [
+    "1351 mouse Y: same delta decoding as $D419, but the driver inverts the delta so increasing pot moves the cursor up.",
+    "1351 mouse Y byte: bits 1-6 = position mod 64, bit 0 noise (jitters on movement), bit 7 unused."
+   ],
+   "related": [
+    {
+     "addr": "$D419",
+     "why": "POTX"
+    },
+    {
+     "addr": "$D419-$D41A",
+     "why": "pair"
+    },
+    {
+     "addr": "$DC00",
+     "why": "port select"
+    }
+   ],
+   "topics": [
+    "paddles-pots"
+   ],
+   "part_of": "D419-D41A",
+   "write_mode": "read_only",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "POTY",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "paddles-pots/1351-mouse-delta-reader-from-potx-poty",
+    "paddles-pots/read-a-1351-mouse-from-the-sid-pot-registers",
+    "paddles-pots/read-four-paddles-via-sid-pot-registers"
+   ]
+  },
+  {
+   "key": "D41B",
+   "space": "c64",
+   "addr": "$D41B",
+   "end": null,
+   "symbol": "RANDOM",
+   "alt_symbols": [
+    "OSC3"
+   ],
+   "name": "Oscillator 3 output / random number generator",
+   "group": "sid",
+   "subgroup": "voice3-readback",
+   "keywords": [
+    "osc3",
+    "oscillator 3",
+    "random",
+    "rng",
+    "noise",
+    "lfo",
+    "vibrato",
+    "siren",
+    "sid detect",
+    "6581",
+    "8580",
+    "54299"
+   ],
+   "summary": "Read-only upper 8 bits of voice 3's waveform output; with noise selected it is the classic hardware random byte source, otherwise an LFO.",
+   "access": {
+    "read": "Upper 8 bits of voice 3 waveform output, independent of gate and ADSR envelope",
+    "write": "No effect (read-only)"
+   },
+   "values": [
+    {
+     "value": "sawtooth ($20)",
+     "meaning": "ramps $00-$FF then wraps",
+     "bytes": [
+      "$20"
+     ]
+    },
+    {
+     "value": "triangle ($10)",
+     "meaning": "ramps $00-$FF then back down to $00, linear",
+     "bytes": [
+      "$10"
+     ]
+    },
+    {
+     "value": "pulse ($40)",
+     "meaning": "only $00 or $FF",
+     "bytes": [
+      "$40"
+     ]
+    },
+    {
+     "value": "noise ($80)",
+     "meaning": "pseudo-random $00-$FF, changes on each noise clock",
+     "bytes": [
+      "$80"
+     ]
+    }
+   ],
+   "usage": [
+    "RNG: set voice 3 freq (often $FFFF or $0FFF), waveform noise ($80/$81), then LDA $D41B; gate is irrelevant, oscillator must be running (TEST off).",
+    "LFO: slow triangle/saw on voice 3, add scaled $D41B to another voice's frequency (vibrato ~7 Hz, siren), pulse width, volume (tremolo) or filter cutoff.",
+    "Filter sweep/wah: copy $D41B to cutoff $D415/$D416; voice 3 waveform sets the sweep shape; noise gives sample-and-hold.",
+    "Mute voice 3 audio with $D418 bit 7 (3OFF, voice 3 unfiltered); oscillator keeps running and stays readable, e.g. init $D418=$8F."
+   ],
+   "gotchas": [
+    {
+     "text": "Not affected by envelope: works with gate off and sustain 0; only TEST (bit 3 of $D412) stops/holds the oscillator.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Noise sequence is deterministic: a TEST reset ($08 then $80) restarts it from a known state. Reset once at load, seed by waiting for key/fire.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Reading faster than the noise clock returns the same byte repeatedly; back-to-back reads are correlated, not extra randomness.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Combining several noise reads or swapping bytes does not improve randomness and can wreck sequence quality.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "If music uses voice 3, the RNG/LFO values follow the tune's voice 3 settings; fake/silent players set $81/$41/$21/$11 per need.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "tips": [
+    "Read noise at 32-cycle spacing with freq $8000 to get each LFSR output exactly once, or prebuild a ~$2000-byte table so voice 3 stays free for music.",
+    "SID model detect (safe, Dag Lem): voice 3 freq $FFFF, $D412=$FF (TEST), then $D412=$20, LDA $D41B at once, LSR: carry set = 6581 ($03), clear = 8580 ($02).",
+    "SID model detect (alt): voice 3 freq $0200, waveform $30 (tri+saw); poll $D41B bit 7: eventually set on 8580, never on 6581.",
+    "TEST set then cleared syncs oscillator phase to 0 at a known cycle, allowing cycle-exact waveform sampling via $D41B.",
+    "Cycle-wise sampling: REU DMA C64->REU ($DF01=$90) with C64 address fixed ($DF0A) records $D41B once per cycle.",
+    "Poll $D41B to watch waveform-$00 hold/decay of the DAC level (used to study sample-playback tricks).",
+    "Noise $81 at freq 1 with audible output shows ticks exactly when $D41B changes: output is a digital 8-bit value.",
+    "SID model detect (max): blank screen ($D011=$0B), voice 3 freq $2020, $D412=$31 (tri+saw), keep max of 256 $D41B reads; BMI on max = 8580, BPL = 6581.",
+    "RTS from RAM under I/O: voice 3 saw ($20, gate off), step freq so $D41B lands on $60 (CPX #$60), then freq 0 to freeze; code ending at $D41A falls into the RTS.",
+    "Combined-waveform probe: freeze voice 3 pulse at $FF (very low freq, then width 0 when output is $FF), add another waveform and watch $D41B.",
+    "At voice 3 freq 1-2, successive $D41B reads trace the waveform shape."
+   ],
+   "scene": [
+    "Games use voice 3 noise as a free hardware RNG instead of weak BASIC RND/CIA-seeded values.",
+    "Silent voice 3 (3OFF) as modulator for vibrato, sirens, PWM and filter sweeps in music and SFX.",
+    "Byte-saving RNG: LDA #$81 / STA $D412 / STA $D40F (noise+gate, freq high $81) then each LDA $D41B gives a fresh random byte."
+   ],
+   "timing": [
+    {
+     "text": "Noise output updates every 32 cycles at freq $8000, about every 16 cycles at $FFFF.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "At freq $8000 triangle and saw output change every cycle; triangle counts 0..511, value = c<256 ? c : 511-c; saw = c/2.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "STA $D412 (4 cycles) then LDA $D41B sees the waveform 4 cycles after the write; an earlier separate TEST clear shifts samples further ahead.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "6581 and 8580 differ by one cycle of oscillator delay, which the safe detection relies on.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Noise output bits 7..0 are LFSR bits 22,20,16,13,11,7,4,2 of the 23-bit noise shift register.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "chip_diff": [
+    "Combined tri+saw ($30) output is clearly present on 8580 (bursts near $FF, bit 7 set) but weak on 6581 (stays below $80, often max about $3F).",
+    "Saw start value read just after TEST release: $03 on 6581, $02 on 8580."
+   ],
+   "re_signals": [
+    "Voice 3 noise waveform + freq setup, then LDA $D41B (often AND #mask): hardware RNG.",
+    "$D41B read and added to $D400/$D401, $D402/$D403 or $D416: LFO modulation; look for $D418 bit 7 set.",
+    "$D412 writes $FF/$08 then $20 or $30 followed by $D41B read and LSR/BMI test: SID 6581/8580 detection.",
+    "REU set up with fixed C64 address $D41B: waveform/noise sampling tool."
+   ],
+   "related": [
+    {
+     "addr": "$D40E",
+     "why": "voice 3 frequency low; sets RNG/LFO rate"
+    },
+    {
+     "addr": "$D40F",
+     "why": "voice 3 frequency high"
+    },
+    {
+     "addr": "$D412",
+     "why": "voice 3 control: waveform select and TEST reset"
+    },
+    {
+     "addr": "$D418",
+     "why": "bit 7 3OFF mutes voice 3 while keeping it readable"
+    },
+    {
+     "addr": "$D41C",
+     "why": "voice 3 envelope readback, companion register"
+    },
+    {
+     "addr": "$D416",
+     "why": "filter cutoff, common modulation target"
+    },
+    {
+     "addr": "$DF0A",
+     "why": "REU address control for fixed-address sampling"
+    }
+   ],
+   "depends_on": [
+    "voice 3 frequency $D40E/$D40F nonzero",
+    "waveform selected in $D412 with TEST clear"
+   ],
+   "topics": [
+    "sid-random",
+    "random-numbers",
+    "sid-sound-effects",
+    "chip-revisions"
+   ],
+   "model_notes": [
+    "Noise is clocked by accumulator bit 19 of the 24-bit phase accumulator, which explains the 32-cycle step at $8000.",
+    "Mirrored every 32 bytes through $D400-$D7FF like other SID registers."
+   ],
+   "part_of": "D419-D41C",
+   "write_mode": "read_only",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "RANDOM",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "chip-revisions/detect-6581-versus-8580-sid",
+    "chip-revisions/detect-sid-6581-vs-8580-via-voice-3-oscillator",
+    "chip-revisions/safe-sid-model-detection-by-test-bit-and-sawtooth",
+    "chip-revisions/sid-model-probe-and-pal-ntsc-flag",
+    "chip-revisions/tell-6581-from-8580-by-a-one-cycle-oscillator-delay",
+    "reu/record-the-sid-noise-oscillator-output-with-an-reu-transfer",
+    "sid-random/random-value-from-sid-voice-3-noise",
+    "sid-random/sid-noise-voice-3-as-random-number-source",
+    "sid-registers/voice-3-as-a-free-running-oscillator-read-through-d41b"
+   ]
+  },
+  {
+   "key": "D41C",
+   "space": "c64",
+   "addr": "$D41C",
+   "symbol": "ENV3",
+   "name": "Voice 3 envelope output",
+   "group": "sid",
+   "subgroup": "read",
+   "keywords": [
+    "env3",
+    "envelope readback",
+    "modulation",
+    "wah",
+    "phaser",
+    "54300"
+   ],
+   "summary": "Read-only: current voice 3 ADSR envelope level 0-255, independent of the oscillator.",
+   "access": {
+    "read": "voice 3 envelope level 0-255; after gate on ($D412 bit 0) rises through attack, falls through decay, holds at sustain; falls to 0 in release after gate off",
+    "write": "no effect (read-only)"
+   },
+   "usage": [
+    "Modulation source: add to filter cutoff for wah, to another voice's frequency for phaser, or to pulse width; also envelope following."
+   ],
+   "gotchas": [
+    {
+     "text": "Output stays 0 until voice 3 gate ($D412 bit 0) is set; after gate off it keeps changing as it falls through release.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "$D418 bit 7 mutes voice 3 audio only; ENV3 and OSC3 keep running, so voice 3 works as a silent modulator.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "tips": [
+    "Env3 readout is the observation channel for envelope/rate-counter experiments such as stable hard restart."
+   ],
+   "re_signals": [
+    "LDA $D41C then STA $D416 or frequency regs = envelope-driven filter/pitch effect."
+   ],
+   "related": [
+    {
+     "addr": "$D41B",
+     "why": "OSC3 readback"
+    },
+    {
+     "addr": "$D412",
+     "why": "voice 3 gate"
+    },
+    {
+     "addr": "$D418",
+     "why": "voice 3 mute bit 7"
+    },
+    {
+     "addr": "$D413",
+     "why": "voice 3 ADSR"
+    }
+   ],
+   "topics": [
+    "sid-registers",
+    "sid-hard-restart"
+   ],
+   "timing": [
+    {
+     "text": "Envelope is an 8-bit up/down counter: attack rises linearly 0-255, decay and release fall piecewise-exponentially (envelope clock slowed by 2, 4, 8, 16, 30 below levels 93, 54, 26, 14, 6).",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "part_of": "D419-D41C",
+   "write_mode": "read_only",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "ENV3",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "sid-filters/voice-3-envelope-as-filter-cutoff",
+    "sid-music-players/beat-synced-border-flash-and-reading-the-voice-3-envelope"
+   ]
+  },
+  {
+   "key": "D41D-D41F",
+   "space": "c64",
+   "addr": "$D41D",
+   "end": "$D41F",
+   "name": "SID unused registers",
+   "group": "sid",
+   "subgroup": "unused",
+   "keywords": [
+    "unused",
+    "not connected",
+    "sid registers 29-31",
+    "dtv",
+    "54301-54303"
+   ],
+   "summary": "SID register slots 29-31: not implemented on the C64; writes ignored, reads undefined.",
+   "access": {
+    "read": "undefined; do not rely on any value",
+    "write": "ignored"
+   },
+   "chip_diff": [
+    "C64 DTV: $D41E is a digi DAC; DMA to it plays 8-bit samples without the CPU."
+   ],
+   "re_signals": [
+    "Writes here on a stock C64 are dead code, a DTV-only path, or a sign the code expects a different SID layout.",
+    "DMA target $D41E with source step 0 and line length N: DTV digi player, N sets playback rate."
+   ],
+   "related": [
+    {
+     "addr": "$D41E",
+     "why": "DTV digi DAC"
+    },
+    {
+     "addr": "$D400-$D41C",
+     "why": "the 29 real SID registers"
+    }
+   ],
+   "topics": [
+    "sid-registers"
+   ],
+   "model_notes": [
+    "Mirrors: SID decodes only 5 address bits, so this slot repeats every $20 bytes through $D7FF.",
+    "Reads tend to return the last value driven on the data bus, which decays; it is not reliably $FF."
+   ],
+   "mirrors": "Repeats every $20 bytes through $D7FF with the rest of the SID.",
+   "members": [
+    "D41E"
+   ],
+   "part_of": "D000-DFFF"
+  },
+  {
+   "key": "D41E",
+   "space": "c64",
+   "addr": "$D41E",
+   "name": "DtvSID waveform accumulator (C64 DTV)",
+   "group": "sid",
+   "subgroup": "dtv",
+   "keywords": [
+    "dtv",
+    "dma digi",
+    "sample",
+    "accumulator",
+    "54302"
+   ],
+   "summary": "C64 DTV only: writing bytes here plays 8-bit samples straight to the SID DAC; unconnected on a stock C64.",
+   "chip_diff": [
+    "Meaningful only on the C64 DTV; a normal C64 treats $D41E as unused."
+   ],
+   "tips": [
+    "DTV DMA digi: sample in flash, DMA to $D41E with zero destination step; end-of-DMA IRQ re-arms the next block; CPU stays free, reprogram latency may glitch slightly.",
+    "Zero source step with line length N and modulo 1 repeats each byte N times: length sets the rate (bigger = slower); length 0 means 64K per run."
+   ],
+   "scene": [
+    "Player loop shows the $D41E readback in $D020 as a visualiser."
+   ],
+   "re_signals": [
+    "DMA register setup (around $D300-$D31F) with destination $D41E = DTV digi player."
+   ],
+   "related": [
+    {
+     "addr": "$D41D-$D41F",
+     "why": "unused range"
+    },
+    {
+     "addr": "$D300",
+     "why": "DTV DMA registers"
+    }
+   ],
+   "topics": [
+    "digi-samples"
+   ],
+   "part_of": "D41D-D41F"
+  },
+  {
+   "key": "D420-D7FF",
+   "space": "c64",
+   "addr": "$D420",
+   "end": "$D7FF",
+   "name": "SID register images",
+   "group": "sid",
+   "subgroup": "mirror",
+   "keywords": [
+    "sid mirror",
+    "32 byte repeat"
+   ],
+   "summary": "SID registers repeat every 32 bytes through $D7FF.",
+   "mirrors": "$D400-$D41F repeated every 32 bytes to $D7FF; SID decodes only 5 address lines",
+   "gotchas": [
+    {
+     "text": "Avoid the images; use $D400-$D41F only.",
+     "when": [
+      "read",
+      "write"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$D500-$D7FF",
+     "why": "upper part of the same mirror range"
+    },
+    {
+     "addr": "$D400",
+     "why": "base"
+    }
+   ],
+   "topics": [
+    "sid-registers"
+   ],
+   "members": [
+    "D500-D7FF"
+   ],
+   "part_of": "D000-DFFF"
+  },
+  {
+   "key": "D500-D7FF",
+   "space": "c64",
+   "addr": "$D500",
+   "end": "$D7FF",
+   "name": "SID register images (upper)",
+   "group": "sid",
+   "subgroup": "mirror",
+   "keywords": [
+    "sid mirror",
+    "char rom copy"
+   ],
+   "summary": "SID register images, repeating every 32 bytes; overlaps $D420-$D7FF.",
+   "mirrors": "$D400-$D41F every 32 bytes",
+   "gotchas": [
+    {
+     "text": "Buggy char ROM copy seen: loop reads $D500 twice (for $5800 and $5900), so $D600 lands at $5A00 and $D700 is never copied; intended $D000-$D7FF to $5300-$5AFF.",
+     "when": [
+      "read",
+      "indexed"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Reads from $D5xx-$D7xx as ROM-copy source: it only makes sense with char ROM banked in, else it reads SID mirrors."
+   ],
+   "related": [
+    {
+     "addr": "$D420-$D7FF",
+     "why": "full image range"
+    }
+   ],
+   "topics": [
+    "sid-registers"
+   ],
+   "model_notes": [
+    "The char ROM copy gotcha is from an OCR-suspect source; check the actual loop."
+   ],
+   "part_of": "D420-D7FF",
+   "snippets": [
+    "banking-01/copy-character-rom-into-ram-by-clearing-the-charen-bit"
+   ]
+  }
+ ]
+}

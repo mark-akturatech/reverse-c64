@@ -1,0 +1,24 @@
+# table_dispatch_six / doc_writer
+
+==== program
+selection: topic:dispatch-tables full, topic:state-machines full
+
+## Topics
+
+[topic:dispatch-tables how_it_works] Dispatch tables and jump-on-byte
+Index byte selects an entry in a handler table: one word table (index*2) or two parallel lo/hi byte tables (index used directly).
+JMP (ind) form: STA patches the low byte of the indirect pointer so it points into an aligned word table; 9 cycles (8 if code in ZP), max 128 entries.
+RTS form: push table entry hi then lo, then RTS; RTS adds 1, so tables store target-1. JSR pushes return-1 (PCH then PCL), hence the -1.
+Self-modified JSR/JMP form: copy lo/hi from split tables into the operand bytes (label+1/+2) of a JSR/JMP abs, then execute it.
+(zp,X) selects one of several 16-bit pointers in a ZP table, X stepping by 2 per entry.
+BASIC tokens: $80-$A2 statements (END..NEW), $A3-$A9 keywords that never start a statement, $AA-$B3 operators, $B4-$CA functions, $CB GO.
+BASIC tables: statements ($A00C) and operators ($A080) hold address-1 for RTS dispatch; functions ($A052) hold true addresses, reached by JMPER's JMP.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines how_it_works] State machines in C64 code
+Self-modified operand: Novaload bit/byte decoder rewrites a BCC/BCS operand (selfmod = *+1) to pick sync, id, name length, data, checksum handlers, avoiding a state variable and compare chain.
+MIDI IRQ handler rewrites the low byte of a JMP operand (mjump+1) per message byte; handlers page-aligned so only the low byte changes.
+Tape loader self-modifies the BCC operand at BITDEC to switch header sync, address, data, checksum states.
+Interrupt-state byte as handshake: IRQ state 1 = RNG and collisions, 2 = sprite registers; main loop spins until it changes; bits 7/6 carry collision flags.
+Double-buffered speech: IRQ plays bank A while main computes bank B; whichBank (0 = idle) is the handshake, main waits for 0 then swaps.
+more: rc64 kb topic state-machines

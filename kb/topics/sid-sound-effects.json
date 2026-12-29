@@ -1,0 +1,263 @@
+{
+ "id": "sid-sound-effects",
+ "title": "SID sound effects",
+ "group": "sid",
+ "keywords": [
+  "sfx",
+  "sound effects",
+  "sfx player",
+  "laser",
+  "explosion",
+  "drum",
+  "kick",
+  "hand clap",
+  "bell",
+  "siren",
+  "vibrato",
+  "ring modulation",
+  "hard sync",
+  "noise",
+  "voice stealing",
+  "sfx priority",
+  "envelope presets",
+  "osc3 lfo",
+  "54272",
+  "buzzer",
+  "priority",
+  "volume fade",
+  "wave table drums"
+ ],
+ "summary": "Game and program sound effects on SID: per-frame register scripts (data streams or parameter tables) driven from an IRQ, sharing or stealing voices from the music player.",
+ "how_it_works": [
+  "Effects are short per-frame scripts: write freq, pulse, ADSR, control for a voice, then each frame step freq/pulse/wave and count down a length.",
+  "Voices are addressed as $D400+X with X = 0/7/14; filter and volume ($D415-$D418) are global and shared by all effects and music.",
+  "Note start = waveform|1 (gate on, $11/$21/$41/$81); release = same value with bit 0 clear ($10/$20/$40/$80). The envelope alone sets amplitude.",
+  "Percussive sounds use attack 0, fast-to-medium decay, sustain 0: the sound dies after the peak regardless of GATE.",
+  "Noise pitch follows the oscillator frequency: low = rumble, high = hiss; sweeping freq with noise gives explosions, wind, surf, drums.",
+  "Voice 3 as LFO: read OSC3 $D41B each pass, add a scaled value to another voice's freq, cutoff or pulse width; mute voice 3 with $D418 bit 7 (3OFF).",
+  "Since SID registers are write-only, players often mirror each write into a RAM shadow so they can read state back (e.g. ORA #1 / AND #$FE on the shadow)."
+ ],
+ "steps": [
+  "Install a raster or CIA IRQ (e.g. $0314/$0315, $D01A=1, $DC0D=$7F) and call the sfx tick once per frame.",
+  "On trigger: pick a free voice (or one voice per stream), zero its freq/pulse/control/AD/SR, set the stream pointer or table row, mark it busy.",
+  "Each frame: apply the next step (freq add/subtract, pulse/wave change, filter row), decrement the frame counter.",
+  "On end: write 0 or waveform without gate to the control register, clear the busy bit, hand the voice back to the music.",
+  "Exit the IRQ by acknowledging ($D019 = $FF or ASL $D019) and JMP $EA31 if the KERNAL keyboard scan is still wanted.",
+  "Priority trigger: reuse a voice already playing this effect, else a free or lower-priority voice; copy the table row into that voice's workspace with a new-sound flag."
+ ],
+ "variants": [
+  "Dedicated voice: one SID voice reserved for sfx, music uses the other two.",
+  "Override: sfx takes a music voice while the music sequencer keeps running on its own variable set and resumes after (classic game players).",
+  "Delta-encoded streams (Prince of Persia C64): first byte is a bitmask of which regs follow; 0 ends the stream; 1-2 voices per effect plus a filter stream.",
+  "Parameter tables (typical sfx player): per effect voice, length, freq, pulse, step, step direction, AD, SR, control, filter lo/hi/control/mode, wait flag.",
+  "Recipes: laser = saw or noise, AD $0F SR $00, freq hi $82 decremented each frame; explosion = noise $81, freq hi ~$10, AD $00 SR $F9 (long release).",
+  "Kick = noise burst (freq hi $20) then after 1-2 frames triangle $11 at freq hi ~$05, SR $09. Clap = noise with short decay through the filter, retriggered.",
+  "Clap filter choices seen: high-pass ($D418=$4F, $D417=$01, cutoff hi 104) retriggered 15 times; or low-pass ($D418=$1F, res 4, cutoff hi $40).",
+  "Bell/chime: control $15 (triangle+ring+gate), voice 1 high freq, voice 3 at a non-harmonic fixed freq, short attack, medium decay (AD $09).",
+  "Mosquito/sync lead: control $13 (triangle+sync+gate) with voice 3 slightly detuned from voice 1.",
+  "Siren/vibrato: voice 1 freq = base + OSC3*3.5 (siren) or + OSC3/2 (vibrato, ~7 Hz triangle on voice 3), freq rewritten every pass.",
+  "Sample-and-hold: OSC3 with noise waveform added to filter cutoff. Tremolo: change master volume rapidly. Phasing: sweep pulse width continuously.",
+  "Envelope presets AD/SR: strings $A8/$A9, cymbal $09/$09, piano $09/$00, organ $00/$F0, backwards tape $A0/$F3, synth swell $90/$F3, violin saw $58/$59.",
+  "Priority tables: per effect priority, duration, start freq, control, AD, SR, freq delta per frame, volume-fade rate; one game design turns effects off while music plays.",
+  "UI feedback: buzzer = saw $21 at freq $0506, AD $2D SR $A5, then $20; success bell = triangle $11 at freq hi $28, SR $F7, then $10."
+ ],
+ "gotchas": [
+  "Filter cutoff/resonance/mode/volume are global: an sfx that sets $D417/$D418 changes the music's filter too; players force volume 15 by ORing $0F.",
+  "Writing 0 to the control register stops the voice instantly in practice (no waveform during release); gate-off with waveform kept gives an audible release.",
+  "SR high nibble is a sustain level, not a duration, whatever source comments say.",
+  "Source comments often swap lo/hi: $D400/$D402 are freq lo/pulse lo, $D401/$D403 freq hi/pulse hi. Trust the register, not the label.",
+  "Watch word-table indexing: LDA tbl,X / LDA tbl+1,X with X = effect number (not X*2) reads interleaved halves for any effect above 0.",
+  "Hand-built effect index tables can break a fixed stride (PoP table i*6 with a 4-word entry and a 2-word entry next to it); verify table entry sizes.",
+  "With voice allocation by free slots, a 2-voice effect may get only one voice; the 2nd stream is then dropped, so put sync/ring bits only in the 2nd stream.",
+  "During an override, skip SID writes and music effects but keep timing, sequencer position and transpose; on release zero the waveform and stop the wavetable to avoid glitches."
+ ],
+ "tips": [
+  "Rapid pulse-width jumps give harmonic sequences; mixing one instrument's envelope with another's waveform gives hybrid timbres.",
+  "Runs of stream bytes = 1 (bitmask with no register bits) are cheap 1-frame delays in a delta-encoded player.",
+  "A 'wait for current sound to end' flag per effect (iwrite) gives simple priority without a priority field.",
+  "Custom game music players are usually written partly for sfx support; Metal Warrior 3 used subroutine calls inside sequence data to save memory.",
+  "Per-frame service: write SID, decrement the voice priority so old effects become stealable, step freq sweep and volume fade in software, clear the voice at expiry.",
+  "Tracker-style drums and snares cycle waveforms (noise, pulse, triangle) and pitches every frame from a wave table; a snare takes 5+ steps.",
+  "Simple tunes: parallel note and duration tables ending at note $00; a 16-bit frame countdown can trigger release on all three voices at once."
+ ],
+ "timing": [
+  "Players tick once per frame (50 Hz PAL); a typical player runs from a raster IRQ at line 50.",
+  "Attack 2 ms to 8 s, decay/release 6 ms to 24 s for nibble 0-F; e.g. A=$A 500 ms, D=8 300 ms, R=9 750 ms, R=3 72 ms.",
+  "Frame-stepped effects run 20% faster on NTSC (60 Hz) than PAL (50 Hz)."
+ ],
+ "re_signals": [
+  "(ptr),Y read of a bitmask byte, then an ASL/BCC chain storing to $D402,$D403,$D406,$D405,$D400,$D401,$D404 with X = 0/7/14: delta-encoded sfx player (PoP).",
+  "A busy bitmask in zero page cleared via an AND mask table when a stream byte reads 0, plus lookup tables of available voices/start slot: sfx voice allocator.",
+  "Per-voice 7-byte state arrays matching the SID voice stride, indexed with sid,Y at 0/7/14, plus frames-left counters: table-driven sfx player.",
+  "Filter stream: byte -> $D416 (0 ends), next byte AND #$F0 ORA mask -> $D417, same byte ASL x4 ORA #$0F -> $D418.",
+  "Control writes $81 then $80 in a loop with $D417/$D418 filter set: clap/snare; $15 or $13 with voice 3 freq set: bell or sync sound.",
+  "DEC $D401 (or a 16-bit subtract on $D400/$D401) every frame on a voice with fast decay: laser/zap; LDA $D41B added to a frequency: vibrato/siren.",
+  "STA to a SID register paired with STA to a RAM copy ($D4xx-like mirror table): shadow registers so the program can read SID state back.",
+  "Per-voice priority bytes decremented each frame and compared with a table priority on trigger: priority-based sfx voice allocation."
+ ],
+ "addresses": [
+  {
+   "addr": "$D400",
+   "role": "voice 1 freq lo; base of per-voice regs (voice 2 at +7, voice 3 at +14)"
+  },
+  {
+   "addr": "$D401",
+   "role": "voice 1 freq hi; swept each frame for lasers and drops"
+  },
+  {
+   "addr": "$D402",
+   "role": "pulse width lo; swept for phasing"
+  },
+  {
+   "addr": "$D403",
+   "role": "pulse width hi nibble"
+  },
+  {
+   "addr": "$D404",
+   "role": "control: waveform|gate, sync $02, ring $04; start/stop of every effect"
+  },
+  {
+   "addr": "$D405",
+   "role": "attack/decay; percussion uses attack 0"
+  },
+  {
+   "addr": "$D406",
+   "role": "sustain level/release"
+  },
+  {
+   "addr": "$D40E",
+   "role": "voice 3 freq lo: modulator for ring/sync and LFO rate"
+  },
+  {
+   "addr": "$D40F",
+   "role": "voice 3 freq hi"
+  },
+  {
+   "addr": "$D415",
+   "role": "filter cutoff lo bits 0-2, set from effect tables"
+  },
+  {
+   "addr": "$D416",
+   "role": "filter cutoff hi, set per effect or from filter stream"
+  },
+  {
+   "addr": "$D417",
+   "role": "resonance and voice routing; sfx ORs in its filtered-voice mask"
+  },
+  {
+   "addr": "$D418",
+   "role": "filter mode + volume (sfx forces $0F); bit 7 mutes voice 3 for LFO use; volume changes give tremolo"
+  },
+  {
+   "addr": "$D41B",
+   "role": "OSC3 output: LFO for vibrato, siren, sample-and-hold"
+  },
+  {
+   "addr": "$0314",
+   "role": "IRQ vector used to hook the per-frame sfx tick"
+  },
+  {
+   "addr": "$EA31",
+   "role": "KERNAL IRQ continuation jumped to at handler exit"
+  }
+ ],
+ "related_topics": [
+  "sid-music-players",
+  "sid-registers",
+  "sid-filters",
+  "raster-irq",
+  "irq-handling",
+  "zeropage-usage"
+ ],
+ "model_notes": [
+  "PoP player also mislabels $D400 as HIGH FREQUENCY and $D401 as LOW FREQUENCY; the bitmask order is bit7 $D402, 6 $D403, 5 $D406, 4 $D405, 3 $D400, 2 $D401, 1 $D404.",
+  "A typical table player may write the filter registers from table row 0 rather than row X; effects then share effect 0's filter settings.",
+  "64tass is case-insensitive by default, so sfx_reset resolves to SFX_RESET; SFX_RESET+1 is the #0 operand of LDY #0, a zero byte used as the blank stream."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D400-$D414"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "table_cand",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$0314-$0315"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "per-voice-effect-countdown-with-frequency-sweep",
+   "title": "Per-voice effect countdown with frequency sweep",
+   "shows": "Decrements a per-voice duration, gates the voice off at zero, and otherwise adds or subtracts a 16-bit step directly to the live SID frequency registers each frame.",
+   "code": "_minusone\n\tsec                 ; REMOVE ONE FROM VOICEARRAY+5\n\tlda voicearray+5,y\n\tsbc #1\n\tsta voicearray+5,y  ; STORE IT\n\n\tlda voicearray+2,y  ; CHECK STEP VALUE\n\tcmp #0              ; IS IT ZERO\n\tbne _stepit         ; NO SO GO TO STEP FREQUENCY VALUE\n\tjmp _nextvoice      ; QUIT BACK TO PLAY SOUNDS \t\n         \t\t\t\n_stepit\n\t; CHANGE FREQ VALUE OF SOUND\n\tlda voicearray+4,y  ; CHECK IF WE ARE MINUSING OR ADDING A STEP VALUE TO NOTE\n\tcmp #1              ; ARE WE ADDING THE STEP FREQUENCY VALUE\n\tbne _subit          ; NO THEN WE MUST MINUS THE STEP FREQUENCY VALUE\n\tclc\n\tlda sid,y           ; GET CURRENT LOW BYTE FREQUENCY VALUE WE ARE USING\n\tadc voicearray+2,y  ; ADD LOW BYTE STEP FREQUENCY VALUE \n\tsta sid,y           ; WRITE NEW LOW BYTE FREQUENCY BACK TO SID\n\tlda sid+1,y         ; GET CURRENT HIGH BYTE FREQUENCY VALUE WE ARE USING\n\tadc voicearray+3,y  ; ADD HIGH BYTE STEP FREQUENCY VALUE\n\tsta sid+1,y         ; WRITE NEW HIGH BYTE FREQUENCY BACK TO SID\n\tjmp _nextvoice      ; QUIT BACK TO PLAY SOUNDS \n         \t\t\t\n_subit\n\tsec\n\tlda sid,y           ; GET CURRENT LOW BYTE FREQUENCY VALUE WE ARE USING\n\tsbc voicearray+2,y  ; MINUS LOW BYTE STEP FREQUENCY VALUE \n\tsta sid,y           ; WRITE NEW LOW BYTE FREQUENCY BACK TO SID\n\tlda sid+1,y         ; GET CURRENT HIGH BYTE FREQUENCY VALUE WE ARE USING\n\tsbc voicearray+3,y  ; MINUS HIGH BYTE STEP FREQUENCY VALUE\n\tsta sid+1,y         ; WRITE NEW HIGH BYTE FREQUENCY BACK TO SID        \t\t\t\n\tjmp _nextvoice      ; QUIT BACK TO PLAY SOUNDS ",
+   "addresses": [
+    "$D400",
+    "$D401",
+    "$D404"
+   ],
+   "notes": "Y is the voice offset (0, 7, 14) into both the SID and a 7-byte-per-voice state array; a state byte of 128 marks a free voice.",
+   "also": [
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "bit-flagged-sid-register-stream",
+   "title": "Bit-flagged SID register stream",
+   "shows": "Reads a control byte then shifts it left bit by bit; each set bit means the next data byte is written to a specific SID voice register, so unchanged registers cost no data.",
+   "code": "+\tasl sfx_zp_tmp2\t\t\t\t; bit 8 set?\n\tbcc +\t\t\t\t\t\t\t\n\tlda (sfx_zp_tmp_lo),y\t\t\t; Read byte 2\n\tsta $d402,x\t\t\t\t; Set HIGH PULSE\n\tiny\t\n+\tasl sfx_zp_tmp2\t\t\t\t; bit 7 set?\n\tbcc +\n\tlda (sfx_zp_tmp_lo),y\t\t\t; Read byte 3\n\tsta $d403,x\t\t\t\t; Set LOW PULSE\n\tiny\n+\tasl sfx_zp_tmp2\t\t\t\t; bit 6 set?\n\tbcc +\n\tlda (sfx_zp_tmp_lo),y\t\t\t; Read byte 4\n\tsta $d406,x\t\t\t\t; Set SUSTAIN/RELEASE\n\tiny\t\t\t\t\t;\n+\tasl sfx_zp_tmp2\t\t\t\t; bit 5 set?\n\tbcc +\n\tlda (sfx_zp_tmp_lo),y\t\t\t; Read byte 5\n\tsta $d405,x\t\t\t\t; Set ATTACK/DECAY\n\tiny\t\t\t\t\t;\n+\tasl sfx_zp_tmp2\t\t\t\t; bit 4 set?\n\tbcc +\n\tlda (sfx_zp_tmp_lo),y\t\t\t; Read byte 6\n\tsta $d400,x\t\t\t\t; Set HIGH FREQUENCY\n\tiny\t\t\t\t\t;\n+\tasl sfx_zp_tmp2\t\t\t\t; bit 3 set?\n\tbcc +\n\tlda (sfx_zp_tmp_lo),y\t\t\t; Read byte 7\n\tsta $d401,x\t\t\t\t; Set LOW FREQUENCY\n\tiny\t\t\t\t\t;\n+\tasl sfx_zp_tmp2\t\t\t\t; bit 2 set?\n\tbcc +\n\tlda (sfx_zp_tmp_lo),y\t\t\t; Read byte 8\n\tsta $d404,x\t\t\t\t; Set WAVE CONTROL\n\tiny",
+   "addresses": [
+    "$D400",
+    "$D401",
+    "$D402",
+    "$D403",
+    "$D404",
+    "$D405",
+    "$D406"
+   ],
+   "notes": "X holds the voice register offset from a lookup; the data pointer is a zero-page indirect Y read.",
+   "also": [
+    "sid-registers",
+    "sid-music-players"
+   ]
+  },
+  {
+   "ref": "sid-music-players/drum-effect-noise-on-first-frame-then-a-fast-frequency-drop"
+  },
+  {
+   "ref": "floating-point/sine-table-built-with-basic-rom-float-routines"
+  },
+  {
+   "ref": "sid-registers/clear-sid-and-play-a-single-note"
+  },
+  {
+   "ref": "sid-registers/pulse-width-sweep-with-12-bit-mask"
+  },
+  {
+   "id": "sid-init-and-a-one-voice-triangle-tick-effect",
+   "title": "SID init and a one-voice triangle tick effect",
+   "shows": "Clears all SID registers, sets full volume, then plays a short pip by setting frequency, decay, gate on with triangle, waiting a few jiffies and gating off.",
+   "code": "sidInit:\n        // Clear all SID registers\n        ldx #$18\nsiClr:  lda #0\n        sta $D400,x\n        dex\n        bpl siClr\n        // Volume max, no filters\n        lda #$0F\n        sta SID_VOL\n        rts\n\n// ---- Per-track tick: short high triangle pip ----\nsidTick:\n        lda #$00\n        sta SID_V1FL\n        lda #$18\n        sta SID_V1FH        // freq $1800\n        lda #$09\n        sta SID_V1AD        // attack=0, decay=9\n        lda #$00\n        sta SID_V1SR        // sustain=0, release=0\n        lda #$11\n        sta SID_V1CR        // triangle + gate\n        lda #3\n        jsr waitJiffies\n        lda #$10\n        sta SID_V1CR        // gate off\n        rts",
+   "addresses": [
+    "$D400",
+    "$D418"
+   ],
+   "notes": "Uses the control register write with the gate bit set then cleared to retrigger the envelope.",
+   "also": [
+    "sid-registers"
+   ]
+  }
+ ]
+}

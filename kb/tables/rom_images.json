@@ -1,0 +1,96 @@
+{
+ "about": "Known C64 ROM images by SHA-256. ROM bytes are never stored in this repository; rc64 reads them from the installed VICE or RC64_ROM_DIR.",
+ "default": {
+  "kernal": "901227-03",
+  "basic": "901226-01",
+  "chargen": "901225-01"
+ },
+ "search": [
+  "$RC64_ROM_DIR",
+  "/usr/share/vice/C64",
+  "/usr/local/share/vice/C64",
+  "/usr/lib/vice/C64"
+ ],
+ "images": [
+  {
+   "kind": "kernal",
+   "part": "901227-01",
+   "about": "KERNAL revision 1",
+   "file": "kernal-901227-01.bin",
+   "size": 8192,
+   "sha256": "f585600a2e47d0224459e878184d3f4cce2665bfcce65e61732530c6d89c4269"
+  },
+  {
+   "kind": "kernal",
+   "part": "901227-02",
+   "about": "KERNAL revision 2",
+   "file": "kernal-901227-02.bin",
+   "size": 8192,
+   "sha256": "675cf19a3e04bf68e41cc7a9010b353e51845ed9069db65496c52b79f1e1385f"
+  },
+  {
+   "kind": "kernal",
+   "part": "901227-03",
+   "about": "KERNAL revision 3 (most common)",
+   "file": "kernal-901227-03.bin",
+   "size": 8192,
+   "sha256": "83c60d47047d7beab8e5b7bf6f67f80daa088b7a6a27de0d7e016f6484042721"
+  },
+  {
+   "kind": "kernal",
+   "part": "251104-04",
+   "about": "SX-64 KERNAL",
+   "file": "kernal-251104-04.bin",
+   "size": 8192,
+   "sha256": "81ad3a08920f2782ab031bb3ae02789d1f5f216c3d24d262e752a2b13e9faf73"
+  },
+  {
+   "kind": "kernal",
+   "part": "901246-01",
+   "about": "4064 / Educator 64 KERNAL",
+   "file": "kernal-901246-01.bin",
+   "size": 8192,
+   "sha256": "b2b430a134514af11f3ed64c0929fc5241d8436ba7b12514ec02d1b2cb2fd533"
+  },
+  {
+   "kind": "kernal",
+   "part": "906145-02",
+   "about": "Japanese KERNAL",
+   "file": "kernal-906145-02.bin",
+   "size": 8192,
+   "sha256": "48af48070ec9adda79ae7f65b772c422062eb12e69214a7cf788e6947a3b4117"
+  },
+  {
+   "kind": "kernal",
+   "part": "390852-01",
+   "about": "C64GS KERNAL",
+   "file": "kernal-390852-01.bin",
+   "size": 8192,
+   "sha256": "0a644f5e7f6ef8cb67b07e7a80f3f9a35584d9b131294c64f6e747a7e5c8a789"
+  },
+  {
+   "kind": "basic",
+   "part": "901226-01",
+   "about": "BASIC V2",
+   "file": "basic-901226-01.bin",
+   "size": 8192,
+   "sha256": "89878cea0a268734696de11c4bae593eaaa506465d2029d619c0e0cbccdfa62d"
+  },
+  {
+   "kind": "chargen",
+   "part": "901225-01",
+   "about": "character ROM",
+   "file": "chargen-901225-01.bin",
+   "size": 4096,
+   "sha256": "fd0d53b8480e86163ac98998976c72cc58d5dd8eb824ed7b829774e74213b420"
+  },
+  {
+   "kind": "chargen",
+   "part": "906143-02",
+   "about": "Japanese character ROM",
+   "file": "chargen-906143-02.bin",
+   "size": 4096,
+   "sha256": "0f4a5b0f9ec0d86639ba316053e330fdd849692623a41f8de4a420fcd47c55ee"
+  }
+ ]
+}

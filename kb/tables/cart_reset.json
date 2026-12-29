@@ -1,0 +1,34 @@
+{
+ "about": "Machine state when a cartridge starts. CBM80: the KERNAL reset at $FCE2 runs LDX #$FF / SEI / TXS / CLD and calls the signature check at $FD02, whose loop counts X from 5 down to 0 and leaves A = $C3 (the last signature byte compared), Z and C set and N clear; it then jumps through ($8000) before IOINIT, RAMTAS or CINT: the processor port is still all inputs (the pull-ups map the ROMs), the CIAs and VIC-II hold their reset values. Ultimax: the CPU starts through the cartridge's own reset vector at $FFFC with only I set.",
+ "cbm80": {
+  "cells": {
+   "$0000": "$00",
+   "$0001": "$37",
+   "$D01A": "$00",
+   "$DC0D": "$00"
+  },
+  "flags": {
+   "I": 1,
+   "D": 0,
+   "Z": 1,
+   "C": 1,
+   "N": 0
+  },
+  "cpu": {
+   "a": "$C3",
+   "x": "$00",
+   "sp": "$FF"
+  }
+ },
+ "ultimax": {
+  "cells": {
+   "$0000": "$00",
+   "$D01A": "$00",
+   "$DC0D": "$00"
+  },
+  "flags": {
+   "I": 1
+  },
+  "cpu": {}
+ }
+}

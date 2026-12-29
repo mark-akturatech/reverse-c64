@@ -1,0 +1,15 @@
+# patched_jsr / doc_writer
+
+==== program
+selection: topic:self-modifying-code full
+
+## Topics
+
+[topic:self-modifying-code how_it_works] Self-modifying code
+An instruction's operand bytes sit at opcode+1 (lo) and opcode+2 (hi); STA/INC/DEC there changes what the instruction does next time it runs.
+Patching an abs or abs,X/Y operand replaces a ZP pointer: LDA abs,Y is 4(+1) cycles vs 5(+1) for LDA (zp),Y, and X can index too, not only Y.
+Patching an immediate (LDA #imm, CMP #, ADC #, SBC #) turns the instruction into a variable: load and store are both one instruction, no ZP byte used.
+Patching an opcode switches behaviour: INX/DEX/NOP, ADC/SBC, CLC/SEC, RTS dropped into speedcode to cut it short.
+Patching a branch offset or JMP/JSR operand makes a computed jump: dispatch, state machines, variable delays, IRQ chaining.
+Code generation: copy a template block repeatedly, patch operands per copy, end with RTS ($60); unrolled speedcode built at init.
+more: rc64 kb topic self-modifying-code

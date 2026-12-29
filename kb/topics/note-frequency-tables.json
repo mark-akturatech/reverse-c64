@@ -1,0 +1,181 @@
+{
+ "id": "note-frequency-tables",
+ "title": "SID note frequency tables",
+ "group": "sid",
+ "keywords": [
+  "note table",
+  "frequency table",
+  "freq lo hi",
+  "fqlo fqhi",
+  "A440",
+  "semitone",
+  "octave",
+  "PAL tuning",
+  "NTSC tuning",
+  "96 notes",
+  "pitch",
+  "music player",
+  "$D400"
+ ],
+ "summary": "Lookup tables of 16-bit SID frequency values per semitone, usually 96 notes (C-0..B-7) split into lo and hi byte tables, indexed by note number and written to $D400/$D401+voice offset.",
+ "how_it_works": [
+  "Fout = Fn * PHI2 / 2^24. PAL: Fn = Hz * 17.0284 (Fn*0.058725 Hz); NTSC: Fn = Hz * 16.4044 (Fn*0.060959 Hz).",
+  "Note pitch: Hz = 440 * 2^((n-57)/12) with n=0 = C-0, so A-4 = index 57, C-3 = 36; semitone ratio 2^(1/12).",
+  "Each octave exactly doubles Fn, so index = octave*12 + semitone and lower octaves can be derived by shifting right.",
+  "Full 8-octave table = 96 lo + 96 hi bytes = 192 bytes.",
+  "Fn range: 1 = 0.0587 Hz PAL / 0.0610 Hz NTSC; 65535 = ~3848 Hz PAL / ~3995 Hz NTSC. Linear, so slides between entries are smooth.",
+  "Reference values, PAL (985248 Hz): C-0 $0116, A-4 $1D45 (7493), B-7 clamped to $FFFF.",
+  "Reference values, NTSC 6567R8 (1022727 Hz): C-0 $010C, A-4 $1C32, B-7 $FD2F.",
+  "NTSC top octave C-7..B-7: 34334 36377 38539 40831 43258 45831 48557 51444 54502 57743 61177 64815 ($861E..$FD2F)."
+ ],
+ "steps": [
+  "Convert note (octave*12+semitone, plus transpose) to an index in X/Y.",
+  "LDA freqlo,index / STA $D400,voice; LDA freqhi,index / STA $D401,voice (voice offset 0, 7 or 14).",
+  "Optionally add vibrato/slide offsets to the 16-bit value before storing."
+ ],
+ "gotchas": [
+  "PAL and NTSC need different tables (~3.8% apart); the wrong one detunes all music. Many players ship one table only.",
+  "PAL B-7 exceeds 16 bits and is clamped to $FFFF; top notes of octave 7 are near the limit, so PAL tables lose the last note.",
+  "NTSC 6567R8 and 6567R56A machines share the same ~1.0227 MHz CPU clock (dot clock / 8), so one NTSC table fits both; the R56A only changes the line timing. PAL-N (Drean) runs faster, so PAL tables play sharp.",
+  "Published tables are often inexact: some source tables are a few percent flat (A-4 $1CC8 = ~433 Hz) and the table printed in the original Commodore programmer's manual is reportedly wrong.",
+  "Typos inside copied tables happen; check a suspicious entry against its neighbours and the doubling rule.",
+  "Formula samples that hardcode the PAL constant only work on PAL; pick PHI2 for the target machine.",
+  "A table player timed by the frame IRQ also changes tempo between PAL and NTSC (50 vs 60 Hz), not just key."
+ ],
+ "tips": [
+  "Keep lo and hi as separate tables, each placed so that indexing never crosses a page (no +1 cycle penalty).",
+  "Space saver: store only the top octave (12 16-bit values) and LSR hi / ROR lo once per octave down; a top-octave B may need a 17th (carry) bit.",
+  "One-byte note encoding: low nybble = semitone, high nybble = octave, pairs well with the shifted top-octave table.",
+  "Fastest lookup is a full table with every note stored, no shifting.",
+  "Slides and vibrato sound slower in high octaves; scale the speed by the gap to the neighbouring lower note, right-shifted for smaller speeds.",
+  "Some authors generate tables at alternate tuning (e.g. A4 = 432 Hz); an unexpected A-4 value may be deliberate."
+ ],
+ "variants": [
+  "Full 96-entry PAL or NTSC tables, lo then hi (Driller, Microtracker, TinyMidi which indexes by MIDI note 0..95).",
+  "Top-octave-only table with per-octave right shifts, done per lookup or once at init to fill a full 96-entry table.",
+  "Note-by-name symbols packing semitone and half-step into a word plus a transpose key.",
+  "Formant/speech synth: 256-entry FreqTabLo/Hi indexed by a formant value (0 = 0 Hz), written to $D400/1, $D407/8, $D40E/F.",
+  "Reverse lookup: spectrum analyser binary-searches a shortened 16-entry PAL table (start index 8, deltas 4,2,1, 4 iterations) to map a voice frequency to a band."
+ ],
+ "re_signals": [
+  "Two 96-byte tables side by side (or 12 entries, or 256 for formants) read with the same index and stored to $D400/$D401,X: a note table.",
+  "PAL lo table starts $16,$27,$39,$4B,$5F; hi starts eleven $01 then $02. NTSC lo starts $0C,$1C,$2D,$3F,$52; hi starts twelve $01.",
+  "Last hi byte $FF (with lo $FF) means a clamped PAL table; last entry $FD2F means NTSC A440.",
+  "Hi table values climb monotonically and double every 12 entries; lo table looks random.",
+  "LSR/ROR loop on a 16-bit value with count from a note byte's high nybble: top-octave table with octave shifting.",
+  "Checking A-4 (index 57) against $1D45 / $1C32 tells PAL vs NTSC tuning; unusual values suggest a different tuning or clock.",
+  "Init loop copying 12 words then LSR/ROR-ing them into successive 12-entry blocks builds a 96-note table at runtime."
+ ],
+ "addresses": [
+  {
+   "addr": "$D400",
+   "role": "voice 1 frequency lo (voice 2 $D407, voice 3 $D40E)"
+  },
+  {
+   "addr": "$D401",
+   "role": "voice 1 frequency hi (voice 2 $D408, voice 3 $D40F)"
+  }
+ ],
+ "related_topics": [
+  "sid-registers",
+  "sid-music-players",
+  "pal-ntsc",
+  "chip-revisions",
+  "optimisation",
+  "demo-effects"
+ ],
+ "model_notes": [
+  "Checked: 440*2^24/985248 = 7493 ($1D45); NTSC 440*2^24/1022727 = 7218 ($1C32); PAL B-7 would be ~67280, over 16 bits.",
+  "Formula n-57 is the same as f(A4)*2^((n-9)/12 - 4) given in one source."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D400-$D401",
+    "$D407-$D408",
+    "$D40E-$D40F"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "table_cand",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "sid-music-players/tiny-three-voice-tick-player-with-sequence-jumps"
+  },
+  {
+   "id": "note-index-to-sid-frequency-via-split-lo-hi-tables",
+   "title": "Note index to SID frequency via split lo/hi tables",
+   "shows": "A note number in Y indexes separate low-byte and high-byte frequency tables and the result is stored to the voice frequency registers, with X as the per-voice register offset; the instrument control byte then goes to the voice control register.",
+   "code": "\tsta\tvoice1_things+6,x\t\t; 0A88\n\ttay\t\t\t\t\t; 0A8B\n\tlda\tfrq_hi,y\t\t\t; 0A8C\n\tsta\t$D401,x\t\t\t\t; 0A8F\n\tsta\tvoice1_stuff+2,x\t\t; 0A92\n\tsta\tvoice1_stuff+4,x\t\t; 0A95\n\tlda\tfrq_lo,y\t\t\t; 0A98\n\tsta\t$D400,x\t\t\t\t; 0A9B\n\tsta\tvoice1_stuff+1,x\t\t; 0A9E\n\tsta\tvoice1_stuff,x\t\t\t; 0AA1\n\tldy\tvoice1_instrument_index,x\t; 0AA4\n\tlda\tpossibly_instrument_a0+6,y\t; 0AA7\n\tsta\t$D404,x\t\t\t\t; 0AAA",
+   "addresses": [
+    "$D400",
+    "$D401",
+    "$D404"
+   ],
+   "notes": "X is 0, 7 or $0E so the same code drives all three SID voices. The values are also saved in RAM for later pitch slides.",
+   "also": [
+    "sid-music-players",
+    "sid-registers"
+   ]
+  },
+  {
+   "ref": "sid-music-players/reading-a-pattern-note-length-byte-flags-and-pitch-to-freque"
+  },
+  {
+   "ref": "sid-music-players/vibrato-by-adding-a-shrinking-pitch-difference-a-varying-num"
+  },
+  {
+   "ref": "sid-music-players/two-step-octave-arpeggio-on-odd-and-even-frames"
+  },
+  {
+   "id": "interleaved-lo-hi-sid-frequency-table-for-8-octaves",
+   "title": "Interleaved lo/hi SID frequency table for 8 octaves",
+   "shows": "A word table of SID frequency values ordered by semitone, with the lo and hi labels one byte apart so the same index (note times 2) reaches both halves.",
+   "code": "frequenzlo .byt $16\nfrequenzhi .byt $01\n .byt $27,$01,$38,$01,$4b,$01\n .byt $5f,$01,$73,$01,$8a,$01,$a1,$01\n .byt $ba,$01,$d4,$01,$f0,$01,$0e,$02\n .byt $2d,$02,$4e,$02,$71,$02,$96,$02\n .byt $bd,$02,$e7,$02,$13,$03,$42,$03\n .byt $74,$03,$a9,$03,$e0,$03,$1b,$04\n .byt $5a,$04,$9b,$04,$e2,$04,$2c,$05\n .byt $7b,$05,$ce,$05,$27,$06,$85,$06\n .byt $e8,$06,$51,$07,$c1,$07,$37,$08\n .byt $b4,$08,$37,$09,$c4,$09,$57,$0a\n .byt $f5,$0a,$9c,$0b,$4e,$0c,$09,$0d\n .byt $d0,$0d,$a3,$0e,$82,$0f,$6e,$10\n .byt $68,$11,$6e,$12,$88,$13,$af,$14\n .byt $eb,$15,$39,$17,$9c,$18,$13,$1a\n .byt $a1,$1b,$46,$1d,$04,$1f,$dc,$20\n .byt $d0,$22,$dc,$24,$10,$27,$5e,$29\n .byt $d6,$2b,$72,$2e,$38,$31,$26,$34\n .byt $42,$37,$8c,$3a,$08,$3e,$b8,$41\n .byt $a0,$45,$b8,$49,$20,$4e,$bc,$52\n .byt $ac,$57,$e4,$5c,$70,$62,$4c,$68\n .byt $84,$6e,$18,$75,$10,$7c,$70,$83\n .byt $40,$8b,$70,$93,$40,$9c,$78,$a5\n .byt $58,$af,$c8,$b9,$e0,$c4,$98,$d0\n .byt $08,$dd,$30,$ea,$20,$f8,$2e,$fd",
+   "notes": "Values fit a PAL clock. Starts at $0116 (C-0) and ends at $FD2E.",
+   "also": [
+    "sid-music-players",
+    "pal-ntsc"
+   ]
+  },
+  {
+   "id": "build-a-frequency-table-by-octave-halving",
+   "title": "Build a frequency table by octave halving",
+   "shows": "Copies 12 base values into a 96-entry table and halves them with LSR/ROR for each lower octave.",
+   "code": "InitFreq\n\tldy #192\n:l2\tldx #24\n:loop\tlda freq-1,x\n\tsta freqtab-1,y\n\tdex\n\tdey\n\tlda freq-1,x\n\tsta freqtab-1,y\n\tlsr freq,x\n\tror freq-1,x\n\tdey\n\tbeq :xit\n\tdex\n\tbne :loop\n\tbeq :l2\n:xit\trts",
+   "notes": "Fits 16-bit SID frequency values.",
+   "also": [
+    "sid-music-players"
+   ]
+  },
+  {
+   "id": "ntsc-sid-note-frequency-tables-low-and-high-bytes",
+   "title": "NTSC SID note frequency tables, low and high bytes",
+   "shows": "Two 96-entry tables of SID frequency values, one octave per row, 12 notes each.",
+   "code": "FreqTableNtscLo:\n\t        ;      C   C#  D   D#  E   F   F#  G   G#  A   A#  B\n\t        .byte $0c,$1c,$2d,$3f,$52,$66,$7b,$92,$aa,$C3,$de,$fa  ; 0\n\t        .byte $18,$38,$5a,$7e,$a4,$cc,$f7,$24,$54,$86,$bc,$f5  ; 1\n\t        .byte $31,$71,$b4,$fc,$48,$98,$ed,$48,$a7,$0c,$78,$e9  ; 2\n\t        .byte $62,$e2,$69,$f8,$90,$30,$db,$8f,$4e,$19,$f0,$d3  ; 3\n\t        .byte $c4,$c3,$d1,$f0,$1f,$61,$b6,$1e,$9d,$32,$df,$a6  ; 4\n\t        .byte $88,$86,$a3,$e0,$3f,$c2,$6b,$3d,$3a,$64,$be,$4c  ; 5\n\t        .byte $0f,$0c,$46,$bf,$7d,$84,$d6,$7a,$73,$c8,$7d,$97  ; 6\n\t        .byte $1e,$18,$8b,$7f,$fb,$07,$ac,$f4,$e7,$8f,$f9,$2f  ; 7\n\nFreqTableNtscHi:\n\t        ;      C   C#  D   D#  E   F   F#  G   G#  A   A#  B\n\t        .byte $01,$01,$01,$01,$01,$01,$01,$01,$01,$01,$01,$01  ; 0\n\t        .byte $02,$02,$02,$02,$02,$02,$02,$03,$03,$03,$03,$03  ; 1\n\t        .byte $04,$04,$04,$04,$05,$05,$05,$06,$06,$07,$07,$07  ; 2\n\t        .byte $08,$08,$09,$09,$0a,$0b,$0b,$0c,$0d,$0e,$0e,$0f  ; 3\n\t        .byte $10,$11,$12,$13,$15,$16,$17,$19,$1a,$1c,$1d,$1f  ; 4\n\t        .byte $21,$23,$25,$27,$2a,$2c,$2f,$32,$35,$38,$3b,$3f  ; 5\n\t        .byte $43,$47,$4b,$4f,$54,$59,$5e,$64,$6a,$70,$77,$7e  ; 6\n\t        .byte $86,$8e,$96,$9f,$a8,$b3,$bd,$c8,$d4,$e1,$ee,$fd  ; 7",
+   "notes": "Values are for NTSC machines (about 1.023 MHz clock). PAL machines need different values.",
+   "also": [
+    "sid-registers",
+    "pal-ntsc"
+   ]
+  },
+  {
+   "id": "pal-sid-note-frequency-tables-low-and-high-bytes",
+   "title": "PAL SID note frequency tables, low and high bytes",
+   "shows": "Two 96-entry tables of SID frequency values for PAL, one octave per row, 12 notes each.",
+   "code": "FreqTablePalLo:\n\t        ;      C   C#  D   D#  E   F   F#  G   G#  A   A#  B\n                .byte $16,$27,$39,$4b,$5f,$74,$8a,$a1,$ba,$d4,$f0,$0e  ; 0\n                .byte $2d,$4e,$71,$96,$be,$e7,$14,$42,$74,$a9,$e0,$1b  ; 1\n                .byte $5a,$9c,$e2,$2d,$7b,$cf,$27,$85,$e8,$51,$c1,$37  ; 2\n                .byte $b4,$38,$c4,$59,$f7,$9d,$4e,$0a,$d0,$a2,$81,$6d  ; 3\n                .byte $67,$70,$89,$b2,$ed,$3b,$9c,$13,$a0,$45,$02,$da  ; 4\n                .byte $ce,$e0,$11,$64,$da,$76,$39,$26,$40,$89,$04,$b4  ; 5\n                .byte $9c,$c0,$23,$c8,$b4,$eb,$72,$4c,$80,$12,$08,$68  ; 6\n                .byte $39,$80,$45,$90,$68,$d6,$e3,$99,$00,$24,$10,$ff  ; 7\n\nFreqTablePalHi:\n\t\t;      C   C#  D   D#  E   F   F#  G   G#  A   A#  B\n                .byte $01,$01,$01,$01,$01,$01,$01,$01,$01,$01,$01,$02  ; 0\n                .byte $02,$02,$02,$02,$02,$02,$03,$03,$03,$03,$03,$04  ; 1\n                .byte $04,$04,$04,$05,$05,$05,$06,$06,$06,$07,$07,$08  ; 2\n                .byte $08,$09,$09,$0a,$0a,$0b,$0c,$0d,$0d,$0e,$0f,$10  ; 3\n                .byte $11,$12,$13,$14,$15,$17,$18,$1a,$1b,$1d,$1f,$20  ; 4\n                .byte $22,$24,$27,$29,$2b,$2e,$31,$34,$37,$3a,$3e,$41  ; 5\n                .byte $45,$49,$4e,$52,$57,$5c,$62,$68,$6e,$75,$7c,$83  ; 6\n                .byte $8b,$93,$9c,$a5,$af,$b9,$c4,$d0,$dd,$ea,$f8,$ff  ; 7",
+   "notes": "PAL clock (about 985 kHz). Frequency words go to $D400-style voice registers.",
+   "also": [
+    "sid-registers",
+    "pal-ntsc"
+   ]
+  }
+ ]
+}

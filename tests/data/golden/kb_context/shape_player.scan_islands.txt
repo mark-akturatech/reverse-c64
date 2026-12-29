@@ -1,0 +1,13 @@
+# shape_player / scan_islands
+
+==== r:$080E
+selection: -
+
+==== r:$0814
+selection: c64:D400-D418 card
+
+## Registers
+
+[c64:D400-D418 card] SID registers
+SID register block: three 7-byte voices then filter and volume registers.
+more: rc64 kb addr D400-D418

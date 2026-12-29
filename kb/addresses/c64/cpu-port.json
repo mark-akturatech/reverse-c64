@@ -1,0 +1,1173 @@
+{
+ "space": "c64",
+ "region": "cpu-port",
+ "records": [
+  {
+   "key": "0000",
+   "addr": "$0000",
+   "symbol": "D6510",
+   "name": "6510 on-chip port data direction register",
+   "group": "cpu-port",
+   "subgroup": "ddr",
+   "keywords": [
+    "cpu port",
+    "ddr",
+    "data direction",
+    "memory banking",
+    "cassette sense",
+    "$2F",
+    "47",
+    "6510"
+   ],
+   "summary": "6510 port DDR: bit set = matching $0001 line is an output, clear = input. KERNAL sets $2F.",
+   "access": {
+    "read": "on-chip register, not RAM",
+    "write": "sets direction of $0001 bits 0-5"
+   },
+   "bits": [
+    {
+     "bits": "0-3",
+     "name": "P0-P3",
+     "meaning": "1 = output (LORAM, HIRAM, CHAREN, cassette write)"
+    },
+    {
+     "bits": "4",
+     "name": "P4",
+     "meaning": "cassette switch sense; must stay 0 (input) so $0001 bit 4 reads the PLAY switch"
+    },
+    {
+     "bits": "5",
+     "name": "P5",
+     "meaning": "1 = output (cassette motor control)"
+    },
+    {
+     "bits": "6-7",
+     "name": "unused",
+     "meaning": "no port lines on C64"
+    }
+   ],
+   "values": [
+    {
+     "value": "$2F",
+     "meaning": "standard: P0-P3 and P5 outputs, P4 input",
+     "bytes": [
+      "$2F"
+     ]
+    },
+    {
+     "value": "$352F",
+     "meaning": "16-bit store to $00/$01 (SuperCPU sample): DDR $2F, port $35 = all RAM except I/O"
+    }
+   ],
+   "default": {
+    "power_on": "RESET makes all lines inputs (ROMs mapped via pull-ups)",
+    "kernal": "$2F set by IOINIT ($FDA3)"
+   },
+   "mirrors": "none; zero page, so zero-page addressing works",
+   "usage": [
+    "Tape code and loaders set $00=$2F so bit 4 is input and bits 0-3,5 outputs.",
+    "Newshell sets $2F, then ORs $01 with $20 to stop the tape motor and polls $01 bit 4 for PLAY.",
+    "Plain 6502 has ordinary RAM at $00/$01; the 6510 replaces them with DDR and port, so VIC-20-era code using them (e.g. USR vector) had to move.",
+    "With BASIC and KERNAL paged out nearly all 64K is usable RAM; keep $00/$01, the $0200-$03FF KERNAL workspace and $FFFA-$FFFF vectors."
+   ],
+   "gotchas": [
+    {
+     "text": "Inputs read as 1 through external pull-ups; after RESET all lines are inputs, which is why ROMs are visible at power-up.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Keep $2F; clearing bit 4's input status breaks PLAY sense.",
+     "when": [
+      "bit:4"
+     ]
+    },
+    {
+     "text": "A CBM80 reset hook must write $2F here before continuing or the system will not start properly.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "CPU accesses to $00/$01 hit the port registers, never the RAM under them; that RAM is seen only by the VIC-II.",
+     "when": [
+      "read",
+      "write"
+     ]
+    },
+    {
+     "text": "RAM under $00/$01 can be read via VIC fetches plus a sprite-background collision ($D01F) and written via stale VIC bus data (last fetch, e.g. $3FFF in the border); see VICE ram0001 test.",
+     "when": []
+    },
+    {
+     "text": "Code assuming LORAM/HIRAM in $01 are outputs fails if $00 bits 0-1 were cleared (POKE 0,PEEK(0) AND 252); set them first (ORA #$02 at $00 covers HIRAM).",
+     "when": [
+      "bit:0",
+      "bit:1"
+     ]
+    },
+    {
+     "text": "Bit 5 of $01 reads 0 = motor on; P4 reads 0 when a PLAY/recorder button is pressed (needs DDR bit 4 = 0).",
+     "when": [
+      "bit:4"
+     ]
+    }
+   ],
+   "tips": [
+    "Banking code normally touches only $01; keep $00 at $2F."
+   ],
+   "chip_diff": [
+    "8502 (C128) has a seventh port line P6 wired to the ASCII/DIN (caps lock) key; on C64 bits 6-7 are unused.",
+    "SuperCPU: the CPLD, not the CPU, emulates the $00/$01 port."
+   ],
+   "re_signals": [
+    "Writing $2F or $27 to $00 restores/sets the port DDR; later writes to $01 select the memory map.",
+    "Writes to $00 are rare; seen in port-direction changes or cassette sense probes."
+   ],
+   "related": [
+    {
+     "addr": "$0001",
+     "why": "the port data register this DDR controls"
+    },
+    {
+     "addr": "$FDA3",
+     "why": "IOINIT sets DDR $2F and port $E7"
+    },
+    {
+     "addr": "$D01F",
+     "why": "sprite-background collision used to read RAM under $00/$01"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT sets $00=$2F, $01=$E7"
+    }
+   ],
+   "topics": [
+    "banking-01",
+    "tape"
+   ],
+   "model_notes": [
+    "Power-on DDR is 0 (all inputs) on hardware; $2F is the KERNAL-initialised value. One source's $EF is treated as an error."
+   ],
+   "space": "c64",
+   "part_of": "0000-0001",
+   "rom_dependent": [
+    "kernal"
+   ],
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "DDR",
+     "kind": "number",
+     "note": "1 = output, per bit of $01"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ],
+   "snippets": [
+    "cartridge-exrom-game/fake-a-cartridge-header-to-survive-a-soft-reset",
+    "kernal-api/hardware-i-o-init-at-reset",
+    "supercpu/supercpu-native-mode-raster-irq-install",
+    "tape/turbo-tape-bit-and-byte-reader-using-cia1-timer-a"
+   ]
+  },
+  {
+   "key": "0000-0001",
+   "space": "c64",
+   "addr": "$0000",
+   "end": "$0001",
+   "name": "6510 on-chip I/O port (DDR $00, data $01)",
+   "group": "zeropage",
+   "subgroup": "cpu-port",
+   "keywords": [
+    "6510 port",
+    "D6510",
+    "R6510",
+    "processor port",
+    "data direction register",
+    "memory banking",
+    "LORAM",
+    "HIRAM",
+    "CHAREN",
+    "cassette motor",
+    "cassette sense",
+    "cassette write",
+    "ram under rom",
+    "0",
+    "1"
+   ],
+   "summary": "6510 built-in 6-bit port: $00 sets each line's direction, $01 drives the lines; bits 0-2 bank ROM/RAM/IO, bits 3-5 run the Datassette.",
+   "access": {
+    "read": "CPU reads hit the port registers, not RAM; $01 input lines read the external level (pull-ups give 1).",
+    "write": "CPU writes set the port registers and also cause a RAM write at $00/$01 of whatever byte the VIC fetched in the previous phase 1."
+   },
+   "bits": [
+    {
+     "bits": "$00 0-5",
+     "name": "DDR",
+     "meaning": "Direction of matching $01 bit: 1 = output (CPU drives), 0 = input (external drives).",
+     "values": {
+      "$2F": "KERNAL default: bits 0-3,5 out, bit 4 in"
+     }
+    },
+    {
+     "bits": "$01 0",
+     "name": "LORAM",
+     "meaning": "1 = BASIC ROM at $A000-$BFFF (needs HIRAM=1 too); 0 = RAM."
+    },
+    {
+     "bits": "$01 1",
+     "name": "HIRAM",
+     "meaning": "1 = KERNAL ROM at $E000-$FFFF; 0 = RAM (also removes BASIC)."
+    },
+    {
+     "bits": "$01 2",
+     "name": "CHAREN",
+     "meaning": "1 = I/O at $D000-$DFFF; 0 = char ROM there. Ignored when bits 0-1 are both 0 (all RAM)."
+    },
+    {
+     "bits": "$01 3",
+     "name": "CASS WRT",
+     "meaning": "Cassette write line, output; toggled once per pulse when saving."
+    },
+    {
+     "bits": "$01 4",
+     "name": "CASS SENSE",
+     "meaning": "Cassette switch sense, input: 0 = a recorder button (PLAY) is down, 1 = none."
+    },
+    {
+     "bits": "$01 5",
+     "name": "CASS MOTOR",
+     "meaning": "Cassette motor, active low: 0 = motor on, 1 = off."
+    },
+    {
+     "bits": "$01 6-7",
+     "name": "-",
+     "meaning": "No pins on the C64 6510."
+    }
+   ],
+   "values": [
+    {
+     "value": "$01=$37",
+     "meaning": "normal: BASIC, I/O, KERNAL, motor off (value read back after IOINIT)",
+     "bytes": [
+      "$37"
+     ]
+    },
+    {
+     "value": "$01=$36",
+     "meaning": "BASIC off; I/O and KERNAL in. Common for ML programs needing RAM at $A000",
+     "bytes": [
+      "$36"
+     ]
+    },
+    {
+     "value": "$01=$35",
+     "meaning": "all ROM out, I/O in: hardware vectors $FFFA/$FFFE in RAM must be set; most common demo/game value",
+     "bytes": [
+      "$35"
+     ]
+    },
+    {
+     "value": "$01=$34 / $30 / $38",
+     "meaning": "all RAM, no I/O (low bits 000 or 100); $34 differs from $30 only in bit 2 (CHAREN, ignored here), $38 only in bit 3 (cassette write)",
+     "bytes": [
+      "$34",
+      "$30",
+      "$38"
+     ]
+    },
+    {
+     "value": "$01=$33 / $32 / $31",
+     "meaning": "char ROM visible at $D000 (with BASIC+KERNAL / KERNAL / nothing else)",
+     "bytes": [
+      "$33",
+      "$32",
+      "$31"
+     ]
+    },
+    {
+     "value": "$01=$05 / $07",
+     "meaning": "tape loaders: motor on (bit 5 = 0); $05 ROMs out with I/O, $07 ROMs in",
+     "bytes": [
+      "$05",
+      "$07"
+     ]
+    },
+    {
+     "value": "$01=$25",
+     "meaning": "RAM/IO/RAM like $35 (bit 4 is an input, so it does not matter); bit 5 = 1, motor off (AGSP-style init together with $00=$2F)",
+     "bytes": [
+      "$25"
+     ]
+    },
+    {
+     "value": "$00=$2F",
+     "meaning": "standard DDR; anything else is unusual and usually wrong",
+     "bytes": [
+      "$2F"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "RESET makes all port lines inputs; pull-ups make them read 1, so ROMs and I/O are mapped at power-up.",
+    "kernal": "IOINIT writes $00=$2F and $01=$E7; $01 reads back $37."
+   },
+   "usage": [
+    "Banking table for bits 0-2 ($A000/$D000/$E000): 7 BASIC/IO/KERNAL, 6 RAM/IO/KERNAL, 5 RAM/IO/RAM, 4 RAM, 3 BASIC/CHAR/KERNAL, 2 RAM/CHAR/KERNAL, 1 RAM/CHAR/RAM, 0 RAM.",
+    "Cartridge GAME/EXROM lines change the result; with a cart present, mode 7/3 also maps cart ROM at $8000.",
+    "KERNAL keyscan IRQ manages the motor each jiffy: sense high clears CAS1 $C0 and sets bit 5; sense low with $C0=0 does AND #$1F (motor on).",
+    "KERNAL tape: CS10 BITs bit 4 twice (debounce), Z=1 = button pressed; TNOF does ORA #$20; WRITE toggles bit 3 after loading CIA1 timer B.",
+    "KERNAL motor start: AND #$1F, set $C0, then a ~326,000-cycle (255x255) delay for tape speed to settle.",
+    "Tape loaders: wait for PLAY with LDA $01/AND #$10/BNE; motor on with AND #$DF, off with ORA #$20; tape data in arrives via CIA1 FLAG ($DC0D bit 4).",
+    "Memory config bits LORAM,HIRAM,GAME,EXROM: 1111 default; 011x KERNAL+I/O, RAM for BASIC; 001x all RAM; 1110 adds ROML at $8000; 0100/1100 add ROMH at $A000; CHAREN has no effect in Ultimax.",
+    "With BASIC and KERNAL banked out nearly all 64K is RAM; only $00/$01, the $0200-$03FF KERNAL workspace and $FFFA-$FFFF vectors must be kept.",
+    "Tape routines take over the IRQ vectors and use both CIA1 timers for bit timing while data passes through the $01 port.",
+    "Minimal tape load: wait PLAY, SEI, blank screen, wait raster 0, motor on, read header, read blocks to the start pointer, restore screen, motor off."
+   ],
+   "gotchas": [
+    {
+     "text": "CPU can never read or write the RAM at $00/$01 normally; only the VIC sees it. Writes store the VIC's previous-phase byte there, not the CPU value.",
+     "when": [
+      "read",
+      "write"
+     ]
+    },
+    {
+     "text": "Do not change $00 from $2F: bit 4 must stay input for the PLAY sense, and a CBM80 reset hook must rewrite $2F into $00 or the system will not start.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Port also drives the Datassette: bank by read-modify-write of bits 0-2 rather than storing a whole value blindly, or the motor may switch on.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "SEI before removing the KERNAL or I/O: an IRQ/NMI then fetches $FFFE/$FFFA from RAM and the KERNAL handler is gone.",
+     "when": [
+      "write",
+      "rom_banked_out"
+     ]
+    },
+    {
+     "text": "Reading char ROM needs I/O off, so CIA1 timer IRQs must be stopped or masked; the KERNAL IRQ would otherwise touch I/O that is not there.",
+     "when": [
+      "bit:2"
+     ]
+    },
+    {
+     "text": "With all ROMs out an IRQ handler must save A/X/Y itself (CPU pushes only PC and P) and end with RTI, not JMP $EA31.",
+     "when": [
+      "in_irq",
+      "rom_banked_out"
+     ]
+    },
+    {
+     "text": "The keyscan IRQ rewrites bit 5 every jiffy, so software motor control from $01 alone fails while the KERNAL IRQ runs; set CAS1 $C0 nonzero first.",
+     "when": [
+      "bit:5"
+     ]
+    },
+    {
+     "text": "KERNAL AND #$1F also clears bits 6-7; harmless on a C64.",
+     "when": []
+    },
+    {
+     "text": "A handler that writes $37 to $01 and does not restore the old value leaves the banking changed after an NMI.",
+     "when": [
+      "in_irq"
+     ]
+    },
+    {
+     "text": "INC/DEC $01 banking depends on the starting value ($37+1=$38 all RAM; $35-1=$34 no I/O); it breaks if the low bits are not what the code assumes.",
+     "when": [
+      "rmw"
+     ]
+    },
+    {
+     "text": "Writes to ROM areas always go to the RAM beneath; only reads see ROM, so $FFFA-$FFFF can be written with the KERNAL in.",
+     "when": []
+    },
+    {
+     "text": "Code that assumes LORAM/HIRAM are outputs fails once $00 bits were cleared (e.g. POKE 0,PEEK(0) AND 252); ORA the DDR bits 0-2 back to 1 first.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Reading char ROM outside an IRQ handler: stop CIA1 timer A or mask IRQs ($DC0D=$7F / $DC0E bit 0) first and restore afterwards, or the keyboard scan stays dead.",
+     "when": [
+      "bit:2"
+     ]
+    },
+    {
+     "text": "Char ROM visibility is CPU-only; the VIC always fetches RAM except the char ROM image at $1000-$1FFF/$9000-$9FFF, so RAM under KERNAL is VIC-visible in bank 3.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "INC $01 from $37 gives $38 (all RAM): copiers wrap LDA (zp),Y with INC/DEC $01 under SEI to read RAM under ROM while still calling KERNAL.",
+    "DEC $01 from $35 gives $34 (I/O out): used to touch RAM under $D000-$DFFF briefly; INC $01 + CLI right after so raster IRQs keep working.",
+    "Music under BASIC/KERNAL from a $0314 IRQ: $01=$35 around JSR to the player, restore $37, exit via $EA31.",
+    "$01=$35 with own handlers in $FFFE/$FFFF skips the $0314 dispatch and BRK check; point $FFFA at an RTI so RESTORE is harmless ($FFFC is only read on RESET, which maps the KERNAL back in).",
+    "Code that may run either way installs its handler in both $0314/$0318 and $FFFE/$FFFA.",
+    "Char ROM lookup inside an IRQ handler (I flag already set): $01=$32 maps char ROM at $D000 while the KERNAL stays in; address = code*8 OR $D000. Restore I/O before touching VIC/CIA or acknowledging the IRQ.",
+    "To write a chosen byte into RAM $00/$01: make the VIC fetch it in the cycle before the write, e.g. put it at $3FFF (idle fetch in bank 0) and write during the border.",
+    "To read RAM $00/$01: through a $DE00 open-bus echo, or show a bitmap based at $0000 and move a 1-pixel sprite over it, reading $D01F collisions.",
+    "Decruncher exit idiom: SEI/CLI/NOP, LDA #$3x (usually $37, range $34-$37), STA $01, JMP start; a freezer 'SF' placed on the JMP catches the hand-off.",
+    "With BASIC out ($01=$E6) an address stored at $A000/$A001 is where KERNAL init's final JMP lands (pseudo-cartridge); restore $01=$E7 afterwards before entering BASIC.",
+    "RAM under $D000-$DFFF is a safe place for resident code (rarely used, hard to debug); keep a visible stub that pushes $01, banks RAM in and jumps.",
+    "BASIC out ($01=$36) frees $A000-$BFFF for data while KERNAL and I/O stay.",
+    "With ROMs out and $01=$05/$35, write the NMI/IRQ routine to $FFFA/$FFFB or $FFFE/$FFFF directly; a CIA2 timer NMI then calls the player at once."
+   ],
+   "scene": [
+    "Dot scrollers and FLI displayers run with $01=$34/$38 to put speedcode and bitmaps under ROM and I/O, switching to $35 only to touch VIC/CIA.",
+    "Hessian keeps a sprite cache under I/O so only the depacker toggles $01; raster IRQs must switch I/O back on.",
+    "Decrunchers (Exomizer, MDG, Bytesmasher) run with $01=$34/$35 and switch back to $37 around KERNAL load/save; some sit in the stack page.",
+    "Turbo savers toggle bit 3 with EOR #$08 timed by a CIA timer (FreeLoad: $70 for 0, $FF for 1) and blank the screen while saving.",
+    "Return from RAM-under-I/O code by storing RTS/RTI in an I/O register (SID voice 3 oscillator, CIA2 SP) and exiting through it after PLA/STA $01.",
+    "Delayed REU DMA reaches RAM under I/O: write $DF01 with I/O visible, bank I/O out via $01, then write $FF00 to fire.",
+    "GEOS runs with $01=$30 (all RAM); InitForIO ($C25C) maps I/O and ROM back in and DoneWithIO ($C25F) restores the RAM map.",
+    "Cracker halt loop: SEI, LDA #$37, STA $01, then INC $D020 forever so a cartridge monitor can take over with the program frozen.",
+    "Pucrunch stub: SEI, INC $01 ($37 to $38, all RAM) while decrunching, EOF restores $37 and CLI before the final JMP."
+   ],
+   "timing": [
+    {
+     "text": "Writing to $00/$01 is a real bus cycle: the RAM receives the data bus content, i.e. the VIC's last phase-1 fetch.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "chip_diff": [
+    "8502 (C128) has a seventh line P6, wired to the CAPS LOCK / ASCII-DIN key; on a C64 bits 6-7 have no pins.",
+    "SuperCPU: the CPLD, not the CPU, emulates the $00/$01 port. On a plain 6502 both bytes are ordinary RAM; the 6510's port is why the VIC-20 USR vector moved."
+   ],
+   "re_signals": [
+    "STA $00 with $2F: restoring the DDR (reset hooks, tape code, SuperCPU-style 16-bit store of $352F). Other values in $00 are rare.",
+    "SEI; LDA #$35; STA $01 then stores to $FFFE/$FFFF: KERNAL-free IRQ setup, typical of demos and games.",
+    "INC $01 / LDA (zp),Y / DEC $01 (or the reverse): reading or writing RAM under ROM or I/O; tape-to-disk copiers and depackers.",
+    "LDA $01 / AND #$10 / BNE loop: waiting for PLAY. AND #$DF or #$1F on $01: motor on; ORA #$20: motor off.",
+    "LDA $01 / EOR #$08 / STA $01 paired with a CIA timer or FLAG wait ($DC0D): tape turbo saver or loader.",
+    "AND #$FB (clear bit 2) on $01 with interrupts off, then reads of $D000-$DFFF: copying the char ROM to RAM.",
+    "$01=$36 while comparing bytes at $FC00 region: KERNAL-text check, e.g. C64GS detection.",
+    "CIA1 $DC0D=$1F then $90, a vector stored at $FFFE with $01=$05: IRQ-driven tape loader on FLAG.",
+    "Hires pixel plot that EORs data with a mode mask and bit table via (ptr),Y with $01 toggled $34/$37: bitmap at $E000 under ROM."
+   ],
+   "related": [
+    {
+     "addr": "$00C0",
+     "why": "CAS1 tape motor interlock read by the IRQ motor logic"
+    },
+    {
+     "addr": "$FFFA-$FFFF",
+     "why": "hardware NMI/RESET/IRQ vectors; RAM copies used when HIRAM=0"
+    },
+    {
+     "addr": "$D000-$DFFF",
+     "why": "I/O, char ROM or RAM depending on CHAREN"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "CIA1 ICR: FLAG bit 4 carries tape read data; mask before banking out I/O"
+    },
+    {
+     "addr": "$DE00",
+     "why": "open-bus echo usable to read RAM at $00/$01"
+    },
+    {
+     "addr": "$3FFF",
+     "why": "VIC idle-fetch byte used to write RAM under $00/$01"
+    },
+    {
+     "addr": "$DC0E",
+     "why": "CIA1 CRA: stop timer A before banking char ROM over I/O, restore after"
+    },
+    {
+     "addr": "$DF01",
+     "why": "REU command: delayed DMA can address RAM under I/O"
+    },
+    {
+     "addr": "$A000-$A001",
+     "why": "cold-start vector used by KERNAL init's final JMP; pseudo-cartridge hook"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT: $00=$2F, $01=$E7"
+    },
+    {
+     "addr": "$EA31",
+     "how": "IRQ tail: tape motor interlock via $01 bits 4/5 and $C0"
+    },
+    {
+     "addr": "$F82E",
+     "how": "CS10: cassette sense test of bit 4"
+    },
+    {
+     "addr": "$F875",
+     "how": "motor start: AND #$1F, set $C0, settle delay"
+    },
+    {
+     "addr": "$FBA6",
+     "how": "WRITE: toggles cassette write bit 3"
+    },
+    {
+     "addr": "$FCCA",
+     "how": "TNOF: motor off via ORA #$20"
+    }
+   ],
+   "topics": [
+    "banking-01",
+    "ram-under-rom",
+    "tape",
+    "charsets",
+    "irq-loaders"
+   ],
+   "model_notes": [
+    "Bits 6-7 of $01 on the C64 6510 act as floating inputs: a value written while they are outputs fades after a while once switched to input (emulators model this).",
+    "Banking mode 0/4 table check: when LORAM=HIRAM=0 the CHAREN bit is ignored and $D000-$DFFF is RAM."
+   ],
+   "members": [
+    "0000",
+    "0001"
+   ],
+   "part_of": "0000-00FF",
+   "rom_dependent": [
+    "kernal"
+   ],
+   "access_when": {
+    "read": [
+     "read"
+    ],
+    "write": [
+     "write"
+    ]
+   }
+  },
+  {
+   "key": "0000-00FF",
+   "space": "c64",
+   "addr": "$0000",
+   "end": "$00FF",
+   "name": "Zero page",
+   "group": "memory",
+   "summary": "First 256 bytes; zero-page addressing gives shorter, faster instructions.",
+   "tips": [
+    "Put hot variables and pointer tables here: zero-page opcodes are 2 bytes and one cycle shorter than absolute."
+   ],
+   "topics": [
+    "zeropage-usage"
+   ],
+   "members": [
+    "0000-0001",
+    "0002-0021",
+    "0022-0025",
+    "0024-0030",
+    "0031-0032",
+    "0033-0034",
+    "0035-0036",
+    "0037-0038",
+    "0039-003A",
+    "003A-003B",
+    "003B-003C",
+    "003D-003E",
+    "003F-0040",
+    "0041-0042",
+    "0043-0044",
+    "0045-0046",
+    "0047-0048",
+    "0049-004A",
+    "004A-0052",
+    "0053-0054",
+    "0054-0056",
+    "0055-0072",
+    "0073-008A",
+    "008B-008F",
+    "0090-00FF"
+   ]
+  },
+  {
+   "key": "0001",
+   "space": "c64",
+   "addr": "$0001",
+   "end": null,
+   "symbol": "R6510",
+   "name": "6510 on-chip I/O port (memory banking and cassette lines)",
+   "group": "cpu-port",
+   "keywords": [
+    "processor port",
+    "cpu port",
+    "6510 port",
+    "memory banking",
+    "bank switching",
+    "LORAM",
+    "HIRAM",
+    "CHAREN",
+    "ram under rom",
+    "char rom copy",
+    "cassette motor",
+    "cassette sense",
+    "tape write line",
+    "$35",
+    "$37",
+    "R6510"
+   ],
+   "summary": "6510 port data register: bits 0-2 select BASIC/KERNAL ROM, I/O or char ROM; bits 3-5 drive the Datassette; direction set by $00.",
+   "access": {
+    "read": "Output bits return the latch; bit 4 (input) reads the cassette sense pin. Always the on-chip register, never RAM.",
+    "write": "Sets the latch; only bits marked output in $00 drive pins. The bus cycle also stores VIC's last-fetched byte into RAM at $0001."
+   },
+   "bits": [
+    {
+     "bits": "0",
+     "name": "LORAM",
+     "meaning": "1 = BASIC ROM at $A000-$BFFF (only if HIRAM=1 too); 0 = RAM"
+    },
+    {
+     "bits": "1",
+     "name": "HIRAM",
+     "meaning": "1 = KERNAL ROM at $E000-$FFFF; 0 = RAM there, and BASIC is dropped as well"
+    },
+    {
+     "bits": "2",
+     "name": "CHAREN",
+     "meaning": "1 = I/O + colour RAM at $D000-$DFFF; 0 = char ROM for the CPU. Ignored when bits 0-1 are both 0 (RAM)"
+    },
+    {
+     "bits": "3",
+     "name": "CASSWRT",
+     "meaning": "cassette write line (output); toggled at each half-cycle when saving, so twice per tape pulse"
+    },
+    {
+     "bits": "4",
+     "name": "CASSSENSE",
+     "meaning": "cassette switch sense (input, DDR bit 4 = 0)",
+     "values": {
+      "0": "a recorder button is pressed",
+      "1": "no button"
+     }
+    },
+    {
+     "bits": "5",
+     "name": "CASSMOTOR",
+     "meaning": "cassette motor, active low",
+     "values": {
+      "0": "motor on",
+      "1": "motor off"
+     }
+    },
+    {
+     "bits": "6-7",
+     "name": "-",
+     "meaning": "unused on a stock C64"
+    }
+   ],
+   "values": [
+    {
+     "value": "$37",
+     "meaning": "default: BASIC + I/O + KERNAL, motor off",
+     "bytes": [
+      "$37"
+     ]
+    },
+    {
+     "value": "$36",
+     "meaning": "I/O + KERNAL, RAM at $A000 (BASIC off); common for ML programs that still use the KERNAL",
+     "bytes": [
+      "$36"
+     ]
+    },
+    {
+     "value": "$35",
+     "meaning": "I/O only, RAM at $A000-$BFFF and $E000-$FFFF; the standard demo/game setting, IRQ via RAM $FFFE",
+     "bytes": [
+      "$35"
+     ]
+    },
+    {
+     "value": "$34",
+     "meaning": "all RAM, no I/O (same map as $30/$38); used while depacking or touching RAM under I/O",
+     "bytes": [
+      "$34"
+     ]
+    },
+    {
+     "value": "$33",
+     "meaning": "BASIC + char ROM + KERNAL; the usual value for copying the charset from $D000",
+     "bytes": [
+      "$33"
+     ]
+    },
+    {
+     "value": "$32",
+     "meaning": "char ROM + KERNAL, RAM at $A000",
+     "bytes": [
+      "$32"
+     ]
+    },
+    {
+     "value": "$31",
+     "meaning": "char ROM at $D000, RAM at $A000 and $E000",
+     "bytes": [
+      "$31"
+     ]
+    },
+    {
+     "value": "$30",
+     "meaning": "all RAM ($38 too, but bit 3 raises the tape write line)",
+     "bytes": [
+      "$30"
+     ]
+    },
+    {
+     "value": "$05",
+     "meaning": "I/O only with tape motor on; typical turbo tape loader setting ($25 = same map, motor off)",
+     "bytes": [
+      "$05"
+     ]
+    },
+    {
+     "value": "$07",
+     "meaning": "default map with tape motor on ($27 = motor off)",
+     "bytes": [
+      "$07"
+     ]
+    },
+    {
+     "value": "$E7",
+     "meaning": "value IOINIT writes at reset (bits 6-7 have no effect)",
+     "bytes": [
+      "$E7"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "RESET makes all port lines inputs; pull-ups read high, so ROMs and I/O are mapped at power-up.",
+    "kernal": "IOINIT writes $E7 to $01 and $2F to $00; reads back as $37 with no cassette button pressed."
+   },
+   "visible_when": "Always: on-chip register, independent of any banking.",
+   "usage": [
+    "Bits 0-2 index the 8 maps for $A000/$D000/$E000: 7 BASIC/IO/KERNAL, 6 RAM/IO/KERNAL, 5 RAM/IO/RAM, 3 BASIC/CHAR/KERNAL, 2 RAM/CHAR/KERNAL, 1 RAM/CHAR/RAM, 4 and 0 all RAM.",
+    "Writes to any ROM-mapped address land in the RAM beneath, so ROM can be copied to RAM at the same address and then banked out (e.g. to patch BASIC).",
+    "Charset copy: SEI (or $DC0D=$7F / stop $DC0E timer A), $01=$33 or AND #$FB, copy $D000-$D7FF (set 1) or 4K, restore $37 or ORA #$04, CLI.",
+    "Demos set $01=$35 and install IRQ/NMI handlers straight at $FFFE/$FFFA in RAM, skipping $0314 and the KERNAL BRK check.",
+    "Decrunchers switch to $34/$30 to unpack over $A000-$FFFF, then restore $37 before KERNAL LOAD/SAVE; exits often jump via ($FFFC) after $37.",
+    "Tape loaders: motor on with AND #$DF (or $01=$05/$07), off with ORA #$20; wait for PLAY by polling AND #$10 until zero.",
+    "With a cartridge, $01=$37 (or $33) keeps the cart ROM visible at $8000; EasyFlash/RGCD loaders bank via $DE00 and copy out from $8000.",
+    "Code reads/writes RAM under ROM with INC $01 / DEC $01 around a single LDA/STA (zp),Y, under SEI, while still calling KERNAL between bytes.",
+    "Map by LORAM,HIRAM,GAME,EXROM: 1111 BASIC+KERNAL+I/O; 011x RAM/KERNAL/I/O; 001x all RAM; 1110 adds ROML at $8000; 0100 and 1100 add ROMH at $A000.",
+    "Full 64K RAM needs LORAM=0 and HIRAM=0 with GAME=1 (EXROM any), or EXROM=0 (GAME any); GAME/EXROM float high with no cartridge, so disk programs ignore them.",
+    "Pure ML programs drop BASIC (LDA #$36/STA $01; BASIC gone, so no READY) and get $0801-$CFFF contiguous, about 50K.",
+    "Hide resident code in RAM under $D000-$DFFF: a visible stub pushes $01, maps RAM in and jumps; exit by PLA/STA $01. Swap I/O-touching routines to visible RAM.",
+    "Resident-code exit trick: leave via an RTS/RTI built in an I/O register (e.g. SID voice 3 output) after restoring $01.",
+    "Charset read: with LORAM/HIRAM not both 0, CHAREN=0 shows char ROM at $D000 regardless of VIC bank; stop CIA1 timer A/IRQs ($DC0D/$DC0E) first, restore after.",
+    "Tape loaders with $01=$05 keep I/O on and KERNAL off, so writes to $FFFA-$FFFF land in RAM under the KERNAL and install private IRQ/NMI vectors there.",
+    "Minimal tape load: wait PLAY, SEI, blank screen, wait raster 0, motor on, read header and start address, read blocks, restore screen, motor off."
+   ],
+   "gotchas": [
+    {
+     "text": "HIRAM=0 removes BASIC too: $35 (AND #$FD from $37) has no BASIC although LORAM=1. To drop only BASIC, clear LORAM ($36).",
+     "when": [
+      "bit:1"
+     ]
+    },
+    {
+     "text": "With bits 0-1 both 0, CHAREN is ignored and $D000-$DFFF is RAM; $D000 thus has three states: RAM, char ROM or I/O.",
+     "when": [
+      "bit:0",
+      "bit:1"
+     ]
+    },
+    {
+     "text": "With char ROM or RAM at $D000, VIC/SID/CIA vanish: any IRQ (incl. KERNAL keyscan) must be off, or it crashes or misbehaves.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Banking out the KERNAL makes IRQ/NMI/BRK use the RAM at $FFFA-$FFFF: set them first or SEI. RESTORE then crashes unless $FFFA points at an RTI.",
+     "when": [
+      "write",
+      "rom_banked_out"
+     ]
+    },
+    {
+     "text": "With ROMs out the IRQ arrives raw: the handler must push/pull A/X/Y itself and end in RTI, no JMP $EA31.",
+     "when": [
+      "in_irq",
+      "rom_banked_out"
+     ]
+    },
+    {
+     "text": "The port also drives the Datassette: change bits 0-2 by AND/ORA. Absolute $0x values ($00, $04, $05) also switch the motor on.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "INC $01 from $37 gives $38: all RAM, but the carry raises bit 3 (tape write line). INC/DEC $01 only works if the low bits are known.",
+     "when": [
+      "rmw"
+     ]
+    },
+    {
+     "text": "The KERNAL IRQ rewrites bit 5 every jiffy from bit 4 and $C0: no button forces motor off; button + $C0=0 forces it on. Set $C0 nonzero to control it.",
+     "when": [
+      "bit:5"
+     ]
+    },
+    {
+     "text": "KERNAL motor-on path does AND #$1F on $01, also clearing bits 6-7; harmless on a C64.",
+     "when": []
+    },
+    {
+     "text": "The CPU cannot read or write RAM at $0000/$0001; only the VIC sees those bytes (bitmap, char or sprite data at address 0).",
+     "when": [
+      "read",
+      "write"
+     ]
+    },
+    {
+     "text": "In Ultimax mode writes to ROM areas go to cartridge space, not the RAM beneath.",
+     "when": []
+    },
+    {
+     "text": "An NMI handler that sets $01=$37 without restoring the old value leaves the main program in the wrong map.",
+     "when": [
+      "in_irq"
+     ]
+    },
+    {
+     "text": "Burst/byte loaders storing under ROM with $34, STA (zp),Y, $37 lose the caller's banking state and risk an NMI while I/O is off.",
+     "when": [
+      "value:$34"
+     ]
+    },
+    {
+     "text": "An NMI between the $01 write and the vector swap runs garbage when selecting RAM-only or UltiMax maps; keep the window NMI-free (SEI is not enough).",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Delayed-execute REU DMA sees RAM under I/O: write $DF01 with I/O visible, then bank I/O out ($01 AND #$30) and write $FF00 to fire it.",
+     "when": []
+    },
+    {
+     "text": "Freezer cartridge trap (SF on the JMP) fails if $01 banks out the freezer hook; fallback is a CLC/BCC-self loop, then RESTORE to enter the monitor.",
+     "when": []
+    },
+    {
+     "text": "Early exits from drawing loops with $01=$34 must also restore $37 and CLI (e.g. PLA PLA then JMP to a common exit).",
+     "when": [
+      "value:$34"
+     ]
+    },
+    {
+     "text": "Writing a RAM copy of ROM only works after copying it over itself; switching to the copy by clearing HIRAM also removes BASIC, so SEI first (vectors are in ROM).",
+     "when": [
+      "bit:1"
+     ]
+    },
+    {
+     "text": "Code reading RAM under ROM/I/O on old C64 KERNAL revisions must use proper banking helpers; ROM-revision assumptions break on old machines.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "Save $01 on IRQ entry (often into a self-modified LDA #imm at the exit) and restore it before RTI when main code runs with odd maps.",
+    "Wrap a charset read with PHP/SEI ... PLP so the caller's I flag is kept.",
+    "Music under BASIC/KERNAL from a $0314 IRQ: $01=$35 just around JSR play, back to $37, then JMP $EA31.",
+    "Minimal NMI lock without KERNAL: $01=$35, point $FFFA/$FFFB at a bare RTI. Installing in both $FFFA and $0318 covers ROM-on and ROM-off.",
+    "To keep raster IRQs working while touching RAM under I/O, keep the window tiny: SEI / DEC $01 / one row / INC $01 / CLI.",
+    "Writing a chosen byte into RAM $0000/$0001: store to the port while VIC's last fetch is the wanted byte, e.g. $3FFF in bank 0 during the border. Flaky across machines.",
+    "Reading RAM $0000/$0001: show a bitmap based at 0 and test a one-pixel sprite against it via $D01F, or read the VIC's open-bus value at $DE00.",
+    "Turbo savers store precomputed $01 values (e.g. $06/$0E) so one STA sets the write level, keeps the motor on and the memory map.",
+    "RAM under the KERNAL (8K) is visible to the VIC in bank 3, so it can hold graphics data as well as code.",
+    "Patching a RAM copy of BASIC: e.g. POKE 41122,69 turns FOR text into FER; POKE 43846,58 gives INPUT a colon prompt; POKE 46991,5 makes ASC(\"\") return 0.",
+    "Pseudo-cartridge: with BASIC out ($01=$E6) store an address at $A000/$A001; KERNAL init ends with an indirect JMP ($A000) at $FCFF, then restore $E7 and enter BASIC at $E39D.",
+    "Typical memory layout with BASIC out: charset $3000-$4FFF, music $5000-$7FFF, code from $8000."
+   ],
+   "scene": [
+    "Hessian keeps a 64-frame sprite cache in RAM under I/O; only the depacker changes $01, and raster IRQs switch I/O back on.",
+    "Dot scrollers run at $01=$38 (speedcode and bitmap under ROM) and flip to $35 only to touch VIC/CIA for raster waits and border bars.",
+    "Ghost SID: play with $01=$30 so the player writes into RAM at $D400, then copy $D400-$D418 to the SID with I/O on; the copy also lets code read write-only SID regs.",
+    "$01-trap autostart: a file loads over $E000-$FFFF with vectors, and the load pointer wraps to $0000/$0001 writing $01=1; KERNAL vanishes, zeroed RAM BRKs into the code.",
+    "C64GS detection reads KERNAL text bytes ($FC00/$FC0F/$FC1C) with $01=$36.",
+    "Flip-on-load: sprite mirrors are rebuilt at load time under I/O with SEI + DEC $01 around each 21-row copy.",
+    "Elite uses three maps: all RAM ($34) most of the time, I/O only ($35) for chip access, I/O plus KERNAL ($36) for disk calls; a SETL1 helper flips them.",
+    "GEOS runs at $01=$30 (all RAM) with VIC bank 2; InitForIO stops interrupts and maps I/O and ROM in, DoneWithIO ($C25F) restores the RAM map.",
+    "Pixel plotters work in RAM under the KERNAL ($E000-$FFFF bitmap): SEI, $34, read-modify-write, $37, CLI."
+   ],
+   "timing": [
+    {
+     "text": "KERNAL motor start clears bit 5, sets $C0, then waits ~326656 cycles (255x255 loop) for tape speed; turbo savers add similar delays.",
+     "when": [
+      "bit:5"
+     ]
+    },
+    {
+     "text": "KERNAL write bit loads CIA1 timer B with $60 (short) or $B0 (long) then toggles bit 3; FreeLoad uses CIA2 timer A $70/$FF.",
+     "when": [
+      "bit:3"
+     ]
+    },
+    {
+     "text": "The KERNAL IRQ checks the sense line once per jiffy; CS10 ($F82E) tests bit 4 twice as a tiny debounce.",
+     "when": [
+      "bit:4"
+     ]
+    }
+   ],
+   "chip_diff": [
+    "C128 8502: bit 6 is an input following the ASCII/DIN (caps lock) key.",
+    "Flash 8: bit 7 selects the clock (0 = 8 MHz).",
+    "SuperCPU code may write 16-bit $352F to $00, setting DDR $2F and port $35 in one store.",
+    "Cartridge ROM replacing KERNAL at $E000 enters Max Machine (Ultimax) mode: only the first 4K of RAM ($0000-$0FFF) is present and there is no char ROM access."
+   ],
+   "re_signals": [
+    "LDA #$35 / STA $01 plus writes to $FFFE/$FFFF: program runs without KERNAL and owns the IRQ (demo/game).",
+    "$01=$33/$31/$32 or AND #$FB around a loop reading $D000: copying the ROM charset.",
+    "SEI / DEC $01 ... INC $01 / CLI: short access to RAM under I/O or ROM.",
+    "INC/DEC $01 around LDA/STA (zp),Y in a loader or saver: moving bytes to/from RAM under ROM.",
+    "EOR #$08 on $01 then STA $01: tape write pulse (turbo saver).",
+    "LDA $01 / AND #$10 / BNE loop: waiting for PLAY; AND #$DF / ORA #$20 or $01=$05/$07: tape motor on/off.",
+    "$2F into $00 before $01: port re-init in a reset (CBM80) handler or tape loader.",
+    "$01 set to $37 right before JSR to LOAD/SAVE/CHROUT: switching ROMs back for KERNAL I/O.",
+    "$01=$34/$30/$38: data or code under I/O; nothing in that stretch touches VIC/SID/CIA.",
+    "SEI / LDA #$3x / STA $01 / JMP start at the end of a decruncher or tape loader hands off to the program; the JMP target is the entry point (freezers hook it).",
+    "$DC0D=$1F, FLAG-only enable ($90), vector at $FFFE and $01=$05: IRQ-driven tape loader.",
+    "Writes of $01 selecting 52K/60K RAM maps: code has dropped BASIC and/or KERNAL to use RAM at $A000/$E000.",
+    "LDA $DC0D / AND #$10 (FLAG pin) with $01 set: tape read-line polling."
+   ],
+   "related": [
+    {
+     "addr": "$0000",
+     "why": "D6510 data direction register for this port; KERNAL sets $2F (bit 4 input)"
+    },
+    {
+     "addr": "$00C0",
+     "why": "CAS1 tape motor interlock used by the KERNAL IRQ"
+    },
+    {
+     "addr": "$D000",
+     "why": "the region CHAREN switches between I/O, char ROM and RAM"
+    },
+    {
+     "addr": "$A000",
+     "why": "BASIC ROM, controlled by LORAM"
+    },
+    {
+     "addr": "$E000",
+     "why": "KERNAL ROM, controlled by HIRAM"
+    },
+    {
+     "addr": "$FFFE",
+     "why": "hardware IRQ vector read from RAM once the KERNAL is banked out"
+    },
+    {
+     "addr": "$FFFA",
+     "why": "hardware NMI vector; point at RTI when ROMs are out"
+    },
+    {
+     "addr": "$0314",
+     "why": "KERNAL IRQ vector, only used while the KERNAL is mapped"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "mask CIA1 IRQs before hiding I/O or the KERNAL"
+    },
+    {
+     "addr": "$D01F",
+     "why": "sprite-background collisions let the CPU read RAM at $0000/$0001"
+    },
+    {
+     "addr": "$3FFF",
+     "why": "VIC idle-fetch byte used to write RAM under $0000/$0001"
+    },
+    {
+     "addr": "$DE00",
+     "why": "cartridge bank register; cart ROM visibility also depends on $01"
+    }
+   ],
+   "depends_on": [
+    "$00 bits 0-5 must be outputs for those bits to act (KERNAL value $2F); bit 4 must stay input to sense PLAY.",
+    "GAME/EXROM cartridge lines combine with bits 0-2 to form the final memory map.",
+    "KERNAL LOAD/SAVE need the KERNAL and I/O mapped ($36 or $37); tape LOAD/SAVE run on their own IRQ, so interrupts must stay enabled for tape."
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT: $01=$E7, $00=$2F"
+    },
+    {
+     "addr": "$EA31",
+     "how": "IRQ: motor interlock from bit 4 and $C0 (ORA #$20 off / AND #$1F on)"
+    },
+    {
+     "addr": "$F82E",
+     "how": "CS10: tests bit 4 for a pressed cassette button"
+    },
+    {
+     "addr": "$F875",
+     "how": "motor on (AND #$1F), sets $C0, settling delay"
+    },
+    {
+     "addr": "$FBA6",
+     "how": "tape write bit: CIA1 timer B, toggles bit 3"
+    },
+    {
+     "addr": "$FCCA",
+     "how": "TNOF: motor off (ORA #$20)"
+    }
+   ],
+   "topics": [
+    "banking-01",
+    "ram-under-rom",
+    "tape",
+    "charsets",
+    "vectors",
+    "nmi",
+    "irq-handling",
+    "raster-irq",
+    "cartridge-exrom-game",
+    "sid-music-players",
+    "decrunching",
+    "sprite-collisions"
+   ],
+   "model_notes": [
+    "$01 does not affect what the VIC sees: it always reads char ROM at $1000-$1FFF/$9000-$9FFF in banks 0/2 and RAM elsewhere.",
+    "In Ultimax mode (GAME=0, EXROM=1) only $0000-$0FFF RAM is present and the $01 banking bits have no effect.",
+    "Read-back of bit 4 relies on DDR bit 4 = 0; with it set as output, bit 4 returns the latch instead of the button."
+   ],
+   "part_of": "0000-0001",
+   "rom_dependent": [
+    "kernal"
+   ],
+   "access_when": {
+    "read": [
+     "read"
+    ],
+    "write": [
+     "write"
+    ]
+   },
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "LORAM",
+     "kind": "flag",
+     "labels": {
+      "0": "BASIC ROM out",
+      "1": "BASIC ROM in"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "HIRAM",
+     "kind": "flag",
+     "labels": {
+      "0": "KERNAL ROM out",
+      "1": "KERNAL ROM in"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "CHAREN",
+     "kind": "flag",
+     "labels": {
+      "0": "char ROM visible",
+      "1": "I/O visible"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "CASSWRT",
+     "kind": "flag",
+     "labels": {
+      "0": "cassette write 0",
+      "1": "cassette write 1"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "CASSSENSE",
+     "kind": "unused",
+     "note": "an input: reads 0 while a datasette key is down"
+    },
+    {
+     "bits": "5",
+     "name": "CASSMTR",
+     "kind": "flag",
+     "labels": {
+      "0": "cassette motor on",
+      "1": "cassette motor off"
+     }
+    },
+    {
+     "bits": "6-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-2",
+     "source": "port",
+     "ddr": "$0000"
+    },
+    {
+     "bits": "3-4",
+     "source": "live"
+    },
+    {
+     "bits": "5",
+     "source": "port",
+     "ddr": "$0000"
+    },
+    {
+     "bits": "6-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "banking-01/bank-roms-in-and-out-via-01-bit-helpers",
+    "banking-01/flip-sprite-rows-through-a-table-while-i-o-is-banked-out",
+    "banking-01/save-and-restore-01-around-a-character-rom-read",
+    "illegal-opcodes/xor-decrypt-loop-built-on-lax-and-isb",
+    "ram-under-rom/clear-all-ram-up-to-ffff-with-roms-banked-out",
+    "ram-under-rom/copy-a-rom-character-shape-through-a-01-switch",
+    "ram-under-rom/copy-data-into-ram-under-the-rom-and-i-o-area",
+    "ram-under-rom/plot-a-pixel-in-ram-under-kernal",
+    "ram-under-rom/store-loaded-byte-under-i-o-via-01-decrement",
+    "reu/fire-a-delayed-reu-transfer-by-writing-to-ff00-with-ram-bank",
+    "tape/screen-off-and-tape-motor-on-then-restore",
+    "tape/writing-turbo-tape-bits-by-toggling-the-cassette-output-bit"
+   ]
+  }
+ ]
+}

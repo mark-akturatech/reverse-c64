@@ -1,0 +1,78 @@
+# int_pattern_player / routine_comments
+
+==== r:$080E
+selection: -
+
+==== r:$081F
+selection: c64:D020 full, c64:D400 full, c64:D401 card, c64:D404 full, topic:dispatch-tables card, topic:state-machines card
+
+## Registers
+
+[c64:D020 full] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+read: bits 0-3 colour; bits 4-7 unconnected, read as 1 (value reads $F0|colour)
+write: bits 0-3 colour; upper bits ignored
+write bits 0-3 EC: 0 = black, 1 = white, 10 = light red, 11 = dark grey, 12 = grey, 13 = light green, 14 = light blue, 15 = light grey, 2 = red, 3 = cyan, 4 = purple, 5 = green, 6 = blue, 7 = yellow, 8 = orange, 9 = brown
+write bits 4-7 - (unused)
+read bits 0-3: written
+read bits 4-7: fixed1
+gotcha: Reading gives $F0|colour, so LDA $D020 / CMP #$0E fails; mask with AND #$0F first.
+gotcha: INC/DEC $D020 is read-modify-write: two writes one cycle apart (old value, then new); keep in mind for cycle-exact splits.
+gotcha: Source comments are unreliable: LDA #4 'set border black' sets purple (black is 0); some code even labels $D020 BKGND and $D021 BORDER.
+gotcha: INC $D020 / JMP loops can confuse Action Replay freeze: the frozen PC may be wrong or a BRK drops into the monitor.
+more: cut: gotchas 3, timing 3, chip 1; not for this use: gotchas 2; rc64 kb addr D020 --full
+
+[c64:D400 full] FRELO1 - Voice 1 frequency low
+Voice 1 frequency, low byte; with $D401 forms the 16-bit oscillator increment. SID is write-only.
+write: frequency bits 0-7
+write bits 0-7 FREQ1LO (number)
+gotcha: Reset routines: KERNAL IOINIT does not clear SID; zero $D400-$D417 manually.
+timing: C-0: $010C with NTSC clock (6567R8, 1022727 Hz), $0116 with PAL clock; 6567R56A (64 cycles/line) is slightly off. A4 NTSC = $1C32.
+chip: Note tables are clock dependent: separate PAL and NTSC lo/hi tables, e.g. TinyMidi's is PAL-tuned.
+more: not for this use: gotchas 2; rc64 kb addr D400 --full
+
+[c64:D401 card] FREHI1 - Voice 1 frequency high
+Voice 1 frequency, high byte; writing only this register gives coarse pitch (steps of 256).
+more: rc64 kb addr D401
+
+[c64:D404 full] VCREG1 - SID voice 1 control register
+Voice 1 waveform select, gate (envelope trigger), hard sync, ring mod and test bit; write-only.
+write: All bits; takes effect immediately.
+write bit 0 GATE: 0 = gate off (release), 1 = gate on (attack)
+write bit 1 SYNC: 0 = -, 1 = sync on
+write bit 2 RING: 0 = -, 1 = ring mod on
+write bit 3 TEST: 0 = -, 1 = test bit on
+write bit 4 TRI: 0 = -, 1 = triangle
+write bit 5 SAW: 0 = -, 1 = sawtooth
+write bit 6 PULSE: 0 = -, 1 = pulse
+write bit 7 NOISE: 0 = -, 1 = noise
+gotcha: Multiple waveform bits combine roughly, not cleanly, as an AND (not a mix); chip-specific. On 6581 most are faint; on 8580 louder and more usable.
+gotcha: PWM digi code can lock the SID up non-deterministically; toggling test or gate does not reliably clear it, a reset or playing a tune usually does.
+chip: Combined waveforms ($30/$50/$60/$70) are faint on 6581 and markedly stronger on 8580; tunes relying on them sound different between chips.
+more: not for this use: gotchas 8, timing 2; rc64 kb addr D404 --full
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines summary] State machines in C64 code
+Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.
+more: rc64 kb topic state-machines
+
+==== r:$087C
+selection: topic:dispatch-tables card, topic:state-machines card
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines summary] State machines in C64 code
+Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.
+more: rc64 kb topic state-machines
+
+==== r:$0887
+selection: -

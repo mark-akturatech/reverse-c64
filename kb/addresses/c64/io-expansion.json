@@ -1,0 +1,4358 @@
+{
+ "space": "c64",
+ "region": "io-expansion",
+ "records": [
+  {
+   "key": "DE00",
+   "space": "c64",
+   "addr": "$DE00",
+   "name": "I/O1 expansion port page: cartridge control and banking",
+   "group": "cartridge",
+   "subgroup": "io1",
+   "keywords": [
+    "io1",
+    "/io1",
+    "expansion port",
+    "cartridge bank select",
+    "action replay",
+    "retro replay",
+    "easyflash",
+    "georam",
+    "midi 6850",
+    "z80 cpm",
+    "ocean",
+    "magic desk",
+    "56832"
+   ],
+   "summary": "Open I/O1 page ($DE00-$DEFF), no chip inside; each cartridge defines it, mostly as a bank or mode register.",
+   "access": {
+    "read": "open bus unless a cart decodes it; often returns the last VIC-fetched byte. Some carts (Dinamic, C64GS, Ross, Simons BASIC) act on reads",
+    "write": "cart-specific; many registers are write only, so INC/DEC and shadow-less read-modify-write fail"
+   },
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "AR/RR: bank 0, cart on (also jump $FCE2 after SEI to enter AR/RR menu); Simons BASIC: ROM off at $A000",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$01",
+     "meaning": "Simons BASIC: ROM visible at $A000-$BFFF; $8000-$9FFF stays ROM",
+     "bytes": [
+      "$01"
+     ]
+    },
+    {
+     "value": "$02",
+     "meaning": "RR: cart off / EXROM deasserted (Flashmode jumper power-up value)",
+     "bytes": [
+      "$02"
+     ]
+    },
+    {
+     "value": "$06/$0A/$14",
+     "meaning": "AR/RR disable cart ($06 also I/O); $14 with JSR $E453 is the idiom to turn the cart off",
+     "bytes": [
+      "$06",
+      "$0A",
+      "$14"
+     ]
+    },
+    {
+     "value": "$08/$10/$18",
+     "meaning": "AR banks 1-3",
+     "bytes": [
+      "$08",
+      "$10",
+      "$18"
+     ]
+    },
+    {
+     "value": "$20/$23",
+     "meaning": "AR: RAM at $8000-$9FFF with writes under it ($20) or without ($23)",
+     "bytes": [
+      "$20",
+      "$23"
+     ]
+    },
+    {
+     "value": "$03,$15,$95,$96",
+     "meaning": "6850 MIDI: master reset, enable, IRQ on receive (/16, /64)",
+     "bytes": [
+      "$03",
+      "$15",
+      "$95",
+      "$96"
+     ]
+    }
+   ],
+   "usage": [
+    "Z80/CP/M cart: a write turns on the Z80 and halts the 6510; the Z80 writes its own I/O address to hand control back. Mask CIA1 IRQs ($DC0D) first.",
+    "Z80 cart program must start with 3 NOPs at Z80 $0000 (turn-on settle time); the Z80 stores 1 at its I/O location (6510 view $DE00) to switch itself off.",
+    "RGCD 64K: write bank 0-7 to map 8K at $8000; writing $08 disables cart before jumping to the program.",
+    "Ocean type 1: low 6 bits = bank 0-63, bit 7 always set; 8K banks at $8000, banks 16-31 at $A000 on 256K/128K carts. Terminator 2 (512K) maps all 64 at $8000.",
+    "Magic Desk/Domark/HES: bank at $8000, bit 7 clear = ROM bank; $80 turns off GAME/EXROM so RAM shows at $8000-$9FFF.",
+    "Fun Play/Power Play: 16 banks, value scrambled: bank bits 0-2 at register bits 3-5, bank bit 3 at bit 0. $00,$08..$38 = banks 0-7; $01,$09..$39 = banks 8-15; $86 disables/resets.",
+    "C64GS/System 3 (type 15) and Dinamic (type 17): bank N chosen by any access (write or read, STA/LDA $DE00,X) to $DE00+N; 64 and 16 banks of 8K at $8000.",
+    "Comal-80: 16K banks at $8000-$BFFF, $80-$83 = banks 0-3.",
+    "Structured Basic: access to $DE00/$DE01 selects bank 0, $DE02 bank 1, $DE03 switches EXROM off; read or write triggers.",
+    "Ross: read of $DE00 switches in bank 1 (32K carts); read of $DF00 turns EXROM and GAME off.",
+    "WarpSpeed: 16K ROM $8000-$BFFF, $9E00-$9FFF mirrored in $DE00-$DFFF; write to $DE00 re-enables ROM, write to $DF00 disables it.",
+    "Simons BASIC copies its $8000-$9FFF half to RAM and toggles its $A000 overlay via $DE00.",
+    "EasyFlash: write-only bank register, bank 0-63 selects LOROM $8000 and HIROM $A000 (or $E000 Ultimax) together; mode goes in $DE02. Keep a shadow copy.",
+    "EasyFlash read: $01=$37 or $33 so cart ROM visible, write bank to $DE00, set mode in $DE02, read $8000 (and $A000 in 16K mode).",
+    "geoRAM: $DE00-$DEFF is a 256-byte window; $DFFE picks page 0-63, $DFFF picks 16K block 0-31. Both select registers write only; keep shadows.",
+    "6850 MIDI (Sequential/SCI, Namesoft): $DE00 control (w), $DE01 Tx (w), $DE02 status (r), $DE03 Rx (r); poll TDRE/RDRF. Other vendors use $DE04/$DE08 etc. Namesoft raises NMI, not IRQ.",
+    "SwiftLink 6551 ACIA data register (default base; $DF00 by jumper): write = transmit byte, read = received byte; bit 0 first, unused high bits read 0.",
+    "ACIA status bit 4 (TDRE) clears on a write here, bit 3 (RDRF) on a read; wait for bit 4 before writing. Received parity bit is stripped.",
+    "Receive-ring idiom: NMI handler stores $DE00 at (rbuff),rtail, bumps rtail and a count; main reads at rhead. 256-byte page-aligned buffer wraps free.",
+    "RAMLink: this page is a 256-byte window; writes to $DFC0-$DFC3 pick what shows (RL variable RAM default, RAMCard page via $DFA0/$DFA1, RAM Port, Pass-Thru Port).",
+    "Second SID: chip select (pin 8) wired to port pin 7 (/IO1) puts it at $DE00 with the $D400 layout; selectable $DE00/$DF00 on multi-SID boards."
+   ],
+   "bits": [
+    {
+     "bits": "AR/RR write",
+     "name": "control",
+     "meaning": "0 GAME(1=assert), 1 EXROM (RR: 0=assert), 2 disable all cart regs until reset, 3/4/7 bank A13/A14/A15, 5 RAM(1)/ROM(0), 6 leave freeze map / reset freeze"
+    },
+    {
+     "bits": "RR read ($DE00/$DE01)",
+     "name": "status",
+     "meaning": "0 Flashmode jumper, 1 AllowBank, 2 Freeze button down, 3/4/7 bank A13/A14/A15, 5 bank A16, 6 REU-compatible map active"
+    }
+   ],
+   "default": {
+    "power_on": "RR: $00, or $02 with Flashmode jumper"
+   },
+   "gotchas": [
+    {
+     "text": "Reading $DE00-$DEFF with any Action Replay on real hardware crashes the machine; emulators hide this. Retro Replay does not crash.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "AR 4.2/6.0 plus break games using NMI (e.g. 720 USA).",
+     "when": []
+    },
+    {
+     "text": "Writing $23 on an AR jumps to the freezer when PC is above $0FFF.",
+     "when": [
+      "value:$23"
+     ]
+    },
+    {
+     "text": "INC $D020 loops under AR freeze are unsafe on real hardware: frozen PC often wrong or BRK drops to monitor.",
+     "when": []
+    },
+    {
+     "text": "RR with Flashmode jumper boots with $DE00=$02: no cart starts and BASIC shows 38911 bytes free. Write bits 0-1 to map flash at $8000.",
+     "when": [
+      "bit:0",
+      "bit:1"
+     ]
+    },
+    {
+     "text": "RR bit 2 set makes the cart undetectable (standard map, tri-stated) until reset.",
+     "when": [
+      "bit:2"
+     ]
+    },
+    {
+     "text": "RR with GAME asserted can only alter the $8000-$9FFF map when Flashmode is set, so IRQ/NMI still reach KERNAL.",
+     "when": []
+    },
+    {
+     "text": "/IO1 triggers on reads and writes; /ROML and /ROMH trigger on reads only, writes still reach RAM. DMA-less expansions therefore need a 256-byte I/O window (geoRAM style) or Ultimax.",
+     "when": []
+    },
+    {
+     "text": "Unused I/O pages return open bus: usually the last byte the VIC fetched.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "SwiftLink ACIA interrupt is wired to NMI, so SEI cannot mask it; heavy transmit buffering can starve the main program.",
+     "when": []
+    },
+    {
+     "text": "RAMLink via CPU costs about 8 cycles/byte vs 1 for REU DMA; double-DMA (RAMLink page, $DE00, REU temp page, RAM) gets roughly half REU speed, 3-4x CPU copy.",
+     "when": []
+    },
+    {
+     "text": "Add-on SID at $DF00 clashes with REUs and carts, so $DE00 is the only recommended base; $DE00 carts can still conflict.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "Disable AR/RR: SEI, LDA #$14, STA $DE00, JSR $E453, CLI. Freeze button still works.",
+    "Enter AR/RR menu from code: SEI, $00 to $DE00, JMP $FCE2 (FC III restarts to clean BASIC with LED lit).",
+    "RR freeze button stays readable in bit 2 of $DE00/$DE01 even with NoFreeze: usable as a hidden extra key.",
+    "Open-bus trick: reading unconnected $DE00-$DFFF right after the VIC fetched from $00/$01 gives the VIC bus value, allowing fast reads and mapping VIC timing by reading frame+1 cycle apart."
+   ],
+   "scene": [
+    "Open-bus reads of $DE00-$DFFF used to sample the VIC data bus for timing experiments."
+   ],
+   "re_signals": [
+    "Writes of $03 then $15 to $DE00/$DE04/$DE08 mean 6850 MIDI init; $95/$96 enables receive IRQ.",
+    "Write of a bank number to $DE00 (or STA $DE00,X) with $8000 reads afterwards means cartridge bank switching; also seen in cart-to-RAM loader frames.",
+    "Writes to $DFFE/$DFFF followed by access to $DE00-$DEFF means geoRAM.",
+    "Writes to $DE00/$DE01 with $13/$0B/$03 around STA $9555/$8AAA are RR flash command sequences; $2B/$3B/$23/$28/$38 are RAM bank / Ultimax detection.",
+    "Z80 handover: $DC0D disabled, one write to $DE00, no code expected after it until Z80 returns.",
+    "Reads/writes of $DE00-$DE03 are a SwiftLink 6551 RS-232 driver bypassing the KERNAL; poll $DE01 bit 4 then store $DE00 = send, read after bit 3 = receive.",
+    "Writes at SID offsets $DE00-$DE1C in a player or demo mean a second SID on /IO1; probing code must tolerate absence."
+   ],
+   "related": [
+    {
+     "addr": "$DE01",
+     "why": "RR extended control, MIDI Tx, EasyFlash/other carts second register"
+    },
+    {
+     "addr": "$DE02",
+     "why": "EasyFlash mode register, MIDI status"
+    },
+    {
+     "addr": "$DF00",
+     "why": "I/O2 page, geoRAM selects at $DFFE/$DFFF, Ross/WarpSpeed switching"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "CIA1 IRQ mask cleared before Z80 handover"
+    },
+    {
+     "addr": "$DFC0",
+     "why": "RAMLink selects what the $DE00 window shows ($DFC0-$DFC3)"
+    },
+    {
+     "addr": "$0318",
+     "why": "NMI vector taken by SwiftLink driver"
+    }
+   ],
+   "topics": [
+    "cartridge-exrom-game",
+    "midi",
+    "retro-replay",
+    "rs232-swiftlink",
+    "sid-registers"
+   ],
+   "model_notes": [
+    "Ocean/Magic Desk/Dinamic/EasyFlash bank register semantics follow the CRT hardware types; confirm per-cart from the CRT header before assuming.",
+    "The geoRAM page/block ranges (64 pages, 32 blocks) give 512 KB max; smaller units decode fewer bits."
+   ],
+   "part_of": "DE00-DE03",
+   "access_when": {
+    "write": [
+     "rmw"
+    ]
+   },
+   "snippets": [
+    "cartridge-exrom-game/copy-multiple-cartridge-banks-into-ram-by-switching-bank-reg",
+    "cartridge-exrom-game/select-a-bank-and-mode-on-a-banked-flash-cartridge-then-read",
+    "flash-rom-programming/program-one-flash-byte-and-poll-for-completion",
+    "flash-rom-programming/retro-replay-flashrom-command-sequence-and-autoselect",
+    "memory-map/georam-windowed-access-through-de00",
+    "midi/set-up-a-midi-interface-irq-together-with-a-raster-irq",
+    "ramlink-double-dma/double-dma-page-transfer-sequence",
+    "retro-replay/detect-retro-replay-by-ram-write-behaviour",
+    "rs232-swiftlink/swiftlink-6551-control-and-command-setup"
+   ]
+  },
+  {
+   "key": "DE00-DE03",
+   "space": "c64",
+   "addr": "$DE00",
+   "end": "$DE03",
+   "name": "6551 ACIA (SwiftLink-style) register block, I/O1",
+   "group": "expansion",
+   "subgroup": "serial",
+   "keywords": [
+    "swiftlink",
+    "6551",
+    "acia",
+    "rs232",
+    "modem",
+    "nmi",
+    "I/O1",
+    "midi 6850",
+    "retro replay"
+   ],
+   "summary": "Four registers of a 6551 ACIA on a SwiftLink-style cartridge in I/O1: data, status/reset, command, control (RS1/RS0 order). Other cartridges decode these same bytes differently.",
+   "bits": [
+    {
+     "bits": "$DE01 read",
+     "name": "status",
+     "meaning": "7 IRQ, 6 DSR, 5 DCD, 4 TDRE (tx empty), 3 RDRF (rx full), 2 overrun, 1 framing, 0 parity"
+    },
+    {
+     "bits": "$DE02",
+     "name": "command",
+     "meaning": "7-5 parity, 4 echo (keep 0), 3-2 tx interrupt/RTS control, 1 rx interrupt disable (0 = enabled), 0 DTR/master enable"
+    },
+    {
+     "bits": "$DE03",
+     "name": "control",
+     "meaning": "stop bits, word length, clock source, baud rate in bits 0-3"
+    }
+   ],
+   "access": {
+    "read": "$DE00 received byte, $DE01 status, $DE02 command, $DE03 control",
+    "write": "$DE00 transmit byte, $DE01 programmed reset (data ignored), $DE02 command, $DE03 control"
+   },
+   "usage": [
+    "Init: zero buffer pointers, write control $DE03, write command $DE02, then install the NMI vector.",
+    "Transmit with buffer: queue byte, store the tx-on command template to $DE02; handler sends one byte per NMI and stores the tx-off template when empty.",
+    "Transmit unbuffered: poll $DE01 bit 4, then write $DE00.",
+    "Receive ring: handler stores $DE00 into (rbuff),rtail, bumps rtail and a count; a 256-byte page-aligned buffer wraps free.",
+    "Writing $DE01 is a tidy way to shut the ACIA down on exit."
+   ],
+   "gotchas": [
+    {
+     "text": "Only command ($DE02) and control ($DE03) can be read back; $DE00 and $DE01 mean different things for read and write.",
+     "when": [
+      "read",
+      "write"
+     ]
+    },
+    {
+     "text": "Bit 4 reads set when the transmitter is ready even with tx interrupts disabled.",
+     "when": [
+      "read",
+      "bit:4"
+     ]
+    },
+    {
+     "text": "Bit 4 clears on a write to $DE00; bit 3 clears on a read of $DE00; unused high data bits read 0, bit 0 goes first.",
+     "when": [
+      "bit:3",
+      "bit:4"
+     ]
+    },
+    {
+     "text": "The card drives NMI, not IRQ; SEI does not stop it, so disable ACIA interrupts via $DE02 to protect disk or timing-critical code.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "DSR and DCD changes interrupt when command bit 0 = 1; the /DSR and /DCD inputs must not float and DSR must be low for the SwiftLink receiver to work.",
+     "when": [
+      "bit:0"
+     ]
+    },
+    {
+     "text": "NMI handler idiom: read $DE01 once, AND #%00011000; zero means the NMI came from DCD/DSR or another source, else bit 3 = receive, bit 4 = transmit.",
+     "when": [
+      "in_irq"
+     ]
+    }
+   ],
+   "timing": [
+    {
+     "text": "The 6551 uses a 1.8432 MHz crystal (50-19200 baud); SwiftLink doubles the rates so 38400 is reachable.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "chip_diff": [
+    "Programmed reset (write $DE01) differs from hardware /RES: per-register reset states differ, see $DE01-$DE03."
+   ],
+   "mirrors": "Many cards allow a jumper choice of $DE00 (I/O1) or $DF00 (I/O2) and NMI or IRQ.",
+   "re_signals": [
+    "Writes to $DE02/$DE03 plus an NMI vector patch indicate a SwiftLink/6551 modem driver.",
+    "Polling $DE01 bit 4 then storing to $DE00 is a byte transmit; reading $DE00 after status bit 3 is a receive.",
+    "The same bytes elsewhere: 6850 MIDI (Sequential: $DE00 control, $DE01 tx, $DE02 status, $DE03 rx; reset $03, enable $15, IRQ $95/$96), Retro Replay/EasyFlash banking/control, geoRAM window. Identify by init values, not address."
+   ],
+   "related": [
+    {
+     "addr": "$DE00",
+     "why": "data register; also cartridge bank/control register on RR, EasyFlash, Ocean etc."
+    },
+    {
+     "addr": "$DE01",
+     "why": "status/reset; RR extended control"
+    },
+    {
+     "addr": "$DE02",
+     "why": "command; EasyFlash control"
+    },
+    {
+     "addr": "$DE03",
+     "why": "control"
+    },
+    {
+     "addr": "$0318",
+     "why": "NMI vector"
+    },
+    {
+     "addr": "$DE00-$DEFF",
+     "why": "whole I/O1 page"
+    }
+   ],
+   "topics": [
+    "rs232-swiftlink",
+    "midi",
+    "retro-replay"
+   ],
+   "model_notes": [
+    "Other uses of the same bytes (6850 MIDI, Retro Replay control) are noted only to disambiguate; see their own per-address records."
+   ],
+   "members": [
+    "DE00",
+    "DE01",
+    "DE02",
+    "DE03"
+   ],
+   "part_of": "DE00-DEFF",
+   "card": "6551 ACIA (SwiftLink-style) at $DE00-$DE03 in I/O1: data, status/programmed reset, command and control registers. Other cartridges decode these bytes differently."
+  },
+  {
+   "key": "DE00-DEFF",
+   "space": "c64",
+   "addr": "$DE00",
+   "end": "$DEFF",
+   "name": "I/O1 expansion area",
+   "group": "io-expansion",
+   "keywords": [
+    "I/O1",
+    "IO1",
+    "expansion port",
+    "cartridge",
+    "bank switch",
+    "geoRAM",
+    "SwiftLink",
+    "MIDI",
+    "IDE64",
+    "stereo SID",
+    "56832"
+   ],
+   "summary": "256-byte I/O1 page, unmapped on a stock C64; cartridge hardware decodes it via expansion port /IO1 (pin 7).",
+   "access": {
+    "read": "Open bus on a bare C64: floats, often to the last byte the VIC fetched; cartridges may use reads as triggers",
+    "write": "Ignored without a cartridge; cartridges latch writes as bank/mode/device registers"
+   },
+   "visible_when": "Always in the I/O window when $01 bits 0-2 select I/O (CHAREN set, not all-RAM); the cartridge sees it, RAM never.",
+   "usage": [
+    "Cartridge control: Z80 CP/M card switches CPU by writing $DE00.",
+    "Ocean type 1: write bank to $DE00, low 6 bits = bank 0-63 (8K at $8000; 128K/256K carts put banks 16-31 at $A000); bit 7 set.",
+    "Magic Desk/Domark/HES: write bank to $DE00 (8K at $8000); bit 7 clear = ROM bank, $80 disables GAME/EXROM so RAM shows at $8000.",
+    "RGCD 64K: write 0-7 for 8K bank at $8000; $08 disables the cart before jumping to the program.",
+    "Fun Play/Power Play: 16x8K banks at $8000; bank bits 0-2 go to register bits 3-5, bank bit 3 to bit 0. Banks 0-7 = $00,$08..$38; 8-15 = $01,$09..$39; $86 disables/resets.",
+    "Simons Basic: write or read $DE00 toggles; $01 maps ROM at $A000-$BFFF, $00 maps RAM there; $8000-$9FFF is copied to RAM, so BASIC ROM shares $A000.",
+    "Comal-80: 16K banks at $8000-$BFFF via $DE00 = $80..$83 (banks 0-3).",
+    "Address-decoded banking (any access, value ignored): C64GS/System 3 bank N = access $DE00+N (64x8K); Dinamic bank N = read $DE00+N (16x8K).",
+    "Structured Basic: access $DE00 or $DE01 selects bank 0, $DE02 bank 1, $DE03 turns EXROM off; read or write both trigger.",
+    "Ross: read $DE00 switches in bank 1 (32K carts); read $DF00 turns off EXROM and GAME.",
+    "WarpSpeed: 16K ROM at $8000-$BFFF with $9E00-$9FFF mirrored into $DE00-$DFFF; write IO1 re-enables ROM, write IO2 ($DF00) disables it; I/O area stays cart ROM.",
+    "geoRAM window: this page is the 256-byte window; $DFFE selects page (0-63), $DFFF selects 16K block (0-31).",
+    "Swiftlink/ACIA 6551 at $DE00-$DE03: $DE00 TX(W)/RX(R), $DE01 status, $DE02 command, $DE03 control.",
+    "Sequential MIDI (6850) at $DE00-$DE03: control(W), TX(W), status(R), RX(R); 6850 pairs ctrl/status at base, TX/RX at base+1.",
+    "Datel/Siel/JMS MIDI (6850): ctrl $DE04, TX $DE05, status $DE06, RX $DE07. Passport MIDI at $DE08-$DE09. MIDISLAVE patches self-modifying operands to pick the base.",
+    "IDE64: primary HDD regs $DE20-27, secondary $DE28-2F, data lo/hi $DE30/$DE31; $DE32 reads version (bit 4=1), romaddr15/14, game, exrom; $DE32-35 ROM bank select; clock $DE5F, kill/reset $DEFB, ROM config $DEFC-$DEFF.",
+    "Other devices: DUART MC68681 $DE00-$DE0F, ETH64 LAN91C96 from $DE10, Fast Serial Net 8251 $DE38/$DE39 (data, ctrl/status), HexCard $DE40-$DE43.",
+    "FB-SSID stereo SID defaults to $DE00; JP1 pins 1-2 (IO1) with DIP pin 8..1 down = $DE00,$DE20,...,$DEE0 (only one down); pins 2-3 put it in $DF00-$DFE0.",
+    "Second SID: wire its chip select (pin 8) to port pin 7 (/IO1) and it appears at $DE00 with the $D400 register layout.",
+    "6551 ACIA carts (SwiftLink, DataBlast, CommPort): ACIA at $DE00 by default, $DF00 by jumper; code here is cartridge RS-232."
+   ],
+   "gotchas": [
+    {
+     "text": "Unconnected reads are not true random: on many machines they return the last byte the VIC fetched; not exact or reproducible on all.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Terminator 2 (512K Ocean) maps all 64 banks at $8000-$9FFF, unlike other Ocean carts using $A000 for banks 16-31.",
+     "when": []
+    },
+    {
+     "text": "Banking meaning differs per cart: value-written, address-offset, or read-triggered; check CRT hardware type before assuming.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Change FB-SSID DIP settings only with power off.",
+     "when": []
+    },
+    {
+     "text": "Many devices share this page; overlapping bases (e.g. Sequential MIDI, Swiftlink, DUART, FB-SSID all at $DE00) cannot coexist.",
+     "when": []
+    },
+    {
+     "text": "Add-on SID at $DF00 (/IO2) was dropped: clashes with REUs and many carts; $DE00 is the only recommended base, though $DE00 carts can still conflict.",
+     "when": []
+    },
+    {
+     "text": "6551 ACIA runs at 1MHz; a C128 in 2MHz mode needs an 8551 or 6551A.",
+     "when": []
+    }
+   ],
+   "scene": [
+    "VIC bus echo on open reads lets software measure VIC timing.",
+    "6510 can execute from $DE00 or Color RAM if VIC fetches graphics data that form valid opcodes."
+   ],
+   "chip_diff": [
+    "Open-bus echo of the VIC first-phase fetch (also upper Color RAM nybbles) occurs only on some C64s.",
+    "C128: SwiftLink can also be decoded at $D700 via a clip lead; software should allow $DE00, $DF00 and $D700."
+   ],
+   "re_signals": [
+    "Writes or indexed accesses ($DE00,X) to $DE00-$DEFF are bank switching or device I/O; scheme depends on cart type.",
+    "Offset layout identifies the device: 4 regs at $DE00 = ACIA/MIDI, 8+8 regs at $DE20 = IDE64, $DFFE/$DFFF pair = geoRAM.",
+    "STA/LDA $DE00,X with X as bank number = address-decoded banking (C64GS, Dinamic).",
+    "Writes to $DE00-$DE1C at SID register offsets mean a second SID on /IO1; probing code must tolerate its absence.",
+    "ACIA interrupt wired to NMI (jumper-selectable on fast cards): NMI vector $0318 plus $DE00/$DF00 I/O is likely a serial driver."
+   ],
+   "related": [
+    {
+     "addr": "$DF00",
+     "why": "I/O2 page, companion expansion area"
+    },
+    {
+     "addr": "$DFFE",
+     "why": "geoRAM page select"
+    },
+    {
+     "addr": "$DFFF",
+     "why": "geoRAM block select"
+    },
+    {
+     "addr": "$D800",
+     "why": "Color RAM upper nybbles float like open bus"
+    },
+    {
+     "addr": "$D400",
+     "why": "second SID on /IO1 mirrors this register layout"
+    },
+    {
+     "addr": "$0318",
+     "why": "NMI vector used by ACIA drivers"
+    }
+   ],
+   "topics": [
+    "cartridge-exrom-game",
+    "memory-map",
+    "sid-registers",
+    "rs232-swiftlink"
+   ],
+   "model_notes": [
+    "Ocean 'bit 8 always set' read as bit 7 ($80) on an 8-bit register.",
+    "Passport at $DE08-$DE09 and Datel/Siel/JMS at $DE04-$DE07 per MIDISLAVE and known CRT layouts; one source swaps them.",
+    "Source ETH64 range '$de10 - $de0f' is a typo; ETH64 starts at $DE10."
+   ],
+   "members": [
+    "DE00-DE03",
+    "DE02-DEFF"
+   ],
+   "part_of": "DE00-DFFF"
+  },
+  {
+   "key": "DE00-DFFF",
+   "space": "c64",
+   "addr": "$DE00",
+   "end": "$DFFF",
+   "name": "I/O expansion areas",
+   "group": "io-expansion",
+   "keywords": [
+    "io1",
+    "io2",
+    "cartridge io",
+    "expansion"
+   ],
+   "summary": "I/O1 ($DE00-$DEFF) and I/O2 ($DF00-$DFFF), reserved for cartridges.",
+   "topics": [
+    "cartridge-exrom-game"
+   ],
+   "related": [
+    {
+     "addr": "$DE00-$DEFF",
+     "why": "I/O1 page"
+    },
+    {
+     "addr": "$DF00-$DFFF",
+     "why": "I/O2 page"
+    }
+   ],
+   "members": [
+    "DE00-DEFF",
+    "DF00-DFFF"
+   ],
+   "part_of": "D000-DFFF"
+  },
+  {
+   "key": "DE01",
+   "space": "c64",
+   "addr": "$DE01",
+   "symbol": "RR_CTRL2",
+   "name": "I/O1 cartridge register: Retro Replay extended control; also Silversurfer enable, SCI MIDI Tx",
+   "group": "cartridge",
+   "subgroup": "io1",
+   "keywords": [
+    "retro replay",
+    "rr",
+    "flash rom",
+    "allowbank",
+    "nofreeze",
+    "silversurfer",
+    "16550 uart",
+    "accessory port",
+    "sci midi",
+    "freeze button",
+    "rom bank",
+    "reu compatible",
+    "56833"
+   ],
+   "summary": "I/O1 cartridge register whose meaning depends on the cart: on Retro Replay the extended control register (banking A13-A16, accessory port, REU map); on SCI MIDI the Tx data register.",
+   "access": {
+    "read": "Retro Replay: same status as $DE00 (bit0 flashmode jumper, bit1 AllowBank, bit2 freeze button down, bits 3/4/7 bank A13/A14/A15, bit5 A16, bit6 REU map active)",
+    "write": "Retro Replay: extended control (bits below). SCI MIDI: transmit data"
+   },
+   "bits": [
+    {
+     "bits": "0",
+     "name": "ACCESSORY",
+     "meaning": "enable accessory connector (Silversurfer 16550 UART, RR-Net) at $DE02-$DE0F; write-always"
+    },
+    {
+     "bits": "1",
+     "name": "ALLOWBANK",
+     "meaning": "allow RAM banking in the $DF00/$DE02 page; write-once outside flash mode"
+    },
+    {
+     "bits": "2",
+     "name": "NOFREEZE",
+     "meaning": "1 disables freeze button; write-once outside flash mode"
+    },
+    {
+     "bits": "3,4,7",
+     "name": "BANK A13/A14/A15",
+     "meaning": "mirror bank address lines of $DE00; 3 bits give 8K banks 0-7"
+    },
+    {
+     "bits": "5",
+     "name": "BANK A16",
+     "meaning": "ROM bank A16 (16 banks of 8K in 128K flash); only effective in flash mode, forced 0 otherwise"
+    },
+    {
+     "bits": "6",
+     "name": "REUMAP",
+     "meaning": "0=standard map, 1=REU-compatible map; write-once, cannot be set in flash mode"
+    }
+   ],
+   "values": [
+    {
+     "value": "$01",
+     "meaning": "enable accessory connector (Silversurfer UART at $DE08-$DE0F)",
+     "bytes": [
+      "$01"
+     ]
+    },
+    {
+     "value": "$42",
+     "meaning": "base value used by RR flash/detect code (AllowBank + REU map)",
+     "bytes": [
+      "$42"
+     ]
+    },
+    {
+     "value": "$10",
+     "meaning": "flash sequence: bank selecting $9555 -> chip $5555",
+     "bytes": [
+      "$10"
+     ]
+    },
+    {
+     "value": "$08",
+     "meaning": "flash sequence: bank selecting $8AAA -> chip $2AAA",
+     "bytes": [
+      "$08"
+     ]
+    },
+    {
+     "value": "$20",
+     "meaning": "A16 bit, added to bank values for upper 64K of flash",
+     "bytes": [
+      "$20"
+     ]
+    }
+   ],
+   "mirrors": "Reads mirror $DE00 on Retro Replay.",
+   "usage": [
+    "Silversurfer/RR-Net drivers set bit0 (ORA #$01) on detect/init and clear it on close before touching $DE02-$DE0F.",
+    "Flash banking: write bank value to $DE01, then write chip command through $9555 (chip $5555) or $8AAA (chip $2AAA); banks $10 and $08 select those.",
+    "Bank table for 16 flash windows: $42 + bank bits (0,8,$10,$18,$80,$88,$90,$98) + $20 for banks 8-15.",
+    "Other carts: SCI/Namesoft MIDI uses $DE01 as 6850 Tx register ($DE00 ctrl, $DE02 status, $DE03 Rx).",
+    "SwiftLink 6551 status (read): bit7 IRQ, 6 DCD, 5 DSR, 4 TDRE, 3 RDRF, 2 overrun, 1 framing, 0 parity. Any write = programmed reset, a tidy shutdown.",
+    "6551 bit 7 clears on a status read (not while tx interrupt is enabled); bits 6-5 are pin levels, not resettable; bits 2-0 raise no interrupt, clear after RDR read and next good byte.",
+    "6551 reset state: hardware reset gives bit7=0, bit4=1, bits 3-0=0 (6-5 follow pins); programmed reset clears only bit 2.",
+    "NMI handler idiom: read $DE01 once, AND #%00011000; zero = NMI from DCD/DSR or elsewhere, else bit 3 = receive, bit 4 = transmit."
+   ],
+   "gotchas": [
+    {
+     "text": "Bits 1, 2 and 6 are write-once until reset outside flash mode; toggling the Flashmode jumper allows one more write.",
+     "when": [
+      "bit:1",
+      "bit:2",
+      "bit:6"
+     ]
+    },
+    {
+     "text": "RR 3.8 clears NoFreeze at $817F; set it only once you are sure.",
+     "when": []
+    },
+    {
+     "text": "Without AllowBank, the $DF00 page always reaches RAM bank 0 (old images); AllowBank does not affect the ROM mirror.",
+     "when": [
+      "bit:1"
+     ]
+    },
+    {
+     "text": "Accessory port IRQ drives NMI, not IRQ; registers $DE02-$DE07 are shadows, use only $DE08-$DE0F.",
+     "when": []
+    },
+    {
+     "text": "SwiftLink: bit 7 is unreliable at 9600 bps and above, though bits 3-6 are right; test the source bits instead.",
+     "when": [
+      "read",
+      "bit:7"
+     ]
+    },
+    {
+     "text": "Status error bits 0-2 describe only the latest byte and clear on the next received byte; save them if checking errors.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "SwiftLink CTS is wired to the 6551 but readable nowhere; inactive CTS silently clears bit 4 and transmission stalls.",
+     "when": [
+      "read",
+      "bit:4"
+     ]
+    },
+    {
+     "text": "DCD, DSR and CTS have pull-ups so unconnected reads active; DCD is active low, so a cable without DCD gives bit 6 = 0. DSR must be low for the receiver.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "DSR/DCD changes raise an interrupt when command bit 0 = 1; /DSR and /DCD must not float.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "Freeze button state stays readable in bit2 of $DE00/$DE01 even with NoFreeze set: usable as a hidden extra key.",
+    "6551 bit 4 reads set when the transmitter is ready even with tx interrupts off, so a polled send loops on it, then writes $DE00; handler tests only bit 3.",
+    "KERNAL RS-232 software registers mimic the 6551 but several bits differ; check before porting."
+   ],
+   "re_signals": [
+    "STA $DE01 with #$01 or ORA #$01 then access of $DE08-$DE0F: Silversurfer UART detect/init (scratch reg $DE0F loop 0..255).",
+    "LDA #$42 / STA $DE01 plus $DE00 writes of $13/$0B/$03 and $9555/$8AAA stores: Retro Replay flash programming.",
+    "LDA #66 STA $DE01 then $DE00=$2B/$3B and writes at $8080 in Ultimax: Retro Replay detection (code must be below $1000).",
+    "Bytes $8D FF DF 60 (STA $DFFF / RTS) at $DE01: Final Cartridge III always-visible area, used for FCIII detection.",
+    "$DE01 as 6850 transmit byte after control $03 reset and $95/$96 enable: SCI/Namesoft MIDI.",
+    "Poll of $DE01 bit 4 then store to $DE00 is a SwiftLink/6551 byte send; $DE00 read after bit 3 is a receive."
+   ],
+   "related": [
+    {
+     "addr": "$DE00",
+     "why": "RR control register: GAME/EXROM, bank A13/A14/A15, freeze; read returns same status"
+    },
+    {
+     "addr": "$DE02",
+     "why": "RR accessory/RR-Net registers start here; SCI MIDI status"
+    },
+    {
+     "addr": "$DE08",
+     "why": "Silversurfer 16550 UART registers $DE08-$DE0F"
+    },
+    {
+     "addr": "$DE0F",
+     "why": "UART scratch register used for detection"
+    },
+    {
+     "addr": "$9555",
+     "why": "flash command address (chip $5555) with bank $10"
+    },
+    {
+     "addr": "$8AAA",
+     "why": "flash unlock address (chip $2AAA) with bank $08"
+    },
+    {
+     "addr": "$DFFF",
+     "why": "end of FCIII always-visible area"
+    }
+   ],
+   "topics": [
+    "retro-replay",
+    "flash-rom-programming",
+    "rs232-carts",
+    "rr-net",
+    "cartridge-exrom-game",
+    "midi",
+    "rs232-swiftlink"
+   ],
+   "model_notes": [
+    "$42 = AllowBank (bit1) + REU map (bit6) in the RR sample code; consistent with the bit layout but the flash samples set it while flashing, unlike the 'cannot set in flash mode' note."
+   ],
+   "chip_diff": [
+    "SwiftLink swaps DCD and DSR at the ACIA so the receiver works without carrier: bit 6 = DCD, bit 5 = DSR, reversed from standard 6551 wiring."
+   ],
+   "part_of": "DE00-DE03",
+   "card": "RR_CTRL2 ($DE01): I/O1 cart register whose meaning depends on the cart; Retro Replay extended control (banking A13-A16, accessory port, REU map), SCI MIDI transmit data.",
+   "snippets": [
+    "flash-rom-programming/flash-block-erase-with-status-polling",
+    "flash-rom-programming/flash-byte-program-command",
+    "flash-rom-programming/flash-chip-autoselect-command-via-bank-register",
+    "flash-rom-programming/flash-sector-erase-sequence",
+    "flash-rom-programming/program-one-flash-byte-and-poll-for-completion",
+    "flash-rom-programming/retro-replay-flashrom-command-sequence-and-autoselect",
+    "retro-replay/detect-retro-replay-by-ram-write-behaviour",
+    "rs232-carts/16550-uart-init-behind-an-i-o-cartridge",
+    "rs232-carts/polling-serial-get-on-a-uart-cartridge",
+    "rs232-swiftlink/swiftlink-6551-control-and-command-setup"
+   ]
+  },
+  {
+   "key": "DE02",
+   "space": "c64",
+   "addr": "$DE02",
+   "name": "I/O1: EasyFlash control / MIDI status / RR-Net pointer low",
+   "group": "io-expansion",
+   "subgroup": "cartridge",
+   "alt_symbols": [
+    "EASYFLASH_CONTROL"
+   ],
+   "keywords": [
+    "easyflash",
+    "control register",
+    "ultimax",
+    "16k mode",
+    "led",
+    "kill",
+    "midi status",
+    "rr-net",
+    "packetpage",
+    "crt"
+   ],
+   "summary": "Shared I/O1 address: EasyFlash mode/LED control (write only), Sequential MIDI 6850 status (read), RR-Net PacketPage pointer low.",
+   "access": {
+    "read": "MIDI 6850 status on Sequential/SCI interface",
+    "write": "EasyFlash control (write only); RR-Net PacketPage pointer low byte"
+   },
+   "bits": [
+    {
+     "bits": "7",
+     "name": "LED",
+     "meaning": "EasyFlash: board LED on"
+    },
+    {
+     "bits": "3-6",
+     "name": "reserved",
+     "meaning": "EasyFlash: unused"
+    },
+    {
+     "bits": "2",
+     "name": "M",
+     "meaning": "EasyFlash: 1 = GAME line follows bit 0, 0 = GAME from jumper"
+    },
+    {
+     "bits": "1",
+     "name": "EXROM",
+     "meaning": "EasyFlash: 1 = EXROM pulled low (active)"
+    },
+    {
+     "bits": "0",
+     "name": "GAME",
+     "meaning": "EasyFlash: 1 = GAME low (active) when bit 2 set"
+    }
+   ],
+   "values": [
+    {
+     "value": "$04",
+     "meaning": "EasyFlash: cart ROM off, only $DFxx RAM visible (kill)",
+     "bytes": [
+      "$04"
+     ]
+    },
+    {
+     "value": "$05",
+     "meaning": "EasyFlash: Ultimax ($8000 lo, $E000 hi)",
+     "bytes": [
+      "$05"
+     ]
+    },
+    {
+     "value": "$06",
+     "meaning": "EasyFlash: 8K mode ($8000)",
+     "bytes": [
+      "$06"
+     ]
+    },
+    {
+     "value": "$07",
+     "meaning": "EasyFlash: 16K mode ($8000 + $A000)",
+     "bytes": [
+      "$07"
+     ]
+    },
+    {
+     "value": "$80",
+     "meaning": "OR into any mode value for LED on",
+     "bytes": [
+      "$80"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "EasyFlash starts in Ultimax mode after reset"
+   },
+   "usage": [
+    "Read EasyFlash data: $01=$37 or $33, write bank to $DE00, mode to $DE02, then read $8000 (and $A000 in 16K).",
+    "MIDI status (Sequential/SCI 6850): bit 7 IRQ, bit 0 receive data ready.",
+    "Received MIDI byte with bit 7 set is a status byte: $80 note off, $90 note on, $A0 aftertouch, $B0 control, $C0 program, $D0 channel pressure, $E0 pitch bend.",
+    "RR-Net (CS8900A, 8-bit): PacketPage pointer low at $DE02, high at $DE03; 16-bit registers are low byte first.",
+    "SwiftLink 6551 command register (r/w): bits 7-5 parity (000 none, 001 odd, 011 even, 101 mark, 111 space), bit 4 echo (needs bits 3-2 = 0).",
+    "6551 command bits 3-2: 00 tx int off, RTS high, tx off; 01 tx int on, RTS low; 10 tx int off, RTS low; 11 same plus break. Bit 1 = 1 disables rx IRQ; bit 0 = DTR/enable.",
+    "6551 reset: hardware reset clears all bits; programmed reset clears bits 4-0 and keeps 7-5.",
+    "Typical values: $09 = DTR on, rx IRQ on, tx off; $03 first in an NMI handler (mask ACIA, keep DTR); $02 on exit (receiver, transmitter and IRQs off).",
+    "Transmit idiom: put byte in buffer, inc count, store xmiton here to enable tx IRQ; handler sends one byte per NMI, stores xmitoff when count reaches 0.",
+    "ACIA init order: zero pointers/counters, set buffer vectors, write control ($DE03), write command ($DE02), save xmitoff/xmiton, then install the NMI vector."
+   ],
+   "gotchas": [
+    {
+     "text": "EasyFlash $DE02 is write only: no INC/DEC or RMW; keep a shadow copy.",
+     "when": [
+      "rmw"
+     ]
+    },
+    {
+     "text": "Custom EasyFlash CRTs must provide reset code in HIROM visible at $E000 with vectors at $FFFA-$FFFF, since Ultimax is the power-up mode.",
+     "when": []
+    },
+    {
+     "text": "RR-Net registers $DE02-$DE0F only respond after bit 0 of $DE01 is set.",
+     "when": []
+    },
+    {
+     "text": "Command bit 0 is a master switch: clear it and ACIA IRQs and receiver stop and DTR drops, so Hayes modems hang up; clear it on exit.",
+     "when": [
+      "bit:0"
+     ]
+    }
+   ],
+   "tips": [
+    "Mode $04 leaves only the 256 bytes of RAM at $DF00 visible; it is the usual cart kill.",
+    "Keep xmitoff/xmiton byte templates sharing parity/echo bits and store one to switch tx interrupts; do not EOR, so parity survives.",
+    "SEI does not block NMI; to protect disk or timing-critical code from SwiftLink NMIs, disable them at the ACIA via this register."
+   ],
+   "re_signals": [
+    "Read $DC01 with $DC00=$7F at startup then branch to write $04 to $DE02: the standard EasyFlash kill-key check (Run/Stop, Q, C=).",
+    "Writing $07 or $87 to $DE02 early in reset code = EasyFlash switching to 16K mode (+LED)."
+   ],
+   "related": [
+    {
+     "addr": "$DE00",
+     "why": "EasyFlash bank register / MIDI control"
+    },
+    {
+     "addr": "$DE01",
+     "why": "RR enable bit / MIDI transmit"
+    },
+    {
+     "addr": "$DE03",
+     "why": "MIDI receive / RR-Net pointer high"
+    },
+    {
+     "addr": "$DF00-$DFFF",
+     "why": "EasyFlash 256 bytes RAM"
+    }
+   ],
+   "topics": [
+    "cartridge-exrom-game",
+    "midi",
+    "rr-net",
+    "rs232-swiftlink"
+   ],
+   "model_notes": [
+    "EasyFlash bit 0/1 polarity confirmed from the value list: 1 = line asserted (low), e.g. $07 = 16K."
+   ],
+   "part_of": "DE00-DE03",
+   "snippets": [
+    "cartridge-exrom-game/cartridge-startup-scan-a-keyboard-row-to-decide-whether-to-k",
+    "cartridge-exrom-game/easyflash-start-up-read-the-kill-key-row-otherwise-run",
+    "cartridge-exrom-game/select-a-bank-and-mode-on-a-banked-flash-cartridge-then-read",
+    "rr-net/cs8900a-reset-and-bring-up-through-packetpage-registers",
+    "rs232-swiftlink/swiftlink-6551-control-and-command-setup"
+   ]
+  },
+  {
+   "key": "DE02-DEFF",
+   "space": "c64",
+   "addr": "$DE02",
+   "end": "$DEFF",
+   "name": "Retro Replay I/O1 map (non-control area)",
+   "group": "io-expansion",
+   "subgroup": "retro-replay",
+   "keywords": [
+    "retro replay",
+    "rr",
+    "reu compatible",
+    "freeze",
+    "allowbank",
+    "clock port",
+    "accessory"
+   ],
+   "summary": "Retro Replay maps most of I/O1 above its control registers to ROM/RAM mirrors, depending on mode.",
+   "usage": [
+    "REU-compatible map: $DE02-$DEFF mirrors $9E02-$9EFF of the selected 8K ROM/RAM bank; $DF00 is left free for a 1764 REU.",
+    "Standard map: $DF00-$DFFF shows the last page of the selected 8K bank; AllowBank does not affect the ROM mirror.",
+    "Freeze map: ROM at $E000-$FFFF bank 0 replaces KERNAL IRQ/NMI vectors; RAM reachable via $DF00/$DE02 but not at $8000; GAME/EXROM bits ignored.",
+    "Amiga 1200 clock-port accessory registers sit at $DE02-$DE0F; the lowest two are unavailable in non-REU mode."
+   ],
+   "gotchas": [
+    {
+     "text": "Without AllowBank the RAM view always reads RAM bank 0 (old images).",
+     "when": []
+    },
+    {
+     "text": "Leave freeze mode quickly by setting $DE00 bit 6.",
+     "when": []
+    },
+    {
+     "text": "Accessory port IRQ drives NMI, not IRQ.",
+     "when": []
+    }
+   ],
+   "topics": [
+    "retro-replay",
+    "rs232-carts",
+    "nmi"
+   ],
+   "related": [
+    {
+     "addr": "$DE00",
+     "why": "RR control register"
+    },
+    {
+     "addr": "$DE01",
+     "why": "RR control 2; bit 0 enables accessory port"
+    },
+    {
+     "addr": "$DF00",
+     "why": "left free for REU"
+    }
+   ],
+   "members": [
+    "DE04",
+    "DE06",
+    "DE07",
+    "DE08",
+    "DE09",
+    "DE0A",
+    "DE0B",
+    "DE0C",
+    "DE0D",
+    "DE0E",
+    "DE0F",
+    "DE10"
+   ],
+   "part_of": "DE00-DEFF",
+   "snippets": [
+    "midi/initialise-a-midi-chip-and-nmi-vectors-driven-by-cia2-timer"
+   ]
+  },
+  {
+   "key": "DE03",
+   "space": "c64",
+   "addr": "$DE03",
+   "name": "I/O1: MIDI receive / RR-Net PacketPage pointer high",
+   "group": "io-expansion",
+   "keywords": [
+    "midi",
+    "6850 acia",
+    "sequential",
+    "sci",
+    "rr-net",
+    "packetpage",
+    "cs8900a"
+   ],
+   "summary": "Sequential/SCI MIDI 6850 receive data register (read); on RR-Net, PacketPage pointer high byte.",
+   "access": {
+    "read": "MIDI receive data (6850 Rx)",
+    "write": "RR-Net PacketPage pointer high (low at $DE02)"
+   },
+   "usage": [
+    "Sequential/SCI MIDI: $DE00 control, $DE01 transmit, $DE02 status, $DE03 receive.",
+    "MIDI init: reset with %00000011 ($03), enable $15 (divide by 16); IRQ-on-receive $95 (/16) or $96 (/64). Namesoft raises NMI.",
+    "SwiftLink 6551 control register (r/w): bit 7 stop bits (0 = 1; 1 = 2, or 1 with 8 bits plus parity, 1.5 with 5 bits no parity), bits 6-5 word 00=8, 01=7, 10=6, 11=5 bits.",
+    "6551 control bit 4: 1 = on-chip baud generator for receiver, 0 = external clock. Bits 3-0 baud (SwiftLink): 1=100, 2=150, 3=219.84, 4=269.16, 5=300, 6=600, 7=1200, 8=2400.",
+    "SwiftLink baud, cont.: 9=3600, 10=4800, 11=7200, 12=9600, 13=14400, 14=19200, 15=38400; 0 = 16x external clock."
+   ],
+   "re_signals": [
+    "$03 then $15/$95 written to $DE00 marks 6850 MIDI init on a Sequential-type interface."
+   ],
+   "topics": [
+    "midi",
+    "rr-net",
+    "rs232-swiftlink"
+   ],
+   "related": [
+    {
+     "addr": "$DE02",
+     "why": "status register; also RR-Net pointer low"
+    },
+    {
+     "addr": "$DE00",
+     "why": "MIDI control"
+    },
+    {
+     "addr": "$DE01",
+     "why": "MIDI transmit"
+    }
+   ],
+   "model_notes": [
+    "6850 /16 gives 31.25 kbaud only from a 500 kHz clock (Sequential/Passport); /64 from 2 MHz (Datel)."
+   ],
+   "values": [
+    {
+     "value": "$1A",
+     "meaning": "SwiftLink: 1 stop bit, 8 bits, internal generator, 4800 bps",
+     "bytes": [
+      "$1A"
+     ]
+    }
+   ],
+   "gotchas": [
+    {
+     "text": "Keep bit 4 set to use the baud generator. SwiftLink has a double-speed crystal, so data-sheet rates are doubled (100 to 38400 bps).",
+     "when": [
+      "bit:4"
+     ]
+    }
+   ],
+   "tips": [
+    "Detect a SwiftLink at $DE00, $DF00 or $D700: write a value to the control register and read it back."
+   ],
+   "default": {
+    "reset": "hardware reset clears to 0; software reset leaves it undefined"
+   },
+   "chip_diff": [
+    "6551 baud generator uses a 1.8432 MHz crystal (50-19200 baud); SwiftLink doubles the rates so 38400 is reachable."
+   ],
+   "part_of": "DE00-DE03",
+   "snippets": [
+    "rs232-swiftlink/swiftlink-6551-control-and-command-setup"
+   ]
+  },
+  {
+   "key": "DE04",
+   "space": "c64",
+   "addr": "$DE04",
+   "name": "I/O1: Datel-type MIDI control / RR-Net data port 0",
+   "group": "io-expansion",
+   "keywords": [
+    "midi",
+    "datel",
+    "siel",
+    "jms",
+    "c-lab",
+    "6850 acia",
+    "rr-net",
+    "packetpage data",
+    "midislave",
+    "nmi"
+   ],
+   "summary": "6850 ACIA control register (write) for Datel/Siel/JMS/C-LAB MIDI cartridges; on RR-Net, PacketPage data port 0.",
+   "access": {
+    "write": "6850 control (MIDI); RR-Net data port 0 low (read/write)"
+   },
+   "values": [
+    {
+     "value": "$03",
+     "meaning": "6850 master reset",
+     "bytes": [
+      "$03"
+     ]
+    },
+    {
+     "value": "$16",
+     "meaning": "enable, divide by 64 (31.25 kbaud MIDI from 2 MHz), 8N1, RX IRQ off",
+     "bytes": [
+      "$16"
+     ]
+    },
+    {
+     "value": "$96",
+     "meaning": "as $16 with receive IRQ enabled",
+     "bytes": [
+      "$96"
+     ]
+    }
+   ],
+   "usage": [
+    "Datel layout: $DE04 control (w), $DE05 Tx (w), $DE06 status (r), $DE07 Rx (r).",
+    "6850 registers: control/status share base offset, data at base+1; Passport/Sequential use divide-by-16 ($15) because their 6850 clock is 500 kHz.",
+    "MIDISLAVE picks the base ($DE00 Sequential, $DE04 Datel, $DE08 Passport) by patching self-modifying operands at runtime.",
+    "RR-Net: $DE04/$DE05 PacketPage data port 0; 16-bit registers low byte first."
+   ],
+   "gotchas": [
+    {
+     "text": "Namesoft-type interfaces raise NMI rather than IRQ; handler must check status bit 0 as RESTORE also fires NMI.",
+     "when": [
+      "in_irq"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Writes of $03 then $15/$16 to $DE00/$DE04/$DE08 mean 6850 MIDI init; $95/$96 enables IRQ on receive."
+   ],
+   "related": [
+    {
+     "addr": "$DE05",
+     "why": "transmit"
+    },
+    {
+     "addr": "$DE06",
+     "why": "status"
+    },
+    {
+     "addr": "$DE07",
+     "why": "receive"
+    },
+    {
+     "addr": "$DE00",
+     "why": "Sequential base"
+    },
+    {
+     "addr": "$DE08",
+     "why": "Passport base"
+    }
+   ],
+   "topics": [
+    "midi",
+    "nmi",
+    "rr-net",
+    "self-modifying-code"
+   ],
+   "model_notes": [
+    "$16 = divide 64, 8N1 per 6850 control layout; source text was truncated."
+   ],
+   "part_of": "DE02-DEFF",
+   "snippets": [
+    "midi/initialise-a-midi-chip-and-nmi-vectors-driven-by-cia2-timer",
+    "rr-net/cs8900a-reset-and-bring-up-through-packetpage-registers"
+   ]
+  },
+  {
+   "key": "DE06",
+   "space": "c64",
+   "addr": "$DE06",
+   "name": "I/O1: Datel-type MIDI status / RR-Net data port 1",
+   "group": "io-expansion",
+   "keywords": [
+    "midi",
+    "6850 status",
+    "rdrf",
+    "nmi handler",
+    "rr-net",
+    "datel"
+   ],
+   "summary": "6850 ACIA status register (read) on Datel/Siel/JMS MIDI cartridges; on RR-Net, PacketPage data port 1.",
+   "access": {
+    "read": "6850 status",
+    "write": "RR-Net data port 1 low (read/write)"
+   },
+   "bits": [
+    {
+     "bits": "0",
+     "name": "RDRF",
+     "meaning": "receive data register full"
+    }
+   ],
+   "usage": [
+    "MIDI NMI handler reads status, LSR to carry, and bails if clear (NMI came from RESTORE or another source), else reads $DE07.",
+    "Handler: status byte >= $F0 is a system message; $F4-$FE ignored, $FF (reset) increments flag $F7; channel mismatch zeroes pending-byte counters.",
+    "RR-Net: $DE06/$DE07 PacketPage data port 1; registers low byte first."
+   ],
+   "re_signals": [
+    "LDA $DE06 / LSR / BCC in an NMI routine = 6850 receive-ready check."
+   ],
+   "related": [
+    {
+     "addr": "$DE07",
+     "why": "receive data"
+    },
+    {
+     "addr": "$DE04",
+     "why": "control"
+    },
+    {
+     "addr": "$DD0D",
+     "why": "CIA2 ICR, NMI source"
+    }
+   ],
+   "topics": [
+    "midi",
+    "nmi",
+    "rr-net"
+   ],
+   "part_of": "DE02-DEFF",
+   "snippets": [
+    "midi/initialise-a-midi-chip-and-nmi-vectors-driven-by-cia2-timer",
+    "midi/nmi-handler-that-checks-whether-the-midi-chip-raised-it"
+   ]
+  },
+  {
+   "key": "DE07",
+   "space": "c64",
+   "addr": "$DE07",
+   "name": "I/O1: Datel-type MIDI receive data",
+   "group": "io-expansion",
+   "keywords": [
+    "midi",
+    "6850 receive",
+    "rdrf",
+    "nmi handler",
+    "datel"
+   ],
+   "summary": "6850 ACIA receive data register on Datel/Siel/JMS MIDI cartridges.",
+   "access": {
+    "read": "received byte; read clears the interrupt"
+   },
+   "usage": [
+    "Read inside the NMI handler after the RDRF check on $DE06.",
+    "Datel layout: $DE04 control, $DE05 Tx, $DE06 status, $DE07 Rx."
+   ],
+   "related": [
+    {
+     "addr": "$DE06",
+     "why": "status/RDRF"
+    },
+    {
+     "addr": "$DE04",
+     "why": "control"
+    }
+   ],
+   "topics": [
+    "midi",
+    "nmi"
+   ],
+   "part_of": "DE02-DEFF",
+   "snippets": [
+    "midi/nmi-handler-that-checks-whether-the-midi-chip-raised-it"
+   ]
+  },
+  {
+   "key": "DE08",
+   "space": "c64",
+   "addr": "$DE08",
+   "name": "I/O1: 16550 RBR/THR/DLL, Passport MIDI control, RR-Net data",
+   "group": "io-expansion",
+   "alt_symbols": [
+    "RBR",
+    "THR",
+    "DLL"
+   ],
+   "keywords": [
+    "silversurfer",
+    "16550",
+    "uart",
+    "rbr",
+    "thr",
+    "dll",
+    "passport midi",
+    "sentech",
+    "rr-net",
+    "divisor"
+   ],
+   "summary": "SilverSurfer/RR 16550 UART data register or divisor LSB; also Passport/Sentech 6850 MIDI control/status and RR-Net data port 0.",
+   "access": {
+    "read": "16550 receive buffer (DLAB=0) / divisor LSB (DLAB=1); 6850 MIDI status",
+    "write": "16550 transmit holding / divisor LSB (DLAB=1); 6850 control"
+   },
+   "values": [
+    {
+     "value": "$30",
+     "meaning": "divisor LSB 9600 baud",
+     "bytes": [
+      "$30"
+     ]
+    },
+    {
+     "value": "$18",
+     "meaning": "19200",
+     "bytes": [
+      "$18"
+     ]
+    },
+    {
+     "value": "$0C",
+     "meaning": "38400",
+     "bytes": [
+      "$0C"
+     ]
+    },
+    {
+     "value": "$08",
+     "meaning": "57600",
+     "bytes": [
+      "$08"
+     ]
+    },
+    {
+     "value": "$04",
+     "meaning": "115200",
+     "bytes": [
+      "$04"
+     ]
+    }
+   ],
+   "usage": [
+    "SilverSurfer UART at $DE08-$DE0F: +0 RXD/TXD/DLL, +1 DLM/IER, +2 FCR/IIR, +3 LCR, +4 MCR, +5 LSR, +6 MSR, +7 scratch.",
+    "Divisor = 7372800/(baud*16) (7.3728 MHz clock): 2400=$00C0, 9600=48, 19200=24, 38400=12, 115200=4, 230400=2; above 230400 untested.",
+    "Init: FCR=$87, LCR=$83 (DLAB), DLL=divisor, DLM=0, LCR=$03, IER=0.",
+    "Detect: set $DE01 bit 0, write 0..255 to scratch $DE0F and compare read-back; mismatch = no UART.",
+    "Passport/Sentech MIDI: $DE08 control/status, $DE09 Tx/Rx; reset $03, enable $15, IRQ $95.",
+    "RR-Net: $DE08/$DE09 receive/transmit data port 0."
+   ],
+   "gotchas": [
+    {
+     "text": "On Retro Replay, write $01 to $DE01 first to enable the accessory connector.",
+     "when": []
+    },
+    {
+     "text": "Use only $DE08-$DE0F for the UART; avoid shadows at $DE02-$DE07.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "ORA #$01 into $DE01 followed by $DE0F scratch tests = SilverSurfer detection.",
+    "$03 then $15 to $DE08 = Passport MIDI init."
+   ],
+   "related": [
+    {
+     "addr": "$DE01",
+     "why": "enable bit"
+    },
+    {
+     "addr": "$DE09",
+     "why": "IER/DLM"
+    },
+    {
+     "addr": "$DE0B",
+     "why": "LCR/DLAB"
+    },
+    {
+     "addr": "$DE0D",
+     "why": "LSR"
+    },
+    {
+     "addr": "$DE0F",
+     "why": "scratch"
+    }
+   ],
+   "topics": [
+    "rs232-carts",
+    "midi",
+    "rr-net"
+   ],
+   "part_of": "DE02-DEFF"
+  },
+  {
+   "key": "DE09",
+   "space": "c64",
+   "addr": "$DE09",
+   "name": "I/O1: 16550 IER / divisor MSB",
+   "group": "io-expansion",
+   "alt_symbols": [
+    "IER",
+    "DLM"
+   ],
+   "keywords": [
+    "16550",
+    "ier",
+    "dlm",
+    "divisor msb",
+    "passport midi",
+    "rr-net"
+   ],
+   "summary": "16550 interrupt enable (DLAB=0) or divisor MSB (DLAB=1); also Passport MIDI data and RR-Net data port 0 high.",
+   "access": {
+    "read": "IER or DLM; 6850 MIDI Rx",
+    "write": "IER or DLM; 6850 MIDI Tx"
+   },
+   "bits": [
+    {
+     "bits": "0",
+     "name": "ERBFI",
+     "meaning": "rx data / timeout interrupt"
+    },
+    {
+     "bits": "1",
+     "name": "ETBEI",
+     "meaning": "THRE interrupt"
+    },
+    {
+     "bits": "2",
+     "name": "ELSI",
+     "meaning": "line status interrupt"
+    },
+    {
+     "bits": "3",
+     "name": "EDSSI",
+     "meaning": "modem status interrupt"
+    },
+    {
+     "bits": "4-7",
+     "name": "reserved",
+     "meaning": "unused"
+    }
+   ],
+   "usage": [
+    "With DLAB=1 holds the divisor MSB; 0 for all rates up to 115200 except 2400 ($00C0).",
+    "Passport MIDI: $DE08 control/status, $DE09 Tx/Rx."
+   ],
+   "related": [
+    {
+     "addr": "$DE08",
+     "why": "data/DLL"
+    },
+    {
+     "addr": "$DE0B",
+     "why": "LCR DLAB bit"
+    }
+   ],
+   "topics": [
+    "rs232-carts",
+    "midi"
+   ],
+   "part_of": "DE02-DEFF"
+  },
+  {
+   "key": "DE0A",
+   "space": "c64",
+   "addr": "$DE0A",
+   "name": "I/O1: 16550 IIR / FCR",
+   "group": "io-expansion",
+   "alt_symbols": [
+    "IIR",
+    "FCR"
+   ],
+   "keywords": [
+    "16550",
+    "iir",
+    "fcr",
+    "fifo",
+    "interrupt id",
+    "rr-net"
+   ],
+   "summary": "16550 interrupt identification (read) / FIFO control (write); on RR-Net, data port 1 high.",
+   "access": {
+    "read": "IIR",
+    "write": "FCR"
+   },
+   "bits": [
+    {
+     "bits": "R0",
+     "name": "IP",
+     "meaning": "0 = interrupt pending"
+    },
+    {
+     "bits": "R1-2",
+     "name": "ID",
+     "meaning": "00 modem, 01 THRE, 10 rx data, 11 line status (low to high priority)"
+    },
+    {
+     "bits": "R3",
+     "name": "TO",
+     "meaning": "16550 timeout"
+    },
+    {
+     "bits": "R6-7",
+     "name": "FIFOEN",
+     "meaning": "FIFO enabled"
+    },
+    {
+     "bits": "W0",
+     "name": "FIFOEN",
+     "meaning": "enable FIFO (needed for other bits)"
+    },
+    {
+     "bits": "W1",
+     "name": "RXCLR",
+     "meaning": "clear RX FIFO"
+    },
+    {
+     "bits": "W2",
+     "name": "TXCLR",
+     "meaning": "clear TX FIFO"
+    },
+    {
+     "bits": "W3",
+     "name": "DMA",
+     "meaning": "DMA mode"
+    },
+    {
+     "bits": "W6-7",
+     "name": "TRIG",
+     "meaning": "RX trigger 1/4/8/14 bytes"
+    }
+   ],
+   "values": [
+    {
+     "value": "$87",
+     "meaning": "typical init: FIFO on, clear both, RX trigger 8 bytes (SilverSurfer init)",
+     "bytes": [
+      "$87"
+     ]
+    }
+   ],
+   "tips": [
+    "16550 timeout interrupt fires after 4 character times without activity."
+   ],
+   "usage": [
+    "RR-Net: $DE0A/$DE0B receive/transmit data port 1."
+   ],
+   "related": [
+    {
+     "addr": "$DE08",
+     "why": "data register"
+    }
+   ],
+   "topics": [
+    "rs232-carts",
+    "rr-net"
+   ],
+   "part_of": "DE02-DEFF"
+  },
+  {
+   "key": "DE0B",
+   "space": "c64",
+   "addr": "$DE0B",
+   "name": "I/O1: 16550 line control register",
+   "group": "io-expansion",
+   "alt_symbols": [
+    "LCR"
+   ],
+   "keywords": [
+    "16550",
+    "lcr",
+    "dlab",
+    "parity",
+    "word length"
+   ],
+   "summary": "16550 LCR: word length, stop bits, parity, break and DLAB; on RR-Net, transmit data port 1 high.",
+   "access": {
+    "read": "LCR",
+    "write": "LCR"
+   },
+   "bits": [
+    {
+     "bits": "0-1",
+     "name": "WLS",
+     "meaning": "word length 5-8 bits (00..11)"
+    },
+    {
+     "bits": "2",
+     "name": "STB",
+     "meaning": "stop bits 1 or 2 (1.5 for 5 bit)"
+    },
+    {
+     "bits": "3",
+     "name": "PEN",
+     "meaning": "parity enable"
+    },
+    {
+     "bits": "4",
+     "name": "EPS",
+     "meaning": "even parity"
+    },
+    {
+     "bits": "5",
+     "name": "STICK",
+     "meaning": "stick parity"
+    },
+    {
+     "bits": "6",
+     "name": "BREAK",
+     "meaning": "set break"
+    },
+    {
+     "bits": "7",
+     "name": "DLAB",
+     "meaning": "divisor latch access"
+    }
+   ],
+   "values": [
+    {
+     "value": "$03",
+     "meaning": "8 data bits, no parity, 1 stop",
+     "bytes": [
+      "$03"
+     ]
+    },
+    {
+     "value": "$83",
+     "meaning": "same with DLAB set, to load the divisor",
+     "bytes": [
+      "$83"
+     ]
+    }
+   ],
+   "usage": [
+    "Set $83, write divisor to $DE08/$DE09, then $03."
+   ],
+   "related": [
+    {
+     "addr": "$DE08",
+     "why": "divisor LSB under DLAB"
+    },
+    {
+     "addr": "$DE09",
+     "why": "divisor MSB under DLAB"
+    }
+   ],
+   "topics": [
+    "rs232-carts",
+    "rr-net"
+   ],
+   "part_of": "DE02-DEFF"
+  },
+  {
+   "key": "DE0C",
+   "space": "c64",
+   "addr": "$DE0C",
+   "name": "I/O1: 16550 modem control / RR-Net TxCMD",
+   "group": "io-expansion",
+   "alt_symbols": [
+    "MCR"
+   ],
+   "keywords": [
+    "16550",
+    "mcr",
+    "rts",
+    "dtr",
+    "loopback",
+    "flow control",
+    "rr-net",
+    "txcmd"
+   ],
+   "summary": "16550 modem control register; on RR-Net, TxCMD transmit command (write only).",
+   "access": {
+    "write": "MCR (UART) / TxCMD (RR-Net)"
+   },
+   "bits": [
+    {
+     "bits": "0",
+     "name": "DTR",
+     "meaning": "data terminal ready"
+    },
+    {
+     "bits": "1",
+     "name": "RTS",
+     "meaning": "request to send"
+    },
+    {
+     "bits": "2",
+     "name": "OUT1",
+     "meaning": "user output 1"
+    },
+    {
+     "bits": "3",
+     "name": "OUT2",
+     "meaning": "user output 2"
+    },
+    {
+     "bits": "4",
+     "name": "LOOP",
+     "meaning": "loopback test: SOUT high, inputs disconnected, outputs wired to MSR"
+    }
+   ],
+   "values": [
+    {
+     "value": "$03",
+     "meaning": "DTR+RTS asserted (unpause sender)",
+     "bytes": [
+      "$03"
+     ]
+    },
+    {
+     "value": "$01",
+     "meaning": "drop RTS, keep DTR (pause sender)",
+     "bytes": [
+      "$01"
+     ]
+    }
+   ],
+   "tips": [
+    "Drivers toggle $03/$01 as RTS flow control around reads."
+   ],
+   "related": [
+    {
+     "addr": "$DE0E",
+     "why": "MSR; loopback reads"
+    }
+   ],
+   "topics": [
+    "rs232-carts",
+    "rr-net"
+   ],
+   "part_of": "DE02-DEFF"
+  },
+  {
+   "key": "DE0D",
+   "space": "c64",
+   "addr": "$DE0D",
+   "name": "I/O1: 16550 line status / RR-Net TxCMD high",
+   "group": "io-expansion",
+   "alt_symbols": [
+    "LSR"
+   ],
+   "keywords": [
+    "16550",
+    "lsr",
+    "thre",
+    "data ready",
+    "polling",
+    "rr-net"
+   ],
+   "summary": "16550 line status register (read); high byte of RR-Net TxCMD ($DE0C/$DE0D, write only).",
+   "access": {
+    "read": "LSR (bits 1-4 clear on read)"
+   },
+   "bits": [
+    {
+     "bits": "0",
+     "name": "DR",
+     "meaning": "data ready"
+    },
+    {
+     "bits": "1",
+     "name": "OE",
+     "meaning": "overrun"
+    },
+    {
+     "bits": "2",
+     "name": "PE",
+     "meaning": "parity error"
+    },
+    {
+     "bits": "3",
+     "name": "FE",
+     "meaning": "framing error"
+    },
+    {
+     "bits": "4",
+     "name": "BI",
+     "meaning": "break"
+    },
+    {
+     "bits": "5",
+     "name": "THRE",
+     "meaning": "transmit holding empty"
+    },
+    {
+     "bits": "6",
+     "name": "TEMT",
+     "meaning": "transmitter empty"
+    },
+    {
+     "bits": "7",
+     "name": "FIFOERR",
+     "meaning": "FIFO error"
+    }
+   ],
+   "tips": [
+    "Polled code: wait for bit 5 before writing $DE08 and bit 0 before reading it; check CTS in $DE0E bit 4 before sending."
+   ],
+   "related": [
+    {
+     "addr": "$DE08",
+     "why": "data"
+    },
+    {
+     "addr": "$DE0E",
+     "why": "MSR/CTS"
+    }
+   ],
+   "topics": [
+    "rs232-carts"
+   ],
+   "part_of": "DE02-DEFF"
+  },
+  {
+   "key": "DE0E",
+   "space": "c64",
+   "addr": "$DE0E",
+   "name": "I/O1: 16550 modem status / RR-Net TxLength",
+   "group": "io-expansion",
+   "alt_symbols": [
+    "MSR"
+   ],
+   "keywords": [
+    "16550",
+    "msr",
+    "cts",
+    "dsr",
+    "ri",
+    "dcd",
+    "rr-net",
+    "txlength"
+   ],
+   "summary": "16550 modem status register; on RR-Net, TxLength low byte (write only).",
+   "access": {
+    "read": "MSR (delta bits clear on read)",
+    "write": "RR-Net TxLength"
+   },
+   "bits": [
+    {
+     "bits": "0-3",
+     "name": "DELTA",
+     "meaning": "delta CTS/DSR/RI/DCD"
+    },
+    {
+     "bits": "4",
+     "name": "CTS",
+     "meaning": "clear to send (loopback: RTS)"
+    },
+    {
+     "bits": "5",
+     "name": "DSR",
+     "meaning": "loopback: DTR"
+    },
+    {
+     "bits": "6",
+     "name": "RI",
+     "meaning": "loopback: OUT1"
+    },
+    {
+     "bits": "7",
+     "name": "DCD",
+     "meaning": "loopback: OUT2"
+    }
+   ],
+   "tips": [
+    "Drivers test bit 4 (CTS) before sending."
+   ],
+   "usage": [
+    "RR-Net: $DE0E/$DE0F TxLength, write only, low byte first."
+   ],
+   "related": [
+    {
+     "addr": "$DE0C",
+     "why": "MCR"
+    },
+    {
+     "addr": "$DE0D",
+     "why": "LSR"
+    }
+   ],
+   "topics": [
+    "rs232-carts",
+    "rr-net"
+   ],
+   "part_of": "DE02-DEFF"
+  },
+  {
+   "key": "DE0F",
+   "space": "c64",
+   "addr": "$DE0F",
+   "name": "I/O1: 16550 scratch register / RR-Net TxLength high",
+   "group": "io-expansion",
+   "alt_symbols": [
+    "SCR"
+   ],
+   "keywords": [
+    "16550",
+    "scratch",
+    "uart detect",
+    "rr-net"
+   ],
+   "summary": "16550 scratch pad register with no UART function; usable to detect UART presence.",
+   "tips": [
+    "Detect: enable via $DE01 bit 0, write 0..255 here and compare read-back; mismatch means no UART."
+   ],
+   "usage": [
+    "RR-Net: high byte of TxLength ($DE0E/$DE0F)."
+   ],
+   "related": [
+    {
+     "addr": "$DE01",
+     "why": "enable bit"
+    },
+    {
+     "addr": "$DE0E",
+     "why": "pair"
+    }
+   ],
+   "topics": [
+    "rs232-carts"
+   ],
+   "part_of": "DE02-DEFF"
+  },
+  {
+   "key": "DE10",
+   "space": "c64",
+   "addr": "$DE10",
+   "name": "I/O1: floating-bus cartridge probe",
+   "group": "io-expansion",
+   "keywords": [
+    "cartridge detect",
+    "floating bus",
+    "open bus",
+    "probe"
+   ],
+   "summary": "Unused I/O1 location used to detect whether any cartridge drives the bus.",
+   "usage": [
+    "Read $DE10 once, re-read about 10 times with delays and compare; any change means open (floating) bus, no cart."
+   ],
+   "gotchas": [
+    {
+     "text": "A stable value that also survives write/read through $DE00-$DEFF suggests cartridge I/O (AR/FC III/RR). Fails against Trilogic Expert.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Repeated LDA $DE10 with compares = cartridge-presence check."
+   ],
+   "related": [
+    {
+     "addr": "$DE00-$DEFF",
+     "why": "I/O1 page"
+    }
+   ],
+   "topics": [
+    "cartridge-exrom-game"
+   ],
+   "part_of": "DE02-DEFF",
+   "snippets": [
+    "cartridge-exrom-game/detect-a-cartridge-by-reading-its-i-o1-register"
+   ]
+  },
+  {
+   "key": "DF00",
+   "space": "c64",
+   "addr": "$DF00",
+   "name": "REU status register",
+   "group": "io-expansion",
+   "subgroup": "reu",
+   "alt_symbols": [
+    "REU status"
+   ],
+   "keywords": [
+    "reu",
+    "rec",
+    "status",
+    "1764",
+    "size",
+    "fault",
+    "verify",
+    "interrupt pending",
+    "dma"
+   ],
+   "summary": "REC status register (read only) of the 1700/1764/1750 REU; also I/O2 start used by Super Games/WarpSpeed/Ross banking.",
+   "access": {
+    "read": "status; reading clears bits 7-5",
+    "write": "none on REC; banking writes on other carts"
+   },
+   "bits": [
+    {
+     "bits": "7",
+     "name": "IRQ",
+     "meaning": "interrupt pending"
+    },
+    {
+     "bits": "6",
+     "name": "EOB",
+     "meaning": "end of block"
+    },
+    {
+     "bits": "5",
+     "name": "FAULT",
+     "meaning": "verify error"
+    },
+    {
+     "bits": "4",
+     "name": "SIZE",
+     "meaning": "256K-chip jumper (set on 1764/1750)"
+    },
+    {
+     "bits": "0-3",
+     "name": "VER",
+     "meaning": "version (0)"
+    }
+   ],
+   "default": {
+    "power_on": "reads $10 after reset (size bit may be clear)"
+   },
+   "mirrors": "REC has 5 select lines but 11 registers: $DF00-$DF0A repeat every $20 up to $DFE0-$DFEA; unconnected ones read $FF",
+   "gotchas": [
+    {
+     "text": "Compare sets FAULT, and reading $DF00 clears it: read status after the compare, not before. Compare stops at the first difference.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Bit 4 only reflects a cut jumper; do not use it for size detection, probe memory instead.",
+     "when": [
+      "read",
+      "bit:4"
+     ]
+    },
+    {
+     "text": "Open I/O2 on a bare C64; reads often return the last VIC byte.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Other carts: Ross read of $DF00 switches off EXROM and GAME; WarpSpeed write disables ROM ($DE00 write re-enables).",
+     "when": [
+      "read",
+      "write"
+     ]
+    },
+    {
+     "text": "A second SID at $DF00 (/IO2) conflicts with REUs and other carts, which is why $DE00 is preferred for it.",
+     "when": []
+    },
+    {
+     "text": "RAMLink via CPU costs about 8 cycles/byte vs 1 for REU DMA; double-DMA reaches roughly half REU speed.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "Retro Replay REU-compatible map leaves $DF00 free for a 1764 REU."
+   ],
+   "re_signals": [
+    "LDA $DF00 after a $DF01 command = polling REU completion/fault.",
+    "STA $DF00 in cart code = bank/ROM switch, not REU."
+   ],
+   "related": [
+    {
+     "addr": "$DF00-$DF0A",
+     "why": "full REU register block"
+    },
+    {
+     "addr": "$DF01",
+     "why": "command"
+    },
+    {
+     "addr": "$DF09",
+     "why": "interrupt mask"
+    },
+    {
+     "addr": "$DF00-$DFFF",
+     "why": "I/O2 page"
+    }
+   ],
+   "topics": [
+    "reu",
+    "cartridge-exrom-game"
+   ],
+   "model_notes": [
+    "I/O2 tentatively assigned to a low-cost high-speed disk interface (open slot)."
+   ],
+   "usage": [
+    "6551 ACIA carts (SwiftLink, CommPort) can map at $DF00 by jumper/switch instead of $DE00, colliding with an REU; CommPort also picks NMI or IRQ.",
+    "RAMLink: REU registers stay visible beside it (command +1, C64 +2/3, REU +4/5/6, length +7/8); double-DMA code uses them to move pages via $DE00.",
+    "REUs: 1700 (128K), 1764 (256K), 1750 (512K), expandable; REU RAM is reached only by REC DMA, registers at $DF00-$DF0A."
+   ],
+   "chip_diff": [
+    "Bit 4 SIZE is clear on a 1700 and set on 1764/1750: usable to tell the model, not the true memory size."
+   ],
+   "part_of": "DF00-DF06"
+  },
+  {
+   "key": "DF00-DF06",
+   "space": "c64",
+   "addr": "$DF00",
+   "end": "$DF06",
+   "symbol": null,
+   "name": "I/O2 range start: REU status, cart switches, keyboard",
+   "group": "io",
+   "subgroup": "expansion",
+   "keywords": [
+    "i/o2",
+    "io2",
+    "reu status",
+    "rec 8726",
+    "super games bank",
+    "warpspeed",
+    "wersiboard",
+    "$df00",
+    "expansion port"
+   ],
+   "summary": "First bytes of the /IO2 window; meaning depends on the cartridge: REU status and registers, bank select for some carts, or keyboard matrix for music keyboards.",
+   "access": {
+    "read": "REU: status, clears b7-5; open bus otherwise",
+    "write": "cart specific"
+   },
+   "bits": [
+    {
+     "bits": "7",
+     "name": "INT",
+     "meaning": "REU interrupt pending (read)"
+    },
+    {
+     "bits": "6",
+     "name": "EOB",
+     "meaning": "end of block"
+    },
+    {
+     "bits": "5",
+     "name": "FAULT",
+     "meaning": "verify fault"
+    },
+    {
+     "bits": "4",
+     "name": "SIZE",
+     "meaning": "size jumper"
+    },
+    {
+     "bits": "3-0",
+     "name": "VER",
+     "meaning": "version (0)"
+    }
+   ],
+   "visible_when": "cartridge asserts /IO2 ($DF00-$DFFF), reads and writes alike when I/O is mapped",
+   "usage": [
+    "REU (REC 8726, 1700/1764/1750): $DF00 status (read only), $DF01 command, $DF02/3 C64 address, $DF04/5 REU address, $DF06 REU bank (bits 2-0, reset $F8), up to $DF0A. Reading $DF00 clears b7-5.",
+    "Super Games: write selects one of four 16K banks at $8000-$BFFF ($00-$03; $09 seen for bank 1); bit 2 = ROM only at $8000-$9FFF; bits 2+3 = cart off.",
+    "WarpSpeed: write to IO2 ($DF00) disables the 16K ROM, write to IO1 ($DE00) re-enables; $9E00-$9FFF mirrored in $DE00-$DFFF.",
+    "Ross: read of $DF00 switches off EXROM and GAME (read of $DE00 selects bank 1).",
+    "Wersiboard Music 64 keyboard cart: 49 keys ((6*8)+1) at $DF00-$DF06, one bit per key; $DF06 only bit 0.",
+    "RR: $DF00-$DFFF shows the last page of the selected 8K bank (RAM bank 0 without AllowBank); left free for a 1764 REU in the REU-compatible map.",
+    "FB-SSID stereo SID: IO2 jumper (JP1 pins 2-3) puts the DIP-selected base at $DF00-$DFE0 in $20 steps.",
+    "6551 ACIA carts (SwiftLink, CommPort) can sit at $DF00 instead of $DE00 by jumper/switch, colliding with an REU; CommPort also picks NMI or IRQ.",
+    "REUs: 1700 (128K), 1764 (256K), 1750 (512K), expandable to several MB; REU RAM is not CPU-addressable, the REC DMAs it to C64 RAM.",
+    "RAMLink coexists with the REU registers here (command +1, C64 addr +2/3, REU addr +4/5/6, length +7/8); double-DMA code drives both."
+   ],
+   "gotchas": [
+    {
+     "text": "REU compare sets FAULT; reading $DF00 clears it, so read status before comparing to get a valid result. Compare stops at the first difference.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "REU command executes on the $DF01 write: set all address/length registers first.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "If REU interrupts are used, read status at least once between transfers; mostly pointless since the CPU is halted during DMA.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "On a bare C64 I/O2 is open: reads usually return the last byte the VIC fetched, not random data.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "/IO1 and /IO2 trigger on reads and writes; ROML/ROMH trigger on reads only.",
+     "when": []
+    },
+    {
+     "text": "A second SID at $DF00 (/IO2) conflicts with REUs and other carts, which is why $DE00 is preferred for it.",
+     "when": []
+    },
+    {
+     "text": "With command bit 4 clear, any write to $FF00 fires the pending DMA; code reads $FF00 and writes it back so RAM is unchanged.",
+     "when": [
+      "bit:4"
+     ]
+    },
+    {
+     "text": "Detect an REU by writing 1,2,3,4 to $DF02-$DF05 and reading back: absent hardware does not retain them, but other carts there can fake a match.",
+     "when": [
+      "read",
+      "write"
+     ]
+    },
+    {
+     "text": "SIZE bit (status bit 4) only says at least 2 banks (1700) or 4 (1764/1750); probe banks by write/verify for true size.",
+     "when": [
+      "read",
+      "bit:4"
+     ]
+    },
+    {
+     "text": "Transfer past the end wraps: C64 base+length over $FFFF wraps to $0000; REU base+length over 512K wraps to REU address 0.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Single-byte REU access via $0200 buffer with $FC/$FD commands (autoload set) needs manual INC $DF04 to step.",
+    "REU 18-bit trick: 4-byte records, 16-bit index shifted left 2 gives REU address; bank = high bits + 4 in $DF06.",
+    "Clear $DF0A (LDA #0) before a simple transfer so both addresses count up."
+   ],
+   "re_signals": [
+    "Reads of $DF00 with a following BPL/AND #$40 are REU DMA status polls.",
+    "Writes to $DF00 with small values near cart init are bank/ROM switches for Super Games-type carts."
+   ],
+   "related": [
+    {
+     "addr": "$DF02-$DF03",
+     "why": "REU C64 base address"
+    },
+    {
+     "addr": "$DF01",
+     "why": "REU command"
+    },
+    {
+     "addr": "$DF04-$DF06",
+     "why": "REU address and bank"
+    },
+    {
+     "addr": "$DF09",
+     "why": "REU interrupt mask"
+    },
+    {
+     "addr": "$DE00-$DEFF",
+     "why": "IO1 window"
+    },
+    {
+     "addr": "$FF00",
+     "why": "write triggers deferred REU transfer when command bit 4 clear"
+    },
+    {
+     "addr": "$DF0A",
+     "why": "REU address control; clear before a simple transfer"
+    }
+   ],
+   "topics": [
+    "reu",
+    "cartridge-exrom-game",
+    "decrunching"
+   ],
+   "scene": [
+    "Fixed REU address fills C64 RAM with one byte; fixed C64 address on an I/O port streams data faster than CPU loops; fixed-REU compare finds equal-byte run ends.",
+    "Stash then fetch is about 5x faster than a CPU memmove (GEOS does this)."
+   ],
+   "chip_diff": [
+    "Status bit 4 is clear on a 1700 and set on 1764/1750; usable to tell the models apart, not to size memory."
+   ],
+   "timing": [
+    {
+     "text": "A transfer finishes inside the CPU store to $DF01 (or $FF00); the CPU is halted, so no end-of-block polling or interrupt is needed.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "members": [
+    "DF00",
+    "DF01",
+    "DF02-DF03",
+    "DF04-DF06"
+   ],
+   "part_of": "DF00-DF0A",
+   "card": "I/O2 window start ($DF00-$DF06): meaning depends on the cartridge; REU status and transfer registers, bank select on some carts, or a keyboard matrix on music keyboards."
+  },
+  {
+   "key": "DF00-DF0A",
+   "space": "c64",
+   "addr": "$DF00",
+   "end": "$DF0A",
+   "name": "REU (REC) registers",
+   "group": "io-expansion",
+   "subgroup": "reu",
+   "keywords": [
+    "reu",
+    "1700",
+    "1764",
+    "1750",
+    "rec 8726",
+    "dma",
+    "stash",
+    "fetch"
+   ],
+   "summary": "REC 8726 registers of the 1700/1764/1750 REU in I/O2.",
+   "usage": [
+    "$DF00 status (R), $DF01 command, $DF02-03 C64 address, $DF04-06 REU address, $DF07-08 length, $DF09 interrupt mask, $DF0A address control."
+   ],
+   "gotchas": [
+    {
+     "text": "Registers are mirrored across the whole $DF00-$DFFF IO2 area (every $20, $DFE0-$DFEA); decoders must be careful.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$DF00",
+     "why": "status"
+    },
+    {
+     "addr": "$DF00-$DFFF",
+     "why": "I/O2 page"
+    }
+   ],
+   "topics": [
+    "reu"
+   ],
+   "members": [
+    "DF00-DF06",
+    "DF07-DF08",
+    "DF09",
+    "DF0A"
+   ],
+   "part_of": "DF00-DFFF"
+  },
+  {
+   "key": "DF00-DFFF",
+   "space": "c64",
+   "addr": "$DF00",
+   "end": "$DFFF",
+   "name": "I/O2 expansion area",
+   "group": "io-expansion",
+   "keywords": [
+    "io2",
+    "cartridge io",
+    "reu",
+    "easyflash ram",
+    "super games",
+    "warpspeed",
+    "open bus"
+   ],
+   "summary": "/IO2 page on expansion port pin 10; unused on a stock C64, used by cartridges.",
+   "usage": [
+    "Super Games: write $DF00 selects 16K bank at $8000-$BFFF ($00-$03; $09 also seen for bank 1).",
+    "WarpSpeed: write to IO2 (typically $DF00) disables ROM at $8000-$BFFF; IO1 write re-enables.",
+    "EasyFlash has 256 bytes RAM here in every mode, even with cart ROM off ($DE02=$04).",
+    "REU registers occupy $DF00-$DF0A, mirrored through the page.",
+    "Retro Replay shows last page of selected 8K bank here.",
+    "6551 ACIA carts (SwiftLink, CommPort) can sit at $DF00 instead of $DE00 by jumper/switch, colliding with an REU; CommPort also picks NMI or IRQ."
+   ],
+   "bits": [
+    {
+     "bits": "2",
+     "name": "Super Games ROM",
+     "meaning": "set = ROM only at $8000-$9FFF"
+    },
+    {
+     "bits": "2+3",
+     "name": "Super Games off",
+     "meaning": "both set = cartridge off"
+    }
+   ],
+   "gotchas": [
+    {
+     "text": "Open on a bare machine: reads often return the last byte fetched by the VIC.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "/IO2 triggers on both reads and writes; ROML/ROMH trigger on reads only.",
+     "when": []
+    },
+    {
+     "text": "The source heading 'CIA #2 images' for this range is a copy error.",
+     "when": []
+    },
+    {
+     "text": "A second SID at $DF00 (/IO2) conflicts with REUs and other carts, which is why $DE00 is preferred for it.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$DF00-$DF0A",
+     "why": "REU registers"
+    },
+    {
+     "addr": "$DE00-$DEFF",
+     "why": "I/O1"
+    }
+   ],
+   "topics": [
+    "cartridge-exrom-game",
+    "reu"
+   ],
+   "members": [
+    "DF00-DF0A",
+    "DF7E",
+    "DF7F",
+    "DFA0",
+    "DFA1",
+    "DFC0",
+    "DFC1",
+    "DFC2",
+    "DFC3",
+    "DFFE",
+    "DFFF"
+   ],
+   "part_of": "DE00-DFFF"
+  },
+  {
+   "key": "DF01",
+   "space": "c64",
+   "addr": "$DF01",
+   "symbol": "REUCMD",
+   "name": "REU command register",
+   "group": "reu",
+   "subgroup": "control",
+   "keywords": [
+    "reu",
+    "rec",
+    "ram expansion",
+    "1700",
+    "1764",
+    "1750",
+    "stash",
+    "fetch",
+    "swap",
+    "verify",
+    "autoload",
+    "ff00",
+    "dma",
+    "57089"
+   ],
+   "summary": "REC command register: writing it with bit 7 set starts a DMA transfer between C64 RAM and REU RAM.",
+   "access": {
+    "read": "Returns last command; $10 after RESET",
+    "write": "Bit 7 set executes (or arms, if bit 4 clear) the transfer using the already-set address/length registers"
+   },
+   "bits": [
+    {
+     "bits": "7",
+     "name": "EXECUTE",
+     "meaning": "1 = run transfer per this command; 0 = just load register (e.g. $20 preset)"
+    },
+    {
+     "bits": "6",
+     "name": "reserved",
+     "meaning": "unused"
+    },
+    {
+     "bits": "5",
+     "name": "AUTOLOAD",
+     "meaning": "1 = after transfer, reload addresses, bank and length from last-written values"
+    },
+    {
+     "bits": "4",
+     "name": "FF00",
+     "meaning": "1 = start immediately on write; 0 = wait for a write to $FF00 (option clears after use)",
+     "values": {
+      "1": "immediate",
+      "0": "wait for $FF00 write"
+     }
+    },
+    {
+     "bits": "1-0",
+     "name": "TYPE",
+     "meaning": "transfer type",
+     "values": {
+      "0": "C64->REU (stash)",
+      "1": "REU->C64 (fetch)",
+      "2": "swap",
+      "3": "compare/verify"
+     }
+    }
+   ],
+   "values": [
+    {
+     "value": "$90",
+     "meaning": "stash C64->REU, immediate, no autoload",
+     "bytes": [
+      "$90"
+     ]
+    },
+    {
+     "value": "$91",
+     "meaning": "fetch REU->C64, immediate, no autoload",
+     "bytes": [
+      "$91"
+     ]
+    },
+    {
+     "value": "$B0",
+     "meaning": "stash with autoload (repeat same transfer)",
+     "bytes": [
+      "$B0"
+     ]
+    },
+    {
+     "value": "$B1",
+     "meaning": "fetch with autoload",
+     "bytes": [
+      "$B1"
+     ]
+    },
+    {
+     "value": "$20",
+     "meaning": "autoload preset, no execute",
+     "bytes": [
+      "$20"
+     ]
+    },
+    {
+     "value": "$FC",
+     "meaning": "stash, autoload, immediate (bit 4 set; bits 6,3,2 ignored), used by an LZW cruncher for single-byte access",
+     "bytes": [
+      "$FC"
+     ]
+    },
+    {
+     "value": "$FD",
+     "meaning": "fetch counterpart of $FC",
+     "bytes": [
+      "$FD"
+     ]
+    },
+    {
+     "value": "$80",
+     "meaning": "stash C64->REU, delayed until a write to $FF00",
+     "bytes": [
+      "$80"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "$10 after RESET (bit 4 set: immediate start)"
+   },
+   "usage": [
+    "Set $DF02-$DF08 (C64 addr, REU addr+bank, length) first, then write $DF01 last; the write fires the DMA.",
+    "Single-byte REU access: C64 base in a buffer (e.g. $0200), length 1, command $FC/$FD per cruncher.",
+    "Command $90 also used with a fixed C64 side to record $D41B once per cycle into REU memory.",
+    "Screen save pattern: preset $20 via a 10-byte table copy to $DF01+X, then $B0/$B1 with REU address = index*$400.",
+    "Repeated transfers need only LDA #cmd / STA $DF01 (6 cycles) when the address registers still hold the right values.",
+    "Skipping direction/length setup (left from last transfer) cuts REU setup to about 30 cycles; full setup with length and control about 60.",
+    "Swap type (10) can emulate bank switching: RAMDOS keeps only 256 bytes resident and swaps its 8K driver in."
+   ],
+   "gotchas": [
+    {
+     "text": "Table-copy loops into $DF01.. must run backwards (X down) so $DF01 is written last, else transfer fires early.",
+     "when": [
+      "indexed"
+     ]
+    },
+    {
+     "text": "AUTOLOAD reloads from the last values written, not the readable running counters; with verify+autoload the failing address is lost.",
+     "when": [
+      "bit:5"
+     ]
+    },
+    {
+     "text": "Without autoload both addresses end past the range and length reads 1 (not 0; length 0 means 64KB). Verify error halts one past the mismatch.",
+     "when": [
+      "bit:5"
+     ]
+    },
+    {
+     "text": "Compare sets FAULT in $DF00 and stops at the first difference; read $DF00 before comparing to clear stale status.",
+     "when": []
+    },
+    {
+     "text": "The REC leaves the bus during DMA, so DMA-reading REU registers returns open-bus data.",
+     "when": []
+    },
+    {
+     "text": "C128 2MHz mode is unsafe with REU transfers: CPU may fetch a wrong opcode right after.",
+     "when": []
+    },
+    {
+     "text": "Command $FC/$FD have autoload set, so EXT address reverts after each transfer; INC $DF04 manually to step to next byte.",
+     "when": [
+      "value:$FC",
+      "value:$FD"
+     ]
+    },
+    {
+     "text": "Interrupt mask ($DF09) is unnecessary in practice: DMA completes before the next CPU instruction, so no end-of-block wait or IRQ is needed.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "To DMA from RAM under I/O/char ROM: store with bit 4 clear, SEI, bank out I/O via $01, then LDA/STA $FF00 triggers; restore $01 with ORA #$37.",
+    "Autoload with $B0/$B1 repeats an identical transfer without rewriting registers.",
+    "Changing only the length low byte ($DF07, 6 cycles) resizes the next copy: about 12 cycles to start a resized transfer.",
+    "Clear $DF0A (LDA #0) before a simple transfer so both addresses count up."
+   ],
+   "scene": [
+    "FF00 trick: with bit 4 clear, INC $FF00 (RMW) triggers DMA on first write; the second write never completes, so $FF00 is unchanged.",
+    "GEOS copies RAM areas via stash then fetch, about 5x faster than a CPU copy; fixed REU address fills memory with a byte; fixed C64 address streams bytes to an I/O port.",
+    "Idea: REU digi plus video: one 4-bit sample every odd raster line (about 7.7 kHz) from a 2-byte buffer refilled by DMA on badlines; zero-page playback costs 6 cycles.",
+    "Idea: REU DMA swaps IFLI screen data; one frame needs 8 screen, 1 colour and 2 bitmap transfers.",
+    "Fixed REU compare finds the end of an equal-byte run (compression)."
+   ],
+   "timing": [
+    {
+     "text": "About 1 byte/cycle (~1MB/s) with screen/sprites off, slower with badlines/sprite DMA; also at C128 2MHz.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Compare 1 cycle/byte, swap 2 cycles/byte; starts the cycle after the write to $DF01 or $FF00, pauses while BA low.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "CPU is halted during DMA, so no polling or interrupt needed for completion.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "STA $DF01 with $90/$91/$B0/$B1 after loading $DF02-$DF08 = REU stash/fetch; look for REU detection (signature write/verify per bank).",
+    "Store of $20 into $DF01 = autoload preset; command with bit 4 clear followed by $FF00 write = deferred DMA."
+   ],
+   "related": [
+    {
+     "addr": "$DF00",
+     "why": "status register; reading clears bits 7-5"
+    },
+    {
+     "addr": "$DF02",
+     "why": "C64 address, first register to set"
+    },
+    {
+     "addr": "$DF07",
+     "why": "transfer length"
+    },
+    {
+     "addr": "$FF00",
+     "why": "write triggers pending transfer when bit 4 clear"
+    },
+    {
+     "addr": "$DF09",
+     "why": "interrupt mask"
+    },
+    {
+     "addr": "$DF0A",
+     "why": "address control (fixed addresses)"
+    }
+   ],
+   "topics": [
+    "reu",
+    "banking-01"
+   ],
+   "model_notes": [
+    "Bit 4 on a C128 documented as waiting for memory-config change is a source misreading; trigger is a write to $FF00.",
+    "$FC/$FD are $90/$91 with bit 5 set plus bits 6,3,2 set (reserved/ignored)."
+   ],
+   "part_of": "DF00-DF06",
+   "snippets": [
+    "reu/copy-a-preset-block-into-the-rec-registers",
+    "reu/detect-reu-size-by-writing-and-verifying-bank-signatures",
+    "reu/record-the-sid-noise-oscillator-output-with-an-reu-transfer",
+    "reu/reu-single-byte-read-and-write-helpers",
+    "reu/set-up-a-c64-to-reu-transfer-with-immediate-execution",
+    "reu/start-an-reu-dma-with-vic-register-d030-saved-around-it",
+    "reu/trigger-a-delayed-reu-dma-over-all-of-ram"
+   ]
+  },
+  {
+   "key": "DF02",
+   "space": "c64",
+   "addr": "$DF02",
+   "name": "REU C64 base address low",
+   "group": "io-expansion",
+   "subgroup": "reu",
+   "keywords": [
+    "reu",
+    "c64 address",
+    "detect reu",
+    "stash"
+   ],
+   "summary": "REC C64 start address LSB; $DF03 is MSB.",
+   "default": {
+    "power_on": "$0000"
+   },
+   "gotchas": [
+    {
+     "text": "Address overflow is not detected; it wraps $FFFF to $0000.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "The $DF01 write starts the command: set address/length registers first; table copy loops must run backwards so $DF01 is written last.",
+     "when": [
+      "indexed"
+     ]
+    },
+    {
+     "text": "AUTOLOAD reloads address, bank and length from the last written values, not the counted-up ones; on verify the failing address is lost.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "REU address wraps to 0 when REU base+length passes 512K; the C64 address wraps $FFFF to $0000.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Detect an REU by writing 1,2,3,4 to $DF02-$DF05 and reading back: absent hardware does not retain them, but other carts there can fake a match.",
+     "when": [
+      "read",
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "REU detect: write 1,2,3.. to $DF02-$DF08 and read back; but other modules may respond too. SIZE bit only proves 2 (1700) or 4 (1764/1750) banks.",
+    "Clear $DF0A (LDA #0) before a simple transfer so both addresses count up."
+   ],
+   "usage": [
+    "Typical stash: set $DF02-$DF08, then command $90 stashes $0400-$07FF to REU bank 0."
+   ],
+   "re_signals": [
+    "Stores to $DF02-$DF08 followed by a $DF01 command = REU DMA."
+   ],
+   "related": [
+    {
+     "addr": "$DF03",
+     "why": "high byte"
+    },
+    {
+     "addr": "$DF01",
+     "why": "command/autoload"
+    },
+    {
+     "addr": "$DF02-$DF03",
+     "why": "range record"
+    }
+   ],
+   "topics": [
+    "reu"
+   ],
+   "part_of": "DF02-DF03",
+   "snippets": [
+    "reu/detect-reu-size-by-writing-and-verifying-bank-signatures",
+    "reu/record-the-sid-noise-oscillator-output-with-an-reu-transfer",
+    "reu/set-up-a-c64-to-reu-transfer-with-immediate-execution",
+    "reu/start-an-reu-dma-with-vic-register-d030-saved-around-it"
+   ]
+  },
+  {
+   "key": "DF02-DF03",
+   "space": "c64",
+   "addr": "$DF02",
+   "end": "$DF03",
+   "symbol": null,
+   "name": "REU C64 base address",
+   "group": "io",
+   "subgroup": "reu",
+   "keywords": [
+    "reu",
+    "rec 8726",
+    "c64 base address",
+    "dma",
+    "1700",
+    "1764",
+    "1750",
+    "autoload"
+   ],
+   "summary": "REC 8726 C64-side start address, low ($DF02) and high ($DF03); counts up during DMA unless AUTOLOAD is set.",
+   "access": {
+    "read": "running counter (last accessed+1 after DMA)",
+    "write": "sets reload value"
+   },
+   "default": {
+    "power_on": "$0000"
+   },
+   "usage": [
+    "Counter ends at last accessed address+1 after DMA unless autoload ($DF01 bit 5) set; with autoload the transfer reloads from the last values written, not the counted-up ones.",
+    "Screen slot idiom: slot n -> REU address n*$400 with C64 address fixed to $0400 via autoload."
+   ],
+   "gotchas": [
+    {
+     "text": "Address overflow is not detected; it wraps $FFFF to $0000.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "The command in $DF01 executes on write, so set address and length registers first; table copy loops must run backwards so $DF01 is written last.",
+     "when": [
+      "indexed"
+     ]
+    },
+    {
+     "text": "Detection by writing 1,2,3.. to $DF02-$DF08 and reading back also matches other modules; SIZE bit only proves 2 (1700) or 4 (1764/1750) banks.",
+     "when": [
+      "read",
+      "write"
+     ]
+    },
+    {
+     "text": "REU address also wraps: REU base+length past 512K wraps to REU address 0, as C64 base+length past $FFFF wraps to $0000.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Detect an REU by writing 1,2,3,4 to $DF02-$DF05 and reading back: absent hardware does not retain them, but other carts there can fake a match.",
+     "when": [
+      "read",
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Writes of $0400 (or other C64 address) to $DF02/$DF03 followed by $DF01 command ($90 stash, $91 fetch) are REU transfers."
+   ],
+   "related": [
+    {
+     "addr": "$DF00-$DF0A",
+     "why": "REC register block"
+    },
+    {
+     "addr": "$DF01",
+     "why": "command register, triggers the transfer"
+    },
+    {
+     "addr": "$DF04",
+     "why": "REU address low"
+    },
+    {
+     "addr": "$DF07",
+     "why": "transfer length"
+    }
+   ],
+   "topics": [
+    "reu"
+   ],
+   "tips": [
+    "Clear $DF0A (LDA #0) before a simple transfer so both addresses count up."
+   ],
+   "scene": [
+    "Fixed C64 address on an I/O port streams data out faster than CPU loops; fixed REU address fills C64 RAM with one byte."
+   ],
+   "members": [
+    "DF02"
+   ],
+   "part_of": "DF00-DF06",
+   "snippets": [
+    "reu/detect-reu-size-by-writing-and-verifying-bank-signatures",
+    "reu/record-the-sid-noise-oscillator-output-with-an-reu-transfer",
+    "reu/start-an-reu-dma-with-vic-register-d030-saved-around-it"
+   ]
+  },
+  {
+   "key": "DF04",
+   "space": "c64",
+   "addr": "$DF04",
+   "name": "REU address low",
+   "group": "io-expansion",
+   "subgroup": "reu",
+   "keywords": [
+    "reu",
+    "reu address",
+    "bank",
+    "autoload",
+    "carry"
+   ],
+   "summary": "REU start address: $DF04 LSB, $DF05 middle, $DF06 bank bits 2-0.",
+   "default": {
+    "power_on": "$DF06 = $F8 (high bits unused)"
+   },
+   "gotchas": [
+    {
+     "text": "Carry across a 64K boundary increments the bank.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Command $FC/$FD has autoload set so addresses revert after each transfer; code must INC $DF04 manually to step through bytes.",
+     "when": [
+      "rmw"
+     ]
+    },
+    {
+     "text": "REU address wraps to 0 when REU base+length passes 512K.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "SIZE bit only proves 2 (1700) or 4 (1764/1750) banks; find the real size by writing and verifying bytes per bank.",
+     "when": [
+      "read",
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "INC $DF04 between $FC/$FD commands = byte-at-a-time REU read."
+   ],
+   "related": [
+    {
+     "addr": "$DF04-$DF06",
+     "why": "full REU address"
+    },
+    {
+     "addr": "$DF01",
+     "why": "command and autoload"
+    }
+   ],
+   "topics": [
+    "reu"
+   ],
+   "part_of": "DF04-DF06",
+   "snippets": [
+    "reu/detect-reu-size-by-writing-and-verifying-bank-signatures",
+    "reu/record-the-sid-noise-oscillator-output-with-an-reu-transfer",
+    "reu/reu-single-byte-read-and-write-helpers",
+    "reu/set-up-a-c64-to-reu-transfer-with-immediate-execution",
+    "reu/start-an-reu-dma-with-vic-register-d030-saved-around-it"
+   ]
+  },
+  {
+   "key": "DF04-DF06",
+   "space": "c64",
+   "addr": "$DF04",
+   "end": "$DF06",
+   "name": "REU external (REU-side) start address",
+   "group": "reu",
+   "subgroup": "address",
+   "keywords": [
+    "reu",
+    "ram expansion",
+    "1700",
+    "1764",
+    "1750",
+    "reu address",
+    "bank",
+    "rec",
+    "external address"
+   ],
+   "summary": "REU-side transfer start address: $DF04 low, $DF05 middle, $DF06 bank (high bits).",
+   "access": {
+    "read": "Counts up during a transfer unless the REU address is fixed; without autoload it ends one past the range.",
+    "write": "Sets the REU start address of the next transfer."
+   },
+   "bits": [
+    {
+     "bits": "$DF06 0-2",
+     "name": "BANK",
+     "meaning": "REU bank (64 KB each) for 512 KB; larger REUs use more bits"
+    },
+    {
+     "bits": "$DF06 3-7",
+     "name": "unused",
+     "meaning": "read back as set on a 512 KB REU"
+    }
+   ],
+   "default": {
+    "power_on": "$DF06 reads $F8 (unused high bits set)"
+   },
+   "usage": [
+    "Carry from $DF05 across a 64 KB boundary increments the bank.",
+    "Record-index idiom: slot n becomes REU address n*$400 by ASL twice into $DF05/$DF06 (screen slots, C64 side fixed by autoload at $0400).",
+    "Aligned 4-byte records: 16-bit index shifted left 2 is the 18-bit REU address; bank = high bits + 4 when banks 0-3 are used for other tables."
+   ],
+   "gotchas": [
+    {
+     "text": "With autoload set (e.g. command $FC/$FD), $DF04-$DF06 revert after each transfer; code must INC $DF04 itself to reach the next byte.",
+     "when": [
+      "rmw"
+     ]
+    },
+    {
+     "text": "Registers only visible with I/O mapped; code that switches $01 to all-RAM to read C64 data must switch back before touching them.",
+     "when": [
+      "read",
+      "write"
+     ]
+    },
+    {
+     "text": "On cartridges that are not an REU, $DF00-$DF06 can instead be a Wersiboard Music 64 keyboard (one bit per key, $DF06 only bit 0).",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "REU address wraps to 0 when REU base+length passes 512K; C64 base+length past $FFFF wraps to $0000.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Detect an REU by writing 1,2,3,4 to $DF02-$DF05 and reading back: absent hardware does not retain them, but other carts there can fake a match. SIZE bit only proves 2 or 4 banks, so probe banks.",
+     "when": [
+      "read",
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Writes of three consecutive bytes to $DF04-$DF06 followed by $DF07/$DF08 and a command in $DF01: REU transfer setup.",
+    "ASL/ROL pair feeding $DF05/$DF06: indexed slot or record in REU memory.",
+    "Loop storing a bank number to $DF06 and fetching back: REU capacity detection."
+   ],
+   "related": [
+    {
+     "addr": "$DF01",
+     "why": "command register; autoload behaviour"
+    },
+    {
+     "addr": "$DF02-$DF03",
+     "why": "C64-side base address"
+    },
+    {
+     "addr": "$DF07-$DF08",
+     "why": "transfer length"
+    },
+    {
+     "addr": "$0001",
+     "why": "I/O must be visible"
+    }
+   ],
+   "topics": [
+    "reu",
+    "decrunching",
+    "banking-01"
+   ],
+   "model_notes": [
+    "REU registers are only visible with I/O enabled; switching $01 to all-RAM (e.g. $30) hides them (extractor knowledge)."
+   ],
+   "tips": [
+    "Clear $DF0A (LDA #0) before a simple transfer so both addresses count up."
+   ],
+   "members": [
+    "DF04",
+    "DF05",
+    "DF06"
+   ],
+   "part_of": "DF00-DF06"
+  },
+  {
+   "key": "DF05",
+   "space": "c64",
+   "addr": "$DF05",
+   "name": "REU address, middle byte",
+   "group": "io",
+   "subgroup": "reu",
+   "keywords": [
+    "reu",
+    "1700",
+    "1764",
+    "1750",
+    "dma",
+    "start address",
+    "ram expansion"
+   ],
+   "summary": "REC REU start address bits 8-15 (middle byte); DF04 is low, DF06 bank.",
+   "usage": [
+    "Screen slot idiom: slot n -> REU address n*$400 via ASL twice into $DF05/$DF06; C64 side fixed at $0400 by autoload preset."
+   ],
+   "tips": [
+    "Records aligned to 4 bytes: 16-bit index shifted left 2 gives the REU address; bank (DF06) = high bits, +4 in the decrunch example."
+   ],
+   "gotchas": [
+    {
+     "text": "A carry past the 64 KB boundary increments the bank in $DF06 (counted-up address).",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$DF04",
+     "why": "low byte"
+    },
+    {
+     "addr": "$DF06",
+     "why": "bank"
+    }
+   ],
+   "topics": [
+    "reu"
+   ],
+   "part_of": "DF04-DF06",
+   "snippets": [
+    "reu/detect-reu-size-by-writing-and-verifying-bank-signatures",
+    "reu/record-the-sid-noise-oscillator-output-with-an-reu-transfer",
+    "reu/reu-single-byte-read-and-write-helpers",
+    "reu/start-an-reu-dma-with-vic-register-d030-saved-around-it"
+   ]
+  },
+  {
+   "key": "DF06",
+   "space": "c64",
+   "addr": "$DF06",
+   "name": "REU address, bank",
+   "group": "io",
+   "subgroup": "reu",
+   "keywords": [
+    "reu bank",
+    "16mb",
+    "reu detect",
+    "capacity",
+    "512 kb"
+   ],
+   "summary": "REC REU start address bank bits (16+), high part of the 24-bit REU address.",
+   "bits": [
+    {
+     "bits": "0-2",
+     "name": "BANK",
+     "meaning": "64 KB bank (max 512 KB on stock REC)"
+    },
+    {
+     "bits": "3-7",
+     "name": "unused",
+     "meaning": "read as 1 on stock hardware; clones/latches use them for up to 16 MB"
+    }
+   ],
+   "default": {
+    "power_on": "$F8"
+   },
+   "gotchas": [
+    {
+     "text": "Capacity probe: stash signatures to banks 255..0 descending, verify ascending; undersized REU aliases banks to bank 0, so mismatch ends the count; 256 gives carry set.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "usage": [
+    "Decrunch example keeps per-pair start/end pointers and chain records in banks 0-7 of the REU."
+   ],
+   "scene": [
+    "Same address range $DF00-$DF06 doubles as the 49-key Wersiboard Music 64 keyboard cartridge ($DF06 uses only bit 0)."
+   ],
+   "related": [
+    {
+     "addr": "$DF05",
+     "why": "middle byte"
+    },
+    {
+     "addr": "$DF04",
+     "why": "low byte"
+    }
+   ],
+   "topics": [
+    "reu"
+   ],
+   "part_of": "DF04-DF06",
+   "snippets": [
+    "reu/detect-reu-size-by-writing-and-verifying-bank-signatures",
+    "reu/record-the-sid-noise-oscillator-output-with-an-reu-transfer",
+    "reu/reu-single-byte-read-and-write-helpers",
+    "reu/start-an-reu-dma-with-vic-register-d030-saved-around-it"
+   ]
+  },
+  {
+   "key": "DF07",
+   "space": "c64",
+   "addr": "$DF07",
+   "name": "REU transfer length, low byte",
+   "group": "io",
+   "subgroup": "reu",
+   "keywords": [
+    "reu length lsb",
+    "autoload",
+    "verify"
+   ],
+   "summary": "LSB of REU transfer length; $DF08 is MSB.",
+   "values": [
+    {
+     "value": "$0000",
+     "meaning": "64 KB transfer"
+    }
+   ],
+   "default": {
+    "power_on": "$FFFF (16-bit)"
+   },
+   "gotchas": [
+    {
+     "text": "Autoload reloads address, bank and length from the last values written, not the counted-up ones; on verify with autoload the failing address is lost.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Without autoload, afterwards both addresses point past the range and length reads 1; test for 1, not 0 (0 = 64 KB). Verify error stops one past mismatch.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Length plus C64 base past $FFFF wraps to C64 address 0; length plus REU base past 512K wraps to REU address 0.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$DF08",
+     "why": "MSB"
+    },
+    {
+     "addr": "$DF07-$DF08",
+     "why": "length semantics"
+    }
+   ],
+   "topics": [
+    "reu"
+   ],
+   "usage": [
+    "Rewriting this low byte alone (6 cycles) changes block size between repeated transfers: about 12 cycles to start a resized copy."
+   ],
+   "part_of": "DF07-DF08",
+   "snippets": [
+    "reu/detect-reu-size-by-writing-and-verifying-bank-signatures",
+    "reu/record-the-sid-noise-oscillator-output-with-an-reu-transfer",
+    "reu/set-up-a-c64-to-reu-transfer-with-immediate-execution",
+    "reu/start-an-reu-dma-with-vic-register-d030-saved-around-it"
+   ]
+  },
+  {
+   "key": "DF07-DF08",
+   "space": "c64",
+   "addr": "$DF07",
+   "end": "$DF08",
+   "name": "REU transfer length",
+   "group": "reu",
+   "subgroup": "length",
+   "keywords": [
+    "reu",
+    "transfer length",
+    "ram expansion",
+    "64kb",
+    "length register"
+   ],
+   "summary": "16-bit REU transfer length: $DF07 low, $DF08 high; $0000 means 64 KB.",
+   "access": {
+    "read": "Counts down during the transfer; reads 1 after a non-autoload transfer completes.",
+    "write": "Sets the number of bytes to move."
+   },
+   "values": [
+    {
+     "value": "$0000",
+     "meaning": "64 KB (full bank-sized transfer)"
+    }
+   ],
+   "default": {
+    "power_on": "$FFFF"
+   },
+   "usage": [
+    "C64 address wraps $FFFF to $0000 during long transfers; REU address wraps at REU capacity."
+   ],
+   "gotchas": [
+    {
+     "text": "Without autoload, after a transfer both addresses point past the range and length reads 1, not 0 (0 would mean 64 KB); test for 1.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "With autoload, address, bank and length reload from the last values written, not the counted-up ones; on verify the failing address is lost.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Verify error halts with the addresses one past the mismatching byte.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Length plus C64 base past $FFFF wraps to C64 address 0; length plus REU base past 512K wraps to REU address 0.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Writing the same two-byte constant to $DF07/$DF08 before a command: sized stash/fetch; LDA #0 to both: full 64 KB move."
+   ],
+   "related": [
+    {
+     "addr": "$DF01",
+     "why": "command and autoload bit"
+    },
+    {
+     "addr": "$DF02-$DF03",
+     "why": "C64 base address"
+    },
+    {
+     "addr": "$DF04-$DF06",
+     "why": "REU address"
+    }
+   ],
+   "topics": [
+    "reu"
+   ],
+   "tips": [
+    "Rewriting only $DF07 (6 cycles) changes block size between repeated transfers: about 12 cycles to start a resized copy."
+   ],
+   "members": [
+    "DF07"
+   ],
+   "part_of": "DF00-DF0A",
+   "snippets": [
+    "reu/detect-reu-size-by-writing-and-verifying-bank-signatures",
+    "reu/record-the-sid-noise-oscillator-output-with-an-reu-transfer",
+    "reu/start-an-reu-dma-with-vic-register-d030-saved-around-it"
+   ]
+  },
+  {
+   "key": "DF09",
+   "space": "c64",
+   "addr": "$DF09",
+   "name": "REU interrupt mask",
+   "group": "io",
+   "subgroup": "reu",
+   "keywords": [
+    "reu interrupt",
+    "irq mask",
+    "end of block",
+    "verify error"
+   ],
+   "summary": "REC interrupt enable mask.",
+   "bits": [
+    {
+     "bits": "7",
+     "name": "IRQ enable"
+    },
+    {
+     "bits": "6",
+     "name": "end of block",
+     "meaning": "interrupt when transfer ends"
+    },
+    {
+     "bits": "5",
+     "name": "verify error",
+     "meaning": "interrupt on mismatch"
+    },
+    {
+     "bits": "0-4",
+     "name": "unused",
+     "meaning": "read as 1"
+    }
+   ],
+   "default": {
+    "power_on": "$1F"
+   },
+   "gotchas": [
+    {
+     "text": "If REU IRQs are used, read status $DF00 at least once between transfers.",
+     "when": [
+      "in_irq"
+     ]
+    },
+    {
+     "text": "Mostly pointless: CPU is halted during DMA, so the IRQ fires right after the command.",
+     "when": []
+    },
+    {
+     "text": "A transfer or compare started with execute-immediately (command bit 7 set) always completes during the store to $DF01, so polling END OF BLOCK in $DF00 or using the interrupt is unnecessary.",
+     "when": []
+    }
+   ],
+   "timing": [
+    {
+     "text": "DMA about 1 byte/cycle (~1 MB/s) with screen and sprites off; slower on badlines/sprite DMA; compare as fast, swap half speed.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$DF00",
+     "why": "status register"
+    }
+   ],
+   "topics": [
+    "reu"
+   ],
+   "part_of": "DF00-DF0A",
+   "snippets": [
+    "reu/record-the-sid-noise-oscillator-output-with-an-reu-transfer"
+   ]
+  },
+  {
+   "key": "DF0A",
+   "space": "c64",
+   "addr": "$DF0A",
+   "name": "REU address control",
+   "group": "io",
+   "subgroup": "reu",
+   "keywords": [
+    "fix address",
+    "fill memory",
+    "sample playback",
+    "stream"
+   ],
+   "summary": "REC address control: freeze C64 and/or REU address during transfer.",
+   "bits": [
+    {
+     "bits": "6-7",
+     "name": "fix",
+     "meaning": "bit7 fix C64 address, bit6 fix REU address",
+     "values": {
+      "00": "increment both",
+      "01": "fix REU",
+      "10": "fix C64",
+      "11": "fix both"
+     }
+    },
+    {
+     "bits": "0-5",
+     "name": "unused",
+     "meaning": "read as 1"
+    }
+   ],
+   "default": {
+    "power_on": "$3F"
+   },
+   "usage": [
+    "Fixed REU address fills memory with one byte; fixed C64 address streams bytes to/from one I/O register."
+   ],
+   "tips": [
+    "Fixed C64 address streams samples at ~1 MHz (64 KB in under 0.07 s).",
+    "Clear $DF0A (lda #0) before an ordinary transfer so both addresses count up."
+   ],
+   "scene": [
+    "Sampling: stash from fixed $D41B (SID noise) records one byte per cycle into bank 0.",
+    "GEOS copies areas by stash then fetch (~5x CPU copy).",
+    "Fixed REU address fills C64 RAM with one byte; fixed C64 address on an I/O port outputs data faster than a CPU loop; fixed-REU compare finds the end of an equal-byte run (compression).",
+    "Idea: fixed C64 address on the VIC magic byte could change it every cycle to show real bitmap graphics in the top/bottom border."
+   ],
+   "re_signals": [
+    "$80 into $DF0A before a $90 command to $DF01 = fixed-source cycle sampler."
+   ],
+   "related": [
+    {
+     "addr": "$D41B",
+     "why": "SID OSC3 sampled by cycle-exact DMA"
+    },
+    {
+     "addr": "$DF01",
+     "why": "command"
+    }
+   ],
+   "topics": [
+    "reu",
+    "digi-samples"
+   ],
+   "part_of": "DF00-DF0A",
+   "snippets": [
+    "reu/record-the-sid-noise-oscillator-output-with-an-reu-transfer",
+    "reu/set-up-a-c64-to-reu-transfer-with-immediate-execution"
+   ]
+  },
+  {
+   "key": "DF7E",
+   "space": "c64",
+   "addr": "$DF7E",
+   "symbol": "rlActivate",
+   "name": "RAMLink activate",
+   "group": "expansion",
+   "subgroup": "ramlink",
+   "keywords": [
+    "ramlink",
+    "activate",
+    "I/O2",
+    "double dma"
+   ],
+   "summary": "RAMLink: any write switches the RAMLink hardware in; the device only watches for the access.",
+   "access": {
+    "write": "strobe, value ignored"
+   },
+   "usage": [
+    "Write (STA $DF7E) before touching other RAMLink registers ($DFA0/$DFA1 page select, $DFC1 page map); $DF7F switches it off again."
+   ],
+   "gotchas": [
+    {
+     "text": "Value is irrelevant; the access itself is the trigger.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Leave the RAMLink active only as long as needed: it is deactivated by writing $DF7F.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "scene": [
+    "Double-DMA with an REU: with RAMLink active the REU registers at $DF00 stay visible, so the 256-byte page mapped at $DE00 is DMAed to a temp REU page, then to main RAM, about 3-4x faster than CPU copying."
+   ],
+   "re_signals": [
+    "STA $DF7E under SEI followed by writes to $DFA0/$DFA1 and $DFC1 is a RAMLink page access; the sequence ends with writes to $DFC1 and $DF7F."
+   ],
+   "related": [
+    {
+     "addr": "$DF7F",
+     "why": "deactivate counterpart"
+    },
+    {
+     "addr": "$DFC1",
+     "why": "maps selected RAMCard page at $DE00"
+    },
+    {
+     "addr": "$DFA0",
+     "why": "page select low"
+    },
+    {
+     "addr": "$DFA1",
+     "why": "page select high"
+    },
+    {
+     "addr": "$DE00",
+     "why": "window where the selected page appears"
+    },
+    {
+     "addr": "$DF00",
+     "why": "REU register block"
+    }
+   ],
+   "topics": [
+    "ramlink-double-dma"
+   ],
+   "part_of": "DF00-DFFF"
+  },
+  {
+   "key": "DF7F",
+   "space": "c64",
+   "addr": "$DF7F",
+   "symbol": "rlDeactivate",
+   "name": "RAMLink deactivate",
+   "group": "expansion",
+   "subgroup": "ramlink",
+   "keywords": [
+    "ramlink",
+    "deactivate",
+    "I/O2",
+    "double dma"
+   ],
+   "summary": "RAMLink: any write switches the RAMLink hardware out; value ignored.",
+   "access": {
+    "write": "strobe, value ignored"
+   },
+   "usage": [
+    "Last step of a RAMLink access: write $DFC1 to restore $DE00 contents, then $DF7F, restore state, CLI."
+   ],
+   "re_signals": [
+    "STA $DF7F just before PLP/RTS in a routine that began with STA $DF7E is the end of a RAMLink critical section."
+   ],
+   "related": [
+    {
+     "addr": "$DF7E",
+     "why": "activate counterpart"
+    },
+    {
+     "addr": "$DFC1",
+     "why": "written just before to restore $DE00"
+    }
+   ],
+   "topics": [
+    "ramlink-double-dma"
+   ],
+   "part_of": "DF00-DFFF",
+   "snippets": [
+    "ramlink-double-dma/double-dma-page-transfer-sequence"
+   ]
+  },
+  {
+   "key": "DFA0",
+   "space": "c64",
+   "addr": "$DFA0",
+   "end": null,
+   "name": "RAMLink RAMCard page select, low byte",
+   "group": "expansion",
+   "subgroup": "ramlink",
+   "keywords": [
+    "ramlink",
+    "ramcard",
+    "$DE00 window"
+   ],
+   "summary": "Low byte of the RAMCard page number to expose at $DE00.",
+   "access": {
+    "write": "low byte of requested page"
+   },
+   "usage": [
+    "Set together with $DFA1, then write $DFC1 to make that 256-byte page visible at $DE00."
+   ],
+   "re_signals": [
+    "Stores to $DFA0/$DFA1 followed by a write to $DFC1 mean RAMLink page access via the $DE00 window."
+   ],
+   "related": [
+    {
+     "addr": "$DFA1",
+     "why": "high byte of page number"
+    },
+    {
+     "addr": "$DFC1",
+     "why": "write maps the selected RAMCard page"
+    },
+    {
+     "addr": "$DE00",
+     "why": "the 256-byte window"
+    }
+   ],
+   "topics": [
+    "ramlink-double-dma"
+   ],
+   "part_of": "DF00-DFFF"
+  },
+  {
+   "key": "DFA1",
+   "space": "c64",
+   "addr": "$DFA1",
+   "end": null,
+   "name": "RAMLink RAMCard page select, high byte",
+   "group": "expansion",
+   "subgroup": "ramlink",
+   "keywords": [
+    "ramlink",
+    "ramcard",
+    "$DE00 window"
+   ],
+   "summary": "High byte of the RAMCard page number to expose at $DE00.",
+   "access": {
+    "write": "high byte of requested page"
+   },
+   "usage": [
+    "With $DFA0 picks the 256-byte page that appears at $DE00 after a write to $DFC1."
+   ],
+   "related": [
+    {
+     "addr": "$DFA0",
+     "why": "low byte of page number"
+    },
+    {
+     "addr": "$DFC1",
+     "why": "write maps the selected RAMCard page"
+    },
+    {
+     "addr": "$DE00",
+     "why": "the 256-byte window"
+    }
+   ],
+   "topics": [
+    "ramlink-double-dma"
+   ],
+   "part_of": "DF00-DFFF"
+  },
+  {
+   "key": "DFC0",
+   "space": "c64",
+   "addr": "$DFC0",
+   "end": null,
+   "name": "RAMLink select RL variable RAM at $DE00",
+   "group": "expansion",
+   "subgroup": "ramlink",
+   "keywords": [
+    "ramlink",
+    "ramcard",
+    "$DE00 window"
+   ],
+   "summary": "Write selects RamLink's own variable RAM as the page shown at $DE00 (the default).",
+   "access": {
+    "write": "any value; select action"
+   },
+   "default": {
+    "power_on": "RL variable RAM visible at $DE00"
+   },
+   "usage": [
+    "Use to restore the default $DE00 view after other pages were mapped."
+   ],
+   "related": [
+    {
+     "addr": "$DE00",
+     "why": "window being switched"
+    },
+    {
+     "addr": "$DFC1",
+     "why": "RAMCard page"
+    },
+    {
+     "addr": "$DFC2",
+     "why": "RAM Port page"
+    },
+    {
+     "addr": "$DFC3",
+     "why": "Pass-Thru Port page"
+    }
+   ],
+   "topics": [
+    "ramlink-double-dma"
+   ],
+   "model_notes": [
+    "The selector is a write-only strobe: the value written is ignored, the address decides."
+   ],
+   "part_of": "DF00-DFFF",
+   "snippets": [
+    "ramlink-double-dma/double-dma-page-transfer-sequence"
+   ]
+  },
+  {
+   "key": "DFC1",
+   "space": "c64",
+   "addr": "$DFC1",
+   "end": null,
+   "name": "RAMLink select RAMCard page at $DE00",
+   "group": "expansion",
+   "subgroup": "ramlink",
+   "keywords": [
+    "ramlink",
+    "ramcard",
+    "$DE00 window",
+    "double dma",
+    "reu"
+   ],
+   "summary": "Write maps the RAMCard page chosen via $DFA0/$DFA1 into the $DE00 window.",
+   "access": {
+    "write": "any value; select action"
+   },
+   "usage": [
+    "Written after setting $DFA0/$DFA1; written again at the end of an operation to restore the $DE00 contents.",
+    "Double-DMA with an REU: map page, DMA it into a temp REU page, then DMA to main RAM (or reverse); about 3-4x faster than CPU copying."
+   ],
+   "tips": [
+    "Order: (C128: set bank), make I/O visible, SEI, write $DF7E, set $DFA0/$DFA1, write $DFC1, do the two REU DMAs, loop per page, write $DFC1 and $DF7F, restore, CLI."
+   ],
+   "re_signals": [
+    "STA $DFC1 after loading $DFA0/$DFA1 in a page loop with REU register writes between: RAMLink double-DMA page copy."
+   ],
+   "depends_on": [
+    "$DFA0/$DFA1 set first",
+    "RAMLink activated (e.g. $DF7E written) with interrupts disabled"
+   ],
+   "related": [
+    {
+     "addr": "$DFA0",
+     "why": "page low byte"
+    },
+    {
+     "addr": "$DFA1",
+     "why": "page high byte"
+    },
+    {
+     "addr": "$DE00",
+     "why": "window showing the page"
+    },
+    {
+     "addr": "$DF7E",
+     "why": "activate/deactivate in the sequence"
+    },
+    {
+     "addr": "$DF7F",
+     "why": "closing step of the sequence"
+    },
+    {
+     "addr": "$DFC0",
+     "why": "sibling selectors $DFC0-$DFC3"
+    }
+   ],
+   "topics": [
+    "ramlink-double-dma"
+   ],
+   "model_notes": [
+    "$DF7E/$DF7F as RAMLink activate/deactivate strobes inferred from the example's rlActivate/rlDeactivate."
+   ],
+   "part_of": "DF00-DFFF"
+  },
+  {
+   "key": "DFC2",
+   "space": "c64",
+   "addr": "$DFC2",
+   "end": null,
+   "name": "RAMLink select RAM Port page at $DE00",
+   "group": "expansion",
+   "subgroup": "ramlink",
+   "keywords": [
+    "ramlink",
+    "ramcard",
+    "$DE00 window"
+   ],
+   "summary": "Write maps the RAM Port device's $DE00 page into the $DE00 window.",
+   "access": {
+    "write": "any value; select action"
+   },
+   "related": [
+    {
+     "addr": "$DE00",
+     "why": "window"
+    },
+    {
+     "addr": "$DFC0",
+     "why": "sibling selectors $DFC0-$DFC3"
+    }
+   ],
+   "topics": [
+    "ramlink-double-dma"
+   ],
+   "part_of": "DF00-DFFF"
+  },
+  {
+   "key": "DFC3",
+   "space": "c64",
+   "addr": "$DFC3",
+   "end": null,
+   "name": "RAMLink select Pass-Thru Port page at $DE00",
+   "group": "expansion",
+   "subgroup": "ramlink",
+   "keywords": [
+    "ramlink",
+    "ramcard",
+    "$DE00 window"
+   ],
+   "summary": "Write maps the Pass-Thru Port device's $DE00 page into the $DE00 window.",
+   "access": {
+    "write": "any value; select action"
+   },
+   "related": [
+    {
+     "addr": "$DE00",
+     "why": "window"
+    },
+    {
+     "addr": "$DFC0",
+     "why": "sibling selectors $DFC0-$DFC3"
+    }
+   ],
+   "topics": [
+    "ramlink-double-dma"
+   ],
+   "part_of": "DF00-DFFF"
+  },
+  {
+   "key": "DFFE",
+   "space": "c64",
+   "addr": "$DFFE",
+   "name": "geoRAM page select",
+   "group": "io",
+   "subgroup": "georam",
+   "keywords": [
+    "georam",
+    "bank",
+    "page",
+    "$de00 window"
+   ],
+   "summary": "geoRAM: selects one of 64 256-byte pages inside the current 16 KB block, shown at $DE00-$DEFF.",
+   "access": {
+    "write": "page 0-63",
+    "read": "write-only; reads return bus noise"
+   },
+   "usage": [
+    "$DFFF picks the 16K block (0-31); $DFFE picks the page; data then read/written at $DE00-$DEFF."
+   ],
+   "gotchas": [
+    {
+     "text": "Cannot read back, so INC/DEC fail; keep a shadow copy in RAM.",
+     "when": [
+      "rmw"
+     ]
+    }
+   ],
+   "tips": [
+    "24-bit offset to registers: page = mid AND $3F; block = hi*4 + top 2 bits of mid (two asl/rol)."
+   ],
+   "re_signals": [
+    "Stores to $DFFE/$DFFF followed by access to $DE00-$DEFF mean geoRAM banked memory."
+   ],
+   "related": [
+    {
+     "addr": "$DFFF",
+     "why": "block select"
+    },
+    {
+     "addr": "$DE00-$DEFF",
+     "why": "window"
+    }
+   ],
+   "part_of": "DF00-DFFF",
+   "snippets": [
+    "memory-map/georam-windowed-access-through-de00"
+   ]
+  },
+  {
+   "key": "DFFF",
+   "space": "c64",
+   "addr": "$DFFF",
+   "symbol": "FCIII_CTRL",
+   "alt_symbols": [
+    "GEORAM_BLOCK"
+   ],
+   "name": "I/O2 last byte: Final Cartridge III control / geoRAM block select",
+   "group": "cartridge",
+   "subgroup": "io2",
+   "keywords": [
+    "final cartridge iii",
+    "fc3",
+    "georam",
+    "block select",
+    "bank select",
+    "freezer",
+    "57343",
+    "io2",
+    "cartridge detect"
+   ],
+   "summary": "Cartridge-defined register in I/O2: FCIII bank/ROM control, or geoRAM 16K block select. Meaning depends on cartridge.",
+   "access": {
+    "read": "FCIII: $FF at default start, not the written value. geoRAM: write-only, reads give bus noise",
+    "write": "FCIII: bank/mode control. geoRAM: 16K block number"
+   },
+   "bits": [
+    {
+     "bits": "0-1",
+     "name": "BANK",
+     "meaning": "FCIII 16K bank number (0-3)"
+    },
+    {
+     "bits": "4-5",
+     "name": "MODE",
+     "meaning": "FCIII ROM mode",
+     "values": {
+      "00": "16K ROM",
+      "01": "start freezer",
+      "10": "first 8K ROM",
+      "11": "disable FCIII ROM"
+     }
+    },
+    {
+     "bits": "6",
+     "name": "NMI",
+     "meaning": "FCIII: 1 = NMI line released (normal writes carry $40, i.e. bank+$40); 0 asserts NMI"
+    },
+    {
+     "bits": "7",
+     "name": "BANK0",
+     "meaning": "FCIII: 1 always shows bank 0 16K"
+    }
+   ],
+   "values": [
+    {
+     "value": "$40+n",
+     "meaning": "FCIII: select 16K bank n at $8000-$BFFF (bank 2 = $42)"
+    },
+    {
+     "value": "$00-$1F",
+     "meaning": "geoRAM block range for 512K",
+     "bytes": [
+      "$00",
+      "$01",
+      "$02",
+      "$03",
+      "$04",
+      "$05",
+      "$06",
+      "$07",
+      "$08",
+      "$09",
+      "$0A",
+      "$0B",
+      "$0C",
+      "$0D",
+      "$0E",
+      "$0F",
+      "$10",
+      "$11",
+      "$12",
+      "$13",
+      "$14",
+      "$15",
+      "$16",
+      "$17",
+      "$18",
+      "$19",
+      "$1A",
+      "$1B",
+      "$1C",
+      "$1D",
+      "$1E",
+      "$1F"
+     ]
+    },
+    {
+     "value": "$00-$3F",
+     "meaning": "geoRAM block range for 1024K",
+     "bytes": [
+      "$00",
+      "$01",
+      "$02",
+      "$03",
+      "$04",
+      "$05",
+      "$06",
+      "$07",
+      "$08",
+      "$09",
+      "$0A",
+      "$0B",
+      "$0C",
+      "$0D",
+      "$0E",
+      "$0F",
+      "$10",
+      "$11",
+      "$12",
+      "$13",
+      "$14",
+      "$15",
+      "$16",
+      "$17",
+      "$18",
+      "$19",
+      "$1A",
+      "$1B",
+      "$1C",
+      "$1D",
+      "$1E",
+      "$1F",
+      "$20",
+      "$21",
+      "$22",
+      "$23",
+      "$24",
+      "$25",
+      "$26",
+      "$27",
+      "$28",
+      "$29",
+      "$2A",
+      "$2B",
+      "$2C",
+      "$2D",
+      "$2E",
+      "$2F",
+      "$30",
+      "$31",
+      "$32",
+      "$33",
+      "$34",
+      "$35",
+      "$36",
+      "$37",
+      "$38",
+      "$39",
+      "$3A",
+      "$3B",
+      "$3C",
+      "$3D",
+      "$3E",
+      "$3F"
+     ]
+    },
+    {
+     "value": "$00-$7F",
+     "meaning": "geoRAM block range for 2048K",
+     "bytes": [
+      "$00",
+      "$01",
+      "$02",
+      "$03",
+      "$04",
+      "$05",
+      "$06",
+      "$07",
+      "$08",
+      "$09",
+      "$0A",
+      "$0B",
+      "$0C",
+      "$0D",
+      "$0E",
+      "$0F",
+      "$10",
+      "$11",
+      "$12",
+      "$13",
+      "$14",
+      "$15",
+      "$16",
+      "$17",
+      "$18",
+      "$19",
+      "$1A",
+      "$1B",
+      "$1C",
+      "$1D",
+      "$1E",
+      "$1F",
+      "$20",
+      "$21",
+      "$22",
+      "$23",
+      "$24",
+      "$25",
+      "$26",
+      "$27",
+      "$28",
+      "$29",
+      "$2A",
+      "$2B",
+      "$2C",
+      "$2D",
+      "$2E",
+      "$2F",
+      "$30",
+      "$31",
+      "$32",
+      "$33",
+      "$34",
+      "$35",
+      "$36",
+      "$37",
+      "$38",
+      "$39",
+      "$3A",
+      "$3B",
+      "$3C",
+      "$3D",
+      "$3E",
+      "$3F",
+      "$40",
+      "$41",
+      "$42",
+      "$43",
+      "$44",
+      "$45",
+      "$46",
+      "$47",
+      "$48",
+      "$49",
+      "$4A",
+      "$4B",
+      "$4C",
+      "$4D",
+      "$4E",
+      "$4F",
+      "$50",
+      "$51",
+      "$52",
+      "$53",
+      "$54",
+      "$55",
+      "$56",
+      "$57",
+      "$58",
+      "$59",
+      "$5A",
+      "$5B",
+      "$5C",
+      "$5D",
+      "$5E",
+      "$5F",
+      "$60",
+      "$61",
+      "$62",
+      "$63",
+      "$64",
+      "$65",
+      "$66",
+      "$67",
+      "$68",
+      "$69",
+      "$6A",
+      "$6B",
+      "$6C",
+      "$6D",
+      "$6E",
+      "$6F",
+      "$70",
+      "$71",
+      "$72",
+      "$73",
+      "$74",
+      "$75",
+      "$76",
+      "$77",
+      "$78",
+      "$79",
+      "$7A",
+      "$7B",
+      "$7C",
+      "$7D",
+      "$7E",
+      "$7F"
+     ]
+    }
+   ],
+   "usage": [
+    "FCIII banks: 0 BASIC and monitor, 1 notepad and BASIC bar, 2 desktop and freezer/print, 3 freezer.",
+    "geoRAM: $DFFF picks the 16K block, $DFFE picks one of 64 256-byte pages in it, visible at $DE00-$DEFF."
+   ],
+   "gotchas": [
+    {
+     "text": "FCIII: writing $9F enters the freezer in VICE but hangs a real C64; $B3 jams the CPU in VICE only (source: unresearched).",
+     "when": [
+      "value:$9F",
+      "value:$B3"
+     ]
+    },
+    {
+     "text": "geoRAM $DFFF is write-only: keep a RAM shadow copy of the current block; do not read it back or use inc/dec on it.",
+     "when": [
+      "read",
+      "rmw"
+     ]
+    },
+    {
+     "text": "geoRAM block value must stay within installed size; larger values are not valid.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "geoRAM 24-bit offset: page = mid AND $3F; block = hi*4 + top 2 bits of mid (two asl/rol pairs), write page to $DFFE, block to $DFFF.",
+    "Set block and page before touching $DE00-$DEFF; select page, then index with X for the byte."
+   ],
+   "scene": [
+    "Tiny geoRAM screen switcher hooks keyboard IRQ ($0314) and copies $0400-$07FF to/from geoRAM pages via $DFFE/$DFFF."
+   ],
+   "re_signals": [
+    "STA $DFFF followed by $DE00-$DEFF access: geoRAM banked memory use.",
+    "FCIII: $DE01 always holds $8D $FF $DF $60 (STA $DFFF / RTS), checking it detects FCIII even with ROM off.",
+    "Reading $DFFF repeatedly returning $FF indicates FCIII at default start; other values (e.g. 0) mean no cart."
+   ],
+   "related": [
+    {
+     "addr": "$DFFE",
+     "why": "geoRAM page select, paired with $DFFF"
+    },
+    {
+     "addr": "$DE00",
+     "why": "geoRAM 256-byte window"
+    },
+    {
+     "addr": "$DE01",
+     "why": "FCIII always-visible STA $DFFF / RTS stub"
+    }
+   ],
+   "topics": [
+    "cartridge-exrom-game",
+    "memory-map"
+   ],
+   "model_notes": [
+    "Reading $DFFF ten times from BASIC (PEEK 57343) is the source's FCIII detection recipe; it works even after a kill command.",
+    "FCIII $DFFF bit 6 drives the NMI line (1 = inactive), which is why bank writes use $40+n; bit 7 is commonly documented as the register-hide/lock bit, and bits 4-5 map to EXROM (bit 4) and GAME (bit 5), so mode 01 is really Ultimax."
+   ],
+   "part_of": "DF00-DFFF",
+   "snippets": [
+    "memory-map/georam-windowed-access-through-de00"
+   ]
+  }
+ ]
+}

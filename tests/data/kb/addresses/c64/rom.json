@@ -1,0 +1,36 @@
+{
+ "space": "c64",
+ "region": "rom",
+ "records": [
+  {
+   "key": "E000-FFFF",
+   "addr": "$E000",
+   "name": "KERNAL ROM",
+   "summary": "KERNAL."
+  },
+  {
+   "key": "E3A2",
+   "addr": "$E3A2",
+   "end": "$E3B9",
+   "name": "CHRGET image",
+   "symbol": "INITAT",
+   "summary": "Copied to $73."
+  },
+  {
+   "key": "0014-0015",
+   "addr": "$0014",
+   "name": "Line number",
+   "summary": "Pointer.",
+   "layout": [
+    {
+     "offset": 0,
+     "role": "low byte"
+    },
+    {
+     "offset": 1,
+     "role": "high byte"
+    }
+   ]
+  }
+ ]
+}

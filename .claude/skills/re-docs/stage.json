@@ -1,0 +1,91 @@
+{
+ "schema": 1,
+ "name": "doc-writer",
+ "row": "A9",
+ "title": "the program's documents, every claim tested (/re-docs)",
+ "needs": [
+  "architecture"
+ ],
+ "after": [
+  "rewrite",
+  "deep",
+  "answers",
+  "bugs"
+ ],
+ "makes": [
+  "docs"
+ ],
+ "run": {
+  "batch": "docs",
+  "then": [
+   {
+    "argv": [
+     "ai",
+     "claims",
+     "test",
+     "{ws}",
+     "--run",
+     "{run}"
+    ],
+    "ok": [
+     0,
+     1
+    ]
+   },
+   {
+    "argv": [
+     "ai",
+     "docs",
+     "write",
+     "-w",
+     "{ws}",
+     "--static",
+     "--run",
+     "{run}"
+    ]
+   }
+  ],
+  "hit": [
+   {
+    "argv": [
+     "ai",
+     "docs",
+     "write",
+     "{name}",
+     "-w",
+     "{ws}",
+     "--run",
+     "{run}"
+    ]
+   },
+   {
+    "argv": [
+     "ai",
+     "claims",
+     "test",
+     "{ws}",
+     "--doc",
+     "{name}",
+     "--run",
+     "{run}"
+    ],
+    "ok": [
+     0,
+     1
+    ]
+   }
+  ]
+ },
+ "estimate": {
+  "tasks": [
+   "doc-workings",
+   "doc-interesting",
+   "doc-bugs",
+   "doc-readme"
+  ],
+  "per_unit": {
+   "calls": 1.8,
+   "output": 19500
+  }
+ }
+}

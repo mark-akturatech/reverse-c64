@@ -1,0 +1,185 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": ".rc64/project.json: the workspace's input",
+ "type": "object",
+ "required": [
+  "input",
+  "format",
+  "sha256",
+  "size",
+  "created",
+  "rc64"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "input": {
+   "type": "string"
+  },
+  "format": {
+   "enum": [
+    "prg",
+    "vsf",
+    "sid",
+    "raw",
+    "crt",
+    "cartrom",
+    "mondump",
+    "d64",
+    "d71",
+    "d81",
+    "t64"
+   ]
+  },
+  "sha256": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "size": {
+   "type": "integer"
+  },
+  "load_address": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "created": {
+   "type": "string"
+  },
+  "rc64": {
+   "type": "string"
+  },
+  "settings": {
+   "type": "object",
+   "description": "per-workspace analysis settings, e.g. signatures.sidid_cfg, signatures.table"
+  },
+  "container": {
+   "type": "object",
+   "description": "a disk or tape image: its directory (every file with type, blocks, load address, length and SHA-256), the boot file and `program`, the boot file's copy under input/",
+   "required": [
+    "format",
+    "files",
+    "boot",
+    "boot_index",
+    "program"
+   ],
+   "properties": {
+    "format": {
+     "enum": [
+      "d64",
+      "d71",
+      "d81",
+      "t64"
+     ]
+    },
+    "files": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     }
+    },
+    "boot": {
+     "type": "string"
+    },
+    "boot_index": {
+     "type": "integer"
+    },
+    "program": {
+     "type": "string"
+    }
+   }
+  },
+  "part_of": {
+   "type": "object",
+   "description": "a part of a disk or tape image (rc64.parts): the container workspace, the file, its role (code_part, data_part or program), the program that loads it, the load sites, its load address and the authority of the load",
+   "required": [
+    "container",
+    "file",
+    "index",
+    "role"
+   ],
+   "properties": {
+    "container": {
+     "type": "string"
+    },
+    "file": {
+     "type": "string"
+    },
+    "index": {
+     "type": "integer"
+    },
+    "role": {
+     "enum": [
+      "code_part",
+      "data_part",
+      "program"
+     ]
+    },
+    "loaded_by": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "sites": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "load": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "authority": {
+     "enum": [
+      "observed",
+      "derived",
+      "inferred"
+     ]
+    }
+   }
+  },
+  "provenance": {
+   "type": "object",
+   "description": "how `rc64 load` brought the program into memory (load-to-run L7): the route (as_is, unpack, boot_run; program_start: `rc64 start` found where the program takes over), why, the reasons with their sites and records, the tool, the original file kept under input/original/ with its SHA-256, the unpack's or the boot run's evidence (frames, settle frame, picture), `loaded` (the workspace of the program as it runs, beside a disk's) and the open questions it left (`boot_run_needed`)",
+   "required": [
+    "route"
+   ],
+   "properties": {
+    "route": {
+     "enum": [
+      "as_is",
+      "unpack",
+      "boot_run",
+      "program_start"
+     ]
+    }
+   }
+  },
+  "zip": {
+   "type": "object",
+   "description": "the zip the input came in: its file name, its SHA-256 and the member taken (`input` is that member's bytes)",
+   "required": [
+    "name",
+    "sha256",
+    "member"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "sha256": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    "member": {
+     "type": "string"
+    }
+   }
+  }
+ }
+}

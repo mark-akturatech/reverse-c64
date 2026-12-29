@@ -1,0 +1,172 @@
+{
+ "id": "banking-01",
+ "title": "Memory banking via the 6510 port ($00/$01)",
+ "group": "memory",
+ "keywords": [
+  "$01",
+  "$00",
+  "cpu port",
+  "processor port",
+  "ddr",
+  "loram",
+  "hiram",
+  "charen",
+  "exrom",
+  "game",
+  "pla",
+  "memory map",
+  "bank switching",
+  "ram under rom",
+  "$35",
+  "$34",
+  "$37",
+  "$36",
+  "$33",
+  "ultimax",
+  "cassette motor",
+  "$30"
+ ],
+ "summary": "The 6510 on-chip port at $01 (direction register $00) selects, with cartridge lines /GAME and /EXROM, whether BASIC, KERNAL, char ROM, I/O or RAM is seen at $A000-$BFFF, $D000-$DFFF and $E000-$FFFF.",
+ "how_it_works": [
+  "$00 is the port DDR (1 = output), $01 the port data. Bits 0-2 LORAM/HIRAM/CHAREN bank memory; bits 3-5 drive the datassette.",
+  "Five inputs decide the map: LORAM, HIRAM, CHAREN from the port, -EXROM/-GAME from the cart port (pulled up, 1 when no cart).",
+  "Bit 0 LORAM: BASIC at $A000-$BFFF, but only when HIRAM is also 1. Bit 1 HIRAM: KERNAL at $E000-$FFFF; clearing it drops BASIC too.",
+  "Bit 2 CHAREN: 1 = I/O (VIC/SID/CIA/colour RAM/$DE00/$DF00) at $D000-$DFFF, 0 = char ROM; ignored (RAM) when LORAM=HIRAM=0.",
+  "Without a cart, $0002-$9FFF and $C000-$CFFF are always RAM. $D000-$DFFF has three states: I/O, char ROM or RAM.",
+  "Writes to a ROM-mapped address land in the RAM underneath (ROM->RAM copy needs no banking); Ultimax mode is the exception.",
+  "VIC never sees $01 banking: it reads RAM, except char ROM at $1000-$1FFF/$9000-$9FFF in VIC banks 0 and 2; in Ultimax char ROM is gone and cart ROMH shows at $3000-$3FFF of each VIC bank.",
+  "Bits 3-5: bit 3 cassette write, bit 4 cassette sense input (0 = button pressed), bit 5 motor (0 = on). Bits 6-7 do not exist on the C64.",
+  "IOINIT writes $00=$2F and $01=$E7 (bits 6-7 absent, reads back $37-ish); KERNAL tape IRQ turns the motor on/off from bit 4 and interlock $C0.",
+  "Cart ROM also follows the port: ROML at $8000 (8K) needs LORAM=HIRAM=1; 16K ROMH at $A000 needs HIRAM=1. All RAM: LORAM=HIRAM=0 in every mode but Ultimax."
+ ],
+ "steps": [
+  "SEI (and/or kill CIA IRQs with $7F to $DC0D/$DD0D) before removing KERNAL or I/O: handlers and vectors vanish.",
+  "Read-modify-write $01 (LDA $01 / AND #mask / STA $01) to change bits 0-2 only, preserving the tape bits.",
+  "For ROM-less IRQs: STA $01 with $35, write the handler to $FFFE/$FFFF and point NMI $FFFA/$FFFB at an RTI (RESET $FFFC needs nothing: reset brings the ROMs back), ack CIA, CLI.",
+  "Restore $37 (or the saved value) before calling KERNAL LOAD/SAVE/CHROUT; KERNAL I/O also needs its CIA1 IRQ running."
+ ],
+ "gotchas": [
+  "INC $01 from $37 gives $38 and carries into bit 3 (tape write line); avoid stepping %111->%000 by INC with a datassette attached.",
+  "AND #$FD on $37 gives $35: HIRAM off removes BASIC as well, not only the KERNAL (one source claims KERNAL only).",
+  "$35 is not enough to reach RAM under I/O; $D000-$DFFF RAM needs bits 0-1 clear ($34/$30). With I/O mapped, SID/VIC writes hit chips, not RAM.",
+  "With char ROM in, no VIC/SID/CIA registers: an IRQ touching I/O or a keyboard scan will misbehave.",
+  "Keep $00 at $2F: bit 4 must stay input for the PLAY sense. A CBM80 reset handler must restore $2F to $00 before continuing.",
+  "Port lines set to input read 1 via pull-ups, so banking floats to ROMs-visible; RESET makes all lines inputs, hence ROMs at power-up.",
+  "CPU cannot read/write RAM at $00/$01 normally; accesses hit the port. VIC always fetches the real RAM there.",
+  "Keep I/O-off windows short in raster-timed code (SEI; DEC $01; access; INC $01; CLI per row) so IRQs are not delayed much.",
+  "KERNAL motor-on path uses AND #$1F, also clearing bits 6-7 of $01; harmless on a stock C64.",
+  "If code has cleared $00 bits 0-1, those $01 lines are inputs and read/float to 1: banking writes silently fail. Set the DDR bits (ORA on $00) first.",
+  "An NMI (RESTORE, CIA2) arriving between the $01 write and the RAM vector setup at $FFFA runs garbage; write vectors first or keep that window NMI-free.",
+  "Masking CIA1 IRQs around a ROM peek and forgetting to re-enable ($DC0D=$81) leaves the keyboard and jiffy clock dead."
+ ],
+ "tips": [
+  "Bank-bit table (bits 0-2): 7 BASIC/IO/KERNAL, 6 RAM/IO/KERNAL, 5 RAM/IO/RAM, 4 all RAM, 3 BASIC/CHAR/KERNAL, 2 RAM/CHAR/KERNAL, 1 RAM/CHAR/RAM, 0 all RAM.",
+  "A 6510 write to $00/$01 also writes RAM there with whatever the VIC left on the bus in phase 1; time it on a known fetch (e.g. $3FFF idle byte in border).",
+  "Read RAM at $00/$01 via VIC: bitmap/sprite data based at $0000 and a one-pixel sprite checked with $D01F collisions, or the $DE00 open-bus echo.",
+  "Writing ROM addresses then clearing LORAM/HIRAM gives an editable RAM copy of BASIC/KERNAL; ORA #1 restores ROM BASIC.",
+  "Code/music under the ROMs runs from an IRQ by setting $35 (or $30) around the player call and restoring $01 before exit / JMP $EA31.",
+  "Port bits set as inputs can be changed by peripherals, and $00/$01 can be hit by zero-page (zp,X)/(zp),Y wraps.",
+  "Install NMI/IRQ handlers both at $FFFA/$FFFE (RAM) and $0318/$0314 to cover ROM-on and ROM-off configs.",
+  "REU registers at $DF00 need I/O visible; to DMA from RAM under I/O, bank I/O out and trigger via $FF00 (LDA $FF00/STA $FF00).",
+  "Every exit path out of a banked-out section (including PLA/PLA bail-outs from deep subroutines) must go through one common exit that restores $01 and CLI."
+ ],
+ "variants": [
+  "$37 default; $36 BASIC off (KERNAL+I/O, common for programs using $A000-$BFFF); $35 I/O only, both ROMs off (standard demo/game setting).",
+  "$34 or $30 all RAM incl. $D000-$DFFF (depacking, loading under I/O); $38 also all RAM (bit 3 set); $15 = $35 with motor on (bit 5 clear).",
+  "$33 BASIC+char ROM+KERNAL; $32 char ROM+KERNAL (still IRQ-safe for KERNAL vectors); $31 char ROM only. Used to read the font at $D000.",
+  "Tape loaders: $05/$07 motor on with ROMs out/in, $27/$37 motor off; AND #$DF motor on, ORA #$20 motor off; AND #$DE also drops BASIC, AND #$DD drops BASIC and KERNAL.",
+  "Cartridge maps: /EXROM low = 8K ROML at $8000 (BASIC stays); /EXROM+/GAME low = 16K at $8000-$BFFF, BASIC gone; /GAME low alone = Ultimax.",
+  "Ultimax (/GAME low, /EXROM high): ROML $8000, ROMH $E000, I/O at $D000, RAM only $0000-$0FFF, rest open; port bits ignored; ROM-area writes skip RAM."
+ ],
+ "scene": [
+  "Demos and games run with $01=$35 and set IRQ/NMI directly at $FFFE/$FFFA; a bare-RTI NMI there is the NMI lock without KERNAL.",
+  "Speedcode/bitmaps under ROM: run at $38/$34 (all RAM) and flip to $35 only for VIC/CIA access (raster waits, border bars).",
+  "$01-trap autostart: file loads up over $E000-$FFFF, wraps to $0000/$0001 and writes $01 to bank the KERNAL out; zeroed RAM gives BRK into its vector.",
+  "Loaders store bytes with $01 bumped: INC $01 ($37->$38) or DEC $01 ($35->$34) around STA (zp),Y, so data lands under ROM or I/O.",
+  "Char ROM copiers set $33/$31/$32, copy 8 pages from $D000 to RAM, restore $37; scrollers look up glyphs at $D000+code*8 with $32.",
+  "Patched KERNAL tricks: copy KERNAL to RAM under it, poke an RTS into the screen line-move code ($E777/$E81F) and JSR $E762/$E80A at $35 for scrolling.",
+  "Some games live at $34 almost always, flipping via a small helper to $35 for chip access and $36 for KERNAL disk calls; loaders and IRQ poke $01 directly.",
+  "GEOS runs at $01=$30 (all RAM) with VIC bank 2; code brackets I/O or ROM use with InitForIO/DoneWithIO ($C25C/$C25F), which also stop and restart IRQs."
+ ],
+ "re_signals": [
+  "LDA #$35 / STA $01 then STA $FFFE/$FFFF: ROM-less IRQ setup. $36: program uses $A000-$BFFF as RAM but keeps KERNAL.",
+  "SEI; DEC/INC $01 bracketing LDA/STA (zp),Y: accessing RAM under I/O or ROM. LDA $01 / AND #$FB: char ROM read.",
+  "Saved $01 via self-modified LDA #imm in IRQ exit; restore before RTI. Writes to $00 other than $2F are rare (tape probing, reset handlers).",
+  "EOR #$08 / ORA #$20 / AND #$DF / AND #$10 on $01: tape write, motor off/on, sense poll. 16-bit STA $00 of $352F on SuperCPU.",
+  "Cart crunchers end by setting $01 ($35/$37) and JMP to the program; Exomizer may need $35/$36/$37 depending on where data lie.",
+  "End of a depacker or tape loader: SEI, LDA #$3x (often $35 or $37) / STA $01 / JMP entry; the JMP target is the program's real start.",
+  "Entry LDA $01 / PHA or STA save, AND #$F8 (all RAM), later ORA #$07 or a store of $36/$37 around a KERNAL call, then restore: program living under ROM calling CHROUT etc."
+ ],
+ "addresses": [
+  {
+   "addr": "$0000",
+   "role": "port DDR; $2F default (bits 0-3,5 out, 4 in)"
+  },
+  {
+   "addr": "$0001",
+   "role": "port data: bits 0-2 banking, 3-5 tape"
+  },
+  {
+   "addr": "$A000",
+   "role": "BASIC ROM or RAM (LORAM with HIRAM)"
+  },
+  {
+   "addr": "$D000",
+   "role": "I/O, char ROM or RAM (CHAREN)"
+  },
+  {
+   "addr": "$E000",
+   "role": "KERNAL ROM or RAM (HIRAM)"
+  },
+  {
+   "addr": "$FFFE",
+   "role": "hardware IRQ/BRK vector, RAM-settable when KERNAL off"
+  },
+  {
+   "addr": "$FFFA",
+   "role": "hardware NMI vector, RAM-settable when KERNAL off"
+  },
+  {
+   "addr": "$8000",
+   "role": "cartridge ROML"
+  },
+  {
+   "addr": "$DC0D",
+   "role": "mask CIA1 IRQs before banking out I/O/KERNAL"
+  }
+ ],
+ "related_topics": [
+  "ram-under-rom",
+  "cartridge-exrom-game",
+  "vic-banks",
+  "charsets",
+  "tape",
+  "vectors",
+  "nmi",
+  "raster-irq",
+  "sid-music-players"
+ ],
+ "model_notes": [
+  "INC $01 from $37 to $38 is a common one-instruction 'all RAM' switch; DEC from $35 to $34 likewise hides I/O.",
+  "Unused port bits 6-7 and input-configured bits briefly keep the last written value when read, then fade; seen in emulator-detection code."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$0001"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFFE-$FFFF",
+    "$FFFA-$FFFB"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ]
+}

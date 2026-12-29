@@ -1,0 +1,6 @@
+.label lo=$825
+.label start=$80e
+.label irq1=$830
+.label main=$822
+.label irq2=$846
+.label arm=$825

@@ -1,0 +1,33 @@
+{
+ "spaces": {
+  "c64": {
+   "files": [
+    {
+     "path": "addresses/c64/records.json"
+    }
+   ]
+  },
+  "c64-ram": {
+   "files": [
+    {
+     "path": "addresses/c64-ram/records.json"
+    }
+   ]
+  },
+  "1541": {
+   "files": [
+    {
+     "path": "addresses/1541/records.json"
+    }
+   ]
+  }
+ },
+ "topics": {
+  "path": "topics/<id>.json"
+ },
+ "core": {
+  "sheet": "core/C64_CORE.md",
+  "manifest": "core/C64_CORE.json",
+  "spec": "core/spec.json"
+ }
+}

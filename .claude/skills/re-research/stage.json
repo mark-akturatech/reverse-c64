@@ -1,0 +1,37 @@
+{
+ "schema": 1,
+ "name": "research",
+ "row": "A2a",
+ "title": "what is published about the program, as sourced leads (/re-research)",
+ "needs": [
+  "overview"
+ ],
+ "after": [],
+ "makes": [
+  "research"
+ ],
+ "run": {
+  "session": "/re-research {ws}\n\nThis is an unattended run (rc64 pipeline, run {run}); nobody will answer questions. Pass --run {run} to every command that takes it. Run every shell command as `uv run rc64 ...` from the repository with the workspace as an argument: other commands, `cd`, shell variables and pipes are denied. Follow the skill. When the packet says `skip` (an unidentified program), run `rc64 ai research write {ws} --run {run}` to write the skipped record and stop. On `hit` (a stored or carried answer) write from the store with no search. On `ask` start the program-research agent at the packet's model and effort; its searches use only the brief's words (the program's own title, author, publisher, year and the generic words). If a usage limit stops you, stop at once: the next run resumes from the workspace's state. Never edit facts, sources or settings by hand. End with `rc64 ai research show {ws}` and a short report.",
+  "tools": [
+   "WebSearch",
+   "WebFetch"
+  ],
+  "probe": [
+   "ai",
+   "research",
+   "packet",
+   "{ws}",
+   "--json"
+  ],
+  "writes": "research"
+ },
+ "estimate": {
+  "tasks": [
+   "research"
+  ],
+  "per_unit": {
+   "calls": 1.2,
+   "output": 8000
+  }
+ }
+}

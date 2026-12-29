@@ -1,0 +1,104 @@
+"""The ai-variables follow-ups: pair prefixes, pair names, KB system cells,
+pokes that cannot fail, renamed tool names in prose, data decoded as code."""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+from typing import Any
+
+from conftest import needs_kickass
+from programs import run
+from rc64.ai import poke_tests, pokes, var_check, var_groups, var_packet, var_write
+from rc64.analyze.util import hx
+from rc64.facts import Facts
+from rc64.render import prose
+from rc64.semantics import naming
+from rc64.semantics.system_cells import system_cells
+from rc64.store.workspace import Workspace, semantics_records
+
+
+def _facts(r: Any) -> Facts:
+    return Facts.load(r.ws)
+
+
+@needs_kickass
+def test_a_pair_takes_one_prefix() -> None:
+    r = run("cell_pairs")
+    f = _facts(r)
+    lo, hi = r.sym("lo"), r.sym("hi")
+    prof = var_groups.profiles(f)
+    assert prof[lo].data["partner"]["cell"] == hx(hi)
+    # the low byte's steps back `cnt__` for the high byte too
+    assert naming.prefix_refusal("cnt__ticks_hi", hi, f) is None
+    g = var_groups.group_of(f, hx(lo))
+    assert set(g.cells) == {lo, hi}
+    answer = {
+        "cells": [
+            {"cell": hx(lo), "label": "cnt__ticks_lo", "purpose": "Ticks, low byte.",
+             "cites": [f"cell_profile:{hx(lo)}"]},
+            {"cell": hx(hi), "label": "data__count_hi", "purpose": "Ticks, high byte.",
+             "cites": [f"cell_profile:{hx(hi)}"]},
+        ]
+    }  # fmt: skip
+    codes = {x.code for x in var_check.check(answer, f, r.ws, g.gid)}
+    assert "pair_names_differ" in codes
+    answer["cells"][1]["label"] = "cnt__ticks_hi"
+    codes = {x.code for x in var_check.check(answer, f, r.ws, g.gid)}
+    assert "pair_names_differ" not in codes
+
+
+@needs_kickass
+def test_a_kb_system_cell_keeps_its_kb_name(tmp_path: Path) -> None:
+    r = run("cell_pairs")
+    f = _facts(r)
+    assert system_cells(f) == {0x0314: "CINV", 0x0315: "CINV_hi"}
+    assert all(0x0314 not in g.cells for g in var_groups.groups(f))
+    shutil.copytree(r.ws.root, tmp_path / "ws")
+    ws = Workspace(tmp_path / "ws")
+    f = Facts.load(ws)
+    assert var_write.system_names(ws, f) == ["v:$0314", "v:$0315"]
+    recs = semantics_records(ws.semantics())
+    assert recs["v:$0314"]["label"] == "CINV" and recs["v:$0315"]["label"] == "CINV_hi"
+    assert var_write.system_names(ws, Facts.load(ws)) == []  # (already written)
+
+
+def test_an_avoid_of_the_patched_call_cannot_fail() -> None:
+    ins = {0x2000: {"mn": "jsr", "mode": "abs", "op": 0x3000, "len": 3}}
+    p = {"kind": "patch", "bytes": [{"addr": "$2000", "value": "$EA"}]}
+    assert pokes.removed(p, ins) == {0x2000, 0x3000}
+    step = {"variants": [{"executed": [{"start": "$3000", "end": "$3010"}]}]}
+    ran = poke_tests.Run("s", step, None, "live")
+    gone = poke_tests.Run("t", {"variants": [{"executed": []}]}, None, "live")
+    v, why = poke_tests.verdict(
+        {"kind": "avoid", "addr": "$3000"}, ran, gone, pokes.removed(p, ins)
+    )
+    assert v == "unconfirmed" and "cannot fail" in why
+    v, _ = poke_tests.verdict({"kind": "avoid", "addr": "$3000"}, ran, gone)
+    assert v == "confirmed"
+
+
+def test_prose_takes_the_current_names() -> None:
+    names = {"zp_10": "data__checksum", "sub_8d16": "draw_board"}
+    text = "Adds A to zp_10 and calls sub_8d16; zp_100 and dat_zp_10 stay."
+    assert prose.renamed(text, names) == (
+        "Adds A to data__checksum and calls draw_board; zp_100 and dat_zp_10 stay."
+    )
+    p = prose.read({"r:$0810": {"header": "Clears zp_10."}}, names)
+    assert p.headers[0x0810] == "Clears data__checksum."
+
+
+def test_data_decoded_as_code_is_no_access_site() -> None:
+    spans = [(0x0800, 0x0900, "derived"), (0xD400, 0xD440, "inferred")]
+    assert var_packet.real_code(spans, 0x0810)
+    assert not var_packet.real_code(spans, 0x4C3D)  # (in no code object)
+    assert not var_packet.real_code(spans, 0xD405)  # (a guess of code over the SID)
+
+
+@needs_kickass
+def test_a_carry_chain_is_one_group() -> None:
+    r = run("cell_pairs")
+    f = _facts(r)
+    cells = [r.sym(n) for n in ("f0", "f1", "f2")]
+    assert {(cells[0], cells[1]), (cells[1], cells[2])} <= var_groups.carry_links(f)
+    assert var_groups.group_of(f, hx(cells[0])).cells == tuple(cells)

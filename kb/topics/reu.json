@@ -1,0 +1,282 @@
+{
+ "id": "reu",
+ "title": "REU (REC 8726) registers and DMA",
+ "group": "expansion",
+ "keywords": [
+  "REU",
+  "REC",
+  "8726",
+  "DMA",
+  "$DF00",
+  "stash",
+  "fetch",
+  "swap",
+  "verify",
+  "autoload",
+  "$FF00 trigger",
+  "1700",
+  "1764",
+  "1750",
+  "RAMDOS"
+ ],
+ "summary": "REC 8726 DMA controller in 1700/1764/1750 REUs; 11 registers at $DF00-$DF0A; transfers stash, fetch, swap, verify.",
+ "how_it_works": [
+  "Status $DF00 (read): b7 IRQ pending, b6 end of block, b5 verify fault, b4 size jumper, b3-0 version; reading clears b7-5. Reset reads $10.",
+  "Command $DF01: b7 execute, b5 AUTOLOAD, b4 FF00 decode disable (0 = wait for write to $FF00), b1-0 type 00 C64->REU, 01 REU->C64, 10 swap, 11 verify. Reset $10.",
+  "$DF02/$DF03 C64 address; wraps $FFFF to $0000. $DF04/$DF05 REU address, $DF06 bank bits 2-0 (reset $F8); 64K carry increments bank.",
+  "$DF07/$DF08 length, $0000 = 64 KB, reset $FFFF.",
+  "$DF09 interrupt mask: b7 enable, b6 end of block, b5 verify error, b4-0 read 1; reset $1F.",
+  "$DF0A address control: b7-6 00 increment both, 01 fix REU, 10 fix C64, 11 fix both; b5-0 read 1; reset $3F.",
+  "Registers repeat every $20 up to $DFE0-$DFEA; unconnected read $FF.",
+  "REU RAM is not CPU-addressable: code and data there must be fetched into C64 RAM first; code cannot execute in the REU.",
+  "Screen slot idiom: slot n gives REU address n*$400 (ASL twice into $DF05/$DF06 with overflow into the bank), C64 address fixed at $0400.",
+  "REC register layout: $DF04 REU address low, $DF05 mid, $DF06 bank."
+ ],
+ "gotchas": [
+  "Register writes set reload values: AUTOLOAD reloads address, bank and length from the last written values, not the readable running counters; verify with autoload loses the failing address.",
+  "Without autoload, after a transfer addresses point past the range and length reads 1 (not 0).",
+  "Verify error halts with addresses one past the mismatch.",
+  "Bit 4 of status only reflects a cut jumper; probe memory for size, do not trust it.",
+  "C128 2 MHz mode is unsafe with REU transfers: CPU may fetch a wrong opcode right after.",
+  "REC disconnects from the bus during DMA, so using REU to read its own registers returns open-bus data.",
+  "If REU interrupts are used, read status at least once between transfers; mostly pointless as CPU is halted and IRQ fires right after the command.",
+  "The transfer completes inside the CPU's store to $DF01 (or $FF00): the CPU is halted, so polling end-of-block or using the REU IRQ is unnecessary.",
+  "DMA sees what the CPU would see: to reach RAM under I/O or ROM, write $DF01 with I/O in, bank I/O out via $01, then write $FF00 to fire the deferred transfer.",
+  "Detection: write e.g. 1,2,3,4 to $DF02-$DF05 and read back; absent REU does not keep them, but another cartridge decoding $DF00 can fake a match.",
+  "Compare: clear a stale FAULT bit by reading $DF00 first; compare stops at the first difference."
+ ],
+ "tips": [
+  "Fixing the C64 address (10) streams REU data to one register, e.g. sample playback or digitising, about 1 MHz (64 KB in under 0.07 s).",
+  "Clear $DF0A before a simple transfer so both addresses count up.",
+  "Fast memmove: stash the block to REU and fetch it to the destination, ~5x faster than a CPU copy loop; also used to blit bitmap data into the VIC bank.",
+  "Fixed REU address fills C64 RAM with one byte at DMA speed; compare with fixed REU address finds the end of an equal-byte run (RLE packing)."
+ ],
+ "scene": [
+  "FF00 trick: with b4=0 start via a RMW like INC $FF00; the first write triggers DMA, CPU cannot complete the second (bus tri-stated), so $FF00 is unchanged; option clears after use.",
+  "Swap emulates bank switching: RAMDOS swaps its 6 KB driver in through 256 bytes of resident C64 RAM using the swap command; a RAM-disk driver keeps 256 bytes resident and swaps its body in from the REU when called."
+ ],
+ "timing": [
+  "1 byte per cycle, even in C128 2 MHz mode; compare 1 cycle/byte and stops at first difference; swap 2 cycles/byte.",
+  "Starts the cycle after the write to $DF01 or $FF00; pauses when BA goes low."
+ ],
+ "chip_diff": [
+  "Only 3 bank bits real (max 512 KB); clones or external latch address up to 16 MB.",
+  "1700 128 KB (2 banks), 1764 256 KB (4), 1750 512 KB (8); status SIZE bit is clear on 1700, set on 1764/1750, so it only says 'at least' 2 or 4 banks.",
+  "Sizes are 1700=128 KB, 1764=256 KB, 1750=512 KB (a 1764 is sometimes misquoted as 128 KB); expandable to several MB with clones."
+ ],
+ "re_signals": [
+  "Write to $DF01 with $90/$91 etc: DMA start; $DF02-$DF08 stores precede it.",
+  "INC $FF00 with $DF01 b4 clear: delayed-trigger idiom.",
+  "$80/$81 to $DF01, then $01 changed and LDA $FF00 / STA $FF00: deferred DMA into RAM under I/O or ROM.",
+  "Stores of 1,2,3,4 to $DF02-$DF05 compared on read-back, then bank-by-bank write/verify: REU presence and size probe."
+ ],
+ "addresses": [
+  {
+   "addr": "$DF00",
+   "role": "status"
+  },
+  {
+   "addr": "$DF01",
+   "role": "command"
+  },
+  {
+   "addr": "$DF02",
+   "role": "C64 address low"
+  },
+  {
+   "addr": "$DF04",
+   "role": "REU address low"
+  },
+  {
+   "addr": "$DF05",
+   "role": "REU address mid"
+  },
+  {
+   "addr": "$DF06",
+   "role": "REU bank"
+  },
+  {
+   "addr": "$DF07",
+   "role": "length low"
+  },
+  {
+   "addr": "$DF09",
+   "role": "interrupt mask"
+  },
+  {
+   "addr": "$DF0A",
+   "role": "address control"
+  },
+  {
+   "addr": "$FF00",
+   "role": "deferred trigger"
+  },
+  {
+   "addr": "$0001",
+   "role": "banked out between $DF01 setup and $FF00 trigger to DMA under I/O/ROM"
+  }
+ ],
+ "related_topics": [
+  "digi-samples"
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$DF01"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DF02-$DF0A"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "record-the-sid-noise-oscillator-output-with-an-reu-transfer",
+   "title": "Record the SID noise oscillator output with an REU transfer",
+   "shows": "Sets REU address registers to read $D41B, fixes the C64 address, sets length to 64K, then starts the noise waveform and the transfer at the same time.",
+   "code": "\t;Set up REU\n\n\tldx #$d41b\t;Define REU read address to be $d41b.\n\tldy #>$d41b\n\tstx $df02\n\tsty $df03\n\n\tlda #$00 \t;Record into $0000\n\tsta $df04\n\tsta $df05\n\tsta $df06\t;in bank 0.\n\n\tsta $df07\t;Transfer $10000 bytes.\n\tsta $df08\n\n\tlda #$00\t;No interrupts from the REU.\n\tsta $df09\n\n\tlda #%10000000\t;Fix c64 adress at $d41b.\n\tsta $df0a\n\n\tlda #$80\n\tldx #%10010000\t;REU command: Do transfer from c64->REU.\n\n\t;start waveform and do the sampling\n\n\tsta $d412\t;Enable noise-waveform\n\tstx $df01\t;and start recording.\n\tjmp done\t;After sampling, wrap it up",
+   "addresses": [
+    "$D412",
+    "$D40E",
+    "$D40F",
+    "$D41B",
+    "$DF01",
+    "$DF02",
+    "$DF03",
+    "$DF04",
+    "$DF05",
+    "$DF06",
+    "$DF07",
+    "$DF08",
+    "$DF09",
+    "$DF0A"
+   ],
+   "notes": "Only the sample timing matters; screen and sprites are off first for accurate cycles.",
+   "also": [
+    "sid-random",
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "detect-reu-size-by-writing-and-verifying-bank-signatures",
+   "title": "Detect REU size by writing and verifying bank signatures",
+   "shows": "Stashes a signature (with bank number) to banks 255 down to 0, then fetches banks in ascending order comparing signatures to count how many banks exist.",
+   "code": "        ldx #0  ; pre-init\n        ; first write signatures to banks in *descending* order (banks 255..0):\n----            dex\n            stx banknum\n            lda #<signature_start\n            ldx #>signature_start\n            ldy #REUCOMMAND_STASH\n            jsr set_registers_AXY\n            ; all banks written?\n            ldx banknum\n            bne ----\n    ...\n----            lda #<sig_candidate_start\n            ldx #>sig_candidate_start\n            ldy #REUCOMMAND_FETCH\n            jsr set_registers_AXY\n            ; compare data\n            ldx #SIGNATURE_LENGTH_LOW - 1\n--              lda sig_candidate_start, x\n                cmp signature_start, x\n                bne @failed\n                dex\n                bpl --\n            ; bank has correct signature\n            inc banknum ; next bank (== number of banks already found)\n            bne ----\n        ; there are actually 256 banks!\n        sec\n        lda banknum\n        rts\n    ...\n        sta reu_c64addr_lo\n        stx reu_c64addr_hi\n        ldx #0\n        stx reu_extaddr_lo\n        stx reu_extaddr_hi\n        lda banknum\n        sta reu_extaddr_bank\n        lda #SIGNATURE_LENGTH_LOW\n        sta reu_len_lo\n        stx reu_len_hi\n        sty reu_command",
+   "addresses": [
+    "$DF01",
+    "$DF02",
+    "$DF03",
+    "$DF04",
+    "$DF05",
+    "$DF06",
+    "$DF07",
+    "$DF08"
+   ],
+   "notes": "Writing in descending order avoids false positives from address wrap-around.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "id": "set-up-a-c64-to-reu-transfer-with-immediate-execution",
+   "title": "Set up a C64 to REU transfer with immediate execution",
+   "shows": "Loads control, C64 base, REU base, length and writes the command register with $90 to start a stash immediately.",
+   "code": "    lda #0\n    sta control ; to make sure both addresses are counted up\n    lda #<$0400\n    sta c64base\n    lda #>$0400\n    sta c64base + 1\n    lda #0\n    sta reubase\n    sta reubase + 1\n    sta reubase + 2\n    lda #<$0400\n    sta translen\n    lda #>$0400\n    sta translen + 1\n    lda #%10010000;  c64 -> REU with immediate execution\n    sta command",
+   "addresses": [
+    "$DF01",
+    "$DF02",
+    "$DF04",
+    "$DF07",
+    "$DF0A"
+   ],
+   "notes": "Symbolic names stand for the $DF0x registers; control $00 means both addresses increment."
+  },
+  {
+   "id": "trigger-a-delayed-reu-dma-over-all-of-ram",
+   "title": "Trigger a delayed REU DMA over all of RAM",
+   "shows": "Command is armed with a delayed transfer, ROMs are banked out via $01, and a read-write of $FF00 fires the DMA so the whole 64K RAM is addressable.",
+   "code": "    lda #%10000000 ; transfer C64 RAM -> REU delayed\n    sta command\n    sei\n    lda $01\n    and #$30\n    sta $01 ; switch on 64 KByte RAM\n    lda $FF00 ; to not change the contents of $FF00\n    sta $FF00 ; execute DMA\n    lda $01\n    ora #$37\n    sta $01 ; switch on normal configuration\n    cli",
+   "addresses": [
+    "$DF01",
+    "$01",
+    "$FF00"
+   ],
+   "notes": "Interrupts are disabled during the switch.",
+   "also": [
+    "ram-under-rom",
+    "banking-01"
+   ]
+  },
+  {
+   "id": "copy-a-preset-block-into-the-rec-registers",
+   "title": "Copy a preset block into the REC registers",
+   "shows": "Copies 10 bytes into $DF01-$DF0A backwards so the command register is written last and starts the DMA with valid addresses.",
+   "code": "\tldx #9\nloop\tlda RECdata,x\n\tsta $df01,x\t\t; $DF00 is a read-only status register\n\tdex\n\tbpl loop\n\trts\n\nRECdata\t!byte $90\t\t; command byte (see text for detailed description)\n\t!word $a000\t\t; start address in C64 memory\n\t!word $6800\t\t; start address in RAM expansion\n\t!byte 1\t\t\t; RAM expansion bank number (0...7 max)\n\t!word $2000\t\t; length of DMA transfer\n\t!byte 0,0\t\t; clear flags and don't fix either address",
+   "addresses": [
+    "$DF01"
+   ],
+   "notes": "$DF00 is read-only status."
+  },
+  {
+   "id": "reu-single-byte-read-and-write-helpers",
+   "title": "REU single byte read and write helpers",
+   "shows": "Sets the REU address registers, then writes or reads one byte through a fixed C64 buffer using the command register, executing the transfer immediately.",
+   "code": "SET456   \tSTA $DF04\t; select REU adress manually\n         \tSTX $DF05\n         \tSTY $DF06\n         \tRTS\nWRITE    \tSTA $0200\t; write a byte to reu: store byte at $0200 then write it to \n         \tLDA #$FC\t; current REU adress\n         \tSTA $DF01\n         \tRTS\nREAD     \tLDA #$FD\t; read a byte from reu: store byte from reu at $0200\n         \tSTA $DF01\t; then get byte into accu.\n         \tLDA $0200\n         \tRTS",
+   "addresses": [
+    "$DF01",
+    "$DF04",
+    "$DF05",
+    "$DF06",
+    "$0200"
+   ],
+   "notes": "Command $FC stashes, $FD fetches; lengths and C64 address are set up elsewhere."
+  },
+  {
+   "ref": "ramlink-double-dma/double-dma-page-transfer-sequence"
+  },
+  {
+   "id": "start-an-reu-dma-with-vic-register-d030-saved-around-it",
+   "title": "Start an REU DMA with VIC register $D030 saved around it",
+   "shows": "Load the length, C64 address, REU address and bank into the REU registers at $DF01 and above, then start the transfer by writing the command; on a C128 the 2 MHz bit in $D030 is cleared during the DMA and restored.",
+   "code": "   rlPageOpReuIntern = *  ;( .AX=bytes, .Y=op )\n   sta reu+7  ;len\n   stx reu+8\n   sty temp1\n   pha\n   lda zp+0\n   ldy zp+1\n   sta reu+2\n   sty reu+3\n   lda aceReuRlSpeedPage+0\n   ldy aceReuRlSpeedPage+1\n   sta reu+4\n   sty reu+5\n   lda aceReuRlSpeedPage+2\n   sta reu+6\n.if computer-64\n   ldy vic+$30\n   lda #0\n   sta vic+$30\n.ife\n   lda temp1\n   sta reu+1\n.if computer-64\n   sty vic+$30\n.ife\n   pla\n   rts",
+   "addresses": [
+    "$DF01",
+    "$DF02",
+    "$DF03",
+    "$DF04",
+    "$DF05",
+    "$DF06",
+    "$DF07",
+    "$DF08",
+    "$D030"
+   ],
+   "notes": "The .if computer-64 lines only assemble for the C128 build; they are absent on a C64.",
+   "also": [
+    "ramlink-double-dma"
+   ]
+  },
+  {
+   "id": "fire-a-delayed-reu-transfer-by-writing-to-ff00-with-ram-bank",
+   "title": "Fire a delayed REU transfer by writing to $FF00 with RAM banked in",
+   "shows": "Sets the REU command byte to transfer C64 RAM to REU with execution deferred, banks all RAM in, then a read followed by a write of $FF00 triggers the DMA without changing its contents, and the normal bank is restored.",
+   "code": "  lda #%10000000 ; transfer C64 RAM -> REU delayed\n  sta command\n  sei\n  lda $01\n  and #$30\n  sta $01 ; switch on 64 KByte RAM\n  lda $FF00 ; do not change the contents of $FF00\n  sta $FF00 ; execute DMA\n  lda $01\n  ora #$37\n  sta $01 ; switch on normal configuration\n  cli",
+   "addresses": [
+    "$FF00",
+    "$01"
+   ],
+   "notes": "The command register address is a label defined elsewhere. Interrupts are off during the trick.",
+   "also": [
+    "banking-01",
+    "ram-under-rom"
+   ]
+  }
+ ]
+}

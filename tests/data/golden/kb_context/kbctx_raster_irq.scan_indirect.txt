@@ -1,0 +1,58 @@
+# kbctx_raster_irq / scan_indirect
+
+==== r:$080E
+selection: c64:EA31 card, c64:0314-0315 card, c64:D012 card, c64:D019 card, c64:D01A card
+
+## ROM entry points
+
+[c64:EA31 card] KEY - Default IRQ handler (KERNAL keyboard/cursor IRQ)
+KEY ($EA31): default IRQ handler behind $0314; updates the jiffy clock, blinks the cursor, checks the tape motor, scans the keyboard, acks CIA1, then pulls Y/X/A and RTIs.
+more: rc64 kb addr EA31
+
+## Vectors
+
+[c64:0314-0315 card] CINV - IRQ vector (KERNAL IRQ hook)
+CINV: RAM IRQ vector the ROM IRQ stub jumps through after pushing A/X/Y; default $EA31 runs jiffy clock, cursor and keyscan. The usual hook for raster and music IRQs.
+more: rc64 kb addr 0314-0315
+
+## Registers
+
+[c64:D012 card] RASTER - VIC raster counter / raster compare
+Low 8 bits of the 9-bit raster line; read = current line, write = raster IRQ compare line. Bit 8 is $D011 bit 7.
+more: rc64 kb addr D012
+
+[c64:D019 card] VICIRQ - VIC interrupt request (latch) register
+Latched VIC IRQ flags (raster, sprite-bg, sprite-sprite, light pen) plus bit 7 'VIC IRQ asserted'; write 1 to a bit to acknowledge it.
+more: rc64 kb addr D019
+
+[c64:D01A card] IRQMASK - VIC interrupt enable (mask) register
+Enable mask for the four VIC IRQ sources; /IRQ is pulled low while any $D019 latch bit and its enable bit here are both 1.
+more: rc64 kb addr D01A
+
+==== r:$082B
+selection: c64:D020 card
+
+## Registers
+
+[c64:D020 card] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+more: rc64 kb addr D020
+
+==== r:$0838
+selection: c64:EA81 card, c64:D019 card, c64:D021 card
+
+## ROM entry points
+
+[c64:EA81 card] IRQ exit: pop Y, X, A and RTI
+Tail of the KERNAL IRQ handler: pulls Y, X, A and RTI, with no keyboard scan or cursor work.
+more: rc64 kb addr EA81
+
+## Registers
+
+[c64:D019 card] VICIRQ - VIC interrupt request (latch) register
+Latched VIC IRQ flags (raster, sprite-bg, sprite-sprite, light pen) plus bit 7 'VIC IRQ asserted'; write 1 to a bit to acknowledge it.
+more: rc64 kb addr D019
+
+[c64:D021 card] BGCOL0 - Background colour 0
+VIC-II background colour 0: the screen colour behind text, %00 pixel colour in multicolour modes, ECM background for codes $00-$3F.
+more: rc64 kb addr D021

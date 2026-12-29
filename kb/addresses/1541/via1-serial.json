@@ -1,0 +1,1376 @@
+{
+ "space": "1541",
+ "region": "via1-serial",
+ "records": [
+  {
+   "key": "1800",
+   "space": "1541",
+   "addr": "$1800",
+   "symbol": "VIA1 PB",
+   "name": "IEC serial bus port (VIA1 port B)",
+   "group": "via",
+   "subgroup": "iec",
+   "keywords": [
+    "iec",
+    "serial bus",
+    "atn",
+    "clk",
+    "data",
+    "drive code",
+    "fastloader",
+    "6522 via1",
+    "6144"
+   ],
+   "summary": "1541 drive side of the IEC serial lines: DATA/CLK in and out, ATN in and ATN-acknowledge.",
+   "bits": [
+    {
+     "bits": "0",
+     "name": "DATA IN",
+     "meaning": "bus DATA level, inverted (1 = line pulled low)"
+    },
+    {
+     "bits": "1",
+     "name": "DATA OUT",
+     "meaning": "1 pulls DATA low"
+    },
+    {
+     "bits": "2",
+     "name": "CLK IN",
+     "meaning": "bus CLK level, inverted (1 = line low)"
+    },
+    {
+     "bits": "3",
+     "name": "CLK OUT",
+     "meaning": "1 pulls CLK low"
+    },
+    {
+     "bits": "4",
+     "name": "ATNA",
+     "meaning": "ATN acknowledge output"
+    },
+    {
+     "bits": "7",
+     "name": "ATN IN",
+     "meaning": "ATN line state, inverted; test with BIT or AND #$85"
+    }
+   ],
+   "mirrors": "Same bits at $4001 on 1581 and CMD FD, at $8000 on CMD HD; $1800 on 1541/1570/1571.",
+   "usage": [
+    "Idle: write $00 (CLK and DATA released high).",
+    "Ack/handshake writes: $02 = DATA low, $08 = CLK low; custom loaders write lines directly, bypassing DOS.",
+    "Wait for CLK low/high: LDA #$04 / BIT $1800 loop, BEQ (waits for low) or BNE (waits for high).",
+    "2-bit send: 16-entry nybble table (BIN2SER/sendtbl) gives CLK/DATA pairs; one write per pair, 8 cycles apart.",
+    "Table: $0F,$07,$0D,$05,$0B,$03,$09,$01,$0E,$06,$0C,$04,$0A,$02,$08,$00. Second pair of a nybble = (v<<1)&$0A.",
+    "Send sequence: wait C64 ready, write low-nybble pairs, then high-nybble pairs, end with $00 or $08 (SETLINE).",
+    "Bitwise async receive: AND #$85 loop until CLK or DATA low; ack with $02 (bit 0) or $08 (bit 1); ROR into byte; wait release; write $00.",
+    "Fast receive: write $00, spin until $1800 reads 0, then sample 4 times combining with ASL/EOR, NOP-padded to match C64 timing.",
+    "Fast-protocol handshake: drive sets CLK=0 when ready to send; C64 sets CLK and DATA to 0 when ready to receive; both return to not-ready after the transfer."
+   ],
+   "gotchas": [
+    {
+     "text": "Do not pull DATA low until truly ready to send: the C64 starts its strictly timed read right after seeing DATA low, with no wait.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Sampling cycle spacing relative to the C64 sender is exact; NOP padding is part of the protocol, not filler.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Pair bit order is scrambled by the CLK/DATA wiring, hence the lookup table instead of shifting bits out.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Idle bus: CLK and DATA high. C64 starts by CLK low; the drive answers DATA low = data ready."
+   ],
+   "scene": [
+    "HIV-style start check: the C64 tests BIT $DD00 / BPL (DATA IN) as a semaphore for whether drive code already runs; drive signals via $1800."
+   ],
+   "re_signals": [
+    "BIT $1800 with mask $85, test N: ATN check; on ATN the code pops return address twice (PLA PLA) and exits to DOS (RTS or JMP $D00E).",
+    "LDA #$04 / BIT $1800 loop plus table-driven STA $1800 bursts = 2-bit fast send.",
+    "Writes of $02/$08 after a bit sampled = per-bit ack in a slow async receive."
+   ],
+   "related": [
+    {
+     "addr": "$DD00",
+     "why": "C64 side of the IEC lines"
+    },
+    {
+     "addr": "$1802",
+     "why": "VIA1 DDRB, set $7A by loaders"
+    },
+    {
+     "addr": "$1C00",
+     "why": "VIA2 port B, disk mechanism"
+    }
+   ],
+   "topics": [
+    "iec-bus",
+    "irq-loaders",
+    "fastloaders",
+    "1541-internals"
+   ],
+   "model_notes": [
+    "Bits 0, 2, 7 are inverted relative to bus level; bit 4 ATNA and the $7A DDRB value are from standard 1541 knowledge."
+   ],
+   "timing": [
+    {
+     "text": "Drive polls $1800 with an LDX/BNE loop (4+2/3 cycles), so worst case 10 cycles pass before the C64 may read; the C64 waits exactly 10 (PHA, PLA, BIT $00) after signalling ready.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "part_of": "1800-180E",
+   "snippets": [
+    "fastloaders/1541-asynchronous-bit-by-bit-receive-from-the-c64",
+    "fastloaders/1541-sends-a-byte-as-nibbles-over-the-serial-lines",
+    "fastloaders/1541-side-bit-receive-routine-for-a-custom-serial-protocol",
+    "fastloaders/1541-side-of-the-2-bit-send-with-a-nibble-lookup-table",
+    "fastloaders/drive-sends-a-byte-as-2-bit-groups",
+    "fastloaders/drive-sends-a-sector-byte-using-a-nibble-encoding-table",
+    "fastloaders/drive-side-byte-send-macro-with-nybble-table",
+    "fastloaders/drive-side-fast-byte-receive-loop",
+    "fastloaders/fast-loader-clk-data-handshake",
+    "iec-bus/drive-side-atn-service",
+    "irq-loaders/drive-side-byte-receive-with-atn-exit",
+    "irq-loaders/drive-side-byte-send-on-the-serial-port"
+   ]
+  },
+  {
+   "key": "1800-180E",
+   "space": "1541",
+   "addr": "$1800",
+   "end": "$180E",
+   "name": "VIA #1 (serial bus)",
+   "group": "via",
+   "subgroup": "iec",
+   "keywords": [
+    "VIA 6522",
+    "serial bus",
+    "IEC",
+    "drive controller"
+   ],
+   "summary": "1541 VIA #1: serial-bus (IEC) controller. VIA #2 at $1C00-$1C0E is the disk controller.",
+   "usage": [
+    "The VIA has 16 registers, $1800-$180F; $180F (port A without handshake) has its own record.",
+    "The drive ROM spans $C000-$FFFF (16 KB in two 8 KB chips); $C000 holds a checksum byte and $C001-$C0FF is $AA filler, so DOS code starts at $C100."
+   ],
+   "related": [
+    {
+     "addr": "$1C00",
+     "why": "VIA #2, disk controller"
+    }
+   ],
+   "topics": [
+    "1541-internals",
+    "iec-bus"
+   ],
+   "members": [
+    "1800",
+    "1801",
+    "1802",
+    "1803",
+    "1804",
+    "1805",
+    "1806",
+    "1807",
+    "1808",
+    "1809",
+    "180A",
+    "180B",
+    "180C",
+    "180D",
+    "180E"
+   ]
+  },
+  {
+   "key": "1801",
+   "space": "1541",
+   "addr": "$1801",
+   "end": null,
+   "symbol": "PA1",
+   "name": "VIA1 port A data (unconnected on a stock drive)",
+   "group": "via1",
+   "subgroup": "iec",
+   "keywords": [
+    "VIA1",
+    "port A",
+    "ORA",
+    "parallel cable",
+    "CA1 flag",
+    "ATN acknowledge",
+    "6145"
+   ],
+   "summary": "VIA1 output/input register A; its pins go nowhere on a stock 1541, so DOS reads it only to clear the ATN (CA1) interrupt flag.",
+   "access": {
+    "read": "pin levels of PA0-PA7; clears IFR bits 1 and 0 (CA1, CA2) as a side effect",
+    "write": "output latch for pins set as outputs in $1803; also clears CA1/CA2 flags"
+   },
+   "usage": [
+    "ATN interrupt service at $E853 does LDA $1801 to acknowledge CA1, then sets $7C = 1 so the main loop answers ATN.",
+    "Parallel-cable speeders (the kind that pair with the C64 user port, $DD01) wire their 8 data lines to these pins."
+   ],
+   "gotchas": [
+    {
+     "text": "Reading or writing here clears the CA1 flag; use $180F (same port, no handshake side effect) to touch the pins without losing a pending ATN IRQ.",
+     "when": [
+      "read",
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "A bare LDA $1801 with the result discarded is an interrupt acknowledge, not data input.",
+    "Byte-wide LDA/STA $1801 loops with $1803 toggled between $00 and $FF in uploaded code mean a parallel transfer cable."
+   ],
+   "related": [
+    {
+     "addr": "$1800",
+     "why": "VIA1 group; port B carries the serial lines"
+    },
+    {
+     "addr": "$1803",
+     "why": "direction bits for these pins"
+    },
+    {
+     "addr": "$180D",
+     "why": "CA1 flag bit 1 cleared by access"
+    },
+    {
+     "addr": "$DD01",
+     "why": "C64 user port, other end of a parallel cable"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$E853",
+     "how": "read to clear the ATN interrupt flag"
+    }
+   ],
+   "model_notes": [
+    "Parallel-cable wiring to VIA1 port A and the $180F no-handshake alias come from general 1541 and 6522 knowledge.",
+    "Some later drive boards wire a track 0 light barrier to PA0 (0 = head on track 0); the ROMs for those boards test it, and both the 901229-05 ROM and the final 1541-II ROM ignore it."
+   ],
+   "mirrors": "Partially decoded: VIA1 registers repeat every 16 bytes through $1BFF.",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "1800-180E",
+   "authority": "inferred",
+   "basis": "Disassembly of the 901229-05 DOS ROM (references to VIA1 registers) and model knowledge of the 6522; no source notes"
+  },
+  {
+   "key": "1802",
+   "space": "1541",
+   "addr": "$1802",
+   "symbol": "VIA1DDRB",
+   "name": "VIA1 port B data direction (serial bus)",
+   "group": "drive-via",
+   "subgroup": "via1",
+   "keywords": [
+    "DDRB",
+    "serial bus",
+    "device number",
+    "fastload"
+   ],
+   "summary": "VIA1 DDR B for the serial bus lines; default $1A.",
+   "values": [
+    {
+     "value": "$1A",
+     "meaning": "default",
+     "bytes": [
+      "$1A"
+     ]
+    },
+    {
+     "value": "$7A",
+     "meaning": "custom protocols: bits 1,3,4,5,6 outputs",
+     "bytes": [
+      "$7A"
+     ]
+    }
+   ],
+   "gotchas": [
+    {
+     "text": "AR 6.0 and Retro Replay fastload leave $1802 at $7A; on drives 9-11 a later 'UI' DOS command then resets the device number to 8 and the drive is lost. Fix: write $1A back.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "LDA #$7A/STA $1802 = switching to a custom transfer protocol; check code restores $1A on exit"
+   ],
+   "topics": [],
+   "model_notes": [
+    "Source calls it VIA2 in one note and VIA1 DDRB in another; $1802 is VIA1 (serial bus), VIA2 is at $1C00."
+   ],
+   "part_of": "1800-180E",
+   "snippets": [
+    "fastloaders/drive-side-byte-send-macro-with-nybble-table"
+   ]
+  },
+  {
+   "key": "1803",
+   "space": "1541",
+   "addr": "$1803",
+   "end": null,
+   "symbol": "DDRA1",
+   "name": "VIA1 port A data direction",
+   "group": "via1",
+   "subgroup": "iec",
+   "keywords": [
+    "VIA1",
+    "DDRA",
+    "port A direction",
+    "parallel cable",
+    "6147"
+   ],
+   "summary": "Data direction for VIA1 port A ($1801): 1 = output, 0 = input per bit. The pins are unconnected on a stock drive.",
+   "access": {
+    "read": "current direction bits",
+    "write": "set direction per bit (1 = output)"
+   },
+   "default": {
+    "power_on": "$00 (all inputs) after hardware reset",
+    "kernal": "reset code at $FF10 writes $FF (all outputs) just before setting $1800 and $1802"
+   },
+   "usage": [
+    "DOS sets it to $FF at reset (STX $1803 with X = $FF) so the floating pins are driven, then leaves it alone.",
+    "Parallel transfer code flips it: $00 to receive a byte from the C64, $FF to send one."
+   ],
+   "re_signals": [
+    "LDA #$00/STA $1803 or LDA #$FF/STA $1803 in uploaded code marks a direction change on a parallel cable."
+   ],
+   "related": [
+    {
+     "addr": "$1800",
+     "why": "VIA1 group; port B carries the serial lines"
+    },
+    {
+     "addr": "$1801",
+     "why": "port A data"
+    },
+    {
+     "addr": "$1802",
+     "why": "port B direction, set in the same reset patch"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FF10",
+     "how": "writes $FF during reset"
+    }
+   ],
+   "model_notes": [
+    "Direction-flip use by parallel speeders is general knowledge, not seen in the ROM."
+   ],
+   "mirrors": "Partially decoded: VIA1 registers repeat every 16 bytes through $1BFF.",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "1800-180E",
+   "authority": "inferred",
+   "basis": "Disassembly of the 901229-05 DOS ROM (references to VIA1 registers) and model knowledge of the 6522; no source notes"
+  },
+  {
+   "key": "1804",
+   "space": "1541",
+   "addr": "$1804",
+   "end": null,
+   "symbol": "T1LC1",
+   "name": "VIA1 timer 1 counter low",
+   "group": "via1",
+   "subgroup": "iec",
+   "keywords": [
+    "VIA1",
+    "timer 1",
+    "T1C-L",
+    "counter low",
+    "clear timer flag",
+    "format",
+    "6148"
+   ],
+   "summary": "Low byte of VIA1 timer 1; reading returns the counter and clears the T1 flag, writing sets the low latch.",
+   "access": {
+    "read": "current counter low byte; clears IFR bit 6 (T1 time-out)",
+    "write": "loads the T1 low latch only, same as $1806; the counter changes when $1805 is written"
+   },
+   "usage": [
+    "Format code at $FB43 and $FB64 reads it inside a measuring loop purely to clear the T1 flag before each 100-cycle period is counted.",
+    "Timeouts in DOS write only $1805, so the low byte comes from whatever the latch last held."
+   ],
+   "gotchas": [
+    {
+     "text": "Writing $1804 does not touch the running counter; it only changes the latch, which matters on the next reload.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "A read here is an acknowledge as well as a sample: polling $1804 for a value also keeps resetting the T1 flag.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "re_signals": [
+    "LDA $1804 with the value ignored, inside a loop that tests $180D bit 6, is a free-running T1 tick counter."
+   ],
+   "related": [
+    {
+     "addr": "$1800",
+     "why": "VIA1 group; port B carries the serial lines"
+    },
+    {
+     "addr": "$1805",
+     "why": "counter high; writing it starts the timer"
+    },
+    {
+     "addr": "$1806",
+     "why": "low latch"
+    },
+    {
+     "addr": "$180D",
+     "why": "bit 6 is the T1 time-out flag"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FB43",
+     "how": "flag clear while timing the sync mark during format"
+    },
+    {
+     "addr": "$FB64",
+     "how": "same, while timing the non-sync stretch"
+    }
+   ],
+   "mirrors": "Partially decoded: VIA1 registers repeat every 16 bytes through $1BFF.",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "1800-180E",
+   "authority": "inferred",
+   "basis": "Disassembly of the 901229-05 DOS ROM (references to VIA1 registers) and model knowledge of the 6522; no source notes"
+  },
+  {
+   "key": "1805",
+   "space": "1541",
+   "addr": "$1805",
+   "name": "VIA1 timer 1 counter high",
+   "group": "via1",
+   "keywords": [
+    "settle delay",
+    "head settle",
+    "timer",
+    "VIA1",
+    "6165"
+   ],
+   "summary": "VIA1 timer 1 high byte; drive code writes #$D0 to start a countdown and polls BIT $1805 / BMI until it drops below $80, used as a head-settle delay after stepping.",
+   "access": {
+    "write": "loads timer high byte and starts the countdown",
+    "read": "current counter high byte; bit 7 set while still counting down from $D0"
+   },
+   "usage": [
+    "Head step routine: update phase bits in $1C00, then LDA #$D0 / STA $1805 to start the timer, then BIT $1805 / BMI loop until the head has settled, then RTS."
+   ],
+   "re_signals": [
+    "LDA #$Dx / STA $1805 followed by BIT $1805 + BMI self-loop is a fixed delay, here a head-settle wait after a $1C00 stepper change."
+   ],
+   "related": [
+    {
+     "addr": "$1C00",
+     "why": "stepper phase bits changed just before the delay"
+    }
+   ],
+   "topics": [
+    "copy-protection"
+   ],
+   "model_notes": [
+    "Identified as VIA1 timer 1 counter high ($1805) from the 1541 memory map; the original listing's label was uncertain. Delay is about $5000 cycles ($D000 down to $8000 before bit 7 clears), roughly 20 ms at 1 MHz.",
+    "Timer 1 latch low byte is assumed whatever was last loaded; only the high byte write starts the timer."
+   ],
+   "part_of": "1800-180E",
+   "snippets": [
+    "1541-internals/step-head-one-half-track-with-a-settle-delay"
+   ]
+  },
+  {
+   "key": "1806",
+   "space": "1541",
+   "addr": "$1806",
+   "end": null,
+   "symbol": "T1LL2",
+   "name": "VIA1 timer 1 latch low",
+   "group": "via1",
+   "subgroup": "iec",
+   "keywords": [
+    "VIA1",
+    "timer 1",
+    "T1L-L",
+    "latch",
+    "free run",
+    "format",
+    "6150"
+   ],
+   "summary": "Low byte of the VIA1 timer 1 latch: the reload value used on every restart or free-running reload; access has no side effects.",
+   "access": {
+    "read": "the latch low byte (not the counter)",
+    "write": "latch low byte; counter and flags unchanged"
+   },
+   "values": [
+    {
+     "value": "$62",
+     "meaning": "set by format at $FB2A with $1807 = $00: free-running period of about 100 cycles",
+     "bytes": [
+      "$62"
+     ]
+    }
+   ],
+   "usage": [
+    "Format puts the timer in free-run (ACR bit 6) with latch $0062 and counts time-outs to measure how long sync and non-sync stretches last on the track.",
+    "The value stays after format, so later one-shot starts via $1805 also take $62 as their low byte."
+   ],
+   "gotchas": [
+    {
+     "text": "Nothing in the reset path reloads this latch, so the low byte of DOS timeouts is not fixed; it depends on earlier writes.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$1800",
+     "why": "VIA1 group; port B carries the serial lines"
+    },
+    {
+     "addr": "$1807",
+     "why": "latch high"
+    },
+    {
+     "addr": "$1804",
+     "why": "writes here go to the same latch"
+    },
+    {
+     "addr": "$180B",
+     "why": "ACR bit 6 selects free-run reload"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FB2A",
+     "how": "writes $62 for the format timing loop"
+    }
+   ],
+   "mirrors": "Partially decoded: VIA1 registers repeat every 16 bytes through $1BFF.",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "1800-180E",
+   "authority": "inferred",
+   "basis": "Disassembly of the 901229-05 DOS ROM (references to VIA1 registers) and model knowledge of the 6522; no source notes"
+  },
+  {
+   "key": "1807",
+   "space": "1541",
+   "addr": "$1807",
+   "end": null,
+   "symbol": "T1HL2",
+   "name": "VIA1 timer 1 latch high",
+   "group": "via1",
+   "subgroup": "iec",
+   "keywords": [
+    "VIA1",
+    "timer 1",
+    "T1L-H",
+    "latch",
+    "free run",
+    "6151"
+   ],
+   "summary": "High byte of the VIA1 timer 1 latch; writing it sets the reload high byte and clears the T1 flag without restarting the count.",
+   "access": {
+    "read": "the latch high byte",
+    "write": "latch high byte; clears IFR bit 6"
+   },
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "set by format at $FB2F (with $1806 = $62)",
+     "bytes": [
+      "$00"
+     ]
+    }
+   ],
+   "usage": [
+    "Only format touches it: latch $0062, then $1805 = $00 starts the free-running ~100-cycle tick."
+   ],
+   "gotchas": [
+    {
+     "text": "Writing $1805 also copies its value into this latch, so after any DOS timeout start this byte equals what was written to $1805.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$1800",
+     "why": "VIA1 group; port B carries the serial lines"
+    },
+    {
+     "addr": "$1806",
+     "why": "latch low"
+    },
+    {
+     "addr": "$1805",
+     "why": "counter high; its write also loads this latch"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FB2F",
+     "how": "writes $00 for the format timing loop"
+    }
+   ],
+   "mirrors": "Partially decoded: VIA1 registers repeat every 16 bytes through $1BFF.",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "1800-180E",
+   "authority": "inferred",
+   "basis": "Disassembly of the 901229-05 DOS ROM (references to VIA1 registers) and model knowledge of the 6522; no source notes"
+  },
+  {
+   "key": "1808",
+   "space": "1541",
+   "addr": "$1808",
+   "end": null,
+   "symbol": "T2LC1",
+   "name": "VIA1 timer 2 counter low",
+   "group": "via1",
+   "subgroup": "iec",
+   "keywords": [
+    "VIA1",
+    "timer 2",
+    "T2C-L",
+    "one-shot",
+    "free timer",
+    "6152"
+   ],
+   "summary": "Low byte of VIA1 timer 2. DOS never uses this timer, so uploaded drive code can claim it freely.",
+   "access": {
+    "read": "counter low byte; clears IFR bit 5 (T2 time-out)",
+    "write": "T2 low latch; takes effect when $1809 is written"
+   },
+   "usage": [
+    "Not referenced anywhere in the DOS ROM; free for fastloader timing, delays or a watchdog.",
+    "One-shot only (ACR bit 5 = 0): write low here, high to $1809 to start, then poll $180D bit 5 or the counter."
+   ],
+   "gotchas": [
+    {
+     "text": "Pulse-counting mode (ACR bit 5 = 1) counts PB6, which on the 1541 is a device-number jumper input, so it is no use there.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "Any access to $1808/$1809 in drive code is custom: DOS has no T2 code, so the uploader set the timer up itself."
+   ],
+   "related": [
+    {
+     "addr": "$1800",
+     "why": "VIA1 group; port B carries the serial lines"
+    },
+    {
+     "addr": "$1809",
+     "why": "counter high; write starts T2"
+    },
+    {
+     "addr": "$180D",
+     "why": "bit 5 is the T2 flag"
+    },
+    {
+     "addr": "$1C08",
+     "why": "VIA2 timer 2, also unused by DOS"
+    }
+   ],
+   "mirrors": "Partially decoded: VIA1 registers repeat every 16 bytes through $1BFF.",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "1800-180E",
+   "authority": "inferred",
+   "basis": "Disassembly of the 901229-05 DOS ROM (references to VIA1 registers) and model knowledge of the 6522; no source notes"
+  },
+  {
+   "key": "1809",
+   "space": "1541",
+   "addr": "$1809",
+   "end": null,
+   "symbol": "T2HC1",
+   "name": "VIA1 timer 2 counter high",
+   "group": "via1",
+   "subgroup": "iec",
+   "keywords": [
+    "VIA1",
+    "timer 2",
+    "T2C-H",
+    "start timer",
+    "6153"
+   ],
+   "summary": "High byte of VIA1 timer 2; writing it loads the counter from the low latch plus this byte, starts the count and clears the T2 flag.",
+   "access": {
+    "read": "counter high byte",
+    "write": "counter high byte; copies $1808 latch to the counter low, starts T2, clears IFR bit 5"
+   },
+   "usage": [
+    "Unused by DOS. Drive code can time a delay with LDA #lo/STA $1808, LDA #hi/STA $1809, then loop on BIT $1809 or on $180D bit 5."
+   ],
+   "gotchas": [
+    {
+     "text": "T2 has no high latch: after it reaches zero the counter keeps decrementing from $FFFF and the flag is set only once until rewritten.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "re_signals": [
+    "STA $1809 followed by a loop on $180D AND #$20 is a one-shot T2 delay or timeout in uploaded drive code."
+   ],
+   "related": [
+    {
+     "addr": "$1800",
+     "why": "VIA1 group; port B carries the serial lines"
+    },
+    {
+     "addr": "$1808",
+     "why": "counter low / latch low"
+    },
+    {
+     "addr": "$180D",
+     "why": "bit 5 T2 flag"
+    }
+   ],
+   "mirrors": "Partially decoded: VIA1 registers repeat every 16 bytes through $1BFF.",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "1800-180E",
+   "authority": "inferred",
+   "basis": "Disassembly of the 901229-05 DOS ROM (references to VIA1 registers) and model knowledge of the 6522; no source notes"
+  },
+  {
+   "key": "180A",
+   "space": "1541",
+   "addr": "$180A",
+   "end": null,
+   "symbol": "SR1",
+   "name": "VIA1 shift register",
+   "group": "via1",
+   "subgroup": "iec",
+   "keywords": [
+    "VIA1",
+    "shift register",
+    "SR",
+    "CB1",
+    "CB2",
+    "6154"
+   ],
+   "summary": "VIA1 8-bit shift register clocked on CB1 with data on CB2; the 1541 does not use it and the serial bus is not wired to it.",
+   "access": {
+    "read": "shifted-in byte; clears IFR bit 2",
+    "write": "byte to shift out; clears IFR bit 2"
+   },
+   "usage": [
+    "Not referenced in the DOS ROM; serial transfers are done bit by bit in software through $1800.",
+    "ACR bits 2-4 = 000 (DOS never changes them), so the register is disabled."
+   ],
+   "gotchas": [
+    {
+     "text": "Do not confuse it with the 1571 fast serial: that drive shifts through a CIA at $4000, not VIA1.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "Code touching $180A on a 1541 is unusual; check whether it targets a different drive or a modified board."
+   ],
+   "related": [
+    {
+     "addr": "$1800",
+     "why": "VIA1 group; port B carries the serial lines"
+    },
+    {
+     "addr": "$180B",
+     "why": "ACR bits 2-4 choose the shift mode"
+    },
+    {
+     "addr": "$180D",
+     "why": "bit 2 is the SR flag"
+    }
+   ],
+   "model_notes": [
+    "That CB1/CB2 of VIA1 are not connected on a stock board is model knowledge."
+   ],
+   "mirrors": "Partially decoded: VIA1 registers repeat every 16 bytes through $1BFF.",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "1800-180E",
+   "authority": "inferred",
+   "basis": "Disassembly of the 901229-05 DOS ROM (references to VIA1 registers) and model knowledge of the 6522; no source notes"
+  },
+  {
+   "key": "180B",
+   "space": "1541",
+   "addr": "$180B",
+   "end": null,
+   "symbol": "ACR1",
+   "name": "VIA1 auxiliary control register",
+   "group": "via1",
+   "subgroup": "iec",
+   "keywords": [
+    "VIA1",
+    "ACR",
+    "timer mode",
+    "free run",
+    "latch enable",
+    "format",
+    "6155"
+   ],
+   "summary": "Selects VIA1 timer modes, shift register mode and port latching. Left at $00 except while format measures track timing.",
+   "bits": [
+    {
+     "bits": "7",
+     "name": "PB7 out",
+     "meaning": "1 = T1 drives PB7; would disturb ATN IN reads, keep 0"
+    },
+    {
+     "bits": "6",
+     "name": "T1 free run",
+     "meaning": "1 = continuous reload from latch, 0 = one-shot"
+    },
+    {
+     "bits": "5",
+     "name": "T2 mode",
+     "meaning": "0 = one-shot timer, 1 = count PB6 pulses"
+    },
+    {
+     "bits": "2-4",
+     "name": "SR mode",
+     "meaning": "000 = shift register off"
+    },
+    {
+     "bits": "1",
+     "name": "PB latch",
+     "meaning": "1 = port B latched on CB1 edge"
+    },
+    {
+     "bits": "0",
+     "name": "PA latch",
+     "meaning": "1 = port A latched on CA1 edge"
+    }
+   ],
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "hardware reset value; DOS one-shot timeouts rely on it",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$40",
+     "meaning": "OR'd in at $FB22 (after LDA #$40 at $FB20) for the format timing loop",
+     "bytes": [
+      "$40"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "$00",
+    "kernal": "not written at reset; stays $00"
+   },
+   "usage": [
+    "Format sets bit 6 (ORA #$40) at $FB22, counts ~100-cycle T1 ticks, then clears it with AND #$BF at $FBDA."
+   ],
+   "gotchas": [
+    {
+     "text": "Bit 7 = 1 hands PB7, the ATN input, to the timer; any ATN test through $1800 then reads garbage.",
+     "when": [
+      "bit:7"
+     ]
+    },
+    {
+     "text": "Bit 1 = 1 would latch $1800 reads on a CB1 edge; CB1 is not wired on VIA1, so the port B inputs (ATN IN, CLK IN, DATA IN) would stop following the bus. Serial code needs live pin levels.",
+     "when": [
+      "bit:1"
+     ]
+    },
+    {
+     "text": "Leaving bit 6 set after custom code makes the next DOS timeout on T1 free-run instead of firing once.",
+     "when": [
+      "bit:6"
+     ]
+    }
+   ],
+   "re_signals": [
+    "ORA #$40/STA $180B then AND #$BF/STA $180B brackets a free-running T1 measurement."
+   ],
+   "related": [
+    {
+     "addr": "$1800",
+     "why": "VIA1 group; port B carries the serial lines"
+    },
+    {
+     "addr": "$1806",
+     "why": "T1 latch for free run"
+    },
+    {
+     "addr": "$1804",
+     "why": "read to clear T1 flag in free run"
+    },
+    {
+     "addr": "$1C0B",
+     "why": "VIA2 ACR"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FB22",
+     "how": "sets bit 6 for format timing"
+    },
+    {
+     "addr": "$FBDA",
+     "how": "clears bit 6 afterwards"
+    }
+   ],
+   "mirrors": "Partially decoded: VIA1 registers repeat every 16 bytes through $1BFF.",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "1800-180E",
+   "authority": "inferred",
+   "basis": "Disassembly of the 901229-05 DOS ROM (references to VIA1 registers) and model knowledge of the 6522; no source notes"
+  },
+  {
+   "key": "180C",
+   "space": "1541",
+   "addr": "$180C",
+   "end": null,
+   "symbol": "PCR1",
+   "name": "VIA1 peripheral control register",
+   "group": "via1",
+   "subgroup": "iec",
+   "keywords": [
+    "VIA1",
+    "PCR",
+    "CA1",
+    "ATN interrupt",
+    "edge",
+    "6156"
+   ],
+   "summary": "Sets VIA1 handshake line behaviour; DOS writes $01 so CA1, wired to the inverted ATN line, flags a positive edge when ATN is asserted.",
+   "bits": [
+    {
+     "bits": "0",
+     "name": "CA1 edge",
+     "meaning": "1 = positive edge; ATN IN is inverted, so this catches ATN going low on the bus"
+    },
+    {
+     "bits": "1-3",
+     "name": "CA2 control",
+     "meaning": "000 = input, negative edge (unused)"
+    },
+    {
+     "bits": "4",
+     "name": "CB1 edge",
+     "meaning": "0 = negative edge (unused)"
+    },
+    {
+     "bits": "5-7",
+     "name": "CB2 control",
+     "meaning": "000 = input (unused)"
+    }
+   ],
+   "values": [
+    {
+     "value": "$01",
+     "meaning": "DOS setting from the reset path at $EB2F",
+     "bytes": [
+      "$01"
+     ]
+    }
+   ],
+   "default": {
+    "kernal": "$01 after DOS init"
+   },
+   "usage": [
+    "Written once at $EB2F; together with $180E = $82 this arms the ATN interrupt that pulls the drive into its bus command handler."
+   ],
+   "gotchas": [
+    {
+     "text": "Clearing bit 0 makes CA1 trigger on ATN release instead, so the drive would respond late to a command frame.",
+     "when": [
+      "bit:0"
+     ]
+    }
+   ],
+   "re_signals": [
+    "A drive program writing $180C other than $01 is reprogramming ATN detection or using CA2/CB2 as a handshake line, e.g. for a parallel cable."
+   ],
+   "related": [
+    {
+     "addr": "$1800",
+     "why": "VIA1 group; port B carries the serial lines"
+    },
+    {
+     "addr": "$180E",
+     "why": "CA1 interrupt enable"
+    },
+    {
+     "addr": "$180D",
+     "why": "bit 1 CA1 flag"
+    },
+    {
+     "addr": "$1C0C",
+     "why": "VIA2 PCR"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$EB2F",
+     "how": "writes $01 during init"
+    }
+   ],
+   "mirrors": "Partially decoded: VIA1 registers repeat every 16 bytes through $1BFF.",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "1800-180E",
+   "authority": "inferred",
+   "basis": "Disassembly of the 901229-05 DOS ROM (references to VIA1 registers) and model knowledge of the 6522; no source notes"
+  },
+  {
+   "key": "180D",
+   "space": "1541",
+   "addr": "$180D",
+   "end": null,
+   "symbol": "IFR1",
+   "name": "VIA1 interrupt flag register",
+   "group": "via1",
+   "subgroup": "iec",
+   "keywords": [
+    "VIA1",
+    "IFR",
+    "interrupt flag",
+    "ATN",
+    "timer 1 timeout",
+    "EOI",
+    "6157"
+   ],
+   "summary": "VIA1 interrupt flags; DOS tests bit 1 for ATN in the IRQ handler and bit 6 for timer 1 time-outs (serial EOI wait, format timing).",
+   "access": {
+    "read": "flag bits; bit 7 = 1 if any enabled flag is set",
+    "write": "each 1 bit clears that flag; bit 7 ignored"
+   },
+   "bits": [
+    {
+     "bits": "7",
+     "name": "IRQ",
+     "meaning": "set while any flag enabled in $180E is set"
+    },
+    {
+     "bits": "6",
+     "name": "T1",
+     "meaning": "timer 1 reached zero"
+    },
+    {
+     "bits": "5",
+     "name": "T2",
+     "meaning": "timer 2 reached zero"
+    },
+    {
+     "bits": "4",
+     "name": "CB1",
+     "meaning": "CB1 edge (unused)"
+    },
+    {
+     "bits": "3",
+     "name": "CB2",
+     "meaning": "CB2 edge (unused)"
+    },
+    {
+     "bits": "2",
+     "name": "SR",
+     "meaning": "8 bits shifted (unused)"
+    },
+    {
+     "bits": "1",
+     "name": "CA1",
+     "meaning": "ATN asserted on the bus"
+    },
+    {
+     "bits": "0",
+     "name": "CA2",
+     "meaning": "CA2 edge (unused)"
+    }
+   ],
+   "values": [
+    {
+     "value": "$82",
+     "meaning": "written at $EB34 to clear a stale ATN flag",
+     "bytes": [
+      "$82"
+     ]
+    }
+   ],
+   "usage": [
+    "IRQ entry at $FE67 does LDA $180D/AND #$02 and calls $E853 for ATN, then checks VIA2 ($1C0D) for the job-loop timer.",
+    "Serial byte receive at $E9E2 tests bit 6 after T1 was started with $1805 = $01 at $FF29: time-out before CLK rises means the talker signals EOI.",
+    "Format reads it at $FB4B/$FB6C with ASL/BPL to catch each T1 tick."
+   ],
+   "gotchas": [
+    {
+     "text": "Flags clear by writing 1s or by touching the source register ($1801 for CA1, $1804 for T1, $1808 for T2); writing $00 does nothing.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Bit 6 sets even with T1 interrupts disabled, so polling it is the normal way to wait for a timeout with SEI.",
+     "when": [
+      "bit:6"
+     ]
+    }
+   ],
+   "re_signals": [
+    "LDA $180D/AND #$40 or ASL/BPL after a $1805 write is a T1 timeout poll.",
+    "LDA $180D/AND #$02 in an IRQ handler is the ATN check."
+   ],
+   "related": [
+    {
+     "addr": "$1800",
+     "why": "VIA1 group; port B carries the serial lines"
+    },
+    {
+     "addr": "$180E",
+     "why": "enable mask"
+    },
+    {
+     "addr": "$1805",
+     "why": "starts T1"
+    },
+    {
+     "addr": "$1801",
+     "why": "access clears CA1"
+    },
+    {
+     "addr": "$1C0D",
+     "why": "VIA2 flags, checked in the same IRQ handler"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FE6C",
+     "how": "IRQ handler ATN test"
+    },
+    {
+     "addr": "$E9E2",
+     "how": "EOI timeout test in serial receive"
+    },
+    {
+     "addr": "$EB34",
+     "how": "init clears CA1 flag"
+    },
+    {
+     "addr": "$FB4B",
+     "how": "format tick poll"
+    },
+    {
+     "addr": "$FB6C",
+     "how": "format tick poll"
+    }
+   ],
+   "mirrors": "Partially decoded: VIA1 registers repeat every 16 bytes through $1BFF.",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "1800-180E",
+   "authority": "inferred",
+   "basis": "Disassembly of the 901229-05 DOS ROM (references to VIA1 registers) and model knowledge of the 6522; no source notes"
+  },
+  {
+   "key": "180E",
+   "space": "1541",
+   "addr": "$180E",
+   "end": null,
+   "symbol": "IER1",
+   "name": "VIA1 interrupt enable register",
+   "group": "via1",
+   "subgroup": "iec",
+   "keywords": [
+    "VIA1",
+    "IER",
+    "interrupt enable",
+    "ATN IRQ",
+    "6158"
+   ],
+   "summary": "Selects which VIA1 flags raise the CPU IRQ; DOS enables only CA1 (ATN) by writing $82.",
+   "access": {
+    "read": "enable mask; bit 7 always reads 1",
+    "write": "bit 7 = 1 sets, bit 7 = 0 clears the enables whose bits are 1; zero bits unchanged"
+   },
+   "values": [
+    {
+     "value": "$82",
+     "meaning": "enable CA1 (ATN) interrupt; DOS init at $EB37",
+     "bytes": [
+      "$82"
+     ]
+    },
+    {
+     "value": "$7F",
+     "meaning": "disable every VIA1 source",
+     "bytes": [
+      "$7F"
+     ]
+    },
+    {
+     "value": "$02",
+     "meaning": "disable only the ATN interrupt",
+     "bytes": [
+      "$02"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "$00 enables (reads $80)",
+    "kernal": "CA1 enabled (reads $82)"
+   },
+   "usage": [
+    "With ATN enabled and CLI, an ATN from the C64 enters the IRQ handler at $FE67, which calls $E853: that reads $1801 to acknowledge CA1 and sets $7C = 1, then the interrupted code resumes. DOS answers the bus command later, when its idle loop sees $7C.",
+    "VIA1 and VIA2 share the CPU IRQ line, so the handler at $FE67 must check both flag registers."
+   ],
+   "gotchas": [
+    {
+     "text": "Writing a value with bit 7 clear disables; STA $180E of $02 turns ATN off rather than on.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Uploaded code that runs with CLI and leaves ATN enabled takes an IRQ on every ATN from the C64 (and on every VIA2 timer tick, which runs the job loop at $F2B0); the extra cycles break timing-critical transfer loops, and the pending $7C flag sends DOS into its ATN handler once control returns to it.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "LDA #$7F/STA $180E or LDA #$02/STA $180E in uploaded code: the loader takes over ATN handling itself; expect $82 to be restored on exit."
+   ],
+   "related": [
+    {
+     "addr": "$1800",
+     "why": "VIA1 group; port B carries the serial lines"
+    },
+    {
+     "addr": "$180D",
+     "why": "flags"
+    },
+    {
+     "addr": "$180C",
+     "why": "CA1 edge selection"
+    },
+    {
+     "addr": "$1C0E",
+     "why": "VIA2 IER"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$EB37",
+     "how": "writes $82 during init"
+    }
+   ],
+   "mirrors": "Partially decoded: VIA1 registers repeat every 16 bytes through $1BFF.",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "1800-180E",
+   "authority": "inferred",
+   "basis": "Disassembly of the 901229-05 DOS ROM (references to VIA1 registers) and model knowledge of the 6522; no source notes"
+  },
+  {
+   "key": "180F",
+   "space": "1541",
+   "addr": "$180F",
+   "end": "$180F",
+   "name": "VIA1 port A without handshake",
+   "group": "drive-via",
+   "subgroup": "via1",
+   "keywords": [
+    "VIA1",
+    "port A",
+    "no handshake",
+    "ORA",
+    "parallel cable",
+    "6159"
+   ],
+   "summary": "VIA1 output/input register A, no-handshake alias of $1801; same port A bits, but access leaves the CA1/CA2 handshake flags alone.",
+   "access": {
+    "read": "port A pins (or latch if ACR bit 0 set); does not clear IFR bits 0/1",
+    "write": "port A output register; no CA2 handshake pulse"
+   },
+   "usage": [
+    "The stock DOS never touches $180F; VIA1 port A is unconnected on a standard 1541 board.",
+    "Drive code for parallel-cable speeders reads or writes the cable byte here when it wants no handshake side effect."
+   ],
+   "gotchas": [
+    {
+     "text": "On a drive without a parallel cable, port A floats: reads return pull-up or noise values, not data.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Access to $180F (or $1801) in uploaded drive code means a parallel-cable transfer routine, not a serial-bus loader."
+   ],
+   "mirrors": "VIA1 is partially decoded and repeats every 16 bytes across $1800-$1BFF, so $181F, $183F and so on alias this register.",
+   "related": [
+    {
+     "addr": "$1801",
+     "why": "same port A, with handshake"
+    },
+    {
+     "addr": "$1800",
+     "why": "VIA1 group record ($1800-$180E)"
+    },
+    {
+     "addr": "$1C0F",
+     "why": "VIA2 counterpart"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "model_notes": [
+    "Parallel speeders wire their cable to VIA1 port A with CA1/CA2 as strobes; written from model knowledge, details vary per product.",
+    "Mirroring follows from the 1541 address decoding; no source notes confirm it."
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM image (901229-05) cross-references, 6522 VIA behaviour and model knowledge; no source notes",
+   "snippets": [
+    "iec-bus/drive-side-atn-service"
+   ]
+  }
+ ]
+}

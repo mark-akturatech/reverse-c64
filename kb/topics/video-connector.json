@@ -1,0 +1,37 @@
+{
+ "id": "video-connector",
+ "title": "Video/audio DIN connector",
+ "group": "hardware",
+ "keywords": [
+  "video port",
+  "din",
+  "a/v connector",
+  "luma",
+  "chroma",
+  "composite",
+  "audio in",
+  "audio out",
+  "s-video",
+  "monitor cable"
+ ],
+ "summary": "The C64's round A/V DIN socket carries luma, composite video, audio out and audio in; pin layout differs between the 5-pin C64 and the 8-pin later models.",
+ "how_it_works": [
+  "C64 pins: 1 luminance (mono), 2 ground, 3 audio out, 4 composite video, 5 audio in.",
+  "Original 5-pin C64 has no chroma pin; 8-pin sockets (later C64 boards, C16, Plus/4, C128) add chroma on pin 6.",
+  "Audio in (pin 5) feeds the SID EXT IN input, so external audio can be mixed and filtered by the SID."
+ ],
+ "gotchas": [
+  "The +5V on pin 8 belongs to the C16/Plus/4/C128 sockets; do not assume it on a C64 cable."
+ ],
+ "related_topics": [
+  "colour-ram",
+  "sid-registers",
+  "chip-revisions"
+ ],
+ "model_notes": [
+  "Later C64 boards (from roughly 1984) use an 8-pin DIN with chroma on pin 6, giving S-Video-style luma/chroma; the 5-pin socket is the early version.",
+  "Pin 5 routes to SID EXT IN: the SID can filter external audio, used by some sampling and voice tricks.",
+  "The VIC-II palette has no official RGB values; measured and computed palettes exist and emulators choose among them."
+ ],
+ "pull_only": true
+}

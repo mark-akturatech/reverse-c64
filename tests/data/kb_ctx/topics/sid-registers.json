@@ -1,0 +1,247 @@
+{
+ "id": "sid-registers",
+ "title": "SID register map",
+ "group": "sid",
+ "keywords": [
+  "sid",
+  "6581",
+  "8580",
+  "sound",
+  "voice",
+  "frequency",
+  "pulse width",
+  "waveform",
+  "adsr",
+  "gate",
+  "filter",
+  "volume",
+  "osc3",
+  "env3",
+  "ghost registers",
+  "shadow registers",
+  "write-only",
+  "54272",
+  "$D400",
+  "ring modulation",
+  "hard sync",
+  "test bit",
+  "phase accumulator",
+  "envelope counter",
+  "second sid",
+  "notch",
+  "digi",
+  "music",
+  "gate bit"
+ ],
+ "summary": "29 SID registers at $D400-$D41C: three 7-byte voices, 4 filter/volume bytes, 4 read-only (paddles, OSC3, ENV3). $D400-$D418 are write-only; mirrored every $20 through $D7FF.",
+ "how_it_works": [
+  "Voice n base $D400+7*n: +0/+1 freq lo/hi, +2/+3 pulse width lo/hi (12-bit), +4 control, +5 attack/decay, +6 sustain/release.",
+  "Voice 1 $D400-$D406, voice 2 $D407-$D40D, voice 3 $D40E-$D414; filter cutoff/resonance $D415-$D417; mode+volume $D418.",
+  "Read-only: $D419/$D41A POT X/Y, $D41B OSC3 (top 8 bits of voice 3 waveform), $D41C ENV3 (voice 3 envelope 0-255).",
+  "Frequency is linear 16-bit: Fout = Fn*Fclk/2^24; PAL Fn*0.058725 Hz (985248 Hz), NTSC Fn*0.060959 Hz (1022727 Hz); top ~3.85/4 kHz. Smooth for portamento.",
+  "Pulse width 12 bits ($D403 bits 0-3 only): duty % = PW/40.95; $0800 = 50% square; PW 0 or $FFF gives a constant level (silence).",
+  "Control: bit 0 GATE (1 = attack/decay/sustain, 0 = release), 1 SYNC, 2 RING, 3 TEST, 4 triangle, 5 saw, 6 pulse, 7 noise.",
+  "Sync/ring source is fixed: voice 1 from voice 3, voice 2 from voice 1, voice 3 from voice 2. Source needs nonzero freq but need not be audible.",
+  "Sync resets this oscillator's phase each time the source oscillator wraps. Ring needs the triangle bit set.",
+  "TEST holds the oscillator accumulator at 0 (pulse output high); clearing it restarts from 0 at a known cycle. Oscillator runs even with no waveform selected.",
+  "AD/SR: high nibble attack / sustain LEVEL (15 = peak), low nibble decay / release. Value = A*16+D, S*16+R.",
+  "Attack 0-15: 2,8,16,24,38,56,68,80,100,250,500,800 ms, 1,3,5,8 s. Decay/release are 3x: 6 ms .. 24 s. Decay/release curve is exponential-like.",
+  "$D418: bits 0-3 master volume, 4 low-pass, 5 band-pass, 6 high-pass, 7 voice 3 off (mute without stopping OSC3/ENV3).",
+  "Spectra: triangle odd harmonics at 1/n^2; saw all harmonics at 1/n; 50% pulse odd harmonics only; noise is a 23-bit LFSR clocked by the voice frequency.",
+  "Unused offsets $1D-$1F: writes ignored, reads meaningless.",
+  "Oscillator: 24-bit accumulator adds Fn every cycle; top 12 bits feed the waveforms. Saw = those bits; triangle = MSB XOR-folds the next 11 (half resolution); pulse = 12-bit compare with PW.",
+  "Signal path: waveform DAC x 8-bit envelope DAC per voice; $D417 routes each voice (and EXT IN) to filter or direct; $D418 picks filter outputs, then 4-bit volume DAC.",
+  "Ring mod is no multiply: it swaps the triangle MSB for (own XOR source MSB), giving a broken triangle with sum/difference tones; sync clears the accumulator on source MSB rise.",
+  "Ring and sync can produce partials far above the ~4 kHz register limit; sync tends to pull perceived pitch toward the source voice.",
+  "Gate can toggle mid-envelope: clearing starts release from the current level; setting again attacks from the current level, not from 0.",
+  "Envelope is an 8-bit up/down counter: attack linear 0-255, decay to sustain, release to 0; decay/release made exponential-like by dividing the step rate by 1/2/4/8/16/30 below counts $5D/$36/$1A/$0E/$06.",
+  "Sustain compares the counter's top 4 bits: 16 levels in steps of $11; lowering S during sustain makes the envelope follow down, raising it never counts up.",
+  "Filter cutoff 11 bits (0-2047, 12-bit DAC with LSB unused), roughly 30 Hz + 5.8 Hz*value; resonance is a 4-bit feedback ladder boosting near cutoff.",
+  "$D417: bits 4-7 resonance, bit 3 external input, bits 0/1/2 route voice 1/2/3 through the filter."
+ ],
+ "steps": [
+  "Clear $D400-$D418 with LDA #0 / LDX #$18 / STA $D400,X / DEX / BPL (some code uses $1B or $1C; harmless).",
+  "Set volume in $D418 (usually $0F); nothing sounds while volume is 0.",
+  "Write frequency lo/hi, pulse width (if pulse), AD and SR for the voice.",
+  "Write waveform with gate set ($11 tri, $21 saw, $41 pulse, $81 noise) to start the note.",
+  "Write the same waveform with bit 0 clear ($10/$20/$40/$80) to release."
+ ],
+ "gotchas": [
+  "$D400-$D418 cannot be read back: a read gives the last value on the SID data bus, not the register. Code that needs current values keeps a RAM shadow.",
+  "Multiple waveform bits combine as an AND-like mix, not a sum. Noise plus any other waveform can lock the LFSR to zero; recover by writing $08 (TEST) then the wanted wave.",
+  "Combined waveforms ($30, $50, $60, $70) give metallic tones on 6581; 8580 output differs (tri+saw $30 is near silent on 6581, audible on 8580).",
+  "Voices leak some signal even at envelope 0 (poor S/N); kill residue by clearing the waveform, setting freq 0 or volume 0; stopping the oscillator helps.",
+  "ADSR bug: changing a rate to one whose prescaler compare value the 15-bit LFSR already passed forces a full 32768-cycle wrap (about 1.7 PAL frames) before the envelope moves.",
+  "Envelope overflow bug: attack at env=$FF can wrap to $00. Hard-restart routines exploit or avoid both envelope bugs.",
+  "ENV3 ($D41C) tracks the voice 3 envelope through attack, decay, sustain and release (it keeps falling after gate off) and stays 0 if voice 3 was never gated; OSC3 needs voice 3 frequency nonzero.",
+  "Sweeping PW with INC: mask $D403 with $0F after the carry. Letting PW wrap $FFF to $000 gives an audible click; players reverse direction at limits.",
+  "6581 DC offset varies with waveform and filter settings and causes clicks on volume/filter writes.",
+  "Floating EXT IN pin (26) picks up video noise on stock C64s; the master volume scales EXT IN too. Software mitigation: blank the screen ($D011=0, $D020=0).",
+  "Use only $D400-$D41C: mirrors in $D420-$D7FF are a C64 accident and C128/expansions may not mirror.",
+  "Standard note tables assume one clock: NTSC tables play ~3.8% (a bit over a quarter-tone) flat on PAL, and PAL tables sharp on NTSC.",
+  "Clear gate with the waveform bit still set ($20, not $00): writing 0 to control kills the sound instead of letting release run.",
+  "No sound unless volume and frequency are nonzero; the filter does nothing without a mode bit set and a voice routed. LP+HP together gives a notch.",
+  "Filter is weak at high resonance and its cutoff curve varies chip to chip (FET process spread), so filter values are not portable between SIDs.",
+  "Early published SID specs were inaccurate (combined waveforms, filter); some games written to them sound out of tune or muffled on real chips.",
+  "Voice with gate on, sustain $F and no waveform (or pulse at PW $FFF, freq 0) still shifts the output DC level; it changes how loud $D418 writes click.",
+  "Second SID at $DF00 (/IO2) clashes with REUs and many cartridges; $DE00 (/IO1) is the usual choice but can also conflict.",
+  "TEST set then cleared restarts the wave counter from 0, usable to sync a pulse wave in software.",
+  "SID model detection can misreport now and then; run it several times."
+ ],
+ "tips": [
+  "Ghost registers: run the player, then copy $D400-$D418 to RAM (or have the player write through a RAM buffer) so VU meters and spectrum analysers can read notes and sustain levels.",
+  "Gate on/off on a shadow byte: ORA #$01 to start, AND #$FE to release, then store to both shadow and $D404,X.",
+  "Store PW as one byte with nybbles swapped and write it to both $D402 and $D403: one STA sets both halves; stray low-nybble bits are harmless.",
+  "OSC3 ($D41B) or ENV3 ($D41C) added to another voice's freq, PW or filter cutoff gives vibrato/sweeps; set $D418 bit 7 to silence voice 3 while using it as an LFO.",
+  "TEST bit set then cleared gives a cycle-exact phase reset; with LDA $D41B right after, waveforms can be sampled deterministically.",
+  "Writing $08 to all three control registers silences and resets every voice (used when restarting tunes).",
+  "Sustain nibble as volume: with A/D = 0, the sustain level in $D406/$D40D/$D414 acts as a per-voice 4-bit amplitude (used by speech/formant synths).",
+  "Waveform resolution is 12 bits only for Fn < 4096, falling toward 8 bits at $FFFF; fast writes to the frequency register reshape the waveform itself.",
+  "Modulation recipes: OSC3 saw into freq = siren, ~7 Hz triangle = vibrato, noise into cutoff = sample-and-hold; ENV3 into cutoff = wah, into freq = phaser-like sweep.",
+  "Probe combined waveforms: freeze voice 3 pulse output high (low freq, then PW 0 once $D41B=$FF), add another waveform bit and watch $D41B.",
+  "Rapid volume nibble writes give tremolo; at sample rate they play 4-bit digis (sample LSR x4 then STA $D418 from a CIA IRQ/NMI).",
+  "Silence: write 0 to all three control registers, then $D418=$0F gives full volume with no filter.",
+  "Legato: keep gate bit 0 set; rewriting gate=1 while already gated does not retrigger the attack, clearing it starts release.",
+  "Test-bit digi: resetting the oscillator every sample replays at clock/68, about 14.5 kHz PAL (64 variable + 4 fixed cycles)."
+ ],
+ "variants": [
+  "SID model detection (safe, Dag Lem/SounDemon): voice 3 freq $FFFF, $D412=$FF (TEST), then $D412=$20, LDA $D41B: 6581 reads 3, 8580 reads 2; LSR, carry set = 6581.",
+  "SID model detection (alternative): voice 3 freq $0200, waveform $30, poll $D41B bit 7: becomes set on 8580, never on 6581.",
+  "Stereo SID cartridges place a second SID in I/O1/I/O2, e.g. $DE00 (FB-SSID, DIP-selectable).",
+  "Speech/formant synthesis: three voices carry formants F1-F3 via frequency tables; voiced frames use $11, fricatives $81 on all control registers.",
+  "Piggy-back second SID: pins in parallel except 1-4 (filter caps), 8 (CS to /IO1 = $DE00), 23/24/26 cut, 27 separate audio out; registers mirror $D400 layout.",
+  "Modem tone dialing (1660): the modem has no DTMF chip, so software makes DTMF tones with SID voices routed to the phone line."
+ ],
+ "timing": [
+  "Detection and phase-reset code runs with SEI and outside badlines (waits for $D012=$FF) because one stolen cycle changes the result.",
+  "STA $D412 is 4 cycles; an LDA $D41B right after sees the waveform about 4 cycles in. Clearing TEST earlier with a separate store shifts samples accordingly.",
+  "OSC3 triangle walks 512 accumulator steps (up 0-$FF, down $FF-0); at freq $8000 it changes value every cycle. Sawtooth is the accumulator top 8 bits.",
+  "8580 starts its oscillator one cycle later than 6581 after TEST is released: the basis of the safe detection.",
+  "RES low for 10+ cycles zeroes all registers and silences output.",
+  "ADSR times are specified at 1 MHz; scale by 1 MHz/clock (PAL about 1.5% longer)."
+ ],
+ "re_signals": [
+  "Loop STA $D400,X from X=$18 (or $1B/$1C) down to 0: SID init/silence routine.",
+  "Stores indexed by X/Y in steps of 7 (0,7,14) to $D400-$D406,X: per-voice sound or music driver.",
+  "A 25-29 byte RAM block written in parallel with $D400-$D418, or copied to SID each frame: shadow/ghost registers.",
+  "$D412 = $FF/$08 followed by $20 and LDA $D41B / LSR: SID model detection.",
+  "$D418 written 15 down to 0 once per frame: fade-out at program exit; $D418 written from IRQ/NMI at high rate: sample playback or speech buzz.",
+  "$11/$21/$41/$81 then the same value minus 1: note on/off; ORA #1 / AND #$FE on a buffer byte: gate handling with a shadow.",
+  "Two 96-byte lo/hi tables starting $0C,$01 (C-0 = $010C, NTSC clock) or about $16,$01 (PAL): note frequency table feeding $D400/$D401.",
+  "LSR x4 (or a nybble table) then STA $D418 in an IRQ/NMI at kHz rate: 4-bit sample playback through the volume DAC.",
+  "Control bytes with bit 2 set and bit 4 set ($15/$14) or bit 1 ($13/$43 etc.): ring or sync effects, so the neighbouring voice's frequency matters too.",
+  "Frequency lo/hi tables indexed by note*2 feeding $D400/$D401 (+7, +14): music player note output.",
+  "JSR to music+3 from a raster IRQ once per frame: standard player call; music+0 with A = song number is init.",
+  "Writes of 0 to $D404, $D40B, $D412 then $0F to $D418: player init or music off."
+ ],
+ "addresses": [
+  {
+   "addr": "$D400",
+   "role": "voice 1 frequency lo/hi ($D400-$D401)"
+  },
+  {
+   "addr": "$D402",
+   "role": "voice 1 pulse width lo/hi, 12-bit ($D402-$D403)"
+  },
+  {
+   "addr": "$D404",
+   "role": "voice 1 control: waveform, test, ring, sync, gate"
+  },
+  {
+   "addr": "$D405",
+   "role": "voice 1 attack/decay"
+  },
+  {
+   "addr": "$D406",
+   "role": "voice 1 sustain level/release"
+  },
+  {
+   "addr": "$D407",
+   "role": "voice 2 registers $D407-$D40D (sync/ring source voice 1)"
+  },
+  {
+   "addr": "$D40E",
+   "role": "voice 3 registers $D40E-$D414 (sync/ring source voice 2); also feeds OSC3/ENV3"
+  },
+  {
+   "addr": "$D412",
+   "role": "voice 3 control: used for noise RNG and model detection"
+  },
+  {
+   "addr": "$D415",
+   "role": "filter cutoff ($D415-$D416, 11-bit)"
+  },
+  {
+   "addr": "$D417",
+   "role": "filter resonance and voice routing"
+  },
+  {
+   "addr": "$D418",
+   "role": "filter mode, voice 3 off, master volume"
+  },
+  {
+   "addr": "$D419",
+   "role": "POT X / POT Y paddle readings ($D419-$D41A)"
+  },
+  {
+   "addr": "$D41B",
+   "role": "OSC3: voice 3 waveform output, read-only"
+  },
+  {
+   "addr": "$D41C",
+   "role": "ENV3: voice 3 envelope output, read-only"
+  },
+  {
+   "addr": "$D420",
+   "role": "start of SID mirrors, every $20 bytes to $D7FF"
+  },
+  {
+   "addr": "$DE00",
+   "role": "common second-SID location on stereo cartridges"
+  },
+  {
+   "addr": "$DF00",
+   "role": "alternative second-SID slot on /IO2; clashes with REU"
+  }
+ ],
+ "related_topics": [
+  "note-frequency-tables",
+  "sid-music-players",
+  "sid-sound-effects",
+  "sid-hard-restart",
+  "chip-revisions",
+  "demo-effects",
+  "sid-filters",
+  "digi-samples",
+  "pal-ntsc",
+  "sid-random"
+ ],
+ "model_notes": [
+  "Write-only reads return the last byte written to any SID register, decaying over time on 6581 (milliseconds) and longer on 8580; never reliable.",
+  "RING replaces the triangle MSB with triangle XOR source oscillator MSB, so it acts like ring modulation only on the triangle output.",
+  "Filter registers: $D415 bits 0-2 cutoff low, $D416 cutoff bits 3-10; $D417 bits 0-2 route voices 1-3, bit 3 EXT IN, bits 4-7 resonance.",
+  "Noise LFSR is clocked by accumulator bit 19, so noise pitch follows the frequency register.",
+  "Voice 3 noise read through $D41B is a common random number source: LDA $D41B after $80 in $D412 means RNG.",
+  "Stereo SID boards also often decode at $D420 or $D500 using the SID mirror range.",
+  "The 6581 volume-write DC click is what $D418 4-bit sample playback exploits; it is much weaker on 8580.",
+  "14.5 kHz test-bit digi rate computed as 985248/68 for PAL."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D400-$D41C"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D418"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ]
+}

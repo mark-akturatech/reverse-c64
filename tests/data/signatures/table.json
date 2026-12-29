@@ -1,0 +1,29 @@
+{
+ "about": "test signatures for programs under tests/data/programs (our own bytes)",
+ "signatures": [
+  {
+   "id": "player.test",
+   "family": "player",
+   "name": "Test_Player",
+   "pattern": "4C ?? ?? 4C ?? ?? A9 00 8D 18 D4 60 AND EE 20 D0 A9 0F 8D 18 D4 60 END",
+   "entries": {
+    "init": 0,
+    "play": 3
+   },
+   "source": "tests/data/programs/sig_player.asm",
+   "licence": "ours"
+  },
+  {
+   "id": "player.music_test",
+   "family": "player",
+   "name": "Music_Test",
+   "pattern": "4C ?? ?? 4C ?? ?? AA BD ?? ?? 85 FB BD ?? ?? 85 FC END",
+   "entries": {
+    "init": 0,
+    "play": 3
+   },
+   "source": "tests/data/programs/music_known.asm",
+   "licence": "ours"
+  }
+ ]
+}

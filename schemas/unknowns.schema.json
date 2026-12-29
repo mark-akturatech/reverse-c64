@@ -1,0 +1,55 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "unknowns.json: open questions, parked ranges and what would settle each",
+ "type": "object",
+ "required": [
+  "unknowns"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "unknowns": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "where",
+     "why",
+     "settle"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "where": {
+      "type": "string"
+     },
+     "why": {
+      "type": "string"
+     },
+     "settle": {
+      "type": "string"
+     },
+     "detail": {
+      "description": "what the pass saw before it gave up (per kind: the values given up, the cells contexts disagree on, every value met)",
+      "type": "object"
+     },
+     "by": {
+      "type": "string"
+     },
+     "authority": {
+      "enum": [
+       "observed",
+       "derived",
+       "inferred"
+      ]
+     }
+    }
+   }
+  }
+ }
+}

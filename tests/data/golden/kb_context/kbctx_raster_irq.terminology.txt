@@ -1,0 +1,10 @@
+# kbctx_raster_irq / terminology
+
+==== program
+selection: topic:raster-irq card
+
+## Topics
+
+[topic:raster-irq summary] Raster interrupts
+The VIC-II pulls /IRQ when the beam reaches a 9-bit compare line ($D012 + $D011 bit 7); handlers change VIC registers mid-frame, play music and pace the main loop.
+more: rc64 kb topic raster-irq

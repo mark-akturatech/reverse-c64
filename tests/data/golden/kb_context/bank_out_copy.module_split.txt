@@ -1,0 +1,10 @@
+# bank_out_copy / module_split
+
+==== program
+selection: banking:%101 full
+
+## Banking configurations
+
+[banking:%101] $01 bits %101
+$1000 ram, $8000 ram, $A000 ram, $C000 ram, $D000 io, $E000 ram
+more: rc64 kb addr 0001

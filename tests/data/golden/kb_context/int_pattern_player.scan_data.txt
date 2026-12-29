@@ -1,0 +1,51 @@
+# int_pattern_player / scan_data
+
+==== r:$080E
+selection: -
+
+==== r:$081F
+selection: c64:D020 card, c64:D400 card, c64:D401 card, c64:D404 card, topic:dispatch-tables card, topic:state-machines card
+
+## Registers
+
+[c64:D020 card] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+more: rc64 kb addr D020
+
+[c64:D400 card] FRELO1 - Voice 1 frequency low
+Voice 1 frequency, low byte; with $D401 forms the 16-bit oscillator increment. SID is write-only.
+more: rc64 kb addr D400
+
+[c64:D401 card] FREHI1 - Voice 1 frequency high
+Voice 1 frequency, high byte; writing only this register gives coarse pitch (steps of 256).
+more: rc64 kb addr D401
+
+[c64:D404 card] VCREG1 - SID voice 1 control register
+Voice 1 waveform select, gate (envelope trigger), hard sync, ring mod and test bit; write-only.
+more: rc64 kb addr D404
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines summary] State machines in C64 code
+Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.
+more: rc64 kb topic state-machines
+
+==== r:$087C
+selection: topic:dispatch-tables card, topic:state-machines card
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines summary] State machines in C64 code
+Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.
+more: rc64 kb topic state-machines
+
+==== r:$0887
+selection: -

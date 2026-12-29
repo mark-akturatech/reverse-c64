@@ -1,0 +1,67 @@
+{
+ "id": "jpeg-decoding",
+ "title": "JPEG decoding",
+ "group": "algorithms",
+ "keywords": [
+  "jpeg",
+  "jfif",
+  "huffman",
+  "idct",
+  "dct",
+  "quantization",
+  "zigzag",
+  "ifli viewer",
+  "chroma subsampling",
+  "restart marker",
+  "byte stuffing",
+  "quarter squares"
+ ],
+ "summary": "Baseline JPEG decoding on a 6502: segment parsing, compact Huffman trees, table-based dequantisation and a separable fast IDCT, output to grey hires or IFLI.",
+ "how_it_works": [
+  "File starts $FF,$D8; then segments: $FF marker byte pair, 2-byte big-endian length that counts the length bytes themselves.",
+  "Markers: $FFE0 JFIF (optional, camera files may lack it), $FFFE comment, $FFDB quant table, $FFC4 Huffman table; skip unknown segments by length.",
+  "DHT: table-id byte, 16 counts (codes of length 1-16), then values. Canonical codes: first is all zeros; next code = +1, and on length increase +1 then shift left.",
+  "Per 8x8 block: read bits, Huffman decode, unpack run lengths, un-zigzag (low frequencies first), dequantise (up to 4 tables of 64 bytes), IDCT.",
+  "Typical colour files: full-res luma, 2x2-subsampled chroma, so decode in 16x16 chunks (16 scanlines at a time).",
+  "Buffers: One 320x8 luma row buffer = $0A00; three components = $1E00 per 8-line row.",
+  "IFLI layout: 296x8x3 = $1BC0 per buffer, two buffers $3780. Quant tables 64 bytes each, max 4."
+ ],
+ "gotchas": [
+  "$FF byte stuffing ($FF,$00 = $FF; other $FF,xx skipped) applies only inside entropy-coded data; in header segments $FF is an ordinary byte. Restart markers also only occur there.",
+  "On a restart marker reset the DC predictors to zero, not just resync bits; skipping this breaks Photoshop-made files while most others still decode.",
+  "Colour IFLI viewer memory is very tight; rendering happens inside the two IFLI bitmaps (~16K each), so garbage shows while decoding.",
+  "Overflow and rounding are the remaining IDCT risks once the transform is verified."
+ ],
+ "tips": [
+  "Compact Huffman tree, 2 bytes per node: left child at NODE+2, right child at NODE+word(NODE); high bit set marks a leaf. ~1.5K vs ~4K with 5-byte nodes.",
+  "Decode loop: bit 0 -> ptr+=2, bit 1 -> ptr+=node value; repeat while node high byte < $80. Canonical trees always have a left before a right, so a missing right pointer flags an invalid code.",
+  "IDCT as 1D passes over rows then columns: ~29 adds and 13 constant multiplies (table lookups) per 8 values, versus 4096 multiplies per block direct.",
+  "Dequantise (64 multiplies per block) with quarter squares: a*b = f(a+b)-f(a-b), f(x)=x^2/4 from tables.",
+  "IDCT is linear: test the 1D routine one coefficient at a time against 0.5*F*cos((2x+1)*u*PI/16) for u>0 (for u=0 the factor is 1/(2*sqrt 2), i.e. F/(2*sqrt 2) flat); rows-then-columns then gives a working 2D IDCT.",
+  "Pre-scaling coefficient i by 1/(2cos(i*PI/16)) can fold into dequantisation for only one pass of the 2D transform: not worth it.",
+  "Huffman trees can live in screen RAM; the grey viewer uses 5-byte nodes, the colour IFLI one needs 2-byte nodes to fit."
+ ],
+ "variants": [
+  "Greyscale hires viewer (looser memory, 5-byte Huffman nodes).",
+  "Colour IFLI viewer: IFLI cannot use the first 3 char columns, so buffers are 296 wide."
+ ],
+ "timing": [
+  "Direct 2D IDCT: 64 multiplies per output point; separable fast IDCT makes C64 decoding practical."
+ ],
+ "re_signals": [
+  "Compare against $FF then $D8/$C4/$DB/$E0 and big-endian length reads: JPEG segment parser.",
+  "Tree walk adding 2 or a stored word to a pointer until a byte with bit 7 set: compact Huffman decoder.",
+  "64-entry index table permuting a buffer (0,1,8,16,9,2,...): un-zigzag.",
+  "Paired lookups f(a+b)-f(a-b) from square tables: quarter-square multiply."
+ ],
+ "related_topics": [
+  "fli",
+  "maths",
+  "bitmap-graphics",
+  "file-formats"
+ ],
+ "model_notes": [
+  "The 2D IDCT applied as rows then columns is exact because the DCT basis is separable."
+ ],
+ "pull_only": true
+}

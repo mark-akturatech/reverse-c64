@@ -1,0 +1,180 @@
+{
+ "id": "retro-replay",
+ "title": "Retro Replay cartridge",
+ "group": "cartridge",
+ "keywords": [
+  "retro replay",
+  "rr",
+  "action replay",
+  "freezer",
+  "29f010",
+  "m29f010b",
+  "flash",
+  "flashmode jumper",
+  "silversurfer",
+  "clock port",
+  "16c550",
+  "reu compatible map",
+  "ultimax",
+  "$de00",
+  "$de01",
+  "allowbank",
+  "nofreeze"
+ ],
+ "summary": "Action Replay-compatible freezer cart: 128K flash (29F010), 32K RAM in 8K banks, REU-compatible map and an Amiga clock-port accessory port (Silversurfer UART). Controlled via $DE00/$DE01.",
+ "how_it_works": [
+  "$DE00 write: bit0 GAME (1=assert), bit1 EXROM (1=deassert), bit2 kill cart until reset, bits3/4/7 bank A13/A14/A15, bit5 0=ROM 1=RAM, bit6 exit freeze map.",
+  "Bits 0-1: $00=8K game, $01=16K, $02=cart off, $03=Ultimax; +$20 selects RAM. Reset value $00 ($02 with Flashmode jumper).",
+  "$DE01 write: bit0 accessory port on, bit1 AllowBank, bit2 NoFreeze, bits3/4/7 mirror bank bits of $DE00, bit5 flash A16 (flash mode only), bit6 REU-compatible map.",
+  "$DE00/$DE01 read (identical): bit0 Flashmode jumper, bit1 AllowBank, bit2 Freeze button down, bits3/4/7 A13/A14/A15, bit5 A16, bit6 REU map active.",
+  "Bank value for $DE00/$DE01 bits 3,4,7: bank0=$00, 1=$08, 2=$10, 3=$18, 4=$80, 5=$88, 6=$90, 7=$98; add $20 in $DE01 for A16 (banks 8-15 of 128K flash).",
+  "Standard map: $DF00-$DFFF shows last page of selected 8K bank (ROM or RAM); without AllowBank RAM access is always RAM bank 0; AllowBank does not affect the ROM mirror.",
+  "REU-compatible map: $DE02-$DEFF mirrors $9E02-$9EFF of the selected bank, leaving $DF00 free for a 1764 REU; without AllowBank always RAM bank 0.",
+  "Freeze: button sets FreezePending and asserts IRQ+NMI; after the CPU's three interrupt stack writes, FreezeDone sets and freeze map supplies new vectors.",
+  "Freeze map: ROM bank 0 at $E000-$FFFF (replaces KERNAL IRQ/NMI vectors), RAM via $DF00/$DE02 but not $8000, GAME/EXROM bits ignored; leave via $DE00 bit6.",
+  "Accessory (clock-port) registers appear at $DE02-$DE0F; port IRQ drives NMI, not IRQ. Silversurfer 16C550 UART: $DE01=$01, then use $DE08-$DE0F.",
+  "Flash mode jumper: disables Freeze button, enables flash writes; in flash mode GAME only changes $8000-$9FFF so IRQ/NMI still reach the KERNAL. Bank-select jumper unset limits to upper 64K."
+ ],
+ "steps": [
+  "Flash command (RRCmd): SEI; $DE00=$13, $AA->$9555; $DE00=$0B, $55->$8AAA; $DE00=$13, cmd->$9555; $DE00=$03. Chip sees $5555/$2AAA.",
+  "Commands: $A0 program, $90 autoselect, $F0 read/reset; erase = $80 then repeat unlock then $30 to sector (block) or $10 to $5555 (chip).",
+  "Program: RRCmd $A0, set $DE01 bank, write byte to target, poll target: bit7 equal to written bit7 = done, bit5 set = error.",
+  "Block erase: write $30 to $8000 of a bank in the 16K block, wait, poll $8000 & $A0: bit7 = done, bit5 = failure.",
+  "Autoselect ($90): $8000 = manufacturer, $8001 = device code; then send $F0 and set $DE00=$02 (cart off) and CLI.",
+  "Detect: SEI, $DE01=$42; $DE00=$2B (Ultimax, RAM bank1) write $8080; $DE00=$23 write $8080 (Ultimax maps $8000 to cart, so this hits RR RAM bank 0 despite the source calling it normal RAM); $DE00=$3B write $8080 (bank3); read back via $28/$38 and compare."
+ ],
+ "gotchas": [
+  "$DE01 bits 1, 2 and 6 are write-once outside flash mode; later writes ignored until reset (toggling Flashmode jumper allows one more). Bit0 is write-always.",
+  "$DE01 bit5 (A16) is forced 0 outside flash mode; bit6 (REU map) cannot be set in flash mode.",
+  "$DE00 bit2=1 tri-states the cart: standard C64 map, all RR registers dead and cart undetectable until reset.",
+  "With Flashmode jumper the cart boots at $DE00=$02: no cart starts, BASIC shows 38911 bytes free. Write bits 0-1 to map flash at $8000.",
+  "Cannot freeze code running SEI while an unacknowledged CIA NMI stays asserted (NMI is edge-triggered); with all IRQ/NMI blocked the freeze just waits.",
+  "Always finish flash ops with Read/Reset $F0, otherwise flash stays in autoselect/command mode and ROM reads are garbage.",
+  "RRCmd does SEI and does not CLI; caller must re-enable interrupts, including on error paths.",
+  "Ultimax switching hides RAM above $1000 (only $0000-$0FFF visible), so detect/flash code must live below $1000.",
+  "BASIC POKE cannot issue flash unlock sequences: POKE also reads the target. Use machine code.",
+  "Published FMan flashing routine is self-declared untested; its end test compares srchi/maxhi but buflo/maxlo (mixed pointers). Check before reuse.",
+  "Avoid accessory shadows $DE02-$DE07; the lowest two clock-port registers are unavailable in non-REU mode.",
+  "On a C128, switch to 1MHz before touching the Silversurfer."
+ ],
+ "tips": [
+  "Freeze button stays readable in $DE00/$DE01 bit2 even with NoFreeze set: usable as a hidden extra key.",
+  "$DE01 bit0 can toggle the accessory/UART at runtime.",
+  "RR write cycles last three dot-clock cycles (~380ns PAL).",
+  "Unlike the original Action Replay, reading $DE00 does not crash the machine, so status reads are safe."
+ ],
+ "re_signals": [
+  "STA $DE00 / $DE01 with values $13/$0B/$03 around stores to $9555/$8AAA: RR flash command sequence.",
+  "LDA #$42 / STA $DE01 then $DE00=$2B/$3B and STA $8080: RR detection via RAM banks in Ultimax.",
+  "Write of $40-bit to $DE00 inside an NMI/IRQ handler at $E000+: freezer exit to normal map.",
+  "$DE01=$01 then accesses to $DE08-$DE0F: Silversurfer UART (16C550) networking/serial code.",
+  "$DE00=$02 near program end: switching the cart off before returning to BASIC."
+ ],
+ "addresses": [
+  {
+   "addr": "$DE00",
+   "role": "control (write) / status (read): GAME/EXROM, bank, ROM/RAM, kill, freeze exit"
+  },
+  {
+   "addr": "$DE01",
+   "role": "extended control: accessory, AllowBank, NoFreeze, A16, REU map; read = status"
+  },
+  {
+   "addr": "$DE02",
+   "role": "REU map: $DE02-$DEFF window onto $9E02-$9EFF of bank; also clock-port shadows"
+  },
+  {
+   "addr": "$DE08",
+   "role": "Silversurfer 16C550 UART registers $DE08-$DE0F"
+  },
+  {
+   "addr": "$DF00",
+   "role": "standard map: last page of selected 8K bank"
+  },
+  {
+   "addr": "$8000",
+   "role": "ROML window of selected 8K flash/RAM bank; autoselect manufacturer; erase poll"
+  },
+  {
+   "addr": "$8001",
+   "role": "autoselect device code"
+  },
+  {
+   "addr": "$9555",
+   "role": "chip $5555 (with A14 bank) for flash unlock/command"
+  },
+  {
+   "addr": "$8AAA",
+   "role": "chip $2AAA (with A13 bank) for flash unlock"
+  },
+  {
+   "addr": "$8080",
+   "role": "scratch location used by detection routine"
+  }
+ ],
+ "related_topics": [
+  "cartridge-exrom-game",
+  "flash-rom-programming",
+  "nmi",
+  "irq-handling",
+  "rs232-carts"
+ ],
+ "model_notes": [
+  "RR manufacturer IDs: $01 = AMD (Am29F010), $20 = ST (M29F010B).",
+  "M29F010B decodes only A0-A10 for unlock, AMD needs $5555/$2AAA; writing $5555/$2AAA (as RRCmd does) works for both.",
+  "$DE00 bit6 exit-freeze is typically written by the freezer ROM before RTI into the frozen program."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$DE01"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DE00"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "flash-rom-programming/flash-chip-autoselect-command-via-bank-register"
+  },
+  {
+   "ref": "flash-rom-programming/flash-byte-program-command"
+  },
+  {
+   "ref": "flash-rom-programming/flash-sector-erase-sequence"
+  },
+  {
+   "ref": "flash-rom-programming/retro-replay-flashrom-command-sequence-and-autoselect"
+  },
+  {
+   "id": "detect-retro-replay-by-ram-write-behaviour",
+   "title": "Detect Retro Replay by RAM write behaviour",
+   "shows": "Writes bytes to RR RAM banks in Ultimax mode and to normal RAM, then checks which values survive.",
+   "code": "\tsei\n\tlda #66\n\tsta $de01\t; configure the cart\n\tldx #$a4\n\tldy #$6a\n\tlda #$2b\t; select RAM bank 1 and\n\tsta $de00\t; invoke Ultimax mode to\n\tsty $8080\t; write into the RR RAM\n\tlda #$23\n\tsta $de00\n\tsta $8080\t; write to normal RAM now\n\tlda #$3b\n\tsta $de00\t; select RAM bank 3 and\n\tstx $8080\t; write another byte there\n\tlda #$28\n\tsta $de00\n\tcli\n\tcpy $8080\t; see if the original byte survived\n\tbne NoRR\t; subsequent writes to same address\n\tlda #$38\n\tsta $de00\t; do another check with the second\n\tcpx $8080\t; byte that was written to bank 3\n\tbeq RRFound",
+   "addresses": [
+    "$DE00",
+    "$DE01",
+    "$8080"
+   ],
+   "notes": "Code must run below $1000 because Ultimax mode hides most RAM.",
+   "also": [
+    "cartridge-exrom-game"
+   ]
+  },
+  {
+   "ref": "flash-rom-programming/program-one-flash-byte-and-poll-for-completion"
+  },
+  {
+   "ref": "flash-rom-programming/flash-block-erase-with-status-polling"
+  }
+ ]
+}

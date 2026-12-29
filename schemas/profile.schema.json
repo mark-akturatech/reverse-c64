@@ -1,0 +1,334 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "a profile under .rc64/profile/: what the program did on rc64's timed machine under each input script (written only by rc64 profile)",
+ "type": "object",
+ "required": [
+  "format",
+  "input_sha256",
+  "key",
+  "runs"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "format": {
+   "enum": [
+    1,
+    2
+   ],
+   "description": "2 holds `display` per run"
+  },
+  "input_sha256": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "key": {
+   "description": "the cache key: input, ROMs, scripts, frames and the machine's source",
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "runs": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "script",
+     "events",
+     "frames",
+     "ran",
+     "stop",
+     "instructions",
+     "rom_instructions",
+     "phases",
+     "starts",
+     "transfers",
+     "writes",
+     "pictures",
+     "equal",
+     "capped"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "script": {
+      "enum": [
+       "idle",
+       "joystick",
+       "fire",
+       "keys"
+      ]
+     },
+     "events": {
+      "description": "the input script (rc64.trace.inputs)",
+      "type": "object"
+     },
+     "frames": {
+      "description": "frames asked for",
+      "type": "integer",
+      "minimum": 1
+     },
+     "ran": {
+      "description": "frames run before the stop",
+      "type": "integer",
+      "minimum": 0
+     },
+     "stop": {
+      "type": "object",
+      "required": [
+       "reason",
+       "pc",
+       "frame"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "reason": {
+        "enum": [
+         "frames",
+         "jam",
+         "unloaded",
+         "rom_missing"
+        ]
+       },
+       "pc": {
+        "type": "string",
+        "pattern": "^\\$[0-9A-F]{4}$"
+       },
+       "frame": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "detail": {
+        "type": "string"
+       }
+      }
+     },
+     "instructions": {
+      "description": "instructions run, ROM code included",
+      "type": "integer",
+      "minimum": 0
+     },
+     "rom_instructions": {
+      "description": "instructions run in the BASIC, KERNAL or character ROM areas",
+      "type": "integer",
+      "minimum": 0
+     },
+     "phases": {
+      "description": "[name, first frame] (a SID tune: init.N, play.N)",
+      "type": "array",
+      "items": {
+       "type": "array"
+      }
+     },
+     "starts": {
+      "description": "instruction start -> [count, first frame, [[first, last] frame ranges]]",
+      "type": "object",
+      "additionalProperties": {
+       "type": "array"
+      }
+     },
+     "transfers": {
+      "description": "[site or rom, target, kind (jsr, jmp, jmp_ind, rts, rti, brk, irq), count]; an irq's site is its vector",
+      "type": "array",
+      "items": {
+       "type": "array"
+      }
+     },
+     "writes": {
+      "description": "writing site (or rom: the ROM's own interrupt work) -> what it wrote",
+      "type": "object",
+      "additionalProperties": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "screen": {
+         "description": "offsets 0-999 into the displayed screen matrix",
+         "type": "array",
+         "items": {
+          "type": "integer",
+          "minimum": 0
+         }
+        },
+        "colour": {
+         "description": "offsets 0-999 into colour RAM",
+         "type": "array",
+         "items": {
+          "type": "integer",
+          "minimum": 0
+         }
+        },
+        "bitmap": {
+         "description": "character cells (row * 40 + column) of the displayed bitmap",
+         "type": "array",
+         "items": {
+          "type": "integer",
+          "minimum": 0
+         }
+        },
+        "sprite_pointer": {
+         "description": "sprite numbers whose pointer was written",
+         "type": "array",
+         "items": {
+          "type": "integer",
+          "minimum": 0
+         }
+        },
+        "sprite_data": {
+         "description": "sprite numbers whose data block (an enabled sprite's) was written",
+         "type": "array",
+         "items": {
+          "type": "integer",
+          "minimum": 0
+         }
+        },
+        "sprite": {
+         "description": "sprite number -> register groups written",
+         "type": "object",
+         "additionalProperties": {
+          "type": "array",
+          "items": {
+           "enum": [
+            "position",
+            "colour",
+            "enable",
+            "expand",
+            "priority",
+            "multicolour"
+           ]
+          }
+         }
+        },
+        "vic": {
+         "description": "other VIC registers written",
+         "type": "array",
+         "items": {
+          "type": "string",
+          "pattern": "^\\$[0-9A-F]{4}$"
+         }
+        },
+        "sid": {
+         "type": "array",
+         "items": {
+          "enum": [
+           "voice1",
+           "voice2",
+           "voice3",
+           "filter",
+           "volume"
+          ]
+         }
+        },
+        "via_rom": {
+         "description": "the writes were made by ROM code this program instruction called",
+         "const": true
+        }
+       }
+      }
+     },
+     "pictures": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "frame",
+        "why",
+        "mode",
+        "file"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "frame": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "why": {
+         "enum": [
+          "interval",
+          "mode",
+          "end"
+         ]
+        },
+        "mode": {
+         "enum": [
+          "blank",
+          "text hires",
+          "text multicolour",
+          "extended colour",
+          "bitmap hires",
+          "bitmap multicolour",
+          "invalid"
+         ]
+        },
+        "file": {
+         "type": "string",
+         "pattern": "^[a-z]+-[0-9]+\\.png$"
+        },
+        "notes": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     },
+     "equal": {
+      "description": "pictures not saved: equal to the one before",
+      "type": "integer",
+      "minimum": 0
+     },
+     "capped": {
+      "description": "pictures not saved: over the cap",
+      "type": "integer",
+      "minimum": 0
+     },
+     "display": {
+      "description": "what the display was made of, readings most seen first (rc64.trace.display)",
+      "type": "object",
+      "required": [
+       "sprites",
+       "glyphs",
+       "charsets",
+       "screens"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "sprites": {
+        "description": "[image address of the shape's first byte, first byte and end in the shape, bytes a line, [[mode, [colour, multicolour 0, multicolour 1, background], samples]...]]",
+        "type": "array",
+        "items": {
+         "type": "array"
+        }
+       },
+       "beside": {
+        "description": "shapes moved to the blocks beside shown sprites, as `sprites` without readings",
+        "type": "array",
+        "items": {
+         "type": "array"
+        }
+       },
+       "glyphs": {
+        "description": "[image address, [[mode, ink, background and shared colours, the set's first glyph, samples]...]]",
+        "type": "array",
+        "items": {
+         "type": "array"
+        }
+       },
+       "charsets": {
+        "description": "per charset shown, [first code, count, image|rom|computed, address or ROM offset] segments",
+        "type": "array",
+        "items": {
+         "type": "array"
+        }
+       },
+       "screens": {
+        "description": "[image address, first cell, cells, charset, mode, background and shared colours, an ink per cell, samples]",
+        "type": "array",
+        "items": {
+         "type": "array"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

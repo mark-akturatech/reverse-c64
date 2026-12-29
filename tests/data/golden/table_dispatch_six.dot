@@ -1,0 +1,38 @@
+digraph program {
+  rankdir=TB;
+  node [fontname=monospace fontsize=10];
+  d_0860 [shape=cylinder label="dat_address_table_0860\n$0860 address_table 6 bytes pointer_table"];
+  d_0866 [shape=cylinder label="dat_address_table_0866\n$0866 address_table 6 bytes pointer_table"];
+  d_086E [shape=cylinder label="dat_address_table_086e\n$086E address_table 1 bytes pointer_table"];
+  d_0871 [shape=cylinder label="dat_address_table_0871\n$0871 address_table 1 bytes pointer_table"];
+  d_0872 [shape=cylinder label="dat_variable_0872\n$0872 variable 1 bytes direct" style="dashed"];
+  d_0873 [shape=cylinder label="screen_data_to_0400\n$0873 screen_data 3 bytes copy"];
+  r_080E [shape=box label="sub_080e\n$080E"];
+  r_0830 [shape=box label="sub_0830\n$0830"];
+  r_0837 [shape=box label="sub_0837\n$0837"];
+  r_083B [shape=box label="sub_083b\n$083B"];
+  r_083F [shape=box label="sub_083f\n$083F"];
+  r_0845 [shape=box label="sub_0845\n$0845"];
+  r_084B [shape=box label="sub_084b\n$084B"];
+  r_085D [shape=box label="sub_085d\n$085D"];
+  r_080E -> d_0860 [label="reads"];
+  r_080E -> d_0866 [label="reads"];
+  r_080E -> d_086E [label="reads"];
+  r_080E -> d_0871 [label="reads"];
+  r_080E -> r_0830 [label="indirect_jump" style="dashed"];
+  r_080E -> r_0830 [label="vector_install" style="dashed"];
+  r_080E -> r_0837 [label="indirect_jump" style="dashed"];
+  r_080E -> r_0837 [label="vector_install" style="dashed"];
+  r_080E -> r_083B [label="indirect_jump" style="dashed"];
+  r_080E -> r_083B [label="vector_install" style="dashed"];
+  r_080E -> r_083F [label="indirect_jump" style="dashed"];
+  r_080E -> r_083F [label="vector_install" style="dashed"];
+  r_080E -> r_0845 [label="indirect_jump" style="dashed"];
+  r_080E -> r_0845 [label="vector_install" style="dashed"];
+  r_080E -> r_084B [label="indirect_jump" style="dashed"];
+  r_080E -> r_084B [label="vector_install" style="dashed"];
+  r_080E -> r_085D [label="rts_dispatch" style="dashed"];
+  r_080E -> r_085D [label="vector_install" style="dashed"];
+  r_0830 -> d_0872 [label="reads"];
+  r_084B -> d_0873 [label="reads"];
+}

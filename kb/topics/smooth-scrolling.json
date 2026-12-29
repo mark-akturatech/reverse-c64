@@ -1,0 +1,395 @@
+{
+ "id": "smooth-scrolling",
+ "title": "Smooth scrolling",
+ "group": "vic",
+ "keywords": [
+  "xscroll",
+  "yscroll",
+  "fine scroll",
+  "coarse scroll",
+  "hard scroll",
+  "soft scroll",
+  "38 columns",
+  "24 rows",
+  "text scroller",
+  "double buffering",
+  "colour ram shift",
+  "8-way scroll",
+  "free-direction scroll",
+  "tile map",
+  "block map",
+  "parallax",
+  "53270",
+  "53265"
+ ],
+ "summary": "VIC fine scroll ($D016/$D011 bits 0-2) moves the display 0-7 px; software then does the coarse shift of screen and colour RAM by one char at each wrap.",
+ "how_it_works": [
+  "XSCROLL ($D016 b0-2) delays shift-register reload 0-7 px, moving graphics right; YSCROLL ($D011 b0-2) moves them down 0-7 lines. Display window stays fixed.",
+  "Only the 0-7 px offset is hardware; at each wrap (7->0 or 0->7) code must shift screen RAM (and usually colour RAM) one char and draw the newly exposed edge.",
+  "CSEL=0 (38 cols) widens the left border by 7 px and the right by 9 px (window X 31-334); RSEL=0 (24 rows) covers 4 lines top and bottom (window lines 55-246). New data is written into the covered strip.",
+  "The hidden edge moves with the scroll value. 24 rows: at YSCROLL=0 the top row is hidden except 1 line, at 7 rows 0-23 show exactly and row 24 is hidden. 38 cols: at XSCROLL=0 column 0 (except 1 px) and 39 are hidden, at 7 columns 0-37 show exactly and 38-39 are hidden.",
+  "Screen RAM still holds 40x25; scroll left -> new column into column 39, scroll right -> column 0; scroll up -> new row at bottom, down -> top.",
+  "Increasing the scroll value moves content right/down; decreasing moves it left/up. Text scrollers step XSCROLL 7 down to 0, then reset to 7 and shift.",
+  "Speed = pixels subtracted per frame; 1, 2, 4 (or 8) divide the 8 px cell evenly so wraps land on a clean frame."
+ ],
+ "steps": [
+  "Set 38-column ($D016 b3=0) and/or 24-row ($D011 b3=0) mode.",
+  "Each frame: scroll = (scroll - speed) AND #7; write (reg AND #$F8) OR scroll, preserving MCM/DEN/BMM/RSEL bits.",
+  "If the SBC borrowed (carry clear) the value wrapped: shift the screen rows one char (ascending copy for left, descending for right) and insert new char/column/row.",
+  "Shift or redraw colour RAM for the moved area while the beam is not displaying it.",
+  "For a partial scroll zone, set the scroll value in a raster IRQ at the zone top and restore (e.g. $C8 / $08 / $1B) at its bottom."
+ ],
+ "gotchas": [
+  "Coarse shift order matters without double buffering: moving left copy ascending, moving right copy descending, else one char smears across the row.",
+  "Shifting a full 1000-byte screen costs over half a frame; colour RAM doubles it. Split work over frames or rows, or double buffer.",
+  "Colour RAM ($D800) cannot be double buffered or relocated: update it only while the changed part is not displayed (score panel, border, vblank).",
+  "About 20-21 rows of colour fit in off-display time on PAL; NTSC has less, so split the colour shift around the beam.",
+  "When colour shifting top to bottom in two halves, buffer the row at the split point first or it gets overwritten.",
+  "Display alignment: 25 rows/40 cols matches YSCROLL=3/XSCROLL=0; 24 rows/38 cols aligns exactly with both at 7. YSCROLL!=3 with nonzero $3FFF shows idle-state stripes at window top/bottom.",
+  "Writes to $D011 must OR in $10 (DEN) or the screen blanks; writes to $D016 that OR $10/$30 also set MCM, so chars need colour RAM <8 to stay hires.",
+  "Hard scroll drags char-based objects (bullets) with the screen; adjust their coordinates by the scroll direction and restore the backdrop chars.",
+  "1x1 vertical text scrollers need every text row padded to exactly 40 chars or rows misalign.",
+  "Non-double-buffered depacked sprites and colour scroll compete for the same off-display raster time.",
+  "Redrawing more than ~16 rows per frame from a decoded map overruns the frame; limits map-dump scrollers.",
+  "Fine scroll is global to the whole screen: a windowed scroll moves everything else too unless the value is set and reset by raster IRQ around the window.",
+  "If the coarse shift is not done before the beam reaches the moved rows, shifted and unshifted rows show together as a visible break."
+ ],
+ "tips": [
+  "Wait for the raster twice (or run the shift right after the scroll area) to give the screen shift a whole frame; shift in two halves (rows 4-13, 14-23) to cut tearing on NTSC.",
+  "Double buffering: draw the shifted screen into the hidden buffer ($0400/$0C00) and flip $D018 high nibble ($10/$30) in the IRQ at the wrap for a tear-free swap.",
+  "With double buffering the copy is always visible->hidden, so overlap direction no longer matters: X = source index, Y = target, 8 directions by start offsets (two loops, 1->2 and 2->1).",
+  "Keep a spare colour map in RAM and copy it to $D800 in halves across frames/IRQs (IRQ vector chained via $0314/$0315 per half).",
+  "Per-block colour (SEUCK style): with 4-char blocks only every 4th column changes per char scroll, cutting colour writes to 1/4.",
+  "Edge drawing needs the top-left map position in block coords plus the offset within the block on both axes.",
+  "Self-modifying: store scroll speed into SBC operands (actors and fine scroll), or patch LDA abs,X operands per row to point into the map.",
+  "Bidirectional speedcode: lda scr,x / sty scr / ldy scr+1,x / sta scr+1 ... runs right with X=0, left with X=2; Y carries the displaced char. Loop version can park chars on the stack.",
+  "Speed up a scroller by larger XSCROLL steps, but trigger the char copy exactly at the wrap or it jitters.",
+  "Pace the scroll step with a raster wait on $D012 (or an IRQ), not a busy delay loop: exactly one step per frame is what makes it smooth."
+ ],
+ "variants": [
+  "1x1 text scroller: one row, XSCROLL 7..0, shift 39 chars left at wrap, append next text char; often darker colour RAM at row ends for a fade-in look.",
+  "Big-letter scrollers (2x2, 1x2, 8x8): repeat the shift per row at +40 offsets; 2x2 font uses c, c EOR $40 (right half), c EOR $80 (lower half).",
+  "8x-scale scroller draws one font column per frame from the ROM charset (read via $01=$32 in the IRQ) as screen chars into an 8-row block.",
+  "Vertical upscroll: YSCROLL down 7..0, shift rows up 40 bytes (unrolled copies), new row at bottom; delay counter slows it; 24-row mode set in an IRQ.",
+  "Centred-idle 8-way (Turrican, Navy Seals): park XSCROLL at 3/4; content left at 2 px/frame 4,2,0,6,4 = shift half 1, half 2 + edge, colour + swap, idle.",
+  "Centred-idle rightward: reset to 3 first (barely visible), then 3,5,7,1,3 with the same phases; starting at 4 wraps a frame too early. One char at a time only.",
+  "Free-direction (MW4): fine scroll 0-63 with 3 subpixel bits, signed speed -32..+32 (max 4 px/frame); SCROLLLOGIC at frame start, SCROLLWORK at frame end.",
+  "Free-direction frame A: add speed clamped to 0-7, precompute next frame with wrap; on wrap shift screen into hidden buffer and draw edges. Frame B: colour shift, swap, apply precomputed values.",
+  "4-way tile scroller (2x2 tiles, chars n..n+3): two-phase flags (UDFLAG/LRFLAG 1 then 2) move map pointer then copy screen; edge drawn in half-tile pieces; row offsets in a 16-bit y*mapwidth table.",
+  "Map-dump scroller: whole map decoded in RAM one row per page ($8000,$8100..); at wrap adjust the map pointer lo (X) or hi (Y) byte and recopy 40 bytes per row.",
+  "Tile-column extract: tileX 0-3 within 4x4 tiles, chars at tileX+0/4/8/12 to screen offsets 0/$28/$50/$78; right edge uses map pointer + 10.",
+  "Bitmap scroll: YSCROLL per frame, every 8 lines copy a new slice into the offscreen bank and flip VIC bank via $DD00; or AFLI/bitmap X scroll stepping $D016 $C7->$C0 with a column copy.",
+  "Matrix/logo swing: sine value AND 7 to $D016, sine/8 selects the start column in a wider (64-byte) row matrix copied to screen each frame.",
+  "Disco scroller flips $D016 0/7 each frame (EOR #7), text cells shift left on one frame and pattern cells right on the other (7+9 px steps).",
+  "Char-level parallax: ASL/ROL-shift a tile's char bitmap to fake soft scroll (twice per frame in multicolour); shift opposite to background to make it look fixed, every 2nd frame for half speed.",
+  "Uridium-style static stars: a reserved blank char gets one bit chosen by XSCROLL (table $80,$40..$01) or byte YSCROLL, placed only on blank chars of the hidden buffer.",
+  "Cheap large scrolls without moving memory: VSP/DMA delay (horizontal), FLD and linecrunch (vertical); linecrunch uses value/8 crunched lines and fine = (value AND 7) EOR 7.",
+  "Sprite scrollers: wave by reading Y from a 256-byte sine at offset + n*leap per sprite, advancing the base each frame.",
+  "KERNAL-assisted: screen-down via $E9F0 row pointers, $E9CF line copy and $EA0A clear; left/right by copying KERNAL to RAM, patching RTS at $E777/$E81F and calling $E762/$E80A.",
+  "Sprite text scroller: move a row of sprites 1 px per frame like XSCROLL; after 8 px reset their X and shift the text one char into the sprite data.",
+  "Charset-rotation scroller: ROL/ASL the bitmap bytes of a row of reserved chars per pixel step; no $D016 use, so it scrolls only that row."
+ ],
+ "timing": [
+  "Max practical free-direction speed 4 px/frame, because a char shift can happen at most every second frame when split over two frames.",
+  "Colour lookup per byte (LDY screen,X / LDA chartable,Y / STA colour,X) costs ~4 extra cycles/byte over a plain copy; too slow for NTSC.",
+  "Changing YSCROLL moves the bad lines (first line of each char row), which shifts the CPU-cycle budget of the frame."
+ ],
+ "re_signals": [
+  "LDA scroll / SEC / SBC #n / AND #7 / STA scroll followed by BCS skip: fine-scroll step with the borrow triggering the coarse shift.",
+  "ORA #$C0/$C8/$D0/$10 then STA $D016, or ORA #$10/$18 then STA $D011, from a zero-page variable each frame: fine scroll write.",
+  "Long unrolled LDA $0401+n / STA $0400+n (or +40 for rows) chains, often generated: coarse screen shift speedcode.",
+  "Two screens (e.g. $0400/$0C00) and $D018 toggled $10/$30 at the wrap plus a big copy into $D800: double-buffered scroller.",
+  "Raster IRQ setting $D016 at a zone top and $08/$C8 at its bottom: scroller confined to a strip under a static logo or panel.",
+  "Scroll-text reader with end marker ($00/$FF) and AND #$3F screen-code conversion; $F0-$FF style control bytes set speed/direction.",
+  "Colour RAM copy waits on $D012 to be in the panel/border: single-buffered colour shift of a scrolling game.",
+  "Counter $C7 down to $C0 stored straight to $D016, or (frame AND 7) EOR 7: 1x1 scroller stepping XSCROLL 7..0 in 38-column mode.",
+  "Copy loop $07C1+X -> $07C0+X for 39 bytes, then a text byte via ($FD),Y to $07E7: 1x1 scroller on the bottom row of a $0400 screen."
+ ],
+ "addresses": [
+  {
+   "addr": "$D016",
+   "role": "XSCROLL bits 0-2, CSEL bit 3 (0 = 38 cols); typical values $C0-$C7, $C8 no scroll, $D0/$D8 multicolour"
+  },
+  {
+   "addr": "$D011",
+   "role": "YSCROLL bits 0-2, RSEL bit 3 (0 = 24 rows); $1B default, keep DEN bit 4 set"
+  },
+  {
+   "addr": "$D018",
+   "role": "screen-base nibble flipped to swap double buffers"
+  },
+  {
+   "addr": "$D800",
+   "role": "colour RAM, single-buffered, must be shifted outside the visible beam"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster wait/IRQ line for scroll zone and safe colour update"
+  },
+  {
+   "addr": "$DD00",
+   "role": "VIC bank flip for bitmap double buffering"
+  },
+  {
+   "addr": "$0314",
+   "role": "IRQ vector rewritten to chain scroll and colour-copy handlers"
+  },
+  {
+   "addr": "$07C0",
+   "role": "bottom text row of the default $0400 screen; usual 1x1 scroller row, new char stored at $07E7"
+  }
+ ],
+ "related_topics": [
+  "raster-irq",
+  "colour-ram",
+  "vsp-dma-delay",
+  "fld",
+  "speedcode",
+  "game-engines",
+  "charsets",
+  "self-modifying-code",
+  "pal-ntsc",
+  "tech-tech"
+ ],
+ "model_notes": [
+  "Write $D016/$D011 scroll changes in the border or just above the zone; a mid-line $D016 write shifts only the rest of that line and tears.",
+  "Changing YSCROLL mid-frame can create or suppress bad lines; that is the basis of FLD and linecrunch, so vertical scroll writes are best done in the lower border.",
+  "In the KERNAL-assisted variant, $01=$35 exposes the patched KERNAL copy in RAM; the KERNAL itself uses no fine scroll (its scroll is coarse via $E8EA)."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D016"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "copy",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D011"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "two-zone-horizontal-scroll-split-with-raster-wait",
+   "title": "Two-zone horizontal scroll split with raster wait",
+   "shows": "Busy-waits for raster line 50, delays with a DEY loop, writes $D016 with the scroll value; waits again for the bottom of the zone and restores $C8 before running the scroll routine.",
+   "code": "irq1     asl $d019\n\n         lda $d012\n         cmp #50\n         bne irq1\n\n         ldy #$05\n         dey\n         bne *-1\n\n         lda $57\n         sta $d016\n\nirq2     lda $d012\n         cmp #50+(16*8)\n         bne irq2\n\n         ldy #$0a\n         dey\n         bne *-1\n\n         lda #$c8\n         sta $d016\n\n         jsr scroll\n\n         jmp $ea31",
+   "addresses": [
+    "$D019",
+    "$D012",
+    "$D016",
+    "$EA31"
+   ],
+   "notes": "Raster compare is polled inside the IRQ, so it is not cycle-stable.",
+   "also": [
+    "raster-irq",
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "1x1-horizontal-text-scroller-shift-and-fetch",
+   "title": "1x1 horizontal text scroller shift and fetch",
+   "shows": "Decrements the fine-scroll value each frame; when it wraps from 0 to 7, shifts 40 screen bytes left one column and fetches the next message byte via a zero-page pointer.",
+   "code": "scroller\n                lda smooth\n                sec\n                sbc #$01            ;$01-$07 Higher is faster scroll\n                bcc scroll0\n                sta smooth\n                rts\nscroll0         and #$07            ;only 3 bits needed for smooth\n                sta smooth\n                ldx #$00\nmove0           lda $0401,x         ;move first $28 characters on top line\n                sta $0400,x\n                inx\n                cpx #$28\n                bne move0\n                ldy #$00\n                lda ($f0),y         ;fetch 1 char from scroll text\n                cmp #$ff            ;if value is $ff reset text to $3000\n                beq zp0\n                inc $f0             ;inc $f0/$f1 to fetch next scrolltext char\n                lda $f0\n                bne noc0\n                inc $f1\nnoc0            rts",
+   "addresses": [
+    "$D016",
+    "$0400",
+    "$0401"
+   ],
+   "notes": "The message ends with $FF and the pointer resets.",
+   "also": [
+    "text-output"
+   ]
+  },
+  {
+   "ref": "irq-handling/two-chained-raster-irqs-for-vertical-scroll-with-border-mask"
+  },
+  {
+   "id": "2x2-character-text-scroller-with-fine-scroll-counter",
+   "title": "2x2 character text scroller with fine-scroll counter",
+   "shows": "A $D016 fine-scroll value is decremented by 2 each frame; on wrap the two screen rows are shifted left one character and a new character is written into the right edge as a top half and an EOR $80 bottom half.",
+   "code": ";ROM part follows...\n```\n\n The following is for creating a .bin file of 16384 Bytes length as you would burn it onto EPROM, or to use as input for cartconv and alike.\n\n```\n;----------------------------------------------------------\n    ...\n; x64 -cartcrt frame.crt\n;----------------------------------------------------------\n\n;no load-adress for bin-file, so no header here\n\n*=$8000\n.word launcher ;cold start\n    ...\n  jsr $fd50\t;init memory\n  jsr $fd15\t;init i/o\n  jsr $ff5b\t;init video\n                ;make sure this sets up everything you need,\n                ;the calls above are probably sufficient\n  ldx #$fb\n  txs\n\n;set up starting code outside of cartridge-area\nmove_starter\n  ldx #(starter_end-starter_start)\nloop1\n  lda starter_start,x\n  sta $100,x\n  dex\n  bpl loop1\n  jmp $100\n;---------------------------------",
+   "addresses": [
+    "$D016",
+    "$0400"
+   ],
+   "notes": "The fine-scroll byte is kept in XPos and must be OR-ed into $D016 by the caller. Alternating upper and lower case halves use EOR #$40 and EOR #$80 on the screen code.",
+   "also": [
+    "text-output",
+    "petscii-screencodes"
+   ]
+  },
+  {
+   "id": "vertical-scroll-step-with-unrolled-row-copy",
+   "title": "Vertical scroll step with unrolled row copy",
+   "shows": "A delayed counter lowers a 0-7 fine Y position; when it wraps below zero, screen rows are copied up one row with a 40-byte-stride unrolled loop over X, several rows per iteration.",
+   "code": "scrollit\n     lda #0\n     sta ydelay\n     \n     lda ypos\n     sec\n     sbc #1\n     and #$07\n     sta ypos \n     bcs skipshift \n    ...\n      ldx #$27\nshiftrows\n      lda screen+400,x\n      sta screen+360,x\n      lda screen+440,x\n      sta screen+400,x\n      lda screen+480,x\n      sta screen+440,x\n      lda screen+520,x\n      sta screen+480,x\n      lda screen+560,x\n      sta screen+520,x\n      lda screen+600,x\n      sta screen+560,x\n      lda screen+640,x\n      sta screen+600,x\n      dex\n      bpl shiftrows",
+   "addresses": [
+    "$D011"
+   ],
+   "notes": "Fine Y value must be ORed with $10 into $D011 by IRQ code. The copy loop is split in two to cover all rows within X range.",
+   "also": [
+    "text-output"
+   ]
+  },
+  {
+   "id": "copy-visible-screen-to-hidden-screen-offset-by-one-char-for-",
+   "title": "Copy visible screen to hidden screen offset by one char for double-buffered scroll",
+   "shows": "Copies a row through two zero-page pointers while the source pointer was pre-advanced by 1 or 40, then moves every pointer on by 40 per row, so the hidden screen holds the shifted picture.",
+   "code": "ldy #0\t\t\t\t; how many char across thew line have we copyed\nldx #0\t\t\t\t; how many lines down have we done\t\n_continue\t\t\t\nlda (temp0),y\t\t\t; load byte from screen you can see\nsta (temp2),y\t\t\t; copy it to the screen you can not see\nlda (temp4),y\t\t\t; load byte from colour screen you can see\nsta (temp6),y\t\t\t; copy it to the colour screen you can not see\niny \ncpy temp8\t\t\t; have we done 40 char across\nbne _continue\t\t\t; no\n\t\t\t\t\t\t\t\t\ninx\t\t\t\t; yes then inc row counter\nldy #0\t\t\t\t; set y to first char on line\n\nclc\t\t\t\t; current screen address\nlda temp0\nadc #40\t\t\t\t; add 40 to address to get to next line\nsta temp0\nlda temp1\nadc #0\nsta temp1",
+   "notes": "Screen-pointer setup is outside this range, and the row width is held in zero page.",
+   "also": [
+    "screen-modes"
+   ]
+  },
+  {
+   "id": "double-buffer-swap-between-two-text-screens",
+   "title": "Double-buffer swap between two text screens",
+   "shows": "Flips the visible text screen between $0400 and $0C00 by rewriting the screen-matrix nibble of $D018, keeps the KERNAL screen-base byte at $0288 in step, and swaps the visible and hidden screen pointers plus a flag.",
+   "code": "swapscreen\t\t\t\nlda whichscreen\t\t        ; which screen is beening shown\ncmp #0\t\t\t\t; screen address 3072 is not beening shown\nbne _buf\nlda $D018 \t\t\t; current screen \nand #%00001111\t\t\t\t\nora #16\t\t\t\t; set current screen that you can see to 1024 \nsta $D018  \nlda #(3072/256)\t\t\t; not need on pcKERNAL'S screen editor \nsta 648\nlda #<1024\t\t\t; set address of screen you can see\nsta Ptrscreen\t\t\t; set current screen bitmap\nlda #>1024\nsta Ptrscreen+1\t\t        ; set current screen bitmap\nlda #<3072\t\t\t; set address of screen that is hidden\nsta Ptrhiddenscreen\t\t; set hidden screen bitmap\nlda #>3072\nsta Ptrhiddenscreen+1\t\t; set hidden screen bitmap\nlda #1\nsta whichscreen\n;inc $d020\nrts\n_buf\t\t\t\t\nlda $D018 \t\t        ; set default screeh\nand #%00001111\nora #48\t\t\t        ; set current screen that you can see to 3072\nsta $D018  \t\nlda #(1024/256)\t\t\t; not need on pc KERNAL'S screen editor \nsta 648\nlda #<3072\t\t        ; set address of screen you can see\nsta Ptrscreen\t\t\t; set current screen bitmap\nlda #>3072\nsta Ptrscreen+1\t\t\t; set current screen bitmap\nlda #<1024\t\t\t; set address of screen that is hidden\nsta Ptrhiddenscreen\t\t; set hidden screen bitmap\nlda #>1024\nsta Ptrhiddenscreen+1\t\t; set hidden screen bitmap\nlda #0\nsta whichscreen",
+   "addresses": [
+    "$D018",
+    "$0288"
+   ],
+   "notes": "Only the high nibble of $D018 changes (value $10 for $0400, $30 for $0C00), so the charset bits are preserved. $0288 is deliberately set to the hidden screen.",
+   "also": [
+    "vic-memory-pointers",
+    "screen-modes"
+   ]
+  },
+  {
+   "ref": "raster-irq/two-stage-raster-irq-chain-through-0314"
+  },
+  {
+   "id": "1x1-text-scroller-with-fine-scroll-counter",
+   "title": "1x1 text scroller with fine scroll counter",
+   "shows": "Counts the fine scroll value down 7..0 in a zero-page variable written to $D016; on wrap shifts the screen row left by one and fetches the next message char through a self-modified lda operand.",
+   "code": "scroll           lda smooth\n                 sec\n                 sbc #$01 ;Speed of scroll can be edited to how you want it, but don't go too mad :)\n                 and #$07 ;We need this to make the variable smooth into something smooth :)\n                 sta smooth\n                 bcs endscroll \n                 ldx #$00\nwrapmessage      lda screenloc+1,x\n                 sta screenloc,x\n                 inx\n                 cpx #$28\n                 bne wrapmessage\nread             lda screenloc+$27\n                 cmp #$00 ;Is byte 0 (@) read?\n                 bne nowrap ;If not, goto label nowrap\n                 lda #<message\n                 ldy #>message\n                 sta read+1\n                 sty read+2\n                 jmp read\nnowrap           sta screenloc+$27\n                 inc read+1\n                 lda read+1\n                 cmp #$00\n                 bne endscroll\n                 inc read+2\nendscroll        rts",
+   "addresses": [
+    "$D016"
+   ],
+   "notes": "End-of-text is detected with a zero byte, which resets the self-modified read pointer.",
+   "also": [
+    "text-output",
+    "self-modifying-code"
+   ]
+  },
+  {
+   "ref": "vsp-dma-delay/vsp-with-computed-branch-cycle-delay"
+  },
+  {
+   "ref": "self-modifying-code/map-row-source-pointer-patched-in-the-operand"
+  },
+  {
+   "id": "unrolled-map-to-screen-copy-with-patched-row-source-addresse",
+   "title": "Unrolled map-to-screen copy with patched row source addresses",
+   "shows": "Patches the high and low address bytes of sixteen unrolled LDA abs,X instructions from a map pointer, then copies each 40-column row to screen memory with one loop over X.",
+   "code": "display:\tldx map+1\t//hi-byte of decoded map data\n\t\tstx row1+2      //self modifying code...\n\t\tinx\t\t//always add another inx\n\t\tstx row2+2\t//if two pages are reserved \n    ...\n\t\tlda map\t\t//lo-byte map data\n\t\tsta row1+1\n\t\tsta row2+1\n    ...\n\t\tldx #$27\nrow1:\t\tlda $8000,x       \n\t\tsta screen,x\nrow2:\t\tlda $8100,x\n\t\tsta screen+40,x\n    ...\n\t\tdex\n\t\tbpl row1\n\t\trts",
+   "addresses": [
+    "$0400"
+   ],
+   "notes": "Excerpt shows the first rows only; the full routine repeats the pattern for all sixteen rows, and each map row occupies a whole page of the decoded dump.",
+   "also": [
+    "self-modifying-code",
+    "speedcode"
+   ]
+  },
+  {
+   "id": "text-scroller-with-fine-scroll-in-d016-and-self-modified-rea",
+   "title": "Text scroller with fine scroll in $D016 and self-modified read pointer",
+   "shows": "Decrements a fine-scroll counter masked to 0-7 and when it wraps shifts the screen row left by one character; the next message byte is read through an LDA whose operand is patched, wrapping to the start at a zero terminator.",
+   "code": "doscroll lda $0c\n\t\t  sec\n\t\t  sbc #$01\n\t\t  and #$07\n\t\t  sta $0c\n\t\t  bcs endscroll\n\t\t  ldx #$00\nwrapscroll lda $0771,x\n           sta $0770,x\n           inx\n           cpx #$28\n           bne wrapscroll\nread\t\tlda $0797\n\t\t\tcmp #$00\n\t\t\tbne noendbyte\n\t\t\tlda #$00\n\t\t\tsta read+1\n\t\t\tlda #$43\n\t\t\tsta read+2\n\t\t\tjmp read\nnoendbyte  sta $0797\n\t\t\tinc read+1\n\t\t\tlda read+1\n\t\t\tcmp #$00\n\t\t\tbne endscroll\n\t\t\tinc read+2\nendscroll  rts",
+   "notes": "The scroll value is stored in zero page and is written to $D016 by the IRQ elsewhere. The LDA operand at label read is the patched pointer and should be seen as self-modifying code.",
+   "also": [
+    "self-modifying-code",
+    "text-output"
+   ]
+  },
+  {
+   "ref": "demo-effects/logo-swing-using-a-sine-table-and-hardware-scroll"
+  },
+  {
+   "ref": "sprites/sprite-text-scroller-bit-shift"
+  },
+  {
+   "ref": "charsets/shift-four-chars-left-as-one-wide-block"
+  },
+  {
+   "id": "fine-x-scroll-register-plus-a-shifting-char-bit",
+   "title": "Fine X scroll register plus a shifting char bit",
+   "shows": "One scroll value both sets the $D016 fine scroll and indexes a table that writes the star pixel into a reserved character, giving sub-char movement of a static starfield.",
+   "code": "lda softscroll\t;bits 0-3 = value 0-7, manipulated by the main program\ntay\t\t;make it an index\nora #$30\t\t\t\nsta $d016\t;soft scroll\nlda star,y\t;read bit from table\nsta char\t;write bit to first byte of reserved char",
+   "addresses": [
+    "$D016"
+   ],
+   "notes": "ORA #$30 here is the author's choice of other $D016 bits.",
+   "also": [
+    "demo-effects"
+   ]
+  },
+  {
+   "ref": "tech-tech/split-a-sine-offset-into-fine-scroll-and-screen-bank"
+  },
+  {
+   "id": "hard-scroll-text-one-character-left",
+   "title": "Hard scroll text one character left",
+   "shows": "Copies each screen byte one cell left in a loop, then stores the new char at the right edge.",
+   "code": "screen = $0400\n\u00a0\n  ldx #38\n  ldy #0\nscroll:\n  lda screen+1,y\n  sta screen,y\n  iny\n  dex\n  bpl scroll\n\u00a0\n  lda newchar \n  sta screen+39",
+   "addresses": [
+    "$0400"
+   ],
+   "notes": "Single row; bigger scrollers repeat the copy per row.",
+   "also": [
+    "text-output"
+   ]
+  },
+  {
+   "ref": "raster-irq/chained-raster-irqs-switching-bitmap-and-text-mode"
+  },
+  {
+   "ref": "dycp/dycp-scroller-frame-per-column-y-from-a-sine-table-charset-b"
+  },
+  {
+   "id": "simple-1x1-text-scroller-with-d016-fine-scroll",
+   "title": "Simple 1x1 text scroller with $D016 fine scroll",
+   "shows": "Steps the fine scroll in $D016 from $C7 down to $C0 with a wait loop, then shifts the 40 screen bytes of the last row left by one and appends the next text byte from a zero-page pointer.",
+   "code": "mainloop ldx #$c7\nbitloop  stx $d016\n         txa\n         pha\n         ldx #$05\nwaitloop ldy #$ff\nwl2      dey\n         bne wl2\n         dex\n         bne waitloop\n         pla\n         tax\n         dex\n         cpx #$bf\n         bne bitloop\n         ldx #$00\nrt       lda $7c1,x\n         sta $7c0,x\n         inx\n         cpx #$28\n         bne rt\n         inc $fd\n         bne ty\n         inc $fe\nty       ldy #$00\n         lda ($fd),y\n         sta $7e7\n         jmp mainloop",
+   "addresses": [
+    "$D016",
+    "$07C0",
+    "$07E7"
+   ],
+   "notes": "The pointer at $FD/$FE walks the text; the screen row is the one at $07C0.",
+   "also": [
+    "text-output"
+   ]
+  },
+  {
+   "ref": "linecrunch/linecrunch-with-a-stabilised-raster-irq-pair"
+  },
+  {
+   "id": "hardware-fine-scroller-with-character-shift-and-message-read",
+   "title": "Hardware-fine scroller with character shift and message read",
+   "shows": "Decrements the $D016 fine-scroll value in steps of two, and on wrap shifts two screen rows left by one column, then fetches the next message byte through a self-modified LDA operand and loops the text at a zero terminator.",
+   "code": "Scroller:\n\t\tlda XPos \n\t\tsec \n\t\tsbc #2\n\t\tand #$07\n\t\tsta XPos \n\t\tbcs ExitScroll\n\t\tjmp MainScroll \nExitScroll:\n\t\trts \nMainScroll:\n\t\tldx #$00\nShiftByte:\n\t\tlda $0400+(15*40)+1,x \n\t\tsta $0400+(15*40),x \n\t\tinx \n\t\tcpx #$50\n\t\tbne ShiftByte \nMessRead:\n\t\tlda Scrolltext\n\t\tcmp #$00\n\t\tbne UpdateMess\n\t\tlda #<Scrolltext \n\t\tsta MessRead+1\n\t\tlda #>Scrolltext \n\t\tsta MessRead+2\n\t\tjmp MessRead ",
+   "addresses": [
+    "$0400"
+   ],
+   "notes": "The listing as shown leaves out the 2x2 character drawing in the following lines; the XPos byte is expected to be written to $D016 elsewhere. Wrap detected with BCS after SBC.",
+   "also": [
+    "text-output"
+   ]
+  }
+ ]
+}

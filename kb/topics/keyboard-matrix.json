@@ -1,0 +1,488 @@
+{
+ "id": "keyboard-matrix",
+ "title": "Keyboard matrix scanning",
+ "group": "cia",
+ "keywords": [
+  "keyboard",
+  "keyscan",
+  "scnkey",
+  "matrix code",
+  "cia1",
+  "column select",
+  "row read",
+  "ghosting",
+  "rollover",
+  "key repeat",
+  "decode table",
+  "keylog",
+  "shflag",
+  "space key",
+  "run/stop",
+  "56320",
+  "56321",
+  "keyboard buffer",
+  "key queue",
+  "ndx",
+  "$c6",
+  "$0277",
+  "inject keystroke",
+  "shift run/stop",
+  "quote mode",
+  "escape key",
+  "$d7"
+ ],
+ "summary": "8x8 key matrix on CIA1: a 0 written to a $DC00 bit drives one column low, $DC01 reads the 8 rows (0 = key down). KERNAL SCNKEY scans it every IRQ.",
+ "how_it_works": [
+  "Needs DDRA $DC02=$FF (port A out, column select) and DDRB $DC03=$00 (port B in, rows): the power-on default. Custom scanners often set these themselves.",
+  "Column n selected by $DC00 = $FF with bit n clear: $FE,$FD,$FB,$F7,$EF,$DF,$BF,$7F. $DC00=$00 selects all, $FF none.",
+  "Matrix code = column*8 + row (0-63), 64 = no key. This is the $CB/$C5 value and the index into the KERNAL decode tables.",
+  "Col0 ($FE) rows 0-7: DEL RETURN CRSR-RT F7 F1 F3 F5 CRSR-DN. Col1 ($FD): 3 W A 4 Z S E LSHIFT. Col2 ($FB): 5 R D 6 C F T X.",
+  "Col3 ($F7): 7 Y G 8 B H U V. Col4 ($EF): 9 I J 0 M K O N. Col5 ($DF): + P L - . : @ ,.",
+  "Col6 ($BF): pound * ; HOME RSHIFT = ^(up-arrow) /. Col7 ($7F): 1 <-(left-arrow) CTRL 2 SPACE C= Q STOP.",
+  "Modifier codes: LSHIFT 15, RSHIFT 52, CTRL 58, C= 61; never left in $CB, they set $028D bits (1 SHIFT, 2 C=, 4 CTRL) instead.",
+  "Other codes: 51 CLR/HOME, 54 up-arrow, 57 left-arrow, 60 SPACE, 63 RUN/STOP; 9 W, 10 A, 12 Z.",
+  "RESTORE is not in the matrix (it drives NMI); SHIFT LOCK is a mechanical latch on left SHIFT.",
+  "KERNAL decode tables (64 PETSCII bytes + $FF for code 64): $EB81 normal, $EBC2 SHIFT, $EC03 C=, $EC78 CTRL; addresses listed at KEYCOD $EB79.",
+  "SCNKEY $EA87: $DC00=0, if $DC01=$FF skip; else 8 columns via ROL of $FE, each read until stable, then jumps via KEYLOG ($028F, default $EB48) to pick table into $F5/$F6.",
+  "Decode at $EAE0 ($EB48 ends JMP REKEY): looks up $F5 table, applies repeat ($028A), compares with $C5 (last key), queues PETSCII into $0277 (count $C6, max $0289).",
+  "LP2 ($E5B4) dequeues: takes the first queued byte, shifts the rest down, decrements $C6, returns the char in A."
+ ],
+ "steps": [
+  "Optional: SEI or stop CIA1 IRQ ($7F to $DC0D) so the KERNAL keyscan does not rewrite $DC00 under you.",
+  "Ensure $DC02=$FF and $DC03=$00.",
+  "Write $00 to $DC00 and test $DC01=$FF for a cheap 'nothing down' exit.",
+  "Write $FF to $DC00: any $DC01 bit low now is joystick port 1, not keys; reject or note it.",
+  "For each column mask ($FE then SEC/ROL), store to $DC00, read $DC01 (EOR #$FF to get pressed bits).",
+  "Repeat the port 1 check after the scan, since the stick can move mid-scan.",
+  "Restore $DC00 ($FF or $7F) before re-enabling the KERNAL IRQ."
+ ],
+ "gotchas": [
+  "Ghosting: three keys on three corners of a matrix rectangle make the fourth appear (A+S+D reads F too). Only 2-key rollover is guaranteed in hardware.",
+  "Joystick port 1 shares $DC01 with the rows: in column 7 up/down/left/right/fire read as 1, <-, CTRL, 2, SPACE (stick right = '2').",
+  "Joystick port 2 is on $DC00: a held direction holds that column line low, so keys in that column read as down whichever column is selected, and its own row bits can masquerade as other keys.",
+  "KERNAL quirks: hold D and press A, A is missed; hold D and tap K, D re-registers on each K release; last key kept is the highest matrix code down.",
+  "Bare 'LDA #$EF / CMP $DC01' space test sets no column: it relies on the KERNAL IRQ leaving $DC00=$7F, and fails if any other column-7 key or joy1 is down.",
+  "The 60 Hz keyscan rewrites $DC00, so paddle pair select (bits 6-7) is unreliable unless the IRQ is stopped.",
+  "$DC01 bits 6/7 become timer A/B outputs if PB-out is enabled in $DC0E/$DC0F, breaking rows 6/7.",
+  "Writing $FF to $DC01 does not deselect keys (DDRB=0 makes it a latch-only write); the column mask belongs in $DC00. Seen in a SWIV joy1 routine.",
+  "Remapping via $028F covers only the tables the handler swaps: patching Y/Z in $EB81 leaves the SHIFT table $EBC2 unchanged.",
+  "Lookup tables indexed with an SMC low byte must not cross a page (TWW routine asserts 64 bytes left in the page).",
+  "Scan order matters: only stepping forward with the column mask kept in a work byte (as the KERNAL does) avoids H+K style shadows; ROL $DC00 in place or backward scans shadow.",
+  "ANDing a forward and a backward scan does not remove shadows; neither does combining column-wise and row-wise scans.",
+  "Column-wise scan (DDRs swapped): two or more keys held on the same row line make keys flicker or vanish.",
+  "RPTFLG $028A set to $80 (all) or $40 (none) makes a held SHIFT+C= toggle the charset over and over.",
+  "Decode tables have nothing to do with the upper/lower charset: SHIFT+C= only flips the $D018 character base."
+ ],
+ "tips": [
+  "Joystick-proof single key: select column, key bit must be 0; then $DC00=$FF and re-read: if the bit is still 0 it was a joystick, not the key.",
+  "Keycode scheme $00-$3F: column = code>>3 indexes $FE,$FD,..,$7F; row = code&7 indexes $01,$02,..,$80 masks for an AND with $DC01.",
+  "Edge detect: keep last $DC01 mask (or a per-key history byte) and report only on change, so held keys fire once without extra debounce reads.",
+  "Repeat: store last $DC00/$DC01 pair, recheck each frame, count down a delay only while the same key stays down.",
+  "Fast snapshot: keep the first masks in X/Y, make later ones with ROL (carry set) and defer stores so $DC01 reads are back-to-back.",
+  "Check SHIFTs first (LSHIFT $FD bit 7, RSHIFT $BF bit 4) to choose a shifted table; F-keys: $DC00=$FE, $DC01 $EF F1, $DF F3, $BF F5, $F7 F7.",
+  "Column 7 tests: $DC01=$7F STOP, $EF SPACE, $FB CTRL, $DF C=, $BF Q, $FE 1, $FD <-, $F7 2. $91 (STKEY) holds this column byte; LDA $91 / BPL = STOP down.",
+  "Direct hardware reads give physical positions regardless of national layout: use for game and editor keys.",
+  "Remap without ROM changes: copy the 65-byte table to RAM, hook $028F: if $028D=0 set $F5/$F6 to the RAM table and JMP $EAE0, else JMP $EB4B.",
+  "SCNKEY $FF9F can be called manually when the normal IRQ is replaced; GETIN $FFE4 then reads the queue (0 = empty).",
+  "Editor idiom bypassing GETIN: poll $C6, read $0277, zero $C6. KERNAL STOP $FFE1 returns the column-7 byte in A when STOP is not down.",
+  "Ghost-key workaround: when a key at a rectangle corner is seen (e.g. C with A+S+X held), test the opposite corner key too and discard the ghost if both read down.",
+  "Column-wise scanning: set $DC02=$00 and $DC03=$FF, drive the mask on $DC01, read $DC00; restore $FF/$00 afterwards.",
+  "SHIFT LOCK vs left SHIFT: with $DC03=$FF and $DC01=$FF (port B driven high), only the latched SHIFT LOCK, lower resistance, still pulls the readback bit low.",
+  "Keystroke injection: store PETSCII (e.g. $0D RETURN, $9D CRSR-LT) at $0277.. and set or bump $C6; the editor or GET reads them as typed. Full queue drops keys.",
+  "CTRL table makes all of 0-31 typable: CTRL+@ 0, A-Z 1-26, : 27, pound 28, ; 29, up-arrow 30, = 31; CTRL+H/$08 locks and CTRL+I/$09 unlocks SHIFT+C=.",
+  "SHIFT+RUN/STOP ($83) makes the input loop ($E5CA) queue 'LOAD',CR,'RUN',CR: 9 bytes from the table at $ECE7.",
+  "Break quote/reverse/insert modes by zeroing $D4 (quote), $C7 (reverse), $D8 (pending inserts)."
+ ],
+ "variants": [
+  "TWW/CTR routine v2.5 (~$206 bytes, ZP $50-$5F) and v3.0 (~$1EB bytes, scan in $50-$57): 3-key rollover, A = 6-bit key code, X/Y = non-alpha flags.",
+  "TWW codes: $00 @, $01-$1A A-Z, $20 space, $2A-$2F * + , - . /, $30-$39 digits, $3A : $3B ; $3D =, $1C pound, $1E up-arrow, $1F left-arrow; A=$FF no new key.",
+  "TWW X bits: 7 CRSR-UD, 6 F5, 5 F3, 4 F1, 3 F7, 2 CRSR-LR, 1 RETURN, 0 DEL. Y bits: 7 STOP, 6 LSHIFT, 5 C=, 4 RSHIFT, 3 HOME, 2 CTRL.",
+  "TWW errors (carry set, code in A): 1 no activity, 2 port 1 activity, 3 ghosting, 4 two or three new keys in one scan, 5 waiting for release after 4.",
+  "TWW repeat init: A>=0 on / <0 off, X initial delay, Y interval (header omits Y); alpha keys only. v3.0 exit path bug broke SHIFT+T+T repeat.",
+  "TWW v2.5 bug: per-row $FF check missing for later rows (fixed 2.6); overflow path pops 4 stack bytes to unwind two JSRs.",
+  "Minimal ca65 scanner: $DC00=0, raw $DC01 indexes a 256-byte table giving the row bit number, then walks columns; 9-entry rows with $FF pad as 0 = no key.",
+  "3-key rollover scanner: hold A,B,C,D then release A and D is not reported; A+S+D still gives F.",
+  "3-key rollover IRQ wedge: keeps the last 3 codes, compares with the previous scan, hands the newest new key to the KERNAL; any release inhibits output until a new press.",
+  "Rollover limited to 3 keys because ghosting grows with more; SHIFT/C=/CTRL are not counted but add ghost risk. Wedge copies the KERNAL IRQ preamble and hooks IRQ and NMI.",
+  "Game full-matrix scan: all 8 columns per frame into a 64-byte per-key table (non-zero = down), indexed by an internal key number; fill may run backwards from the last column."
+ ],
+ "timing": [
+  "SCNKEY runs every KERNAL IRQ (CIA1 timer A, ~60 Hz); each column is read until two consecutive $DC01 reads match.",
+  "UDTIM (jiffy IRQ) samples the STOP column into $91, also debounced; skips the update when STOP is down with a key in columns 1/6 (mask $BD).",
+  "CTRL held slows screen scrolling: $E8EA writes $7F to $DC00, tests $DC01=$FB, runs a delay loop and clears $C6.",
+  "TWW v3.0 cost: idle $32 cycles, one key ~$1B5, three keys ~$2DD, ghosting ~$1C6.",
+  "Repeat: a new key reloads DELAY $028C with $10; once it hits 0, KOUNT $028B repeats every 4 jiffies (~15/s); first repeat about 22 jiffies after the press."
+ ],
+ "re_signals": [
+  "STA $DC00 of a column mask then LDA/AND/CMP $DC01: custom key scan, bypassing KERNAL (often with CIA1 IRQ off).",
+  "LDA #$EF / CMP $DC01 / BNE in a loop: 'press SPACE' wait in intros, loaders and demo parts.",
+  "STA $DC00 #$00 / LDX $DC01 / CPX #$FF: any-key test. $DC00 #$FF then $DC01 compare: joystick port 1 check.",
+  "Vector written to $028F/$0290, or $F5/$F6 pointed at RAM: keyboard layout remap or extended decoding.",
+  "Tables $FE,$FD,$FB,$F7,$EF,$DF,$BF,$7F and $01,$02,..,$80 next to code: key code to column/row conversion.",
+  "Reads of $C6/$0277, $CB, $C5, $028D, $91: program uses KERNAL keyscan results instead of the hardware.",
+  "A $DC01 key hit accepted only after a second key is checked down/up: ghost-key workaround in a game handler.",
+  "Bytes stored at $0277.. with $C6 set, often 'RUN'+$0D after a load: keystroke injection into the KERNAL queue.",
+  "Hook on $0314 that compares $D7 with a key code, zeroes $D4/$C7/$D8 and stuffs $0277/$C6, then JMP $EA31: escape-key or quote-mode breaker.",
+  "$0289 changed from 10, or $028A/$028B/$028C written: custom queue size or repeat speed."
+ ],
+ "addresses": [
+  {
+   "addr": "$DC00",
+   "role": "CIA1 port A: column select (write, 0 = selected); joystick 2 read; bits 6-7 paddle select"
+  },
+  {
+   "addr": "$DC01",
+   "role": "CIA1 port B: row read (0 = down); joystick 1 shares bits 0-4"
+  },
+  {
+   "addr": "$DC02",
+   "role": "DDRA, $FF for scanning"
+  },
+  {
+   "addr": "$DC03",
+   "role": "DDRB, $00 for scanning"
+  },
+  {
+   "addr": "$DC0D",
+   "role": "CIA1 ICR: write $7F to stop the KERNAL keyscan IRQ"
+  },
+  {
+   "addr": "$00CB",
+   "role": "SFDX: current matrix code, 64 = none"
+  },
+  {
+   "addr": "$00C5",
+   "role": "LSTX: previous matrix code, for repeat/debounce"
+  },
+  {
+   "addr": "$00C6",
+   "role": "NDX: key queue count"
+  },
+  {
+   "addr": "$0277",
+   "role": "KEYD: 10-byte key queue"
+  },
+  {
+   "addr": "$0289",
+   "role": "XMAX: queue size, default 10"
+  },
+  {
+   "addr": "$028A",
+   "role": "RPTFLG: $80 all repeat, $40 none, $00 cursor/space/DEL only"
+  },
+  {
+   "addr": "$028D",
+   "role": "SHFLAG: bit0 SHIFT, bit1 C=, bit2 CTRL"
+  },
+  {
+   "addr": "$028F",
+   "role": "KEYLOG vector, default $EB48: decode table select"
+  },
+  {
+   "addr": "$00F5",
+   "role": "KEYTAB pointer to active decode table"
+  },
+  {
+   "addr": "$0291",
+   "role": "MODE: bit 7 set disables SHIFT+C= charset toggle"
+  },
+  {
+   "addr": "$0091",
+   "role": "STKEY: column-7 byte from UDTIM, bit 7 = STOP"
+  },
+  {
+   "addr": "$EA87",
+   "role": "SCNKEY body"
+  },
+  {
+   "addr": "$EAE0",
+   "role": "decode and queue (REKEY)"
+  },
+  {
+   "addr": "$EB48",
+   "role": "default KEYLOG: table select, SHIFT+C= toggle, CTRL wins"
+  },
+  {
+   "addr": "$EB79",
+   "role": "KEYCOD: four decode table pointers"
+  },
+  {
+   "addr": "$EB81",
+   "role": "normal decode table"
+  },
+  {
+   "addr": "$EBC2",
+   "role": "SHIFT decode table"
+  },
+  {
+   "addr": "$EC03",
+   "role": "C= decode table"
+  },
+  {
+   "addr": "$EC78",
+   "role": "CTRL decode table"
+  },
+  {
+   "addr": "$FF9F",
+   "role": "SCNKEY jump table entry"
+  },
+  {
+   "addr": "$FFE1",
+   "role": "STOP: Z set if STOP down"
+  },
+  {
+   "addr": "$FFE4",
+   "role": "GETIN: read key queue"
+  },
+  {
+   "addr": "$028B",
+   "role": "KOUNT: repeat interval counter, reloaded with 4"
+  },
+  {
+   "addr": "$028C",
+   "role": "DELAY: first-repeat delay counter, reloaded with $10"
+  },
+  {
+   "addr": "$028E",
+   "role": "LSTSHF: previous SHFLAG, makes SHIFT+C= toggle once per press"
+  },
+  {
+   "addr": "$EC44",
+   "role": "graphics/text mode switch code in the editor"
+  },
+  {
+   "addr": "$00D7",
+   "role": "last character code; tested by key-intercept hooks"
+  },
+  {
+   "addr": "$00D4",
+   "role": "quote mode flag"
+  },
+  {
+   "addr": "$00C7",
+   "role": "reverse mode flag"
+  },
+  {
+   "addr": "$00D8",
+   "role": "pending insert count"
+  },
+  {
+   "addr": "$E518",
+   "role": "screen/keyboard init: sets $0289, $028B, $028C, $0291, $0286"
+  },
+  {
+   "addr": "$E5B4",
+   "role": "LP2: dequeue one key"
+  },
+  {
+   "addr": "$E5CA",
+   "role": "input loop, SHIFT+RUN expansion"
+  }
+ ],
+ "related_topics": [
+  "joystick",
+  "input-handling",
+  "kernal-api",
+  "kernal-io",
+  "irq-handling",
+  "nmi",
+  "paddles-pots",
+  "petscii-screencodes",
+  "charsets",
+  "vectors",
+  "self-modifying-code",
+  "cia-timers",
+  "screen-editor"
+ ],
+ "model_notes": [
+  "SCNKEY's last column write is $7F, and UDTIM restores $7F, so between IRQs $DC00 normally sits at column 7; this is why bare $DC01 SPACE/STOP tests work.",
+  "Decode table contents: $85-$88 F1/F3/F5/F7, shifted $89-$8C F2-F8; SHIFT+RETURN $8D, SHIFT+HOME $93, SHIFT+DEL $94, SHIFT+STOP $83; CTRL+1-8 colours, CTRL+9/0 RVS $12/$92.",
+  "KEYLOG $EB48: LDA $028D; CMP #3 handles SHIFT+C= toggle (once per press via LSTSHF $028E), else ASL and CMP #8 forces the CTRL table, so CTRL wins.",
+  "$028C (DELAY) and $028B (KOUNT) time the KERNAL key repeat.",
+  "In the KERNAL tables the modifier slots hold $01 SHIFT, $02 C=, $04 CTRL and $03 marks STOP.",
+  "KERNAL init ($E518) stores $0A to $0289 and $028C and 4 to $028B; a new key later reloads $028C with $10.",
+  "$D7 is a general screen-editor temp also written when printing, so a $D7 compare in an IRQ can match printed chars, not only keypresses."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$DC00"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DC01"
+   ],
+   "access": "read",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$00C6",
+    "$0277-$0280"
+   ],
+   "access": "any",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "joystick/read-joystick-port-2-into-direction-and-fire-flags"
+  },
+  {
+   "ref": "cartridge-exrom-game/cartridge-startup-scan-a-keyboard-row-to-decide-whether-to-k"
+  },
+  {
+   "id": "single-key-matrix-test-by-key-number",
+   "title": "Single-key matrix test by key number",
+   "shows": "Splits a key number into column (high bits) and row (low 3 bits), drives that column low on $DC00, masks the row from $DC01 with a bit table, and returns carry set when the key is down after a debounce re-read.",
+   "code": "KEYSCAN        STY KEYT\n               PHA\n               LSR\n               LSR\n               LSR\n               TAY\n               LDA COLUMN,Y\n               STA $DC00\n               PLA\n               AND #7\n               TAY\n               LDA $DC01\n               AND ROW,Y\n               BNE NOT_PRESS\n               LDA #$FF\n               STA $DC00\n               LDA $DC01\n               AND ROW,Y\n               BEQ NOT_PRESS\n               SEC\n               BCS GOT_KEY              ; always\nNOT_PRESS      CLC\nGOT_KEY        LDY KEYT\n               LDA #$FF\n               STA $DC00\n               LDA #$7F\n               STA $DC01\n               RTS\n    ...\nCOLUMN         HEX FEFDFBF7EFDFBF7F\nROW            HEX 0102040810204080",
+   "addresses": [
+    "$DC00",
+    "$DC01"
+   ],
+   "notes": "Restores $DC00 to $FF and $DC01 to $7F afterwards. Column and row tables are byte values for the CIA 1 matrix.",
+   "also": [
+    "input-handling"
+   ]
+  },
+  {
+   "id": "unrolled-full-keyboard-matrix-scan-into-zero-page",
+   "title": "Unrolled full keyboard matrix scan into zero page",
+   "shows": "Selects each of the eight rows by writing a one-low mask to $DC00, reads the column byte from $DC01 and stores it in an 8-byte table; the mask is rotated with ROL between rows and loads/stores are interleaved to keep the scan short.",
+   "code": "    ldy #%11111110\n    ldx #%11111101\n    lda #%11111011                               // This reduces the amount of rotations needed.\n    sty $dc00                                    // Read from Row #7\n\n    ldy $dc01                                    // The trick is to minimize cycles from here;\n    stx $dc00                                    // Read from Row #6\n    ldx $dc01\n    sta $dc00                                    // Read from Row #5\n    sty ZP_ScanResult + 7\n    stx ZP_ScanResult + 6\n    ldy $dc01\n    sty ZP_ScanResult + 5\n    rol\n    sta $dc00                                    // Read from Row #4\n    ldx $dc01\n    rol\n    sta $dc00                                    // Read from Row #3\n    ldy $dc01\n    stx ZP_ScanResult + 4\n    sty ZP_ScanResult + 3\n    rol\n    sta $dc00                                    // Read from Row #2\n    ldy $dc01\n    rol\n    sta $dc00                                    // Read from Row #1\n    ldx $dc01\n    rol\n    sta $dc00                                    // Read from Row #0\n    lda $dc01                                    // To here!\n\n    sty ZP_ScanResult + 2\n    stx ZP_ScanResult + 1\n    sta ZP_ScanResult + 0",
+   "addresses": [
+    "$DC00",
+    "$DC01"
+   ],
+   "notes": "Result table holds raw active-low column bits, one byte per row; a pressed key shows as a 0 bit.",
+   "also": [
+    "input-handling",
+    "optimisation"
+   ]
+  },
+  {
+   "id": "scan-the-keyboard-matrix-for-a-single-key",
+   "title": "Scan the keyboard matrix for a single key",
+   "shows": "Sets CIA1 port A to output and port B to input, finds the active column with all rows selected, then selects rows one by one (self-modified mask) to find the row.",
+   "code": "minikey:\n\tlda #$0\n\tsta $dc03\t; port b ddr (input)\n\tlda #$ff\n\tsta $dc02\t; port a ddr (output)\n\t\t\t\n\tlda #$00\n\tsta $dc00\t; port a\n\tlda $dc01       ; port b\n\tcmp #$ff\n\tbeq nokey\n\t; got column\n\ttay\n\t\t\t\n\tlda #$7f\n\tsta nokey2+1\n\tldx #8\nnokey2:\n\tlda #0\n\tsta $dc00\t; port a\n\t\n\tsec\n\tror nokey2+1\n\tdex\n\tbmi nokey\n\t\t\t\n\tlda $dc01       ; port b\n\tcmp #$ff\n\tbeq nokey2\n\t\t\t\n\t; got row in X\n\ttxa\n\tora columntab,y\n\t\t\t\n\tsec\n\trts\n\t\t\t\nnokey:\n\tclc\n\trts",
+   "addresses": [
+    "$DC00",
+    "$DC01",
+    "$DC02",
+    "$DC03"
+   ],
+   "notes": "A lookup table turns the column bit pattern into a column number; carry set means a key was found.",
+   "also": [
+    "input-handling"
+   ]
+  },
+  {
+   "id": "matrix-scan-with-shift-detection-and-key-table-lookup",
+   "title": "Matrix scan with shift detection and key table lookup",
+   "shows": "Checks the two shift keys by selecting their columns, picks a shifted or unshifted table, then scans each row and maps the pressed-bit pattern to a key code via a 256-byte helper table.",
+   "code": "\tlda #%11111110\n\tsta mask\n\t\n\tlda #%11111101\n\tsta $dc00\n\tlda $dc01\n\tand #%10000000\n\tbeq shifted\t;left shift pressed\n\n\tlda #%10111111\n\tsta $dc00\n\tlda $dc01\n\tand #%00010000\n\tbeq shifted\t;right shift pressed\n    ...\nscan\tldx #$07\n\t\nrowloop\n\tlda mask\t\n\tsta $dc00\n\tldy $dc01\n\tlda table,y\n\tbeq next\n\t\t\n\ttay\n\tlda (matrixlo),y\n\tcmp #$01\n\tbeq next\t\t;skip left shift\n\tcmp #$02\n\tbeq next\t\t;skip right shift\n\tcmp lastkey\n\tbeq debounce\n\tsta lastkey\n\tsta actkey\n\trts",
+   "addresses": [
+    "$DC00",
+    "$DC01"
+   ],
+   "notes": "Shift keys are skipped as ordinary keys and the last key is remembered for debouncing.",
+   "also": [
+    "input-handling"
+   ]
+  },
+  {
+   "id": "single-key-test-with-joystick-check-and-history",
+   "title": "Single-key test with joystick check and history",
+   "shows": "Converts a key number to a row select and column mask, reads the key twice (once with all rows off) to reject joystick interference, and keeps a history byte to report press edges.",
+   "code": "\tpha\n\tlsr\n\tlsr\n\tlsr\n\ttay\n\tlda row,y\n\tsta $dc00\n\tpla\n\tand #$07\n\ttay\n\tlda $dc01\n\tand column,y\n\tbne nokey\n\tlda #$ff\t\t;key is checked 2nd time, to be sure of\n\tsta $dc00\t\t;joy #1 and #2 are not interfering\n\tlda $dc01\n\tand column,y\n\tbeq nokey\n\t\t\n\tcmp histv\t\t;history value ?\n\tbne +\t\t\t\t\t\t\t\t\n\tclc\t\t        ;case #3, key is held down. keep history & set C=0\n\tbcc backy\n\t\t\nnokey\tasl\t\t\t;case #1, no keypress, update history value 2x & set C=0\n\tclc\t\t\t\t\t\t\t\t\t\n\t.byte $24\t\t\t\t\t\t\t\n+\tsec\t\t\t;case #2, key pressed&released. update history & set C=1\n\tsta histv\n\t\t\nbacky\t\n;\tldy #$00\t\t;remove comment if you need .Y preserved\n\tlda #$ff\n\tsta $dc00\t\t;set default value\n\tlda #$7f\n\tsta $dc01\t\t;set default value\n\trts\n    ...\nrow\t.byte $fe,$fd,$fb,$f7,$ef,$df,$bf,$7f\ncolumn\t.byte $01,$02,$04,$08,$10,$20,$40,$80\t\t",
+   "addresses": [
+    "$DC00",
+    "$DC01"
+   ],
+   "notes": "Uses a .byte $24 (BIT) opcode trick to skip the next instruction; default $DC02/$DC03 values assumed.",
+   "also": [
+    "joystick",
+    "input-handling"
+   ]
+  },
+  {
+   "id": "keyboard-matrix-column-scan-with-debounce",
+   "title": "Keyboard matrix column scan with debounce",
+   "shows": "Walks a zero bit across CIA1 port A, reads port B twice until stable, shifts out each row bit to find the pressed key index and ORs modifier keys into a shift flag.",
+   "code": ".,EAA3 A9 FE    LDA #$FE               LDA #$FE        ;START WITH 1ST COLUMN\n.,EAA5 8D 00 DC STA $DC00              STA COLM\n.,EAA8 A2 08    LDX #$08        SCN20  LDX #8          ;8 ROW KEYBOARD\n.,EAAA 48       PHA                    PHA             ;SAVE COLUMN OUTPUT INFO\n.,EAAB AD 01 DC LDA $DC01       SCN22  LDA ROWS\n.,EAAE CD 01 DC CMP $DC01              CMP ROWS        ;DEBOUNCE KEYBOARD\n.,EAB1 D0 F8    BNE $EAAB              BNE SCN22\n.,EAB3 4A       LSR             SCN30  LSR A           ;LOOK FOR KEY DOWN\n.,EAB4 B0 16    BCS $EACC              BCS CKIT        ;NONE\n.,EAB6 48       PHA                    PHA\n.,EAB7 B1 F5    LDA ($F5),Y            LDA (KEYTAB),Y  ;GET CHAR CODE\n.,EAB9 C9 05    CMP #$05               CMP #$05\n.,EABB B0 0C    BCS $EAC9              BCS SPCK2       ;IF NOT SPECIAL KEY GO ON\n.,EABD C9 03    CMP #$03               CMP #$03        ;COULD IT BE A STOP KEY?\n.,EABF F0 08    BEQ $EAC9              BEQ SPCK2       ;BRANCH IF SO\n.,EAC1 0D 8D 02 ORA $028D              ORA SHFLAG\n.,EAC4 8D 8D 02 STA $028D              STA SHFLAG      ;PUT SHIFT BIT IN FLAG BYTE\n.,EAC7 10 02    BPL $EACB              BPL CKUT\n                                SPCK2\n.,EAC9 84 CB    STY $CB                STY SFDX        ;SAVE KEY NUMBER\n.,EACB 68       PLA             CKUT   PLA\n.,EACC C8       INY             CKIT   INY\n.,EACD C0 41    CPY #$41               CPY #65\n.,EACF B0 0B    BCS $EADC              BCS CKIT1       ;BRANCH IF FINISHED\n.,EAD1 CA       DEX                    DEX\n.,EAD2 D0 DF    BNE $EAB3              BNE SCN30\n.,EAD4 38       SEC                    SEC\n.,EAD5 68       PLA                    PLA             ;RELOAD COLUMN INFO\n.,EAD6 2A       ROL                    ROL A\n.,EAD7 8D 00 DC STA $DC00              STA COLM        ;NEXT COLUMN ON KEYBOARD\n.,EADA D0 CC    BNE $EAA8              BNE SCN20       ;ALWAYS BRANCH\n.,EADC 68       PLA             CKIT1  PLA             ;DUMP COLUMN OUTPUT...ALL DONE\n.,EADD 6C 8F 02 JMP ($028F)            JMP (KEYLOG)    ;EVALUATE SHIFT FUNCTIONS",
+   "addresses": [
+    "$DC00",
+    "$DC01",
+    "$CB",
+    "$F5",
+    "$028D",
+    "$028F"
+   ],
+   "notes": "Key index 0-63 ends up in $CB; 64 means no key.",
+   "also": [
+    "input-handling",
+    "kernal-api"
+   ]
+  },
+  {
+   "ref": "kernal-api/jiffy-clock-increment-and-stop-key-test"
+  },
+  {
+   "id": "scan-the-whole-keyboard-matrix-into-an-8-byte-table",
+   "title": "Scan the whole keyboard matrix into an 8-byte table",
+   "shows": "A mask with one zero bit is rotated through $DC00 to select each row; $DC01 is read until two reads agree, inverted so that a pressed key reads as 1, and stored in a table.",
+   "code": "pa = $dc00        ;row select\npb = $dc01        ;column read\nscanTable .buf 8  ;storage for scan\nmask = $03        ;work location\n\n  sei\n  ldx #0\n  lda #$fe\n  sta mask\nnextRow = *\n  lda mask\n  sta pa\n- lda pb\n  cmp pb\n  bne -\n  eor #$ff\n  sta scanTable,x\n  sec\n  rol mask\n  inx\n  cpx #8\n  bcc nextRow\n  cli\n  rts",
+   "addresses": [
+    "$DC00",
+    "$DC01"
+   ],
+   "notes": "Interrupts are disabled around the scan so the KERNAL scan does not fight over the port.",
+   "also": [
+    "input-handling",
+    "cia-timers"
+   ]
+  },
+  {
+   "ref": "cartridge-exrom-game/easyflash-start-up-read-the-kill-key-row-otherwise-run"
+  },
+  {
+   "id": "keyboard-matrix-scan-loop",
+   "title": "Keyboard matrix scan loop",
+   "shows": "Drives each CIA1 column low in turn, debounces the row read, shifts bits out to find the pressed key index and records shift-type keys in a flag byte.",
+   "code": "scnkey\tlda #$00\n\tsta shflag\n\tldy #64         ;last key index\n\tsty sfdx        ;null key found\n\tsta colm        ;raise all lines\n\tldx rows        ;check for a key down\n\tcpx #$ff        ;no keys down?\n\tbeq scnout      ;branch if none\n\ttay             ;.a=0 ldy #0\n\tlda #<mode1\n\tsta keytab\n\tlda #>mode1\n\tsta keytab+1\n\tlda #$fe        ;start with 1st column\n\tsta colm\nscn20\tldx #8          ;8 row keyboard\n\tpha             ;save column output info\nscn22\tlda rows\n\tcmp rows        ;debounce keyboard\n\tbne scn22\nscn30\tlsr a           ;look for key down\n\tbcs ckit        ;none\n\tpha\n\tlda (keytab),y  ;get char code\n\tcmp #$05\n\tbcs spck2       ;if not special key go on\n\tcmp #$03        ;could it be a stop key?\n\tbeq spck2       ;branch if so\n\tora shflag\n\tsta shflag      ;put shift bit in flag byte\n\tbpl ckut\nspck2\n\tsty sfdx        ;save key number\nckut\tpla\nckit\tiny\n\tcpy #65\n\tbcs ckit1       ;branch if finished\n\tdex\n\tbne scn30\n\tsec\n\tpla             ;reload column info\n\trol a\n\tsta colm        ;next column on keyboard\n\tbne scn20       ;always branch\nckit1\tpla             ;dump column output...all done\n\tjmp (keylog)    ;evaluate shift functions\nrekey\tldy sfdx        ;get key index\n\tlda (keytab),y   ;get char code\n\ttax             ;save the char\n\tcpy lstx        ;same as prev char index?\n\tbeq rpt10       ;yes",
+   "addresses": [
+    "$DC00",
+    "$DC01"
+   ],
+   "notes": "Names colm/rows map to $DC00/$DC01; the loop ends at 65 keys and a stop-key column setup follows.",
+   "also": [
+    "screen-editor",
+    "input-handling"
+   ]
+  },
+  {
+   "id": "key-repeat-and-keyboard-queue-insert",
+   "title": "Key repeat and keyboard queue insert",
+   "shows": "Compares the current key index with the last one, applies repeat delay and rate only to selected keys, then appends the code to the key queue if not full.",
+   "code": "\tldy #$10        ;no - reset delay before repeat\n\tsty delay\n\tbne ckit2       ;always\nrpt10\tand #$7f        ;unshift it\n\tbit rptflg      ;check for repeat disable\n\tbmi rpt20       ;yes\n\tbvs scnrts\n\tcmp #$7f        ;no keys ?\nscnout\tbeq ckit2       ;yes - get out\n\tcmp #$14        ;an inst/del key ?\n\tbeq rpt20       ;yes - repeat it\n\tcmp #$20        ;a space key ?\n\tbeq rpt20       ;yes\n\tcmp #$1d        ;a crsr left/right ?\n\tbeq rpt20       ;yes\n\tcmp #$11        ;a crsr up/dwn ?\n\tbne scnrts      ;no - exit\nrpt20\tldy delay       ;time to repeat ?\n\tbeq rpt40       ;yes\n\tdec delay\n\tbne scnrts\nrpt40\tdec kount       ;time for next repeat ?\n\tbne scnrts      ;no\n\tldy #4          ;yes - reset ctr\n\tsty kount\n\tldy ndx         ;no repeat if queue full\n\tdey\n\tbpl scnrts\nckit2\n\tldy sfdx        ;get index of key\n\tsty lstx        ;save this index to key found\n\tldy shflag      ;update shift status\n\tsty lstshf\nckit3\tcpx #$ff        ;a null key or no key ?\n\tbeq scnrts      ;branch if so\n\ttxa             ;need x as index so...\n\tldx ndx         ;get # of chars in key queue\n\tcpx xmax        ;irq buffer full ?\n\tbcs scnrts      ;yes - no more insert\nputque\n\tsta keyd,x      ;put raw data here\n\tinx\n\tstx ndx         ;update key queue count\nscnrts\tlda #$7f        ;setup pb7 for stop key sense\n\tsta colm\n\trts",
+   "addresses": [
+    "$C6",
+    "$0277",
+    "$028A"
+   ],
+   "notes": "Repeat applies to space, cursor and delete keys by default; the queue length limit comes from a max-length variable.",
+   "also": [
+    "input-handling"
+   ]
+  },
+  {
+   "ref": "charsets/toggle-upper-lowercase-charset"
+  }
+ ]
+}

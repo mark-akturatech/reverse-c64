@@ -1,0 +1,45 @@
+flowchart TD
+  d_0860[("dat_address_table_0860<br/>$0860 address_table 6 bytes pointer_table")]
+  d_0866[("dat_address_table_0866<br/>$0866 address_table 6 bytes pointer_table")]
+  d_086E[("dat_address_table_086e<br/>$086E address_table 1 bytes pointer_table")]
+  d_0871[("dat_address_table_0871<br/>$0871 address_table 1 bytes pointer_table")]
+  d_0872[("dat_variable_0872<br/>$0872 variable 1 bytes direct")]
+  d_0873[("screen_data_to_0400<br/>$0873 screen_data 3 bytes copy")]
+  r_080E["sub_080e<br/>$080E"]
+  r_0830["sub_0830<br/>$0830"]
+  r_0837["sub_0837<br/>$0837"]
+  r_083B["sub_083b<br/>$083B"]
+  r_083F["sub_083f<br/>$083F"]
+  r_0845["sub_0845<br/>$0845"]
+  r_084B["sub_084b<br/>$084B"]
+  r_085D["sub_085d<br/>$085D"]
+  r_080E -->|reads| d_0860
+  r_080E -->|reads| d_0866
+  r_080E -->|reads| d_086E
+  r_080E -->|reads| d_0871
+  r_080E -.->|indirect_jump| r_0830
+  r_080E -.->|vector_install via $00FB| r_0830
+  r_080E -.->|indirect_jump| r_0837
+  r_080E -.->|vector_install via $00FB| r_0837
+  r_080E -.->|indirect_jump| r_083B
+  r_080E -.->|vector_install via $00FB| r_083B
+  r_080E -.->|indirect_jump| r_083F
+  r_080E -.->|vector_install via $00FB| r_083F
+  r_080E -.->|indirect_jump| r_0845
+  r_080E -.->|vector_install via $00FB| r_0845
+  r_080E -.->|indirect_jump| r_084B
+  r_080E -.->|vector_install via $00FB| r_084B
+  r_080E -.->|rts_dispatch| r_085D
+  r_080E -.->|vector_install via stack| r_085D
+  r_0830 -->|reads| d_0872
+  r_084B -->|reads| d_0873
+  classDef routine fill:#eef,stroke:#446
+  class r_080E,r_0830,r_0837,r_083B,r_083F,r_0845,r_084B,r_085D routine
+  classDef data fill:#efe,stroke:#464
+  class d_0860,d_0866,d_086E,d_0871,d_0872,d_0873 data
+  classDef external fill:#eee,stroke:#888
+  classDef open fill:#fee,stroke:#a44
+  classDef inferred stroke-dasharray: 4 3
+  class d_0872 inferred
+  classDef root stroke-width:3px
+  class r_080E root

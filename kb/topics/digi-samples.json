@@ -1,0 +1,472 @@
+{
+ "id": "digi-samples",
+ "title": "Digitized sample (digi) playback",
+ "group": "sid",
+ "keywords": [
+  "digi",
+  "sample playback",
+  "4-bit sample",
+  "8-bit sample",
+  "$D418 volume",
+  "nybble",
+  "digiboost",
+  "NMI player",
+  "Vicious Sid",
+  "waveform DAC",
+  "test bit",
+  "Mahoney",
+  "DTV DMA",
+  "REU sample",
+  "speech",
+  "PWM digi",
+  "dithering",
+  "MOD player",
+  "user-port DAC",
+  "8580 boost"
+ ],
+ "summary": "Playing PCM audio on the SID: classic 4-bit writes to the $D418 volume nybble from a timer IRQ/NMI, or 8-bit methods that abuse the voice waveform DAC, PWM or volume/filter tables.",
+ "how_it_works": [
+  "4-bit method: the 6581 volume DAC has a DC offset, so each write of a 0-15 nybble to $D418 bits 0-3 moves the output level; a timer writes one sample per tick.",
+  "Rate comes from the write period: CIA timer (usually CIA2 timer A NMI via $DD04/$DD05) at 4-8 kHz typical, or a delay loop in simple players; pitch is inverse to the delay.",
+  ".RAW style data packs two samples per byte, first in the high nybble: LSR x4 then ORA #$10 for high, AND #$0F then ORA #$10 for low.",
+  "Digiboost: give all voices sustain $F0, control $01 (gate, no waveform), route them through the filter ($D417=$F7, filter cutoff hi $10) to add a DC level that makes $D418 digis loud (needed on 8580).",
+  "Vicious Sid 8-bit method: the 24-bit phase accumulator is output via saw/triangle. Seek a level: set TEST (clears accumulator), write the sample to freq hi, clear TEST with waveform $00, wait constant N cycles; accumulator = N*freq.",
+  "Then play it: write freq 0 (freezes the accumulator) and select triangle or saw to send it to the waveform DAC. Seek wait must be <=256 cycles or the accumulator wraps.",
+  "Waveform $00 (no waveform bits) holds the last DAC level, decaying over a few seconds; this lets a voice keep sounding while it seeks the next level.",
+  "Two-voice variant: one voice sounds while the other seeks, swapped by alternating IRQs; the seek wait happens outside the IRQ so no stable raster is needed.",
+  "One-voice variant: play+seek in one IRQ (triangle on, $09 test, set freq, $01 clear test, wait); needs a stable raster, sounds clearer because samples do not overlap.",
+  "Other routes: PWM (pulse width as duty-cycle DAC, ~6-7 bit at ~15 kHz; audible carrier whine, eats all CPU); REU with fixed C64 address streams bytes into one register at ~1 MHz; DTV DMA into $D41E.",
+  "Hardware PWM: voice 1 freq $4000 advances the pulse compare counter 4 per cycle; with $D403=0 the sample byte in $D402 sets high time = sample/4 cycles (max 64).",
+  "Each sample, set then clear TEST in $D404 (STA/STX of preloaded values, e.g. $49/$41) to restart the counter; pulse goes high at reset and falls at the width.",
+  "Restarting the oscillator per sample removes the ~4 kHz carrier limit of frequency-driven PWM; rate = clock/68 (64 variable + 4 TEST cycles), ~15 kHz.",
+  "Software PWM: voice in pulse mode at freq 0, code writes $D403 = $00/$FF to force output low/high; high X ticks then low 256-X; rate = clock/(tick*2^bits).",
+  "PWM resolution comes from the number of distinct pulse widths, not amplitude; one voice swings ~1 V (pulse $000 to $FFF) versus ~0.7 V for a $D418 digi.",
+  "Dithering: alternate volume N and N+1 at twice the sample rate for N+0.5, a 5th bit; store sample>>1, then ADC #0 adds the shifted-out bit for the second write."
+ ],
+ "steps": [
+  "Silence/prepare SID: set voice sustain/control (digiboost or $D404=$21,$D406=$F0 style), $D418 mode bits.",
+  "Mask interrupts not needed: $DC0D/$DD0D=$7F, $D01A=0; often bank ROMs out ($01=$35) and set RAM vectors $FFFA/$FFFE.",
+  "Set CIA2 timer A latch $DD04/$DD05 to the sample period before enabling, then start it and enable its NMI via $DD0D.",
+  "In the NMI: fetch sample, shift/mask nybble, ORA mode bits, STA $D418, advance 16-bit pointer, read $DD0D to ack, RTI.",
+  "At sample end: check pointer against end, disable CIA2 NMIs and point $FFFA at a bare RTI.",
+  "Main code after setup is often just JMP *; the NMI writes $D418 first, then advances the pointer and acks $DD0D."
+ ],
+ "gotchas": [
+  "Writing a raw sample byte to $D418 lets its high nybble drive filter mode and voice-3-off bits; mask to $0F and OR in the desired mode bits.",
+  "Naive pointer loops never stop at sample end and play random memory as noise; add an end check.",
+  "Every $D418 write clicks on the 6581 in proportion to the volume change (same value slightly too); digis conflict with music that uses volume. Demos also used this click deliberately as a sound.",
+  "8580 volume digis are nearly inaudible (no DC offset): needs digiboost or a ~330k resistor from EXT IN to ground (negative offset; distorts if EXT IN is filter-routed).",
+  "Badlines and sprite DMA steal cycles and jitter the sample period; cycle-exact routines break if even a few instructions are added.",
+  "Waveform-$00 hold/decay must be emulated for waveform-DAC digis to sound right: the original article named only Hoxs64 and Lankila-patched reSID; reSID 1.0 (VICE) and later libsidplayfp model it, older or simpler emulators do not.",
+  "SID waveform DAC is non-linear and varies per chip, so 8-bit waveform digis are not linear PCM.",
+  "Triangle rises twice as fast as saw: doubles volume, but only when the seek wait is <=128 cycles (upper triangle half unusable).",
+  "Compact NMI players save only A and Y (via self-modified LDA/LDY immediates), so the handler must not touch X.",
+  "6581 $D418 digi swing is small: measured ~5.43 V idle to ~6.15 V at volume $0F, about 0.7 V peak; 4-bit output leaves audible hiss.",
+  "Anything that moves the mixer DC level changes digi volume: with volume $0F, setting a filter route bit clicks even with no filter input.",
+  "The filter cannot clean a $D418 digi: it sits before the volume stage and only shifts DC. It can low-pass voice-based (PWM, waveform) digis.",
+  "Digi plus SID music cross-modulate; 3+1 channel players write a 3-bit sample + 8 to $D418 to centre it.",
+  "Dither overflow: 5-bit 31 would need volume 16; hard-clip to 15. The toggle needs double rate, or it whines as a square wave.",
+  "Voice outputs do not sum linearly: sustain steps are uneven (odd step at $0D), a sustain-1 second voice is 1/12.8 to 1/20.5 of full, not 1/16.",
+  "Two voices cannot be written at once, so splitting one sample across two pulse widths adds noise from the write gap.",
+  "PWM digi code can lock up the SID unpredictably; TEST/gate toggling does not clear it, a reset or playing a tune usually does.",
+  "A PWM digi has energy at the carrier (sample) frequency: a piercing whine at ~11 kHz or below; faster rate with fewer bits (5-bit 22 kHz) removes it.",
+  "Packed nybbles: mask the low sample with AND #15 so the high nybble does not set filter-mode or voice-3-off bits."
+ ],
+ "tips": [
+  "Blanking the screen ($D011 bit 4 off) removes badlines, giving steadier timing and more CPU for the player.",
+  "Waveform-DAC digis are voices, so they can be filtered or shaped with ADSR; costs at least one voice.",
+  "The two-voice waveform player has no audible carrier from jitter because overlapping held levels average (low-pass).",
+  "Watch the waveform-$00 decay by polling OSC3 $D41B and storing it to screen RAM.",
+  "REU with fixed C64 address streams samples to one register at ~1 MHz: 64 KB lasts under 0.07 s, so it suits short bursts or digitizing.",
+  "Write the sample to $D418 first in the NMI, before any branch, so the output time is constant.",
+  "Pad every path with NOP/BIT so all branches take equal cycles; pointer bumps and end checks otherwise jitter the period.",
+  "Packed players toggle a flag between nybbles and check the end only on the pointer high byte, with samples page-aligned and zero-padded.",
+  "Blanking matters when the sample interval is under ~2.5-3x the badline steal; $D011=$0B plus SEI during playback, $1B after.",
+  "8580 boost: $D406=$FF and $D404=$49 (pulse+TEST+gate) hold a DC level; do all three voices for more. Sustain must be $F, 0 gives no offset.",
+  "Random dither (PDM): add ~12 random bits and output the top 4, clipping; even 16-bit samples play. Triangular-density noise is distortion-free, rectangular pumps.",
+  "7.5-bit hardware PWM: write the sample to all three pulse widths, each slightly larger, so the voices fall one cycle apart via carry into the upper bits.",
+  "Two PWM pulses at 1:16 amplitude could reach 8 bits if synced; modulating $D418 during PWM multiplies the sample (untested ideas).",
+  "Filtering the PWM carrier: a low-pass is reported to lift ~7 to ~8 bits at 8.2 kHz, but another attempt clicked badly (filter saturates); lowering sustain was suggested."
+ ],
+ "variants": [
+  "Delay-loop player (blocks CPU), CIA1 IRQ player, CIA2 NMI player (coexists with raster IRQs).",
+  "Vicious Sid 8-bit waveform DAC: two-voice (voices 2/3, no stable raster) or one-voice (stable raster, cleaner); ~8 kHz with screen on, works on 6581 and 8580.",
+  "Mahoney 8-bit method (Musik Run/Stop): high-rate playback, indexed as 44.1 kHz.",
+  "Sample dithering to improve 4-bit quality.",
+  "DTV: write bytes to the DtvSID waveform accumulator $D41E, or let DTV DMA feed it (zero dest step) with an end-of-DMA IRQ re-arming the transfer; CPU free.",
+  "Formant speech: three voices play F1-F3 as pitches, amplitude via sustain nibble (AD=0, gate off, waveform rewritten each frame), $D418 toggled for the F0 buzz.",
+  "Hardware PWM (TEST-bit reset per sample): stock C64 ~6-bit at ~15-16 kHz or 8-bit samples at ~15 kHz; software PWM needs a SuperCPU for 7-bit at ~16-19 kHz.",
+  "Software MOD player: mix signed samples in 16 bits, volume via sample*vol/64 tables, pitch by 16.16 pointer steps, one lookup table to clip and convert to 4- or 8-bit out.",
+  "Mixer speedups: unroll 16 samples with precomputed pointer offsets (~30% faster, slight error); interpolation improves quality at a speed cost.",
+  "8-bit DAC on the user port: bytes to $DD01, PC2 strobes /WR; a quad DAC (MAX505) selects channel via PA2/PA3; 4-track MOD at 8.2 kHz from REU.",
+  "REU + video: play a sample each odd raster line (~7.7 kHz) from a 2-byte zero-page buffer refilled by REU DMA on badlines.",
+  "MOD format: 31 sample headers of 30 bytes at 20 (name, len/2, finetune, vol 0-64, loop/2; big-endian words), order count at 950, orders at 952, ID at 1080, patterns at 1084.",
+  "MOD ID: M.K./M!K!/FLT4/4CHN = 4 ch, 2CHN, 6CHN, 8CHN/CD81 = 8; patterns = highest order + 1, 64 rows x 4 bytes per channel; loop len <=2 means no loop."
+ ],
+ "timing": [
+  "Typical $D418 digi rate 4-8 kHz; period set by the CIA timer latch (e.g. $003C for a very high-rate NMI).",
+  "Waveform seek: accumulator = wait_cycles * freq; wait <=256 cycles (saw) or <=128 (triangle).",
+  "Waveform $00 held level decays to 0 over a few seconds.",
+  "DTV DMA: source line length N with modulo 1 repeats each byte N times, so bigger N = slower; length 0 = 64K per run. Reprogram latency gives a slight glitch.",
+  "Timer latch = clock / sample rate (141 is about 7 kHz); $DD0E=$11 starts timer A continuous with force load.",
+  "Rough 4-bit raw ceilings: C64 ~44 kHz from RAM, ~30 kHz from REU; C128 at 2 MHz ~80 kHz.",
+  "Hardware PWM loop: 64 cycles + 4 for TEST set/clear = 68 cycles per sample.",
+  "MOD tick: 125 BPM = 50 Hz; a mixer player emits rate/(BPM*2/5) samples per tick instead of using a raster IRQ; default 6 ticks per row.",
+  "REU on a badline: ~6 cycles to start a 2-byte DMA (STA $DF01 reuses advanced addresses) + 2 to copy; rewriting the length costs 6 more."
+ ],
+ "re_signals": [
+  "Timer IRQ/NMI that does LDA (ptr),Y / LSR x4 or AND #$0F / ORA #$10 / STA $D418 and bumps a 16-bit pointer: 4-bit digi player.",
+  "CIA2 timer A ($DD04/$DD05) plus $FFFA vector to a short handler ending in LDA $DD0D / RTI: NMI sample player.",
+  "All voices set to SR $F0, control $01, $D417=$F7 before playback: digiboost init.",
+  "Voice control writes $09 / $00 / $11 (or $01) with sample bytes stored to freq hi ($D408/$D40F): Vicious Sid waveform-DAC player.",
+  "IRQ handler that stores the other routine's address into $FFFE/$FFFF each time: alternating two-voice sample player.",
+  "LDA $DC04 / EOR #7 / AND #7 / STA into a branch offset: CIA-based jitter correction before cycle-critical SID writes.",
+  "Busy loop of STA $D418 + DEX delay with no timer: simplest digi, CPU blocked during playback.",
+  "Two $D418 writes per sample with ADC #0 and CMP #$10 clipping, inside SEI and $D011 blanking: dithered 5-bit player.",
+  "Sample byte to $D402 with $D403=0, then $49/$41 to $D404 each sample: hardware PWM digi.",
+  "$D403 toggled $00/$FF in DEX/BNE tick loops, or voices set to $49 with sustain $F: software PWM digi or 8580 boost.",
+  "Voice 1 freq $4000 ($D401=$40) with sustain max before a tight loop: PWM sample player init.",
+  "INC $D020 inside an NMI: activity indicator in a digi player.",
+  "Bytes streamed to $DD01 with $DD03=$FF and channel codes $C8/$CC/$C0/$C4 to $DD00: user-port DAC player.",
+  "Reading words at 20+30n, 950, 952, 1080 of a buffer and checking M.K./FLT4/6CHN/8CHN: MOD loader."
+ ],
+ "addresses": [
+  {
+   "addr": "$D418",
+   "role": "volume nybble used as 4-bit DAC; high bits keep filter mode"
+  },
+  {
+   "addr": "$D417",
+   "role": "filter routing for digiboost ($F7)"
+  },
+  {
+   "addr": "$D416",
+   "role": "filter cutoff hi ($10 in digiboost init)"
+  },
+  {
+   "addr": "$D406",
+   "role": "voice 1 SR: $F0 for DC level (also $D40D, $D414)"
+  },
+  {
+   "addr": "$D404",
+   "role": "voice 1 control: $01/$21 in player init"
+  },
+  {
+   "addr": "$D408",
+   "role": "voice 2 freq hi: receives sample to seek, 0 to freeze"
+  },
+  {
+   "addr": "$D40B",
+   "role": "voice 2 control: $09 test, $00 hold, $11 play"
+  },
+  {
+   "addr": "$D40F",
+   "role": "voice 3 freq hi: sample seek value"
+  },
+  {
+   "addr": "$D412",
+   "role": "voice 3 control in waveform-DAC players"
+  },
+  {
+   "addr": "$D41B",
+   "role": "OSC3 readout to observe held waveform level"
+  },
+  {
+   "addr": "$DD04",
+   "role": "CIA2 timer A lo: sample period"
+  },
+  {
+   "addr": "$DD05",
+   "role": "CIA2 timer A hi: sample period"
+  },
+  {
+   "addr": "$DD0D",
+   "role": "CIA2 ICR: enable/ack/disable sample NMI"
+  },
+  {
+   "addr": "$DD0E",
+   "role": "CIA2 timer A control: start timer"
+  },
+  {
+   "addr": "$FFFA",
+   "role": "NMI vector (RAM) to player or bare RTI"
+  },
+  {
+   "addr": "$FFFE",
+   "role": "IRQ vector swapped between player routines"
+  },
+  {
+   "addr": "$DC04",
+   "role": "CIA1 timer A lo read for stable-raster sync"
+  },
+  {
+   "addr": "$DC0D",
+   "role": "CIA1 ICR read to ack timer IRQ"
+  },
+  {
+   "addr": "$D41E",
+   "role": "DTV only: DtvSID waveform accumulator sample register"
+  },
+  {
+   "addr": "$D31F",
+   "role": "DTV DMA control ($8D restarts transfer)"
+  },
+  {
+   "addr": "$D31D",
+   "role": "DTV DMA IRQ ack (%11)"
+  },
+  {
+   "addr": "$D402",
+   "role": "voice 1 pulse width lo: sample byte in PWM digis"
+  },
+  {
+   "addr": "$D403",
+   "role": "voice 1 pulse width hi: 0 in hardware PWM, toggled $00/$FF in software PWM"
+  },
+  {
+   "addr": "$D401",
+   "role": "voice 1 freq hi: $40 (freq $4000) in hardware PWM"
+  },
+  {
+   "addr": "$D011",
+   "role": "bit 4 cleared ($0B) to blank and remove badline jitter"
+  },
+  {
+   "addr": "$DD01",
+   "role": "CIA2 port B: user-port DAC data, write strobes PC2"
+  },
+  {
+   "addr": "$DD03",
+   "role": "CIA2 DDR B: $FF for DAC output"
+  },
+  {
+   "addr": "$DD00",
+   "role": "CIA2 port A: PA2/PA3 select quad-DAC channel"
+  },
+  {
+   "addr": "$DD02",
+   "role": "CIA2 DDR A: $3F in DAC code"
+  },
+  {
+   "addr": "$DF01",
+   "role": "REU command: restarts buffer refill DMA"
+  }
+ ],
+ "related_topics": [
+  "nmi",
+  "irq-handling",
+  "stable-raster",
+  "reu",
+  "chip-revisions",
+  "sid-filters",
+  "sid-registers",
+  "cia-timers",
+  "supercpu"
+ ],
+ "model_notes": [
+  "Disabling the screen is $D011 bit 4 = 0; the source only says 'disable the VIC display'.",
+  "Mahoney's 8-bit method works by tabulating $D418 values (volume x filter mode) against voices held at DC levels to get ~8-bit output, not by combined waveforms or pulse width."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D418"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DD04-$DD05",
+    "$DC04-$DC05"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFFA-$FFFB",
+    "$0318-$0319"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "simplest-4-bit-sample-player-via-volume-register",
+   "title": "Simplest 4-bit sample player via volume register",
+   "shows": "Walks a sample page by page and writes each byte to the SID volume register $D418, with a delay loop setting the playback rate.",
+   "code": "start:\tlda #<sample\n\tsta $FE\n\tlda #>sample\n\tsta $FF\n\tldy #0\n-\tlda ($FE),y\n\tsta $D418\t; play sample nybble\n\tldx #delay\t; controls pitch/speed\n-\tdex\n\tbne -\n\tiny\n\tbne --\n\tinc $FF\n\tbne --\n\trts",
+   "addresses": [
+    "$D418",
+    "$FE",
+    "$FF"
+   ],
+   "notes": "Blocking loop; delay constant sets pitch. Uses anonymous - labels.",
+   "also": [
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "load-a-dtv-dma-register-table",
+   "title": "Load a DTV DMA register table",
+   "shows": "Waits for any running DMA to finish by polling the status register, then copies 32 bytes from a table into the DMA controller registers.",
+   "code": "; Program DMA with register data stored in memory\n; A/Y=address of DMA register table ($20 bytes)\ndma_start:\n\tSTA 2\n\tSTY 3\n        LDA #1\t\t; wait for the end of possible already issued DMA\n@wait_dma:\n        BIT $D31F\n        BNE @wait_dma\n\tTAY\n        DEY\n@dma_init_loop:\n        LDA (2),Y\n\tSTA $D300,Y\n\tINY\n\tCPY #$20\n\tBNE @dma_init_loop\n\tRTS",
+   "addresses": [
+    "$D31F",
+    "$D300"
+   ],
+   "notes": "DTV-only extended registers must be enabled via $D03F first.",
+   "also": [
+    "chip-revisions"
+   ]
+  },
+  {
+   "id": "irq-handler-that-restarts-dma-sample-playback",
+   "title": "IRQ handler that restarts DMA sample playback",
+   "shows": "Acknowledges the DMA interrupt, decrements a 16-bit run counter in zero page and re-arms the DMA, setting a done flag when it expires, so playback needs no CPU time.",
+   "code": "irq_handler:\n\tPHA\n\t; clear IRQ+source continue mode\n\tLDA #%11\n\tSTA $D31D\n\t; counting down\n\tDEC 4\n\tLDA 4\n\tCMP #$FF\n\tBNE @no_hib_dec\n\tDEC 5\n\tBMI @counter_expired\n@no_hib_dec:\n\t; start another DMA\n\tLDA #DMA_START_COMMAND_W_IRQ\n        STA $D31F\n\t; return from IRQ handler\n\tPLA\n\tRTI\n\t; counter expired, no more playback, set the \"flag\" to \"done\"\n@counter_expired:\n\t; ZP location 6 is $FF when end of playing\n\tLDA #$FF\n\tSTA 6\n\t; return from IRQ handler\n\tPLA\n\tRTI",
+   "addresses": [
+    "$D31D",
+    "$D31F"
+   ],
+   "notes": "Installed through $FFFE/$FFFF with all RAM visible; DTV hardware only.",
+   "also": [
+    "irq-handling",
+    "chip-revisions"
+   ]
+  },
+  {
+   "id": "start-and-stop-a-timer-driven-nmi-sample-player",
+   "title": "Start and stop a timer-driven NMI sample player",
+   "shows": "On: set the hardware NMI vector, enable the CIA2 timer A NMI source, read $DD0D to clear, start the timer. Off: stop the timer, mask all CIA2 NMI sources and clear.",
+   "code": "NMIDIGI_On:\n                      LDA #>NMIDIGION\n                      STA $FFFB\n                      LDA #<NMIDIGION\n                      STA $FFFA\n\n                      LDA #%10000001    ; enable CIA-2 timer A nmi\n                      STA $DD0D\n                      lda $DD0D\n                      LDA #%00000001    ; timer A start\n                      STA $DD0E\n                      rts\nNMIDIGI_Off:\n                      LDA #%00000000\n                      STA $DD0E         ; timer A stop\n                      LDA #%01001111    ; disable all CIA-2 nmi's\n                      STA $DD0D\n                      lda $DD0D",
+   "addresses": [
+    "$FFFA",
+    "$FFFB",
+    "$DD0D",
+    "$DD0E"
+   ],
+   "notes": "Sample rate is set by the timer latch; the handler writes the volume register.",
+   "also": [
+    "cia-timers"
+   ]
+  },
+  {
+   "id": "timer-irq-playing-4-bit-samples-through-sid-voice-test-bit",
+   "title": "Timer IRQ playing 4-bit samples through SID voice test bit",
+   "shows": "A CIA-timer IRQ is stabilised by a jump table, then pulses the voice 3 control register around each sample write; the pointer is a self-modified operand.",
+   "code": "IRQ STA $FF\n\nLDA $DC04\nEOR #$07\nAND #$07\nSTA *+4\nBPL *\nCMP #$C9\nCMP #$C9\nCMP #$24\nNOP\n\nLDA #$11 ;step 1\nSTA $D412\n\nLDA #$09 ;step 2 & 3\nSTA $D412\n\nIRQ1 LDA $1000 ;step 4\nSTA $D40F\n\nLDA #$01 ;step 5\nSTA $D412\n\nINC IRQ1+1\nBNE IRQ2\nINC IRQ1+2\n\nIRQ2 LDA $DC0D\nLDA $FF\nRTI",
+   "addresses": [
+    "$D412",
+    "$D40F",
+    "$DC04",
+    "$DC0D"
+   ],
+   "notes": "Sample pointer lives in the lda operand.",
+   "also": [
+    "sid-registers",
+    "stable-raster"
+   ]
+  },
+  {
+   "id": "5-bit-sample-playback-by-dithering-the-sid-volume-nibble",
+   "title": "5-bit sample playback by dithering the SID volume nibble",
+   "shows": "Each sample byte is shifted right to 4 bits, written to $D418, then the dropped bit is added back and the incremented value written after a second delay, so the volume alternates between two levels and averages to a half step.",
+   "code": "play  lda ($fb),y\n      lsr\n      sta $d418         ; push sample\n      ldx 5\nd     dex\n      bne d\n      pha\n      nop\n      adc #0\n      cmp #$10\n      beq s1\n      sta $d418\n      bpl s\ns1    nop\n      nop\n      nop\ns     pla\n      ldx 5\nd1    dex\n      bne d1\n      iny\n      bne play\n      inc fc\n      lda fc\n      cmp 4\n      bne play",
+   "addresses": [
+    "$D418",
+    "$D011"
+   ],
+   "notes": "The delay count in zero page location 5 must be half the normal sample period since two writes are made per sample. The BEQ guard avoids writing 16 into the 4-bit volume.",
+   "also": [
+    "dithering",
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "nmi-driven-4-bit-sample-playback",
+   "title": "NMI driven 4-bit sample playback",
+   "shows": "Disables ROMs with $01=$35, points the NMI vector at a handler, starts a CIA2 timer, and each NMI writes a nybble to the SID volume register.",
+   "code": "         lda #$35\n         sta 1\n         lda #<nmi\n         sta $fffa\n         lda #>nmi\n         sta $fffb\n    ...\n         lda #<freq\n         sta $dd04\n         lda #>freq\n         sta $dd05\n         lda #%10000001\n         sta $dd0d\n         lda #%00010001\n         sta $dd0e\n    ...\nnmi\n         pha\n         txa\n         pha\n         tya\n         pha\n         lda sample\n         and #15\n         sta $d418\n         lda $dd0d\n         inc $d020\n         lda flag\n         bne lower\n    ...\nexit     lda flag\n         eor #1\n         sta flag\n         pla\n         tay\n         pla\n         tax\n         pla\n         rti",
+   "addresses": [
+    "$D418",
+    "$DD04",
+    "$DD05",
+    "$DD0D",
+    "$DD0E",
+    "$FFFA",
+    "$FFFB",
+    "$01"
+   ],
+   "notes": "Alternates high and low nybbles; pointer wrap handling is omitted here.",
+   "also": [
+    "irq-handling",
+    "banking-01"
+   ]
+  },
+  {
+   "id": "sawtooth-test-on-a-user-port-dac",
+   "title": "Sawtooth test on a user port DAC",
+   "shows": "Sets the user port data direction, selects a DAC channel through $DD00, then increments Y and stores it to $DD01 with a delay loop; a keyboard column read of $DC01 ends the loop.",
+   "code": "START   * = $0C00\n        SEI\n        LDA #$3F\n        STA $DD02\n        LDA #$FF\n        STA $DD03\n        LDA $00FB\n        STA $DD00\n        LDY #$00\nLOOP    STY $DD01\n        LDX $00FA\nDELAY   DEX\n        BNE DELAY\n        INY\n        LDA $DC01\n        CMP #$EF\n        BNE LOOP\n        CLI\n        RTS",
+   "addresses": [
+    "$DD02",
+    "$DD03",
+    "$DD00",
+    "$DD01",
+    "$DC01"
+   ],
+   "notes": "Pitch is set by the delay count in a zero-page byte.",
+   "also": [
+    "joystick"
+   ]
+  },
+  {
+   "id": "4-bit-sample-playback-via-sid-volume",
+   "title": "4-bit sample playback via SID volume",
+   "shows": "Reads a nybble-packed byte and writes each half to $D418, so volume changes act as a DAC.",
+   "code": "  play_sample:\n    ldy sample_index\n    lda (sample_ptr),y   ; Load packed sample byte\n\n    ; Extract high nybble (first sample)\n    lsr\n    lsr\n    lsr\n    lsr\n    ora #$10             ; Keep low-pass filter on (optional)\n    sta $d418            ; Write to volume register\n\n    ; ... wait half sample period ...\n\n    lda (sample_ptr),y   ; Reload\n    and #$0f             ; Extract low nybble (second sample)\n    ora #$10             ; Keep filter bits\n    sta $d418\n\n    iny\n    sty sample_index",
+   "addresses": [
+    "$D418"
+   ],
+   "notes": "Must be called at the sample rate, typically from a CIA timer IRQ.",
+   "also": [
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "4-bit-digi-playback-through-d418-with-nibble-toggle",
+   "title": "4-bit digi playback through $D418 with nibble toggle",
+   "shows": "An interrupt handler alternates low and high nibble of each packed sample byte into the SID volume register, advancing the 16-bit pointer after the high nibble.",
+   "code": ".label sample_ptr = $FB\n\ndigi_irq:\n    pha\n    tya\n    pha\n    ldy #0\n    lda nibble_hi\n    bne output_hi\n    // Low nibble\n    lda (sample_ptr),y\n    and #$0F\n    sta $D418\n    inc nibble_hi\n    jmp digi_irq_done\noutput_hi:\n    lda (sample_ptr),y\n    lsr\n    lsr\n    lsr\n    lsr\n    sta $D418\n    lda #0\n    sta nibble_hi\n    inc sample_ptr       // advance to next byte\n    bne digi_irq_done\n    inc sample_ptr+1     // carry into high byte\ndigi_irq_done:\n    pla\n    tay\n    pla\n    // ... ACK IRQ (CIA or VIC as appropriate) ...\n    rti",
+   "addresses": [
+    "$D418"
+   ],
+   "notes": "Interrupt acknowledge is left to the caller; sample rate is set by the timer or raster source.",
+   "also": [
+    "sid-registers",
+    "irq-handling"
+   ]
+  },
+  {
+   "id": "8-bit-sample-byte-to-d418-volume-digi-cia-timer-driven",
+   "title": "8-bit sample byte to $D418 volume digi, CIA timer driven",
+   "shows": "Each tick reads a sample byte, shifts the high nibble down, merges the filter bits kept in a shadow, writes $D418, and acknowledges CIA 1 by reading $DC0D.",
+   "code": "digi_8bit_irq:\n    pha\n    tya\n    pha\n    // Load next sample byte (0-255)\n    ldy sample_idx\n    lda sample_data,y\n    inc sample_idx\n    // Keep the high nibble: a 4-bit $D418 digi wants bits 7-4, not 3-0\n    lsr\n    lsr\n    lsr\n    lsr\n    ora filter_shadow   // software copy of $D418 bits 7-4 ($D418 cannot be read back)\n    sta $D418\n    lda $DC0D           // acknowledge CIA 1 timer IRQ (use dec $D019 for a raster source)\n    pla\n    tay\n    pla\n    rti",
+   "addresses": [
+    "$D418",
+    "$DC0D"
+   ],
+   "notes": "$D418 cannot be read back, so the filter and mode bits live in a shadow byte. For a raster source acknowledge via $D019 instead.",
+   "also": [
+    "sid-registers",
+    "cia-timers"
+   ]
+  }
+ ]
+}

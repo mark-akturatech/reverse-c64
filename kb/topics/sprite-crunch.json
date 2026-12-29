@@ -1,0 +1,124 @@
+{
+ "id": "sprite-crunch",
+ "title": "Sprite crunch",
+ "group": "vic",
+ "keywords": [
+  "sprite crunch",
+  "misc",
+  "mcbase",
+  "$d017",
+  "y-expand",
+  "variable height sprites",
+  "sprite carpet",
+  "sprite reuse",
+  "cycle 15",
+  "collision register",
+  "$d01f"
+ ],
+ "summary": "Clearing a sprite's Y-expand bit on cycle 15 while its expand latch is set makes the VIC load MCBASE with a garbled value, jumping the sprite data offset to shorten, lengthen or loop a sprite.",
+ "how_it_works": [
+  "Result: MCBASE = ((MC|MCBASE) AND $15) OR ((MC AND MCBASE) AND $2A): OR on even bits, AND on odd bits. Only a fixed set of offset jumps is possible.",
+  "Offsets form a graph: from offset 0 the shortest path to the end passes 17 nodes, so a crunched sprite starting at its top is at least 17 lines tall.",
+  "Other origins allow loops: from $15 a 4-line loop 15-18-1B-1E; from $35 eight loops of length 1, 13, 14, 17, 18, 19, 20, 21.",
+  "Length 21 from $35: 35-38-3B-3E-01-05-08-0B-0E-11-14-17-1A-1D-20-23-26-29-2C-2F-32, crunch at $01 (also works at $03 or $39).",
+  "Length 17 from $35: 35-38-3B-3E-01-05-08-0B-0F-17-1A-1D-20-23-27-2A-2D, crunches at $01, $0B, $0F, $23, $2D.",
+  "Length 14: 35-38-3B-3E-15-18-1B-1E-21-25-28-2B-2E-31. Length 19: 35-38-3B-3E-01-04-07-0A-0D-15-18-1B-1E-21-25-28-2B-2E-31."
+ ],
+ "steps": [
+  "Have the $D017 bit already set on the line before; then on cycle 15 clear it for the sprites to crunch.",
+  "To reach origin $35: start sprites at one Y in the upper border and crunch at offset $2D.",
+  "Hold at $35 (crunch $35 to itself) to stretch, then let the chosen loop run; change sprite pointers to pick the graphic."
+ ],
+ "gotchas": [
+  "The write must land on cycle 15 exactly: 4-cycle STY $D017 with the write on 15, or 5-cycle SHY $D017,X (X=0) starting at cycle 11.",
+  "Does not work on badlines (DMA steals the cycles); write $D011 with a fixed YSCROLL (e.g. $3E) on cycles 52-55 every other line to suppress them.",
+  "Leave $D017 clear when no crunch is wanted; a set bit not cleared on cycle 15 just doubles the line."
+ ],
+ "tips": [
+  "Loops sharing the first four offsets (35-38-3B-3E) let you switch height by changing the sprite pointer while that common part displays.",
+  "Keep a blank first row at offset $35 in each graphic so a pointer change one line late is invisible. Update sprites 0-4 on odd lines, 5-7 on even.",
+  "Self-modified raster code: in vblank write pointers into LDA #imm operands and turn LDA abs into STA abs, revert next frame.",
+  "Force extra crunches by overriding the collision-derived value with 1 from a small mask table."
+ ],
+ "scene": [
+  "First used in 1989 (Rutig Banan by Pernod), documented 1997 (Krestage by Crossbow). Origin-$15 4-line loop used in Edge of Disgrace and Shards of Fancy.",
+  "MISC: bit 0 of each sprite's rightmost pixel column, read via $D01F against a black bitmap stripe, is copied into $D017 each line, so sprite pixels encode the crunch schedule.",
+  "Sprite carpets: a 21-line crunch loop cuts per-row update cost from 34+ cycles per sprite (rewriting Y) to about 12."
+ ],
+ "timing": [
+  "MISC pipeline: pixels fetched on line N show on N+1, are sampled via $D01F early on N+2, and drive the $D017 crunch on N+3, so crunch bits sit three rows early in sprite data."
+ ],
+ "re_signals": [
+  "STY/SHY $D017 at a fixed cycle every raster line, then LDA $D01F / STA $D017: sprite crunch or MISC, not ordinary Y-expansion.",
+  "Sprite pointers rewritten every 17-21 lines with an LDA/STA template of 8 pointer writes per two lines: MISC variable-height sprites.",
+  "$D011 writes on cycles 52-55 every other line inside a sprite-heavy loop: badline suppression for crunch timing."
+ ],
+ "addresses": [
+  {
+   "addr": "$D017",
+   "role": "Y-expand; cleared on cycle 15 to crunch"
+  },
+  {
+   "addr": "$D01F",
+   "role": "sprite-background collision, MISC data channel"
+  },
+  {
+   "addr": "$D011",
+   "role": "YSCROLL rewritten to avoid badlines"
+  },
+  {
+   "addr": "$07F8",
+   "role": "sprite pointers changed to select graphics/height"
+  }
+ ],
+ "related_topics": [
+  "sprite-stretching",
+  "sprites",
+  "sprite-multiplexing",
+  "stable-raster",
+  "raster-timing",
+  "sprite-collisions"
+ ],
+ "model_notes": [
+  "$07F8 shown as the default screen's sprite pointer location; actual address follows the screen base."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D017"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D011"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "dysp/dysp-loop-with-per-line-cycle-delay-patched-into-a-branch"
+  },
+  {
+   "id": "sprite-crunch-template-per-raster-row",
+   "title": "Sprite crunch template per raster row",
+   "shows": "Each row toggles $D017 off and on with a read of $D01F in between, re-reads sprite pointers using cycle-exact dummy loads, and rewrites $D011 to repeat the row.",
+   "code": "                sty     $d017           ; 12, crunch\n                lda     $d01f           ; 16\n                sta     $d017           ; 20\ntem_s5\n                lda     #$80            ; 24\n                lda     vm+$3fd         ; 26\ntem_s6\n                lda     #$80            ; 30\n                lda     vm+$3fe         ; 32\ntem_s7\n                lda     #$80            ; 36\n                lda     vm+$3ff         ; 38\n\n                nop                     ; 42\n                nop                     ; 44\n                nop                     ; 46\n                nop                     ; 48\ntem_rr\n                lda     #$3e            ; 50\n                sta     $d011           ; 52, repeat row\n\n                shy     $d017,x         ; 11, crunch\n                lda     $d01f           ; 16\n                sta     $d017           ; 20\ntem_s0\n                lda     #$80            ; 24\n                lda     vm+$3f8         ; 26\ntem_s1\n                lda     #$80            ; 30\n                lda     vm+$3f9         ; 32\ntem_s2\n                lda     #$80            ; 36\n                lda     vm+$3fa         ; 38\ntem_s3\n                lda     #$80            ; 42\n                lda     vm+$3fb         ; 44\ntem_s4\n                lda     #$80            ; 48\n                lda     vm+$3fc         ; 50",
+   "addresses": [
+    "$D017",
+    "$D01F",
+    "$D011"
+   ],
+   "notes": "Needs X and Y zero, uses SHY, and every instruction placement is cycle-critical.",
+   "also": [
+    "raster-timing",
+    "sprite-stretching"
+   ]
+  }
+ ]
+}

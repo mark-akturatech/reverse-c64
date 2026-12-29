@@ -1,0 +1,263 @@
+{
+ "id": "vic-banks",
+ "title": "VIC-II memory banks",
+ "group": "vic",
+ "keywords": [
+  "vic bank",
+  "16k bank",
+  "$dd00",
+  "cia2 port a",
+  "bank select",
+  "char rom image",
+  "$1000",
+  "$9000",
+  "bank switching",
+  "vic memory",
+  "56576",
+  "ghostbyte",
+  "$3fff"
+ ],
+ "summary": "The VIC-II has 14 address lines and sees one 16K bank at a time; CIA2 $DD00 bits 0-1 (inverted) supply A14/A15. All screen, charset, bitmap and sprite data must sit in that bank.",
+ "how_it_works": [
+  "$DD00 bits 1-0, inverted: %11 bank 0 $0000, %10 bank 1 $4000, %01 bank 2 $8000, %00 bank 3 $C000. Bank = 3 - value. Power-on/IOINIT: bank 0.",
+  "VIC ignores $01: it always reads RAM, except the char ROM image at bank+$1000-$1FFF in banks 0 and 2 (CPU $1000 and $9000). Ultimax mode: no ROM image.",
+  "The ROM image overrides every VIC fetch there (screen, charset, bitmap, sprites); the CPU still reads and writes the RAM underneath.",
+  "Banks 1 and 3 are all RAM to the VIC: no ROM charset, so text needs a charset copied to RAM.",
+  "VIC under BASIC ($A000-$BFFF, bank 2) or KERNAL ($E000-$FFFF, bank 3) reads RAM; CPU writes land in RAM but CPU reads return ROM unless $01 is changed.",
+  "$D018 screen/charset/bitmap offsets and sprite pointers (value*64) are all relative to the bank base; VIC cannot tell which bank it is in.",
+  "Granularity inside the bank: sprites 64 bytes, screen 1K, charset 2K, bitmap 8K.",
+  "Colour RAM $D800 is wired to the low 10 VIC address bits: it is the same in every bank and never moves.",
+  "Idle/gap fetches read bank+$3FFF ($39FF with ECM); that byte shows as garbage in open borders and FLD gaps.",
+  "After RESET the $DD02 bits are inputs and pull-ups read as 1, so the VIC sees bank 0 even before IOINIT runs.",
+  "The inversion comes from a 74LS258 inverting mux between CIA2 PA0/PA1 and VA14/VA15; its output is enabled by AEC, so it drives only in VIC cycles.",
+  "Ultimax mode (GAME low, EXROM high) is the only configuration in which the VIC can fetch from cartridge memory."
+ ],
+ "steps": [
+  "Make sure $DD02 bits 0-1 are outputs (KERNAL IOINIT sets $DD02=$3F; other code may have changed it, so LDA $DD02 / ORA #3 / STA $DD02 to be safe).",
+  "LDA $DD00 / AND #$FC / ORA #(3-bank) / STA $DD00, keeping the serial/RS-232 bits 2-7.",
+  "Set $D018 screen and charset/bitmap offsets relative to the new bank.",
+  "Write sprite pointers at the new screen base+$03F8-$03FF.",
+  "If KERNAL/BASIC output must follow, set $0288 to screen address/256 (e.g. $80 for $8000)."
+ ],
+ "gotchas": [
+  "Never store a bare value to $DD00: bits 2-7 drive IEC ATN/CLK/DATA and RS-232 TXD; clobbering them can hang the bus or give a black screen.",
+  "Graphics placed at $1000-$1FFF or $9000-$9FFF in banks 0/2 are invisible to the VIC; it shows ROM glyphs instead. Hence music is usually put at $1000.",
+  "Bank 0 bitmap cannot be at $0000 (ROM window hides part of it); use $2000 with screen e.g. $0400. Same in bank 2: bitmap at $A000.",
+  "Sprite blocks 64-127 are unusable in banks 0 and 2 (ROM window); those banks hold 192 shapes, 12 screens, 6 charsets vs 256/16/8 in banks 1 and 3.",
+  "STOP/RESTORE resets the VIC to bank 0/$0400 but not $0288, so typing goes to the wrong screen; disable RESTORE or hook the NMI vector ($0318) to fix $0288.",
+  "A screen under BASIC ROM in bank 2 cannot be read back by the OS: CPU reads return ROM.",
+  "Fastloaders reading 2 bits from $DD00 bits 6-7 must account for the bank bits in the low bits (mask or EOR with the stored value) or data corrupts.",
+  "Fast-serial writes to $DD00 must keep bits 0-1 at the current bank (tables ending in 7 for bank 0: $07, $87...) or the display jumps.",
+  "Black garbage in borders or FLD areas: clear bank+$3FFF ($3FFF/$7FFF/$BFFF/$FFFF) unless something lives there.",
+  "VIC data in bank 0 ($0800-$3FFF) must be protected from BASIC: lower top of memory ($37-$38) below it; the rest of bank 0 ($0000-$07FF) is zero page, stack, OS work areas and the default screen.",
+  "Some texts number banks by the raw $DD00 value (%11 = 'bank 3' = $0000); go by the address, not the number, when reading docs or comments.",
+  "FLI (8000-byte bitmap plus 8 1K screens) needs a whole 16K bank, so it fits only in bank 1 ($4000) or 3 ($C000), bitmap in one 8K half, screens in the other.",
+  "Bank 3 screens or charsets at $CC00-$CFFF clash with a DOS wedge loaded at $CC00."
+ ],
+ "tips": [
+  "Choose bank 0/2 if the ROM charset is wanted; bank 1/3 for a clean 16K of RAM for bitmap, screens, sprites and charsets.",
+  "Free spots for VIC data in bank 0: sprite block 11 ($02C0-$02FF) and blocks 13-15 ($0340-$03FF, cassette buffer).",
+  "Bank 3 gives $C000-$CFFF plus RAM under I/O and KERNAL for graphics; the CPU must bank out ROM (e.g. $01=$34) to copy data there.",
+  "KickAssembler bank value for a screen address: (addr ^ $FFFF) >> 14, masked to 2 bits and ORed into $DD00.",
+  "Switch the bank by writing $DD02 instead of $DD00 (with $DD00 bits 0-1 held at 0): toggling DDR bits flips the bank without touching IEC lines or loaders.",
+  "Read-modify-write on a ROM-shadowed address (bank 2/3, ROM on) does two RAM writes one cycle apart; INC $FFFF with RAM $00 and ROM $FF gives a $00->$FF->$00 ghostbyte flicker.",
+  "Bank 0 bitmap that keeps zero page, $0400 text screen and BASIC start intact: bitmap $2000-$3FFF, screen $0C00-$0FFF ($D018=$38).",
+  "Bank 1 caps BASIC at about 14K ($0801-$3FFF) unless BASIC is moved above $8000.",
+  "LDA addr / STA addr over a ROM range copies ROM into the RAM beneath it, where the VIC can then fetch it (CPU reads ROM, writes RAM).",
+  "PET-like layout: bank 2, $D018=$04 (screen $8000, ROM charset image at $9000), $0288=$80, BASIC moved to $0401, RESTORE disabled."
+ ],
+ "variants": [
+  "Mid-frame bank switching in raster IRQs: e.g. $DD00=$03/$02 between bank 0 text/logo and bank 1 bitmap; FLI/AFLI parts at $94 (bank 3) or $96 (bank 1), $97 back to bank 0.",
+  "Double buffering/interlace: EOR #$03 or EOR #$02 on $DD00 each frame flips between two banks using the same $D018 offsets (e.g. $4000 and $C000).",
+  "Drazlace: two bitmaps plus a colour map ($4400 bytes) exceed one bank; colour map duplicated at the same offset in both banks so only $DD00 and $D016 change per frame.",
+  "Per-line bank switches in FLI/sprite-over-FLI speedcode via $DD02 and $D018 scatter graphics lines across banks; sprite pointers change every line.",
+  "Common bank 1 layouts ($DD00=2): $D018=$78 -> screen $5C00, bitmap $6000; $D018=$80 -> screen $6000, bitmap $4000; $D018=$08 -> screen $4000, bitmap $6000.",
+  "SuperCPU code may set the bank with TSB/TRB on $DD00.",
+  "BFLI: picture spans 32K, so the FLI loop also switches banks with LDA tab,X / STA $DD00 (values like $94, $96, $92, $97); exit restores $97.",
+  "Tech-tech: IRQ writes $96 to $DD00 to show the effect from another bank and $97 after; bank switching lifts the 7-charset (56-pixel) shift limit of one bank and allows bitmap tech-tech.",
+  "SHIFLI in bank 1: 8 screens $4000-$5FFF, bitmap $6000-$7F3F, sprite data hidden in unused bytes of bitmap and screens.",
+  "Interlace pairs in banks 1 and 3 alternate at 25 Hz (PAL, 30 NTSC); keep paired colours within 2 luminance steps or they flicker.",
+  "Two-view bank 1 layout: bitmap $4000, screens $6000 and $6400 ($D018=$80/$90) for two display modes, sprites from $6800."
+ ],
+ "re_signals": [
+  "LDA $DD00 / AND #$FC / ORA #n / STA $DD00: VIC bank switch; bank = 3 - n.",
+  "Immediate stores to $DD00 of $94-$97 or $02/$03: bank switch with other bits fixed; low 2 bits give the bank ($94 bank 3, $96 bank 1, $97 bank 0).",
+  "EOR #$01/#$02/#$03 on $DD00 once per frame: double-buffered screens or interlace across two banks.",
+  "$DD00 writes inside raster IRQs: split screen using different banks per region.",
+  "Writes to $DD02 inside cycle-exact code: DDR-based bank toggling in FLI effects.",
+  "A copy of $D000-$DFFF (with $01=$33) to RAM in bank 1/3: char ROM being copied for text in a non-ROM bank.",
+  "Code that zeroes $3FFF/$7FFF/$BFFF/$FFFF: cleaning the idle-fetch byte for open borders/FLD.",
+  "LDA #$07 / STA $DD00 with $3F to $DD02: IOINIT-style reset to bank 0 with serial lines released."
+ ],
+ "addresses": [
+  {
+   "addr": "$DD00",
+   "role": "bits 0-1 select bank (inverted); bits 2-7 serial/RS-232, preserve them"
+  },
+  {
+   "addr": "$DD02",
+   "role": "DDR A; bits 0-1 must be outputs; can be toggled to switch bank"
+  },
+  {
+   "addr": "$D018",
+   "role": "screen and charset/bitmap offsets within the bank"
+  },
+  {
+   "addr": "$0288",
+   "role": "KERNAL screen page; update when moving the screen"
+  },
+  {
+   "addr": "$1000",
+   "role": "char ROM image as seen by VIC in bank 0"
+  },
+  {
+   "addr": "$9000",
+   "role": "char ROM image as seen by VIC in bank 2"
+  },
+  {
+   "addr": "$3FFF",
+   "role": "idle-fetch byte (last byte of the selected bank)"
+  },
+  {
+   "addr": "$D800",
+   "role": "colour RAM, independent of the bank"
+  },
+  {
+   "addr": "$07F8",
+   "role": "default sprite pointers; always screen base+$03F8"
+  },
+  {
+   "addr": "$0318",
+   "role": "NMI vector, hooked to keep $0288 right after RESTORE"
+  }
+ ],
+ "related_topics": [
+  "vic-memory-pointers",
+  "charsets",
+  "sprites",
+  "bitmap-graphics",
+  "colour-ram",
+  "fli",
+  "iec-bus",
+  "fastloaders",
+  "nmi",
+  "ram-under-rom",
+  "tech-tech",
+  "cartridge-exrom-game"
+ ],
+ "model_notes": [
+  "The $DD02 trick works because a port A pin set as input floats high via pull-up: with $DD00 bits 0-1 = 0, a DDR bit of 1 drives 0 and a DDR bit of 0 reads as 1.",
+  "Bank 3 VIC fetches from $D000-$DFFF read RAM, not I/O, so screens or sprites can sit under the I/O area."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$DD00"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DD02"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "per-frame-vic-bank-and-fine-x-flip-for-interlaced-bitmaps",
+   "title": "Per-frame VIC bank and fine X flip for interlaced bitmaps",
+   "shows": "Waits for vertical blank by polling the $D011 raster bit, then flips a self-modified toggle value each frame and derives both $D016 and the $DD00 bank bits from it.",
+   "code": "\tlda d021    ;RTFM to learn about VIC registers.\n\tsta $d021\n\tlda #$3b\n\tsta $d011\n\tlda #$78\n\tsta $d018\t\nloop\n\tbit $d011\n\tbpl *-3\n\tbit $d011\n\tbmi *-3\n\n\tlda #0\n\teor #1\n\tsta *-3\n\tora #$d8\n\tsta $d016\n\teor #$d9\n\tasl\n\tsta $dd00\n\tjmp loop",
+   "addresses": [
+    "$D011",
+    "$D016",
+    "$D018",
+    "$D021",
+    "$DD00"
+   ],
+   "notes": "The value written to $DD00 comes from EOR then ASL of the toggle, giving the two bank selections; the toggle byte is the operand of the LDA #0 at *-3.",
+   "also": [
+    "bitmap-graphics",
+    "screen-modes"
+   ]
+  },
+  {
+   "id": "select-vic-bank-through-dd00",
+   "title": "Select VIC bank through $DD00",
+   "shows": "Read-modify-write on CIA 2 port A: mask the two low bits and OR in the inverted bank number to move the VIC 16K window.",
+   "code": "// $DD00 = %xxxxxx11 -> bank0: $0000-$3fff\n// $DD00 = %xxxxxx10 -> bank1: $4000-$7fff\n// $DD00 = %xxxxxx01 -> bank2: $8000-$bfff\n// $DD00 = %xxxxxx00 -> bank3: $c000-$ffff\n.macro SetVICBank0() {\n\tlda $DD00\n\tand #%11111100\n\tora #%00000011\n\tsta $DD00\n}\n\n.macro SetVICBank1() {\n\tlda $DD00\n\tand #%11111100\n\tora #%00000010\n\tsta $DD00",
+   "addresses": [
+    "$DD00"
+   ],
+   "notes": "Bits are inverted: %11 is bank 0 at $0000, %00 is bank 3 at $C000. Other bits of $DD00 (serial bus lines) are preserved.",
+   "also": [
+    "vic-memory-pointers",
+    "cia-timers"
+   ]
+  },
+  {
+   "id": "select-a-vic-ii-bank-through-cia2-port-a",
+   "title": "Select a VIC-II bank through CIA2 port A",
+   "shows": "Sets the two low bits of the CIA2 port A data direction register to output, then masks and ORs the bank bits into $DD00; the bank number is stored inverted.",
+   "code": "    LDA $DD02 ; Data Direction Register A\n    ORA #$03  ; Set pins PA0 and PA1 to outputs\n    STA $DD02\n    LDA $DD00\n    AND #$FC  ; Mask the lowmost bit pair off\n    ORA #$02  ; Select VIC-II bank 1 (the inverse of binary 01 is 10)\n    STA $DD00",
+   "addresses": [
+    "$DD02",
+    "$DD00"
+   ],
+   "notes": "The value written is the inverse of the bank number, so %10 selects bank 1 ($4000-$7FFF). Other bits of $DD00 (serial bus lines) must be preserved, hence the AND and ORA.",
+   "also": [
+    "vic-memory-pointers"
+   ]
+  },
+  {
+   "ref": "vic-memory-pointers/select-vic-bank-and-screen-charset-pointers-from-addresses"
+  },
+  {
+   "ref": "ram-under-rom/copy-data-into-ram-under-the-rom-and-i-o-area"
+  },
+  {
+   "id": "select-vic-bank-in-cia2-port-a",
+   "title": "Select VIC bank in CIA2 port A",
+   "shows": "Keeps the top bits of $DD00 and ORs in the two-bit bank number.",
+   "code": "lda $DD00\nand #%11111100\nora #%000000xx ;<- your desired VIC bank value, see above\nsta $DD00",
+   "addresses": [
+    "$DD00"
+   ],
+   "notes": "The bits are inverted: 0 selects bank 3 at $C000. The xx stands for the wanted value.",
+   "also": [
+    "vic-memory-pointers"
+   ]
+  },
+  {
+   "ref": "linecrunch/linecrunch-loop-driven-by-a-d011-table"
+  },
+  {
+   "ref": "fli/fli-line-loop-with-per-line-d011-and-d018-writes"
+  },
+  {
+   "ref": "tech-tech/tech-tech-line-loop-writing-scroll-and-charset-per-raster-li"
+  },
+  {
+   "ref": "screen-modes/interlace-flip-loop-on-frame-sync"
+  },
+  {
+   "id": "switch-vic-to-bank-2-via-cia2",
+   "title": "Switch VIC to bank 2 via CIA2",
+   "shows": "Read-modify-write of $DD00 low two bits to select bank 2, then $D018 for screen and charset offsets.",
+   "code": "    lda $DD00\n    and #%11111100\n    ora #%00000001       ; Bank 2 = %01\n    sta $DD00\n    ; Screen: %0001 in bits 7-4 = $0400 offset\n    ; Charset: %100 in bits 3-1 = $2000 offset\n    lda #%00011000       ; $18\n    sta $D018",
+   "addresses": [
+    "$DD00",
+    "$D018"
+   ],
+   "notes": "Bank bits are inverted: %01 selects $8000-$BFFF.",
+   "also": [
+    "vic-memory-pointers"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,259 @@
+"""The clean source (clean-source): what a crack left and what nothing uses goes, what is used
+stays, the program runs as before, and nothing in the source speaks of what went."""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from conftest import needs_kickass
+from programs import assembled
+from rc64 import cli, lint, pipeline, verify
+from rc64.clean import proof, report, run, runs, scrub, view, words
+from rc64.clean.candidates import Unit
+from rc64.load import roms, vsf
+from rc64.publish import start_state
+from rc64.store.workspace import Workspace
+
+FRAMES = 20  # (the last byte of `odd` is read in the sixteenth)
+CREW = "CRACKED BY THE TESTING CREW"
+
+
+def _snapshot(prg: bytes, syms: dict[str, int]) -> tuple[bytes, list[dict[str, str]]]:
+    """The program in a running machine, the crack's hook in place, and what it changed."""
+    load = prg[0] | prg[1] << 8
+    ram = bytearray(0x10000)
+    ram[load : load + len(prg) - 2] = prg[2:]
+    ram[0x21] = 5
+    at = syms["call"]
+    pokes = [{"addr": f"${at + i:04X}", "before": f"${b:02X}", "after": f"${ram[at + i]:02X}",
+              "by": "$0100"} for i, b in enumerate((0x8D, 0x20, 0xD0))]  # fmt: skip
+    vic = bytes(0x11) + b"\x1b" + bytes(6) + b"\x14" + bytes(64 - 0x19)
+    data = vsf.build(bytes(ram), {"pc": syms["start"], "sp": 0xF6}, port=(0x37, 0x2F), vic=vic)
+    origin = {"tool": "rc64 start", "changes": pokes}
+    return data + vsf.module(vsf.ORIGIN, 1, 0, json.dumps(origin).encode()), pokes
+
+
+@pytest.fixture(scope="module")
+def made(tmp_path_factory: pytest.TempPathFactory) -> Workspace:
+    if shutil.which("kickass") is None or not roms.locate().images:
+        pytest.skip("KickAssembler or the C64's ROMs are not installed")
+    root = tmp_path_factory.mktemp("clean")
+    prg, syms = assembled("cracked")
+    data, pokes = _snapshot(prg, syms)
+    (root / "c.vsf").write_bytes(data)
+    ws = Workspace(root / "ws")
+    ws.init(root / "c.vsf", "vsf", None, [])
+    proj = ws.project()
+    proj["provenance"] = {
+        "route": "program_start", "stages": [{"id": "h1", "what": "intro"}],
+        "screens": [{"id": "s1", "what": "intro", "before_start": True, "text": [CREW]}],
+        "changes": {"pokes": pokes},
+    }  # fmt: skip
+    ws.write_json(ws.project_path, proj, "project")
+    pipeline.analyze(ws)
+    pipeline.build(ws)
+    assert pipeline.verify_workspace(ws).result.status is verify.Status.PASS
+    return ws
+
+
+@pytest.fixture
+def few(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two scripts are enough for a program that reads no key."""
+    every = runs.scripts
+    monkeypatch.setattr(runs, "scripts", lambda ws, n: every(ws, n)[:2])
+
+
+def _source(root: Path) -> str:
+    files = [root / "main.asm", *sorted((root / "src").rglob("*.asm"))]
+    return "\n".join(p.read_text() for p in files)
+
+
+@needs_kickass
+@pytest.mark.usefixtures("few")
+def test_without_deep_only_the_crack_goes_and_all_can_be_undone(made: Workspace) -> None:
+    syms = assembled("cracked")[1]
+    before = _source(made.root)
+    got = run.make(made, False, FRAMES, vice=False)
+    assert got.done and {u["kind"] for u in got.state["units"]} == {"crack"}
+    assert got.state["changed"][0]["was"] == ["sta $D020"]
+    text = _source(made.root)
+    assert "CRACKED" not in text and "GREETINGS" not in text and "Changed by" not in text
+    gone = view.cells(got.state["gone"])
+    assert set(range(syms["hook"], syms["more"] + 26)) <= gone and syms["loose"] not in gone
+    assert "CRACKED" in _source(made.root / "exact")
+    run.revert(made)
+    assert _source(made.root) == before and not (made.root / "exact").exists()
+
+
+@needs_kickass
+@pytest.mark.usefixtures("few")
+def test_the_deep_clean_source(made: Workspace) -> None:
+    syms = assembled("cracked")[1]
+    got = run.make(made, True, FRAMES, vice=False)
+    s = got.state
+    gone = view.cells(s["gone"])
+    kinds = {u["kind"] for u in s["units"]}
+    assert {"crack", "filler", "unexplained"} <= kinds and all(r["same"] for r in s["tests"][-2:])
+    assert syms["last"] not in gone and syms["odd"] not in gone
+    assert syms["loose"] in gone and syms["unused"] in gone
+    assert s["program"]["moved"] > 0 and s["program"]["bytes"] < s["program"]["was"]
+    # the exact source is the original still, and both are checked
+    assert cli.main(["verify", str(made.root)]) == 0
+    assert made.source_root == made.root / "exact"
+    page = (made.docs_dir / report.PAGE).read_text()
+    assert "crack" in page and "`exact/`" in page
+    shown = view.shown(made)
+    assert not [f for f in lint.workspace(shown) if f.code == "removed"]
+    # tested again: nothing moved, nothing is asked twice
+    again = run.make(made, True, FRAMES, vice=False)
+    assert again.state["program"] == s["program"]
+    # an edit of the clean source is noticed
+    assert run.tested(made)
+    res = made.root / "src" / "program.asm"
+    res.write_text(res.read_text().replace("and #$07", "and #$03"))
+    assert not run.tested(made)
+    run.revert(made)
+
+
+def test_a_group_that_fails_is_split_until_the_one_at_fault_stands_alone() -> None:
+    units = [Unit(i, i + 1, "filler", "") for i in range(9)]
+    asked = []
+
+    def good(us: list[Unit]) -> bool:
+        asked.append(len(us))
+        return all(u.start not in (3, 7) for u in us)
+
+    ok, bad = proof.sift(units, good)
+    assert [u.start for u in bad] == [3, 7] and len(ok) == 7 and len(asked) < 20
+
+
+def test_the_two_fills_differ_from_the_program_everywhere() -> None:
+    data = b"\x00\x10" + bytes((0x02, 0x00, 0xEA))
+    a, b = (proof.memory(v.data, "prg")[0x1000:0x1003] for v in
+            proof.fills(data, "prg", {0x1000, 0x1001, 0x1002}))  # fmt: skip
+    assert all(x != y != z != x for x, y, z in zip(data[2:], a, b, strict=True))
+
+
+STATE: dict[str, Any] = {"gone": [["$1000", "$1010"]], "unset": [], "names": ["txt__credit"],
+                         "crack": True}  # fmt: skip
+
+
+def test_sentences_about_what_went_go_and_no_other() -> None:
+    s = scrub.Scrub(STATE)
+    assert s.text("Draws the screen. The crack hooks it. Then waits.") == \
+        "Draws the screen. Then waits."  # fmt: skip
+    assert s.text("Ice that is crackling stays.") == "Ice that is crackling stays."
+    assert s.text("Head:\n- reads txt__credit\nMore.") == "More."
+    sem = {"d:$1000": {"purpose": "x"}, "r:$2000": {"purpose": "Reads txt__credit."},
+           "_program": {"docs": {"workings": {"sections": [{"title": "T", "claims": [
+               {"text": "The trainer menu is left."}, {"text": "It ticks."}]}]}}}}  # fmt: skip
+    got = scrub.semantics(sem, STATE)
+    assert "d:$1000" not in got and got["r:$2000"]["purpose"] == ""
+    (sec,) = got["_program"]["docs"]["workings"]["sections"]
+    assert [c["text"] for c in sec["claims"]] == ["It ticks."]
+
+
+def test_lint_finds_what_the_clean_source_may_not_say(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "src/a.asm").write_text("    lda txt__credit\n    rts    // the crack's\n")
+    (tmp_path / "docs/WORKINGS.md").write_text("It has a trainer.\n")
+    (tmp_path / "docs/start.md").write_text("A crack ran first.\n")
+    got = words.found(tmp_path, STATE)
+    assert [(f, n) for f, n, _w in got] == [("docs/WORKINGS.md", 1), ("src/a.asm", 1),
+                                            ("src/a.asm", 2)]  # fmt: skip
+    assert words.found(tmp_path, {}) == []
+
+
+def test_the_start_state_as_lines() -> None:
+    cells = {"$0021": 5, **{f"$03{i:02X}": 0 for i in range(20)}}
+    state = {"cells": cells, "chips": {"$D020": 6}, "colors": {}, "irq_mask": 0,
+             "regs": {"sp": 0xF0, "i": 1}}  # fmt: skip
+    got = "\n".join(start_state.before(state, {0xD020: "VIC_BORDER", 0x21: "data__level"}))
+    assert "sta VIC_BORDER" in got and "sta data__level" in got and "$0300,x" in got
+    last = "\n".join(start_state.last(state))
+    assert "ldx #$f0" in last and "cli" not in last
+
+
+def test_play_presses_the_keys_a_title_waits_for() -> None:
+    s = runs.play_script(400, 1)
+    assert {k for e in s.events for k in e.keys_down or ()} >= {"space", "return", "f1"}
+    assert any(e.joy2 for e in s.events if e.frame > runs.PLAY)
+
+
+def test_what_follows_a_buffer_closes_up_behind_it() -> None:
+    from rc64.render import layout  # noqa: PLC0415
+
+    def piece(name: str, s: int, e: int) -> layout.Piece:
+        return layout.Piece(name, s, e)
+
+    ps = [piece("A", 0x1000, 0x1100), piece("B", 0x2000, 0x2010), piece("C", 0x3000, 0x3010)]
+    buffer = set(range(0x1180, 0x1200))
+    gone = set(range(0x1100, 0x3000)) - buffer - set(range(0x2000, 0x2010))
+    at = layout.order(layout.close(ps, gone, buffer), {}, {})
+    assert at == {"A": 0x1000, "B": 0x1200, "C": 0x1210}
+    # one byte between them that is neither: nothing moves over it
+    at = layout.order(layout.close(ps, gone - {0x1150}, buffer), {}, {})
+    assert at["B"] == 0x2000
+
+
+@needs_kickass
+def test_an_address_into_a_table_that_went_is_still_written(
+    made: Workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from rc64.facts import Facts  # noqa: PLC0415
+    from rc64.render import addresses, layout, source  # noqa: PLC0415
+    from rc64.semantics import tables  # noqa: PLC0415
+
+    facts = Facts.load(made)
+    there = min(a for a in source.Renderer(facts).named if a > 0xFF)
+    lo = {"half": "lo", "target": "$0302"}
+    halves = {1: lo, 2: lo | {"target": f"${there + 1:04X}"}}
+    monkeypatch.setattr(tables, "inside", lambda _f: {0x0302: (0x0300, 2), there + 1: (there, 1)})
+    monkeypatch.setattr(addresses, "of", lambda _f: halves)
+    monkeypatch.setattr(layout, "stays", lambda _f, _a: False)
+    r = source.Renderer(facts)
+    monkeypatch.setattr(r, "homes", SimpleNamespace(name=lambda a, _cur: r.named[a]), raising=False)
+    assert 0x0302 not in r.inside
+    addresses.half(r, 1)  # (was a KeyError)
+    assert addresses.half(r, 2) == f"<{r.named[there]}+$1"
+
+
+def test_the_programs_code_in_a_cracks_routine_keeps_what_was_said_about_it() -> None:
+    sem = {
+        "r:$A000": {"label": "restart", "header": "The crack's.", "status": "final",
+                    "comments": {"$8010": "ours", "$A004": "theirs"},
+                    "blocks": {"$8000": "Sets the game up. Then waits.", "$8020": "Draws."}},
+        "l:$8000": {"label": "start_program"},
+        "_program": {"architecture": {"modules": [{"routines": ["r:$A000", "r:$9000"]}]}},
+    }  # fmt: skip
+    homes = {"r:$8000": {"from": "r:$A000", "spans": [["$8000", "$8100"]]}}
+    got = scrub.rehomed(sem, homes)
+    r = got["r:$8000"]
+    assert (r["label"], r["purpose"]) == ("start_program", "Sets the game up.")
+    assert r["header"] == "Sets the game up. Then waits."
+    assert (r["comments"], r["blocks"]) == ({"$8010": "ours"}, {"$8020": "Draws."})
+    mods = got["_program"]["architecture"]["modules"]
+    assert mods[0]["routines"] == ["r:$A000", "r:$9000", "r:$8000"]
+    assert "r:$8000" not in sem  # (the stored answers never change)
+
+
+def test_a_name_only_a_comment_uses_stays_in_a_clean_source() -> None:
+    from rc64.render import system_files  # noqa: PLC0415
+
+    row = SimpleNamespace(text="    rts  // see data__second", said=None)
+    r = SimpleNamespace(
+        f=SimpleNamespace(meta={"clean": {"gone": set()}}), used_external={0x10}, zero_page=set(),
+        internal=set(), prose=SimpleNamespace(headers={0x11: "Beside data__third."}),
+        labels={0x10: "data__first", 0x11: "data__second", 0x12: "data__third", 0x13: "data__no"},
+    )  # fmt: skip
+    out = SimpleNamespace(rows={"a.asm": [row]})
+    assert system_files.spoken(r, out) == {0x11, 0x12}
+    r.f.meta = {}
+    assert system_files.spoken(r, out) == set()

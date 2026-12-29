@@ -1,0 +1,202 @@
+{
+ "id": "rs232-swiftlink",
+ "title": "SwiftLink cartridge (6551 ACIA RS-232)",
+ "group": "io",
+ "keywords": [
+  "swiftlink",
+  "6551",
+  "acia",
+  "115200",
+  "38400",
+  "crystal",
+  "rs-232 cartridge",
+  "high speed serial",
+  "modem",
+  "rs-232",
+  "serial cartridge",
+  "$de00",
+  "nmi",
+  "baud",
+  "turbo232",
+  "terminal",
+  "serial",
+  "nmi driver",
+  "ring buffer",
+  "baud rate",
+  "xon xoff",
+  "rts cts",
+  "dcd",
+  "dtr"
+ ],
+ "summary": "SwiftLink 6551 ACIA RS-232 cartridge at $DE00-$DE03: NMI-driven receive ring buffer bypassing the KERNAL; a crystal change trades 38400 bps for 115200 bps.",
+ "how_it_works": [
+  "$DE00 data (read = receive, write = transmit), $DE01 status (read) / programmed reset (write), $DE02 command, $DE03 control.",
+  "Only $DE02 and $DE03 read back what was written. Writing $DE01 resets the chip in software; the data byte is ignored.",
+  "Status: 7 IRQ, 6 DSR, 5 DCD, 4 TDRE, 3 RDRF, 2 overrun, 1 framing, 0 parity. TDRE clears on write to $DE00; RDRF clears on read of $DE00.",
+  "Interrupt sources: receive full, transmit empty, DCD change, DSR change. The card drives NMI, not IRQ.",
+  "Command: 7-5 parity, 4 echo, 3-2 transmit control/RTS, 1 receive IRQ disable (1 = off), 0 DTR (0 = receiver and all interrupts off).",
+  "Command bits 3-2: 00 tx IRQ off, RTS high, transmitter off; 01 tx IRQ on, RTS low; 10 tx IRQ off, RTS low; 11 same plus break.",
+  "Control: 7 stop bits, 6-5 word length (00=8 ... 11=5), 4 receiver clock (1 = baud generator), 3-0 baud rate.",
+  "SwiftLink baud codes 1-15: 100, 150, 219.84, 269.16, 300, 600, 1200, 2400, 3600, 4800, 7200, 9600, 14400, 19200, 38400; 0 = 16x external clock.",
+  "No FIFO: one holding register each way, so at 2400 baud and above the NMI handler must be short.",
+  "Registers at base $DE00 (I/O1): +0 data (read RX byte, write TX byte), +1 status, +2 command, +3 control. Jumper moves base to $DF00 (I/O2, clashes with REU); on C128 optionally $D700.",
+  "ACIA interrupt is wired to NMI by default, so SEI cannot mask it. RX interrupt fires when a byte is assembled; TX interrupt when the transmit register is empty.",
+  "Status ($DE01): bit 7 IRQ, 6 DCD, 5 DSR as wired on SwiftLink (a standard 6551 has bit 6 DSR, bit 5 DCD), 4 TX empty, 3 RX full, 2 overrun, 1 framing, 0 parity. Writing any value does a programmed reset.",
+  "Command ($DE02): bits 7-5 parity, 4 echo (keep 0), 3-2 TX IRQ/RTS, 1 RX IRQ disable (0=on), 0 DTR and master enable.",
+  "Control ($DE03): bits 0-3 baud, bit 4 internal baud generator (keep 1), word length, stop bits.",
+  "Buffers: 256-byte rings with head (next to remove) and tail (next free); empty when head==tail, full when tail+1==head."
+ ],
+ "steps": [
+  "Turn ACIA interrupts off at $DE02 first, then under SEI save $0318/$0319 to an old-vector slot and store the new NMI handler.",
+  "Write $DE03 (word length, stop bits, baud) and $DE02, typically #%00001001: DTR on, receive IRQ on, transmitter IRQ off.",
+  "NMI entry: write #%00000011 to $DE02 to block nested ACIA NMIs (DTR kept), read $DE01 once and AND #%00011000.",
+  "Zero means not an ACIA data event (DCD/DSR change or another NMI source): chain to the old vector. Bit 3 = byte received, bit 4 = transmitter ready.",
+  "Receive: store $DE00 at (rbuff),rtail, INC rtail, INC count. Main code reads at rhead and decrements count.",
+  "Transmit: main code queues a byte, INC count, stores xmiton to $DE02; the handler sends one byte per NMI and stores xmitoff when count hits 0.",
+  "Restore the $DE02 value on exit; on program exit write #%00000010 (DTR off, everything disabled) and put the NMI vector back.",
+  "Zero buffer pointers and counters, set buffer vectors.",
+  "Write control $DE03 (e.g. $1A: 1 stop bit, 8 bits, internal clock, 4800 bps on SwiftLink).",
+  "Write command $DE02 (e.g. $09: no parity, no echo, TX IRQ off RTS low, RX IRQ on, DTR on).",
+  "Save xmitoff/xmiton command templates, then point the NMI vector ($0318) at the handler, saving the old one.",
+  "On exit clear command bit 0 (or write status to reset the chip), restore the NMI vector."
+ ],
+ "gotchas": [
+  "SEI does not mask NMI. To protect disk I/O or cycle-exact code, disable interrupts at $DE02 instead.",
+  "IEC disk access runs with interrupts off and cannot service the ACIA, so file transfer protocols are stop-and-wait with large packets; turn ACIA NMIs off during disk I/O.",
+  "Received parity bit is stripped; with fewer than 8 data bits the unused high bits of $DE00 read 0.",
+  "Status bits 2-0 raise no interrupt; they clear after $DE00 is read and the next error-free byte arrives.",
+  "DSR/DCD changes interrupt whenever command bit 0 = 1, so those inputs must not float; on the SwiftLink, DSR must be low for the receiver to work.",
+  "Status bit 7 clears on a status read, except while the transmit interrupt is enabled.",
+  "Echo mode (command bit 4 = 1) requires command bits 3-2 = 00.",
+  "Hardware reset: status bit 4 = 1, bits 7 and 3-0 = 0; command and control = 0. Programmed reset clears only status bit 2, clears command bits 4-0 (keeps parity), leaves control undefined.",
+  "Control bit 7 = 1 means 2 stop bits, but only 1 with 8 data bits plus parity and 1.5 with 5 bits and no parity.",
+  "The ACIA interrupts on any DCD or DSR change even with RX/TX interrupts off (e.g. modem power-cycled): install the NMI handler before enabling the chip.",
+  "With TX interrupts on, queuing a byte must re-enable them and the handler must disable them when the buffer empties, or bytes are never sent.",
+  "Status bit 7 is unreliable at 9600 bps and above; test bits 3-6 for the cause instead.",
+  "Error bits 0-2 describe only the latest byte and clear on the next one; save them if needed.",
+  "CTS is not readable; when inactive the chip silently holds bit 4 clear and transmit stalls.",
+  "DCD, DSR and CTS have pull-ups: unconnected reads active. DCD is active low, so a cable without DCD gives bit 6 = 0.",
+  "Command bit 0 is a master switch: clearing it kills all ACIA interrupts and the receiver and drops DTR, so Hayes modems hang up.",
+  "Heavy NMI transmit buffering can starve the main program, since NMIs cannot be masked.",
+  "KERNAL RS-232 control/command/status shadow registers mimic the 6551 but several bits differ; check before porting values."
+ ],
+ "tips": [
+  "Put a 256-byte receive buffer on a page boundary and use 8-bit head/tail indexes: wrap costs nothing.",
+  "Keep two model command bytes, xmitoff and xmiton, with the same parity/echo bits; store one or the other instead of EORing bits, so settings survive.",
+  "Without a transmit buffer, poll $DE01 bit 4 then write $DE00; TDRE reads set when ready even with tx interrupts disabled. The handler then tests only bit 3.",
+  "Always receive into an interrupt-driven ring buffer; polling loses data. Send Ctrl-S (19) when nearly full and Ctrl-Q (17) to resume; a 50-100 byte margin worked at 9600 bps.",
+  "Skip the TX buffer: writing bytes directly from the main loop (after checking status bit 4) worked better than NMI-driven transmit.",
+  "Toggle TX interrupts by writing one of two command-register templates (xmiton bits 3-2=%01, xmitoff %10); clearing both bits 3-2 raises RTS to pause a CTS/RTS device.",
+  "Detect the cartridge at $DE00, $DF00 or $D700 by writing the control register and reading it back.",
+  "Bypassing KERNAL RS-232 frees its zero page: $A7-$AB, $B4-$B6, $BD, $F7-$FA are reusable for driver pointers."
+ ],
+ "chip_diff": [
+  "Halving the crystal frequency gives 115200 bps (crystal/16) but loses the 38400 rate; a 2 MHz machine keeps up most, not all, of the time.",
+  "SwiftLink has a double-speed crystal: data-sheet baud rates double, 100 to 38400 bps.",
+  "SwiftLink swaps DCD and DSR at the ACIA so the receiver works without carrier: status bit 5 is DSR, bit 6 DCD.",
+  "C128 CP/M (Z80) has no NMI, so the cartridge has a switch routing the ACIA interrupt to IRQ."
+ ],
+ "re_signals": [
+  "Stores to $DE02/$DE03 together with an NMI vector patch at $0318/$0319 mean a SwiftLink/6551 modem driver.",
+  "LDA $DE01 / AND #$18 at the start of an NMI handler is the ACIA source check; AND #$08 receive, AND #$10 transmit.",
+  "Loop on $DE01 bit 4 followed by STA $DE00 is a polled byte send; LDA $DE00 after a bit 3 test is a receive.",
+  "STA $DE01 with any value is a 6551 software reset, not data.",
+  "LDA #$03 / STA $DE02 on NMI entry and a reload of a saved command byte at exit: non-nesting ACIA handler.",
+  "Loads/stores to $DE00-$DE03 (or $DF00-$DF03, $D700-$D703) plus an NMI vector change at $0318: SwiftLink/6551 driver bypassing the KERNAL.",
+  "NMI handler that reads $DE01 and tests bit 3 before LDA $DE00 into a buffer indexed by a tail pointer: ACIA receive ring buffer.",
+  "STA $DE02 alternating between two stored values: transmit interrupt on/off toggle."
+ ],
+ "addresses": [
+  {
+   "addr": "$DE00",
+   "role": "data: read receive byte, write transmit byte"
+  },
+  {
+   "addr": "$DE01",
+   "role": "status (read), programmed reset (write)"
+  },
+  {
+   "addr": "$DE02",
+   "role": "command: parity, echo, tx control/RTS, rx IRQ, DTR"
+  },
+  {
+   "addr": "$DE03",
+   "role": "control: stop bits, word length, clock source, baud"
+  },
+  {
+   "addr": "$0318",
+   "role": "NMI vector the driver replaces"
+  },
+  {
+   "addr": "$DE00",
+   "role": "ACIA data register"
+  },
+  {
+   "addr": "$DE01",
+   "role": "status; write = programmed reset"
+  },
+  {
+   "addr": "$DE02",
+   "role": "command register"
+  },
+  {
+   "addr": "$DE03",
+   "role": "control register (baud, format)"
+  },
+  {
+   "addr": "$0318",
+   "role": "NMI vector replaced by the driver"
+  }
+ ],
+ "related_topics": [
+  "rs232-carts",
+  "nmi",
+  "rs232",
+  "iec-bus",
+  "rs232-swiftlink"
+ ],
+ "model_notes": [
+  "Stock SwiftLink crystal is 3.6864 MHz (twice the 6551's usual 1.8432 MHz); 1.8432 MHz/16 = 115200 is reached through the 16x clock mode (control baud bits 0000).",
+  "The SwiftLink uses a 3.6864 MHz crystal, twice the standard 6551 clock, which is why every baud code gives double the datasheet rate.",
+  "Some compatible cards (e.g. Turbo232) can be jumpered to $DF00 or $D700; check the base when $DE00 accesses are absent.",
+  "Step 5 exit sequence combines the command bit 0 and status-write reset facts into a shutdown step."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$DE00-$DE03"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$0318-$0319"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "swiftlink-6551-control-and-command-setup",
+   "title": "SwiftLink 6551 control and command setup",
+   "shows": "Maps the ACIA at $DE00 and writes control and command registers for 4800 baud, 8N1, receive IRQ on, then derives transmit on/off command templates.",
+   "code": "base      =    $DE00\ndata      =    base\nstatus    =    base+1\ncommand   =    base+2\ncontrol   =    base+3\nNMINV     =   $0318\nOLDVEC    =   $03fe\n    ...\n      sta   control\n      sta   command\n      sta   xmitoff\n      and   #%1111_0000\n      ora   #%0000_0101\n      sta   xmiton",
+   "addresses": [
+    "$DE00",
+    "$DE01",
+    "$DE02",
+    "$DE03",
+    "$0318",
+    "$03FE"
+   ],
+   "notes": "The NMI vector is $0318.",
+   "also": [
+    "rs232-carts"
+   ]
+  }
+ ]
+}

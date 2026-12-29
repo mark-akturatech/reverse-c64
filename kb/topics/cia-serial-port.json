@@ -1,0 +1,151 @@
+{
+ "id": "cia-serial-port",
+ "title": "CIA serial shift register and user port",
+ "group": "cia",
+ "keywords": [
+  "SDR",
+  "$DC0C",
+  "$DD0C",
+  "shift register",
+  "CNT",
+  "SP",
+  "user port",
+  "RS232",
+  "FLAG2",
+  "PA2"
+ ],
+ "summary": "CIA 8-bit synchronous shift register (SDR, MSB first) clocked by CNT; also the user-port pin map and how the KERNAL RS232 uses CIA2 NMIs.",
+ "how_it_works": [
+  "Output (CRA bit 6=1): Timer A, running continuously, is the baud generator; bits leave on SP MSB first with CNT at half the underflow rate.",
+  "Writing SDR starts transmission; interrupt after 8 bits means buffer empty; writing next byte before then keeps it continuous.",
+  "Input (CRA bit 6=0): SP sampled on rising edges of external CNT; interrupt after 8 pulses, then read the byte.",
+  "Max shift rate phi2/4 (about 250 kbit/s).",
+  "CNT and SP are open drain: several CIAs can share a bus with one master.",
+  "The OS does not use the SDR; IEC bus is bit-banged on CIA2 port A.",
+  "Both directions set ICR bit 3 (SP) after the eighth bit; it raises IRQ/NMI only if enabled, otherwise poll it.",
+  "Unlike the 6522 in the VIC-20/1540, whose shift register was buggy, the CIA SDR works; C128/1571/1581 fast serial is built on it."
+ ],
+ "gotchas": [
+  "Output data valid on falling CNT edge; SP holds the last bit when idle.",
+  "FLAG pin is negative-edge sensitive: any high-to-low sets the FLAG interrupt bit (NMI if enabled, or poll ICR).",
+  "Grounding user-port pin 3 forces a cold reset without clearing memory.",
+  "Polling LDA #$08 / BIT $DC0D / BEQ clears all ICR flags on read: run it under SEI or the IRQ handler eats the SP flag.",
+  "SRQ wired to CNT1 shares the cassette read line: tape fails while the drive is on; on a C128D in 64 mode use CIA2's CNT2/SP2."
+ ],
+ "tips": [
+  "CRA bit 5 INMODE selects CNT counting vs phi2 for Timer A; bit 7 selects 50/60 Hz TOD.",
+  "Burst wake-up: Timer A latch $0001 (fastest), $DC0E=$C1 (SP out, timer on, 50 Hz TOD), write any byte to SDR, poll ICR bit 3; then $DC0E=$81 to receive.",
+  "Burst loaders then set Timer A to $4025 as the PAL rate; the value needs changing for NTSC."
+ ],
+ "re_signals": [
+  "Write to $DC0C/$DD0C with Timer A running and CRA bit 6 set: hardware serial send.",
+  "RS232 code: $DD0D=$7F, $DD03/$DD01=$06, bit 2 of $DD00 set for Tx idle high, $02A1 cleared.",
+  "$40 (RTI) stored to $DD0C after setting SP to output, with the NMI vector aimed at $DD0C or a mirror: NMIs neutralised by an RTI in I/O.",
+  "Hooked $0330 LOAD plus CIA1 SDR writes and BIT $DC0D polling: burst-mode fastloader for 1570/71/81."
+ ],
+ "variants": [
+  "User port pins: 1 GND, 2 +5V (100 mA), 3 /RESET, 4 CNT1, 5 SP1, 6 CNT2, 7 SP2, 8 /PC2, 9 serial ATN, 10/11 9VAC, 12 GND; B /FLAG2, C-L PB0-PB7, M PA2.",
+  "PA2 is bit 2 of $DD00 (DDR $DD02); PB via $DD01 (DDR $DD03).",
+  "IEC on CIA2 port A: bit 3 ATN out, 4 CLK out, 5 DATA out (1=low), 6 CLK in, 7 DATA in.",
+  "KERNAL RS232 pins: PB0 Sin, PB1 RTS, PB2 DTR, PB3 RI, PB4 DCD, PB6 CTS, PB7 DSR; Sout is PA2, receive also on FLAG2.",
+  "1570/71/81 burst: DATA carries bits, SRQ is the fast clock, CLK is the receiver's per-byte ack; sender SDR in output mode, receiver input mode.",
+  "Burst on a C64 needs a wire from CIA SP/CNT to IEC DATA (pin 5) and SRQ (pin 1): SP1/CNT1 on user port 5/4 or SP2/CNT2 on 7/6."
+ ],
+ "timing": [
+  "KERNAL RS232 bit timing: timer A sends, timer B receives, FLAG starts receive on start-bit edge; constants from $FEC2 via $0295/$0296.",
+  "NMI routine masks ICR with enable byte $02A1: bit 0 transmit, bit 1 receive, bit 4 start-bit.",
+  "Baud table (NTSC) words: 50 $27C1, 75 $1A3E, 110 $11C5, 134.5 $0E74, 150 $0CED, 300 $0645, 600 $02F0, 1200 $0146, 1800 $00B8, 2400 $0071; formula (clock/baud)/2-100.",
+  "Clocks: PAL 985248 Hz, NTSC 1022727 Hz; table is NTSC only, PAL uses computed constants via $FF2E.",
+  "Receive bit: $DD01 bit 0 sampled into $A7, timer B adjusted by $0299/$029A and restarted one-shot, continues at $EF59.",
+  "Start-bit handler loads timer B from $0295/$0296, toggles ICR enable, reloads $A8 from $0298."
+ ],
+ "addresses": [
+  {
+   "addr": "$DC0C",
+   "role": "CIA1 SDR"
+  },
+  {
+   "addr": "$DD0C",
+   "role": "CIA2 SDR"
+  },
+  {
+   "addr": "$DC0E",
+   "role": "CRA: bit 6 SPMODE, bit 5 INMODE"
+  },
+  {
+   "addr": "$DD00",
+   "role": "PA2 Tx, IEC lines"
+  },
+  {
+   "addr": "$DD01",
+   "role": "user port PB"
+  },
+  {
+   "addr": "$DD0D",
+   "role": "ICR/NMI enable"
+  },
+  {
+   "addr": "$FEC2",
+   "role": "RS232 baud table"
+  }
+ ],
+ "related_topics": [
+  "rs232",
+  "iec-bus",
+  "cia-timers",
+  "nmi",
+  "fastloaders"
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$DC0C",
+    "$DD0C"
+   ],
+   "access": "any",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DD01",
+    "$DD03"
+   ],
+   "access": "any",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "fastloaders/c64-side-of-a-2-bit-per-clock-fast-byte-receive"
+  },
+  {
+   "ref": "fastloaders/c64-asynchronous-send-of-a-byte-over-clk-and-data"
+  },
+  {
+   "ref": "irq-loaders/c64-sends-a-byte-to-the-drive-bit-by-bit-on-clk-data"
+  },
+  {
+   "ref": "fastloaders/c64-side-of-a-2-bit-pair-byte-send-to-the-drive"
+  },
+  {
+   "ref": "fastloaders/raster-synced-byte-receive-macros-on-dd00"
+  },
+  {
+   "ref": "joystick/detect-a-superpad-style-serial-pad-adapter"
+  },
+  {
+   "ref": "fastloaders/hooking-load-and-starting-cia1-serial-burst"
+  },
+  {
+   "ref": "fastloaders/c64-receives-a-byte-as-four-2-bit-groups-raster-synced"
+  },
+  {
+   "ref": "fastloaders/receive-a-byte-as-2-bit-groups-from-the-serial-port"
+  },
+  {
+   "ref": "fastloaders/fast-serial-byte-receive-loop-reading-two-bits-per-dd00-read"
+  }
+ ]
+}

@@ -1,0 +1,29 @@
+{
+ "id": "raster",
+ "title": "Raster IRQs",
+ "summary": "Interrupts on a raster line.",
+ "steps": [
+  "a",
+  "b"
+ ],
+ "snippets": [
+  {
+   "id": "wait-line",
+   "title": "Wait for a line",
+   "shows": "busy wait",
+   "code": "wait: lda $d012\n      cmp #50\n      bne wait",
+   "addresses": [
+    "$D012"
+   ]
+  },
+  {
+   "id": "double-irq",
+   "title": "Double IRQ",
+   "shows": "stable raster",
+   "code": "irq1: inc $d012\n      cli",
+   "addresses": [
+    "$D012"
+   ]
+  }
+ ]
+}

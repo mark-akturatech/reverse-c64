@@ -1,0 +1,514 @@
+{
+ "id": "sprites",
+ "title": "Hardware sprites",
+ "group": "vic",
+ "keywords": [
+  "sprite",
+  "mob",
+  "movable object block",
+  "24x21",
+  "63 bytes",
+  "sprite pointer",
+  "$07F8",
+  "screen+$3F8",
+  "msb x",
+  "9-bit x",
+  "multicolor sprite",
+  "y expand",
+  "x expand",
+  "sprite priority",
+  "sprite collision",
+  "sprite dma",
+  "p-access",
+  "s-access",
+  "mcbase",
+  "sprite stretching",
+  "sprite crunching",
+  "fpp",
+  "sprite flip",
+  "shadow registers",
+  "sprite reuse",
+  "53248",
+  "2040"
+ ],
+ "summary": "8 VIC-II sprites, 24x21 hires or 12x21 multicolour, 63-byte shapes at pointer*64 in the VIC bank; 9-bit X, 8-bit Y, fixed priority, collisions, and per-line DMA that steals CPU cycles.",
+ "how_it_works": [
+  "Shape: 21 rows x 3 bytes = 63 bytes in a 64-byte block (byte 63 unused); bit 7 of each byte is the leftmost pixel.",
+  "Pointer n is byte screen+$3F8+n (default $07F8-$07FF); data at bank base + pointer*64. Pointers move with $D018 and the $DD00 bank.",
+  "Bit n of every shared register ($D010,$D015,$D017,$D01B-$D01F) belongs to sprite n.",
+  "Position is the top-left of the 24x21 box regardless of pixels set. X = $D000+2n plus bit n of $D010 (0-511); Y = $D001+2n (0-255).",
+  "Hires: 1 bits use $D027+n, 0 transparent. Multicolour ($D01C): pairs 00 transparent, 01 $D025, 10 own $D027+n, 11 $D026.",
+  "Colour registers use bits 0-3 only; $D025/$D026 are shared by all multicolour sprites. Hires and multicolour sprites can be mixed.",
+  "Y expand ($D017) shows each data line twice via a flip-flop; X expand ($D01D) halves the shift rate. Neither changes resolution or data.",
+  "Sprite-sprite priority fixed: 0 front, 7 back, resolved first; then the winning sprite's $D01B bit decides against foreground gfx.",
+  "$D01B=1 puts sprite behind foreground but over background; in multicolour char/bitmap graphics, pair 01 counts as background, so the sprite still covers it.",
+  "Collisions latch in $D01E (sprite-sprite) and $D01F (sprite-foreground); reading clears. Expanded sprites collide over the stretched area.",
+  "Every line VIC does a p-access (pointer) per sprite; while displayed it adds 3 s-accesses, stealing CPU cycles via BA.",
+  "Y and enable compared in cycles 55-56 of each line; on match DMA starts and display begins on the next line. Data counter MC steps by 3 per line.",
+  "MCBASE updated in cycles 15/16 (only every other line if Y-expanded); DMA stops when MCBASE reaches 63.",
+  "Sprites work over every graphics mode, including in the opened border; at most 8 per raster line."
+ ],
+ "steps": [
+  "Put 63 bytes of shape at a 64-byte-aligned address in the current VIC bank (avoid char ROM image at $1000-$1FFF / $9000-$9FFF).",
+  "Write pointer (addr & $3FFF)/64 to screen+$3F8+n, e.g. $0340 -> 13 at $07F8.",
+  "Set colour $D027+n; for multicolour set $D01C bit and $D025/$D026.",
+  "Write X low to $D000+2n, set/clear bit n of $D010 with ORA/AND, write Y to $D001+2n.",
+  "Enable with ORA into $D015; optional $D017/$D01D expand and $D01B priority."
+ ],
+ "gotchas": [
+  "Y must be one less than the first raster line wanted: Y=50 starts on line 51, the first text row; Y=$07 covers line $08.",
+  "Storing a whole byte to $D010 or $D015 clobbers the other sprites' bits; use ORA/AND masks or a shadow byte.",
+  "Stale $D010 bit puts the sprite 256 px right (X 30 shows at 286); crossing X=255 needs both the low byte and the MSB updated.",
+  "Sprite needs more than its enable bit: non-empty data at its pointer, a colour differing from what is behind it, and a visible position.",
+  "Sprite blocks 64-127 in banks 0 and 2 read the char ROM image, not RAM; only banks 1 and 3 give all 256 blocks.",
+  "Multicolour pair 10 is the sprite's own colour, unlike multicolour chars where 11 is the colour RAM colour.",
+  "Moving sprites while the raster scans them makes shapes waver or split; update in the border/vblank or from a raster IRQ.",
+  "Polling $D012==$FF while CIA IRQs run misses lines, delaying sprite updates a frame (jitter).",
+  "Reusing a sprite: its new Y must be written before the raster reaches that Y or it is skipped for the frame; write Y last to hide a late reuse.",
+  "Pointer/colour rewrite for a reused sprite takes about a line: the edge line of old or new row may show wrong data; keep edge lines tolerant.",
+  "Real-time depacked sprite frames are not double buffered unless you make them so; depack only in the score panel or vblank.",
+  "Side border open: sprites 0-2 distort at the far right and sprites 6-7 vanish at the far left (all chip types).",
+  "Clearing $D017 at the wrong half-cycle (cycle 15 phase 2) bumps MCBASE by 1: data reads off by one byte and the sprite shows twice.",
+  "asl/ror $D010 idiom needs all 8 rors: with fewer, MSBs land in the high bits (sprites 4-7). Duo Blast does only 4.",
+  "ROL/ROR $D010 loops change the register bit by bit, so run them in vblank or early in the IRQ to avoid visible wrong MSBs.",
+  "2-bit IRQ loaders need no sprites on screen: sprite DMA steals the cycles their transfer timing assumes.",
+  "Invalid modes plus a sprite with $D01B=1: foreground pixels show black over the sprite; otherwise only sprites appear.",
+  "Sprite-based border designs: the X wrap point differs PAL vs NTSC, giving an 8-px gap or overlap when run on the other system.",
+  "Shifting multicolour sprite data by one bit moves it half a pixel and re-pairs bits, changing colours; shift in 2-bit steps.",
+  "Inverting a multicolour sprite swaps 00<->11 and 01<->10, so transparent areas become solid $D026; mirroring swaps 01 and 10 unless pairs are kept.",
+  "NTSC: sprites placed on lines past 263 wrap to the top and may show twice; move them or truncate the images.",
+  "Cycles a sprite steals depend on the instruction running at its fetch, so PAL->NTSC timing fixes near sprite DMA may need 1 extra cycle, not 2.",
+  "Sprites over raster bars, FLD or FLI shift the per-line timing; keep them off those lines or use unrolled code whose delays are re-tuned as sprites move."
+ ],
+ "tips": [
+  "Keep sprite state in RAM shadow tables (x lo, x hi, y, colour, pointer, $D010/$D015/$D017/$D01D) and flush once per frame in the IRQ.",
+  "Cheap 9-bit X: store X/2 in one byte, then lda x / asl / ror $D010 / sta $D000,y per sprite; 0-510 in 2-px steps.",
+  "16-bit X tables: loop sprite 7..0 with lda xhi / cmp #1 / rol $D010 so carry builds the MSBs, sprite 0 ending in bit 0.",
+  "Signed delta X: adc delta to $D000, then fix the $D010 bit from carry/sign/overflow instead of a full 16-bit add.",
+  "Game coordinates 0-based: add 24 to X (16-bit) and 50 to Y when drawing; sprites can sit off-screen and slide in.",
+  "Several sprites can share one block; animate by stepping the pointer through consecutive blocks once per frame.",
+  "Stack two hires sprites of different colours (or XOR-built layers) to fake multicolour at full resolution.",
+  "Mirror at runtime or load time with a 256-byte table (reverse bits, or swap 2-bit pairs for multicolour), reversing byte order per row.",
+  "Flip code lacking an index register self-modifies the lda fliptable operand; sprites under I/O need sei and dec/inc $01 around access.",
+  "Packed sprites (MW4/Hessian): 7-byte slices with an occupancy bitmask, depack on demand into a frame cache; cache can live under I/O.",
+  "Blink without hardware tricks: skip drawing when a counter bit (e.g. bit 3) is set.",
+  "Write 8 pointers fast: LDX/STX/INX takes 42 cycles first-to-last; interleaving SAX (A=$FB) with STX cuts it to 34.",
+  "Font in sprite blocks in screencode order (e.g. at $2000) makes pointer = screencode + $80.",
+  "Text scroller through sprites: ROL each row's bytes right to left (byte 2,1,0), carry feeding the next sprite to the left.",
+  "KickAss: LoadPicture with a 4-colour list and getMulticolorByte(x+spr*3,y) emits 21x3 bytes per sprite; append .byte 0 as pad.",
+  "Free spots for blocks in bank 0: $02C0 (11), $0340/$0380/$03C0 (13-15, tape buffer if no tape I/O).",
+  "Expanded sprite entering from the left: start at X ~488 so it wraps through 511 to 0.",
+  "Hide the FLI bug or effect edges with X/Y-expanded sprites placed over it; sprite colours can add outlines or fake shadow.",
+  "Sprites with $D01B=1 over a same-coloured background show only on paper pixels: a cookie-cutter mask.",
+  "Sprite sync: with sprites enabled VIC takes the bus at fixed cycles; an RMW instruction (INC) timed onto the fetch ends at a known cycle, removing IRQ jitter.",
+  "Keep sprite DMA off lines a border IRQ needs by offsetting every Y at the store (SEC/SBC #n before STA $D001,Y) instead of reworking the motion tables.",
+  "Narrow bitmap pictures leave unused bitmap/video RAM bytes per row; sprite blocks can live there, hidden by background-coloured screen entries.",
+  "Design multicolour sprites with the colour that must differ per sprite in pair 10; pairs 01/11 change for all sprites at once."
+ ],
+ "variants": [
+  "Multiplexing: reuse a sprite after its previous use ended (21 lines, or the true height); sorted virtual sprites map modulo 8 to physical ones.",
+  "Priority-aware multiplex mapping (BOFH): low-priority objects take physical 7..0, effects 0..7; reversing order changes overlap.",
+  "Stretching: toggle $D017 bits each line (clear then set at cycle 16) so MCBASE stays and a line repeats; table-driven arbitrary height.",
+  "Crunching: clear $D017 at the exact glitch cycle so MC jumps by a non-3 step; skipping 63 wraps the counter for ~21 more lines.",
+  "Crunch deltas 00-0F: 00+1, 01+4, 02 none, 03+4, 04+1, 05 0, 06-1, 07 0, 08+1, 09+4, 0A+3, 0B+4, 0C+1, 0D+8, 0E+7, 0F+8.",
+  "Crunch 10-1F repeats that pattern except 1D:-8->15, 1E:-9->15, 1F:-8->17; 3B:+4 ends at 3F; 3D:-$28 and 3E:-$29 both ->15.",
+  "FPP: stretch sprites so each shows one data line, 8 side by side, rewrite all pointers per line: a 192-px-wide arbitrary layer.",
+  "FPD: stretcher plus a $D018 switch each line between a pointer set for graphics and one pointing at an empty sprite.",
+  "Interleave 16 px: switch $D018 just before a badline to swap all pointers at once (13 rows, 104 sprites, wastes 5 lines).",
+  "Interleave 20 px: rewrite pointers after line 19; a pointer change keeps the data line, so duplicate it (10 rows, 80 sprites, 1 line lost).",
+  "Sprite vectors: stretched sprites with per-line X form polygon edges, rising priority left to right, rightmost edge in background colour.",
+  "Single-sprite starfield: stars sorted by Y at least 21 ($15) lines apart, one sprite repositioned at each $D012 match.",
+  "8-sprite starfield of 1-pixel sprites wrapping by 8-bit overflow with a per-star speed table.",
+  "DYSP: stretch-based display keeps sprite DMA per line constant so border opening stays cycle exact; sprite height limited to 19 lines.",
+  "Sprite X warp: rewrite $D000/$D002.. from a table every line over a logo; suppress badlines by stepping $D011 to free cycles; LDA/LDX/LDY then STA/STX/STY saves loads.",
+  "Sprite tech-tech: only ~5 X writes fit per line, so place sprites side by side and switch $D018 per line, swapping all 8 pointers (up to 16 shifted image sets per bank).",
+  "Sprite DYCP: eight X-expanded sprites span the width incl. side borders; each sprite's Y = min of its 3 chars' Y, so adjacent char Y must differ by under 14 lines.",
+  "Sprite text scroller: move sprites 1 px per frame; after 8 px reset X and shift the text one char through the sprite data."
+ ],
+ "scene": [
+  "Rutig Banan (1989) first crunched sprites; crunch at the third line (-1) shows a sprite almost 3 times, giving ~120 lines with bank toggling.",
+  "Krestage (Crest, 1997) shrinks sprites 21->17 lines by crunching and shows 144 sprites; 112 is the max without splitting sprites.",
+  "Edge of Disgrace 4x4 plasma crunches at counter $1E (-9) to jump back 3 lines, toggling $D017 twice per 4 lines to save cycles.",
+  "Sprites over FLI: 4 is the classic limit (40+11+12=63 cycles); Halloweed 3 (2023) does 6 over FLI up to 166 lines.",
+  "Crunching plus FLI scatters graphics across banks via $DD02/$D018 with pointers changing every line.",
+  "Games: 8 hardware sprites, 16-24 multiplexed is common; Armalyte shows up to 30.",
+  "Plasma/logo demos reuse all 8 sprites twice per frame by rewriting Y ($38 then $D1) and switching $D017/$D01C/$D01D mid-frame.",
+  "Far-right border sprites: a timed STA abs,X puts its dummy read and write on sprite DMA cycles, filling the pattern pipe with chosen bytes.",
+  "SHIFLI: hires FLI plus 8 sprites in two layers of 4 (96x167 px, chars 15-26) add 2 global colours; pointers change via the FLI $D018 switch, only Y is written."
+ ],
+ "timing": [
+  "Each displayed sprite costs ~2 CPU cycles per line (3 s-accesses after a p-access); BA drops 3 cycles before the first s-access.",
+  "Sprites 0-2 fetch at the end of the previous line, 3-7 at the start of the line; exact cycles differ between VIC variants.",
+  "PAL worst case: badline (~40 stolen) plus 8 sprites (~16) leaves only a few CPU cycles on that line (source: ~7).",
+  "With 8 sprites displayed and no badlines a raster line leaves ~44 CPU cycles: enough for $D017 toggles plus 8 pointer writes if unrolled.",
+  "Stretch/FPP loops avoid badlines by stepping $D011 each line or using idle mode ($D011=8 after opening the border).",
+  "PAL 6569 sprite fetch cycles: spr3 1-2, spr4 3-4, spr5 5-6, spr6 7-8, spr7 9-10, spr0 58-59, spr1 60-61, spr2 62-63.",
+  "Badline with n sprites leaves roughly 23-(3+2n) CPU cycles: about 12 with 4 sprites, ~10 in practice."
+ ],
+ "chip_diff": [
+  "Sprite DMA cycle positions shift between 6569 (PAL) and 6567 (NTSC) because line lengths differ (63/64/65 cycles).",
+  "PAL refreshes at 50 Hz, NTSC at 60 Hz: once-per-frame sprite animation runs at those rates."
+ ],
+ "re_signals": [
+  "Stores to $07F8-$07FF or screen+$3F8 select sprite frames; incrementing them with wrap is animation.",
+  "Loops of lda / asl / ror $D010 / sta $D000,x (or cmp #1 / rol $D010) are per-frame shadow-to-VIC sprite copy.",
+  "Indexing $D000,y with y = sprite*2 (txa/asl/tay) and $D027,x with x = sprite marks the sprite draw routine.",
+  "Zeroed shadow bytes ORed from a 1,2,4..128 bit table, then stored to $D010/$D015/$D017/$D01D after the loop: actor-to-sprite mapping.",
+  "DEC/INC $D017 or table stores to $D017 every line in unrolled code with $D011 writes: stretcher, crunch or FPP.",
+  "Y-sorted index tables and raster IRQs at Y-few lines reloading $D001+2n, pointers and colours: a multiplexer.",
+  "256-byte table indexed by sprite bytes with reversed row byte order: sprite mirroring.",
+  "Reads of $D01E/$D01F tested with AND/LSR: collision checks (reading clears them).",
+  "$FF written to $3FFF (or $39FF in ECM) with sprite effects: idle-pattern control in a no-badline or open-border area.",
+  "LDA $D015 / PHA / LDA #0 / STA $D015 around serial or drive I/O, then restore: loader removing sprite DMA from its timing.",
+  "GEOS: sprite images at $8A00+$40n and pointers at $8FF8-$8FFF; its PosSprite takes screen coordinates, not raw VIC ones."
+ ],
+ "addresses": [
+  {
+   "addr": "$07F8",
+   "role": "sprite pointers 0-7 for default screen; generally screen+$3F8"
+  },
+  {
+   "addr": "$D000",
+   "role": "sprite X low bytes ($D000+2n) and Y ($D001+2n), $D000-$D00F"
+  },
+  {
+   "addr": "$D010",
+   "role": "X bit 8 for each sprite"
+  },
+  {
+   "addr": "$D015",
+   "role": "sprite enable"
+  },
+  {
+   "addr": "$D017",
+   "role": "Y expand; stretch and crunch tricks"
+  },
+  {
+   "addr": "$D018",
+   "role": "screen base, so where the pointers are"
+  },
+  {
+   "addr": "$D01B",
+   "role": "sprite behind foreground priority"
+  },
+  {
+   "addr": "$D01C",
+   "role": "multicolour select"
+  },
+  {
+   "addr": "$D01D",
+   "role": "X expand"
+  },
+  {
+   "addr": "$D01E",
+   "role": "sprite-sprite collision latch"
+  },
+  {
+   "addr": "$D01F",
+   "role": "sprite-foreground collision latch"
+  },
+  {
+   "addr": "$D025",
+   "role": "shared multicolour 0 (pair 01)"
+  },
+  {
+   "addr": "$D026",
+   "role": "shared multicolour 1 (pair 11)"
+  },
+  {
+   "addr": "$D027",
+   "role": "sprite colours $D027-$D02E"
+  },
+  {
+   "addr": "$DD00",
+   "role": "VIC bank, base for pointer*64"
+  },
+  {
+   "addr": "$3FFF",
+   "role": "last byte of VIC bank 0 ($39FF in ECM): graphics byte fetched in idle state (open upper/lower border, no-badline areas)"
+  }
+ ],
+ "related_topics": [
+  "sprite-multiplexing",
+  "dysp",
+  "open-borders",
+  "raster-timing",
+  "raster-irq",
+  "vic-banks",
+  "vic-memory-pointers",
+  "fli",
+  "linecrunch"
+ ],
+ "model_notes": [
+  "p-accesses happen every line for all 8 sprites (cycles reserved, no CPU cost); only active sprites add s-accesses and BA.",
+  "Priority quirk: a lower-numbered sprite with $D01B=1 overlapping a higher one with $D01B=0 lets foreground show through the higher sprite.",
+  "Multicolour char/bitmap graphics pair 01 does not trigger $D01F sprite-foreground collision, matching its priority behaviour.",
+  "6569 PAL: X positions around $1F8-$1FF are not displayed, so the usable X wrap differs from NTSC.",
+  "Kernal VIC init writes $4C to $D02E (table runs into the next one); only the low nybble counts, so sprite 7 colour reads as 12."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D015"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$07F8-$07FF"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D000-$D010"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "banking-01/flip-sprite-rows-through-a-table-while-i-o-is-banked-out"
+  },
+  {
+   "id": "depack-a-sprite-slice-with-a-flip-table-via-self-modified-ld",
+   "title": "Depack a sprite slice with a flip table via self-modified LDA",
+   "shows": "With no free index register, writes the source byte into the operand of an LDA fliptable instruction, then stores the flipped result at a stride of 3 to build a sprite column.",
+   "code": "dsprl_slice:    lsr temp2                       ;Check slice type (empty/data)\n                bcc dsprl_emptyslice\ndsprl_fullslice:lda (temp3),y\n                sta dsprl_fulllda1+1\ndsprl_fulllda1: lda fliptable\ndsprl_fullsta1: sta $c000,x\n                iny\n                lda (temp3),y\n                sta dsprl_fulllda2+1\ndsprl_fulllda2: lda fliptable\ndsprl_fullsta2: sta $c000+3,x\n                iny\n                lda (temp3),y\n                sta dsprl_fulllda3+1\ndsprl_fulllda3: lda fliptable\ndsprl_fullsta3: sta $c000+6,x\n                iny\n                lda (temp3),y\n                sta dsprl_fulllda4+1\ndsprl_fulllda4: lda fliptable\ndsprl_fullsta4: sta $c000+9,x\n                iny",
+   "notes": "Stores go to $C000+n*3,X; the high byte is patched at runtime. Empty slices are a plain run of STA #0.",
+   "also": [
+    "self-modifying-code"
+   ]
+  },
+  {
+   "ref": "sprite-collisions/sprite-to-sprite-collision-test-of-sprite-0"
+  },
+  {
+   "id": "copy-sprite-positions-to-vic-with-the-9th-x-bit",
+   "title": "Copy sprite positions to VIC with the 9th X bit",
+   "shows": "Loops over eight sprites with X stepping by 2, copying Y straight and doubling an 8-bit X with ASL so the bit that falls out rolls into $D010.",
+   "code": "expand   ldx #$00\nexploop  lda objpos+$01,x\n         sta $d001,x\n         lda objpos+$00,x\n         asl a\n         ror $d010\n         sta $d000,x\n         inx\n         inx\n         cpx #$10\n         bne exploop\n         rts",
+   "addresses": [
+    "$D000",
+    "$D001",
+    "$D010"
+   ],
+   "notes": "Source X is in half-pixel units, so the range is 0 to 255 doubled to 0 to 510; ROR $D010 shifts eight times, leaving sprite 0 in bit 0.",
+   "also": [
+    "sprite-multiplexing"
+   ]
+  },
+  {
+   "id": "set-all-eight-sprites-with-x-msb-via-cmp-and-rol",
+   "title": "Set all eight sprites with X MSB via CMP and ROL",
+   "shows": "Loops over eight sprites writing Y, X, colour and pointer, and builds $D010 by comparing the MSB flag to 1 (carry set if MSB) then ROL into $D010 each pass.",
+   "code": "\t\tldx #$07\n\t\tldy #$0e\n\t\t\t\nloop:\t\tlda spritey,x\n\t\tsta $d001,y\t\t//write y\n\t\tlda spritex,x\n\t\tsta $d000,y\t\t//write x\n\t\tlda spritemsb,x\n\t\tcmp #$01\t\t//no msb=carry clear  / msb=carry set\n\t\trol $d010\t\t//carry -> $d010, repeat 8 times and all bits are set\n\t\t\t\n\t\tlda spritecolor,x\n\t\tsta $d027,x\n\t\tlda spritepointer,x\n\t\tsta $07f8,x\t\t//screen at $0400\n\n\t\tdey\n\t\tdey\n\t\tdex\n\t\tbpl loop",
+   "addresses": [
+    "$D000",
+    "$D001",
+    "$D010",
+    "$D027",
+    "$07F8"
+   ],
+   "notes": "Y counts by two for the interleaved X/Y register pairs; going from sprite 7 down means the first ROL ends up as bit 7 after eight rotations.",
+   "also": [
+    "vic"
+   ]
+  },
+  {
+   "id": "building-the-sprite-x-msb-register-with-asl-and-ora",
+   "title": "Building the sprite X MSB register with ASL and ORA",
+   "shows": "Shifts each sprite's X high bit into position in the accumulator, one per sprite from highest number to lowest, then writes the combined value to the MSB register in one store.",
+   "code": "lda #0\n    ...\nora warningxh\nasl\nora foodxh\nasl\nora pallo1xh\nasl\nora pallo1xh\nasl\nora pallo1xh\nsta $d010\t; sprite pos msbs",
+   "addresses": [
+    "$D010"
+   ],
+   "notes": "The upper sprite bits are left at 0 here because the second-player sprites are unused.",
+   "also": [
+    "vic"
+   ]
+  },
+  {
+   "id": "unpack-one-sprite-slice-in-real-time",
+   "title": "Unpack one sprite slice in real time",
+   "shows": "A bit shifted out of a mask byte chooses between copying seven bytes from the packed stream or writing zeros, with the destination addresses patched into the STA operands for each sprite row.",
+   "code": "dspr_slice:     lsr temp2                       ;Check slice type (empty/data)\n                bcc dspr_emptyslice\ndspr_fullslice: lda (temp3),y\ndspr_fullsta1:  sta $c000,x\n                iny\n                lda (temp3),y\ndspr_fullsta2:  sta $c000+3,x\n                iny\n                lda (temp3),y\ndspr_fullsta3:  sta $c000+6,x\n                iny\n                lda (temp3),y\ndspr_fullsta4:  sta $c000+9,x\n                iny\n                lda (temp3),y\ndspr_fullsta5:  sta $c000+12,x\n                iny\n                lda (temp3),y\ndspr_fullsta6:  sta $c000+15,x\n                iny\n                lda (temp3),y\ndspr_fullsta7:  sta $c000+18,x\n                iny\n                rts",
+   "notes": "Stores step by 3 because a sprite row is three bytes wide; the slice is one byte column.",
+   "also": [
+    "self-modifying-code",
+    "compression-packers"
+   ]
+  },
+  {
+   "id": "sprite-text-scroller-bit-shift",
+   "title": "Sprite text scroller bit shift",
+   "shows": "Shifts each pixel row of five side-by-side sprites left with ROL chains, feeding the new character's bit from a staging buffer, using self-modified addressing for the row counter.",
+   "code": ".loop1\t\tclc\n.origin\t\trol spritechar\t\t;\"read\" left bit of new sign\n\t\trol $3902,x\t\t;move sprite-char - sprite5\n\t\trol $3901,x\n\t\trol $3900,x\n\t\trol $38c2,x\t\t;move sprite-char - sprite4\n\t\trol $38c1,x\n\t\trol $38c0,x\n\t\trol $3882,x\t\t;move sprite-char - sprite3\n\t\trol $3881,x\n\t\trol $3880,x\n\t\trol $3842,x\t\t;move sprite-char - sprite2\n\t\trol $3841,x\n\t\trol $3840,x\n\t\trol $3802,x\t\t;move sprite-char - sprite1\n\t\trol $3801,x\n\t\trol $3800,x\n\t\tiny\n\t\tinc .origin+1\t\t;increase counter and set to next \"pixel-row\" of that char\n\t\ttxa\n\t\tclc:adc #3\n\t\ttax\n\t\tcpy #8\n\t\tbne .loop1\n\t\tlda #<spritechar\t;restore original value\n\t\tsta .origin+1\n\t\trts",
+   "addresses": [
+    "$3800",
+    "$3900"
+   ],
+   "notes": "Rows are 3 bytes apart in sprite data, hence the txa/adc #3 stepping.",
+   "also": [
+    "smooth-scrolling",
+    "demo-effects"
+   ]
+  },
+  {
+   "ref": "maths/add-signed-8-bit-delta-to-16-bit-value"
+  },
+  {
+   "ref": "sprite-collisions/hardware-sprite-to-background-collision-test"
+  },
+  {
+   "ref": "sprite-collisions/hardware-sprite-to-sprite-collision-test"
+  },
+  {
+   "ref": "sprite-collisions/sprite-x-position-to-character-column"
+  },
+  {
+   "ref": "sprite-collisions/software-collision-box-setup"
+  },
+  {
+   "ref": "sprite-collisions/software-collision-box-test"
+  },
+  {
+   "ref": "sprite-multiplexing/reuse-one-sprite-via-raster-waits"
+  },
+  {
+   "ref": "sprite-collisions/sprite-bounding-box-from-position-plus-offsets"
+  },
+  {
+   "ref": "sprite-collisions/software-box-overlap-test-player-against-enemies"
+  },
+  {
+   "ref": "sprite-stretching/per-line-sprite-pointer-change-with-d017-stretch-toggle"
+  },
+  {
+   "ref": "illegal-opcodes/sax-to-set-two-sprite-pointers-at-once"
+  },
+  {
+   "id": "horizontal-sprite-flip-via-bit-reversal-table",
+   "title": "Horizontal sprite flip via bit-reversal table",
+   "shows": "Mirrors a multicolour sprite by swapping its three bytes per row and mapping each through a 256-byte table that reverses the 2-bit pixel pairs.",
+   "code": "\tmirror_sprite:\n\t{\t\t\t\t\n\t\t\tldx #$3c //bottom left byte offset\n\t!:\t\t\n\t\t\t\t\t\t\n\t\tsrc1:\tldy $e000,x\n\t\t\tlda sprmir,y\n\t\tsrc3:\tldy $e002,x\t\n\t\tdst3:\tsta $e002,x\n\t\t\tlda sprmir,y\n\t\tdst1:\tsta $e000,x\n\t\n\t\tsrc2:\tldy $e001,x\n\t\t\tlda sprmir,y\n\t\tdst2:\tsta $e001,x\n\t\t\t\n\t\t\ttxa\n\t\t\taxs #$03 //dex * 3. We save 2 cycles.\n\t\t\t\t\n\t\t\tbpl !-\n\n\t\t\trts\n    ...\nsprmir:\n.fill 256, [[i & %00000011] << 6] | [[i & %00001100] << 2] | [[i & %00110000] >> 2] | [[i & %11000000] >> 6]",
+   "notes": "Operand addresses are patched at init (self-modifying); AXS #3 steps X down by three. Hires sprites need a full bit-reverse table instead.",
+   "also": [
+    "self-modifying-code",
+    "illegal-opcodes"
+   ]
+  },
+  {
+   "ref": "sprite-multiplexing/multiplexer-irq-plotting-one-sprite-and-chaining"
+  },
+  {
+   "ref": "sprite-multiplexing/zone-split-reusing-sprites-4-8-below-the-first-row"
+  },
+  {
+   "ref": "sprite-multiplexing/writing-one-sorted-sprite-to-a-hardware-slot"
+  },
+  {
+   "ref": "line-drawing/bresenham-style-projectile-step-with-patched-step-sizes"
+  },
+  {
+   "id": "signed-add-to-sprite-x-with-msb-fix-up",
+   "title": "Signed add to sprite X with MSB fix-up",
+   "shows": "Adds a signed delta from a table to a sprite X register and uses sign, carry and overflow tests to set or clear the $D010 MSB bit.",
+   "code": "\tclc\n\tclv\n\tlda\t$D000           ;Load first operand: sprite0 x-coordinate\n\tbmi\t.pxa0           ;Test sign of first operand\n\tadc\tXDELTA,y\t;First operand is positive (in 2's complement)\n\tsta\t$D000\n\tbpl\t.cnt\n\tbvs\t.cnt\n\tlda\t#$fe\t\t;Reset MSB\n\tand\t$D010\n\tjmp\t.pxm0\n.pxa0\n\tadc\tXDELTA,y\t;First operand is negative\n\tsta\t$D000\n\tbvs\t.cnt\n\tbcc\t.cnt\n\tbmi\t.cnt\n\tlda\t#$01\t\t;Set MSB\n\tora\t$D010\n.pxm0\tsta\t$D010",
+   "addresses": [
+    "$D000",
+    "$D010"
+   ],
+   "notes": "Handles sprite 0 only; other sprites need different masks.",
+   "also": [
+    "maths"
+   ]
+  },
+  {
+   "ref": "open-borders/opening-the-bottom-border-and-side-borders"
+  },
+  {
+   "id": "single-sprite-reused-down-the-screen-as-starfield",
+   "title": "Single sprite reused down the screen as starfield",
+   "shows": "Busy-waits on $D012 for each star's Y value, then repositions one sprite and sets its colour and X high bit from tables, so one sprite draws many stars.",
+   "code": "MLOOP\n         LDX #0\nLOOPSTAR\n         LDA STARFLD1,X\n         CMP $D012\n         BNE *-3\n\n         CLC     ; ADD SPACE BETWEEN\n         ADC #2  ; CUR RAST AND SPRITE\n\n         STA $D001       ; Y\n         LDA STARFLD2,X\n         STA $D027       ; SPRITE COLOR1\n\n         INX\n         JSR MOVESTARS\n\n         LDA STARFLD1,X\n         STA $D000       ; X\n         LDA STARFLD2,X\n         STA $D010       ; X HIGH BIT\n\n         INX             ;\n         CPX #NUMSTARS*2\n         BNE LOOPSTAR",
+   "addresses": [
+    "$D012",
+    "$D001",
+    "$D000",
+    "$D010",
+    "$D027"
+   ],
+   "notes": "Polling loop, not IRQ driven; timing is loose.",
+   "also": [
+    "raster-timing",
+    "demo-effects"
+   ]
+  },
+  {
+   "id": "placing-eight-sprites-in-a-row-with-the-x-msb",
+   "title": "Placing eight sprites in a row with the X MSB",
+   "shows": "Adds a constant spacing for each sprite X coordinate and, when the 8-bit sum carries, loads X with a mask of the sprites that need the ninth bit; the mask is stored to the MSB register at the end.",
+   "code": "\tldx #$00\t\t\t// position other sprites relative to sprite 1\nscrollpos:\n\tlda #$18\t\t\t// set new X-coord for all sprites\n\tsta $d000\n\tclc\n\tadc #SPRITESPACING\n\tsta $d002\n\tclc\n\tadc #SPRITESPACING\n\tsta $d004\n\tclc\n\tadc #SPRITESPACING\n\tsta $d006\n\tclc\n\tadc #SPRITESPACING\n\tsta $d008\n\tclc\n\tadc #SPRITESPACING\n\tsta $d00a\n\tbcc !+\n\tldx #%11100000\t\t\t// take care of MSB\n\tclc\n!:\tadc #SPRITESPACING\n\tsta $d00c\n\tbcc !+\n\tldx #%11000000\n\tclc\n!:\tadc #SPRITESPACING\n\tsta $d00e\n\tbcc !+\n\tldx #%10000000\n!:\tstx $d010\t\t\t// set proper sprite MSB",
+   "addresses": [
+    "$D000",
+    "$D002",
+    "$D004",
+    "$D006",
+    "$D008",
+    "$D00A",
+    "$D00C",
+    "$D00E",
+    "$D010"
+   ],
+   "notes": "Carry out of the ADC is the cue that a sprite has crossed X 255; the masks are for sprites 5 to 8, 6 to 8 and 7 to 8.",
+   "also": [
+    "demo-effects"
+   ]
+  },
+  {
+   "ref": "demo-effects/sine-table-walk-setting-sprite-y-coordinates"
+  },
+  {
+   "id": "enable-one-sprite-and-set-its-pointer",
+   "title": "Enable one sprite and set its pointer",
+   "shows": "Turns on sprite 0, sets its colour and position, and writes the data pointer at $07F8 as block number (address divided by 64).",
+   "code": "           lda #$01\n           sta $d015    ; Turn sprite 0 on\n           sta $d027    ; Make it white\n           lda #$40\n           sta $d000    ; set x coordinate to 40\n           sta $d001    ; set y coordinate to 40\n           lda #$80\n           sta $07f8    ; set pointer: sprite data at $2000",
+   "addresses": [
+    "$D015",
+    "$D027",
+    "$D000",
+    "$D001",
+    "$07F8"
+   ],
+   "notes": "Pointer $80 selects data at $2000 in VIC bank 0 with screen at $0400.",
+   "also": [
+    "vic-memory-pointers"
+   ]
+  },
+  {
+   "ref": "open-borders/side-border-opening-by-toggling-d016-each-line"
+  },
+  {
+   "ref": "dycp/dycp-scroller-frame-per-column-y-from-a-sine-table-charset-b"
+  },
+  {
+   "ref": "open-borders/open-the-top-and-bottom-border-with-d011-then-store-3fff-eac"
+  },
+  {
+   "ref": "self-modifying-code/flip-bit-pairs-through-a-table-using-a-patched-lda-operand"
+  },
+  {
+   "ref": "kickassembler/kickassembler-macro-converting-a-picture-to-sprite-data"
+  },
+  {
+   "ref": "sprite-collisions/sprite-sprite-collision-check-then-software-distance-test-to"
+  }
+ ]
+}

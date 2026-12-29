@@ -1,0 +1,208 @@
+{
+ "id": "basic-stub",
+ "title": "BASIC SYS stub",
+ "group": "basic",
+ "keywords": [
+  "basic stub",
+  "sys 2061",
+  "basicupstart",
+  "$0801",
+  "autostart",
+  "sys line",
+  "$9e token",
+  "basic header",
+  "load and run",
+  "10 sys",
+  "sys 828",
+  "sys 49152",
+  "basicupstart2",
+  "stack autostart",
+  "autotype"
+ ],
+ "summary": "A one-line tokenised BASIC program at $0801 (e.g. 10 SYS2061) so LOAD + RUN jumps into machine code that follows it, usually at $080D.",
+ "how_it_works": [
+  "BASIC text starts at $0801; the byte at $0800 must be $00 or BASIC breaks, and files loaded at $0801 rely on it already being zero.",
+  "Each line: link to next line (lo/hi), line number (lo/hi), tokenised text, $00. Program ends with a link of $0000; only a zero high byte is tested.",
+  "SYS is token $9E, followed by the target address as PETSCII decimal digits (optionally a leading space).",
+  "Canonical bytes at $0801: $0B $08 $0A $00 $9E '2061' $00 $00 $00 = 10 SYS2061, code starts at $080D with no wasted bytes.",
+  "Link pointer = address of next line: 4-digit target gives $080B, 5-digit (e.g. SYS49152) gives $080C.",
+  "SYS loads A, X, Y, P from $030C-$030F before the JSR and stores them back after RTS, so values can be passed both ways.",
+  "LOAD \",8\" relocates the file to the start of BASIC ($2B/$2C) and relinks lines; \",8,1\" loads at the file's own load address.",
+  "The SYSed routine returns to BASIC with RTS; BRK instead goes through the $0316 vector (READY on a stock machine, a monitor if one is installed)."
+ ],
+ "steps": [
+  "Emit load address $0801 (or ORG $07FF with a load-address word, or ORG $0800 with a leading $00).",
+  "Write link word, line number word, $9E, target digits, $00, then $00 $00 end marker.",
+  "Place code immediately after (typically $080D for a 4-digit target), or SYS to a later entry such as $4000 or $C000.",
+  "Assemblers compute the digits from a label: KickAssembler BasicUpstart(label) or BasicUpstart2(label), 64tass .null $9E,^start, ACME/ca65 per-decimal-place byte expressions."
+ ],
+ "gotchas": [
+  "The SYS digits must match the real entry; a hand-written stub can go stale when code moves (e.g. SYS 2123 must equal loader at $084B).",
+  "Line number is arbitrary and often a year or vanity value (1984 = $07C0, 1995, 2016); it carries no meaning unless the stub SYSes to it.",
+  "The link word is usually rewritten by the BASIC relinker on LOAD, so a slightly wrong link value in a stub often still works; do not trust it as evidence of layout.",
+  "A routine kept in the tape buffer ($033C, SYS 828) is wiped by any tape LOAD or SAVE, so it cannot be saved from there; loaders POKE it in from DATA lines.",
+  "PET programs carry absolute links for $0401; a relocating ,8 load relinks them for $0801. Early PETs saved from $0400, so the file's first byte is a $00: lower $2B/$2C by one before loading so it lands at $0800."
+ ],
+ "tips": [
+  "A $8F (REM) after ':' plus filler/text lets LIST show a custom message line instead of the bare SYS.",
+  "Hybrid autostart: SYS stub at $0801 plus file loaded from $02E0 lets both LOAD\"*\",8 + RUN and LOAD\"*\",8,1 start; a check of the CHROUT vector at $0327 detects the autostart path and drops one return address.",
+  "A stub part at $0801 can be a bootstrap: SEI, INC $01, copy a ~$100-byte depacker into the stack page $0100 and run it.",
+  "Entry after the stub can be a JMP table (SYS base, base+3, ...: start, return vectors) so entry points stay fixed as code grows and parts can re-enter.",
+  "To autorun in VICE, put 'RUN',$0D in the keyboard buffer $0277 and 4 in $C6; wait after reset or the BASIC start pointer is zeroed during load.",
+  "Autotype: print commands (e.g. LOAD\"name\",8) on screen, move the cursor up, put $0D (plus \"rU\",$0D for RUN) in $0277+ and the count in $C6; BASIC executes them on READY.",
+  "Start RUN from machine code: point $7A/$7B one byte before a $8A (RUN) token and JMP ($0308); CHRGET pre-increments, so aim one byte early.",
+  "After a KERNAL LOAD of a BASIC program from machine code, store the returned end address (X/Y) into $2D/$2E so variables start after it.",
+  "After SYS, A=X=Y=0 when $030C-$030E hold zero (the usual case), and $AE/$AF still holds load end+1; tiny intros reuse both to skip initialisation.",
+  "Rule of thumb: a small file meant for \",8,1\" is machine code at its own address; a large file loaded with \",8\" is BASIC or has a SYS stub."
+ ],
+ "variants": [
+  "Self-addressing stub: SYS PEEK(57)+256*PEEK(58) uses the current line number ($39/$3A) as the entry address, so no digits are computed.",
+  "Obfuscated stub: SYS(ASC(\"A\")-32)*64+ASC(\")\")-32 encodes the entry in two characters (max 4096), with the rest hidden in a REM line and out-of-order line numbers.",
+  "Some sources start at $0800 or another address with no stub at all and expect SYS or a loader to start them.",
+  "A binary can embed a longer tokenised BASIC program at $0800 (e.g. 1000 SYS16384 to start code at $4000).",
+  "Line number 0 is also used for minimal stubs (link, $0000, $9E, digits, $00, $00 $00).",
+  "Stack autostart with no stub: a file loaded with ,8,1 over $0100-$01FF filled with $02 turns every stack return into $0202, so LOAD's final RTS runs code at $0203.",
+  "Small ML helpers often sit in the tape buffer ($033C, SYS 828) or at $C000 (SYS 49152), called from a BASIC program rather than a $0801 stub."
+ ],
+ "re_signals": [
+  "File load address $0801 and bytes $xx $08 $xx $xx $9E then ASCII digits: decode the digits to get the real entry point.",
+  "A SYS argument with PEEK(57)/PEEK(58) or ASC() is a disguised entry; the target is the line number or decoded characters.",
+  "Code starting at $080D right after $00 $00 $00 means a standard 4-digit SYS stub; $080E for a 5-digit one.",
+  "In KickAssembler output, use BasicUpstart(label) only if the bytes match exactly (line 10, no space after SYS); otherwise emit .byte data to stay byte-identical.",
+  "Packed file: one-line SYS stub, then a short decruncher (often a sequence cruncher over RLE). '239 SYS2061' then SEI, INC $D030, INC $01 is a known cruncher header.",
+  "A file loading at $0100 whose body is repeated $02 with code at $0203 is a stack-smash autostart hijacking the return from LOAD ($FFD5).",
+  "JMP ($0308) after setting $7A/$7B to point at a $8A token means the loader is starting RUN on a just-loaded BASIC program."
+ ],
+ "addresses": [
+  {
+   "addr": "$0800",
+   "role": "must hold $00 before BASIC text"
+  },
+  {
+   "addr": "$0801",
+   "role": "start of BASIC text and of the stub"
+  },
+  {
+   "addr": "$080D",
+   "role": "usual code entry after a 4-digit SYS stub"
+  },
+  {
+   "addr": "$030C",
+   "role": "SYS register save area A/X/Y/P ($030C-$030F)"
+  },
+  {
+   "addr": "$0039",
+   "role": "current BASIC line number ($39/$3A), used by self-addressing stubs"
+  },
+  {
+   "addr": "$0327",
+   "role": "CHROUT vector high byte, checked by hybrid autostart"
+  },
+  {
+   "addr": "$0277",
+   "role": "keyboard buffer, used to inject RUN"
+  },
+  {
+   "addr": "$00C6",
+   "role": "keyboard buffer length"
+  },
+  {
+   "addr": "$033C",
+   "role": "tape buffer, common SYS 828 home for small routines"
+  },
+  {
+   "addr": "$C000",
+   "role": "conventional SYS 49152 entry for ML helpers"
+  },
+  {
+   "addr": "$002B",
+   "role": "start-of-BASIC pointer used by relocating ,8 loads"
+  },
+  {
+   "addr": "$002D",
+   "role": "start of variables; set to LOAD end address after loading BASIC from ML"
+  },
+  {
+   "addr": "$007A",
+   "role": "CHRGET text pointer ($7A/$7B); aimed at a RUN token to start BASIC"
+  },
+  {
+   "addr": "$0308",
+   "role": "IGONE vector; JMP ($0308) fetches (CHRGET) and executes the token after $7A/$7B"
+  },
+  {
+   "addr": "$0100",
+   "role": "stack page; filled with $02 by stack autostart files ($0100-$01FF)"
+  },
+  {
+   "addr": "$00AE",
+   "role": "load end address+1 ($AE/$AF) left by LOAD"
+  }
+ ],
+ "related_topics": [
+  "kickassembler",
+  "decrunching",
+  "relocation",
+  "kernal-api",
+  "input-handling",
+  "basic-internals"
+ ],
+ "model_notes": [
+  "Link pointer values derived from line length: 4-digit SYS line ends at $080A, so next link is $080B; 5-digit gives $080C.",
+  "BASIC LOAD relinks line pointers, which is why stubs with an off-by-one link still run.",
+  "Code after a 5-digit stub (SYS49152 style) would begin at $080E, but such stubs usually jump far away.",
+  "A=X=Y=0 after SYS follows from SYS loading them from $030C-$030E, which are zero unless a program changed them.",
+  "On a stock C64 BRK vectors via $0316 to the BASIC warm start; it only reaches a monitor when a cartridge or loaded monitor has hooked it."
+ ],
+ "triggers": [
+  {
+   "kind": "record",
+   "type": "basic_program",
+   "strength": "strong"
+  },
+  {
+   "kind": "record",
+   "type": "sys_entry",
+   "strength": "strong"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "basic-sys-stub-with-line-number-2017",
+   "title": "BASIC SYS stub with line number 2017",
+   "shows": "Writes the next-line link, a line number, the SYS token and ASCII address in parentheses, then three zero bytes.",
+   "code": "\t.word $0801\n\t* = $0801\n\t\nbasic:\t.(\n\t.word end_of_basic\n\t.word 2017\n\t.byte $9e,$20\n\t.asc \"(2064)\"\nend_of_basic:\n\t.byte 0,0,0\n\t.)",
+   "addresses": [
+    "$0801"
+   ],
+   "notes": "Load address word precedes the program."
+  },
+  {
+   "id": "sys-stub-that-computes-its-target-from-basic-arithmetic",
+   "title": "SYS stub that computes its target from BASIC arithmetic",
+   "shows": "The SYS argument is an expression using the current line number tokens, so the target is derived rather than typed.",
+   "code": "basic:\t.(\n\t.word end_of_basic\n\t.word main\n\t.byte $9e,$20,$c2\n\t.asc \"(57)\",$aa,\"256\",$ac,$c2,\"(58)\"\nend_of_basic:\n\t.byte 0,0,0\n\t.)",
+   "addresses": [
+    "$0801"
+   ],
+   "also": [
+    "basic-internals"
+   ]
+  },
+  {
+   "id": "sys-stub-using-asc-to-hide-the-address",
+   "title": "SYS stub using ASC() to hide the address",
+   "shows": "Builds the jump address from ASC of two encoded characters and then a REM line with text.",
+   "code": "basic:\t.(\n\t.word L1\n\t.word main\n\t.byte $9e\n\t.asc \"(\",$c6,\"(\",$22\n\t.byte ((main>>6)&$3f)+$20\n\t.asc $22,\")\",$ab,\"32)\",$ac,\"64\",$aa,$c6,\"(\",$22\n\t.byte ((main)&$3f)+$20\n\t.asc $22,\")\",$ab,\"32\"\n\t.asc 0\nL1:\t.word end_of_basic\n\t.word L1\n\t.byte $8f,$20\n\t.asc \"ANOTHER VISITOR STAY A WHILE...\",0\nend_of_basic:\n\t.word 0,0\n\t.)",
+   "addresses": [
+    "$0801"
+   ],
+   "also": [
+    "basic-internals"
+   ]
+  },
+  {
+   "ref": "decrunching/self-relocating-decruncher-start"
+  }
+ ]
+}

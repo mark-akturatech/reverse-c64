@@ -1,0 +1,303 @@
+{
+ "id": "screen-modes",
+ "title": "VIC-II screen modes",
+ "group": "vic",
+ "keywords": [
+  "graphics modes",
+  "text mode",
+  "multicolor text",
+  "multicolour character mode",
+  "extended background colour",
+  "ecm",
+  "bitmap mode",
+  "hires bitmap",
+  "multicolor bitmap",
+  "bmm",
+  "mcm",
+  "invalid mode",
+  "idle state",
+  "koala",
+  "junk modes",
+  "interlace",
+  "$D011",
+  "$D016",
+  "53265",
+  "53270",
+  "mixed hires multicolor",
+  "split screen"
+ ],
+ "summary": "Three bits, ECM and BMM in $D011 and MCM in $D016, pick one of five valid graphics modes or three invalid ones that show black; modes can be changed per raster band.",
+ "how_it_works": [
+  "Mode bits ECM/BMM/MCM: 000 standard text, 001 multicolor text, 010 hires bitmap, 011 multicolor bitmap, 100 ECM text; 101, 110 and 111 are invalid and show black.",
+  "Standard text: screen byte = char code, colour RAM nybble = foreground of 1 pixels, 0 pixels use $D021. g-address = CB13-11, char code, RC2-0.",
+  "Multicolor text: per cell, colour RAM bit 3 set gives 4x8 two-bit pixels: 00=$D021, 01=$D022, 10=$D023, 11=colour RAM bits 0-2. Bit 3 clear keeps the cell hires in colours 0-7.",
+  "ECM text: char code bits 6-7 pick the background of 0 pixels ($D021/$D022/$D023/$D024 for $00-$3F/$40-$7F/$80-$BF/$C0-$FF); only 64 glyphs; foreground from colour RAM.",
+  "ECM forces g-address bits 9-10 to 0, so glyphs come only from the first $200 bytes of the charset.",
+  "Hires bitmap: 320x200, 8000 bytes; 8 consecutive bytes form one 8x8 cell. Screen byte high nybble = 1 pixels, low nybble = 0 pixels; colour RAM unused. g-address = CB13, VC9-0, RC2-0.",
+  "Multicolor bitmap: 160x200: 00=$D021, 01=screen high nybble, 10=screen low nybble, 11=colour RAM (full nybble). So 4 colours per 4x8 cell, $D021 shared.",
+  "Multicolor pixel pair 01 (text and bitmap) counts as background for sprite priority ($D01B) and sprite-background collision ($D01F).",
+  "Text and bitmap modes both fetch 40 matrix bytes plus colour nybbles on every bad line (every 8th line in the window), stealing about 40 CPU cycles via BA.",
+  "Idle state (outside the display window or with no bad line): no c-accesses, c-data reads as 0, g-access from $3FFF in the VIC bank ($39FF with ECM). That byte repeats across the line in the current mode.",
+  "All modes share one fixed fetch pattern (c-access then g-access per cell); mode bits change only g-address composition and data use, so hires text has one shared background.",
+  "Bitmap byte bit 7 is the leftmost pixel (bit pair 7-6 in multicolor)."
+ ],
+ "steps": [
+  "Pick the VIC bank in $DD00 and the screen/charset or bitmap pointers in $D018 (bitmap: CB13 picks $0000 or $2000 of the bank).",
+  "Set shared colours: $D021, plus $D022/$D023 for multicolor text or $D022-$D024 for ECM.",
+  "Fill screen RAM and colour RAM ($D800); in multicolor text, colour RAM 8-15 marks multicolor cells.",
+  "Write $D011 and $D016 (values below), often with DEN off ($0B or $2B) while drawing, then DEN on."
+ ],
+ "variants": [
+  "Common $D011/$D016 pairs: hires text $1B/$08, multicolor text $1B/$18, hires bitmap $3B/$08, multicolor bitmap $3B/$18, ECM text $5B/$08.",
+  "Mixed screens: a raster IRQ rewrites $D011, $D016, $D018 (and often $D021) per band, e.g. bitmap logo over a text scroller, typically from per-stage tables.",
+  "Junk modes: 8x8 char (40x25, 256-step pattern charset), 8x8 checkerboard bitmap (mixed colours from hi/lo nybble), 4x4 char (80x50, 16 glyph combos per nybble pair), 8x4/4x8 bitmap.",
+  "4x4 char mode: each char holds two 4x4 blocks per row half; a nybble pair codes left/right blocks. Plot via bit mask %1000 shifted right for odd x, twice more for odd y.",
+  "Multicolor chars as a 128x128 pseudo bitmap: 16x16 block of incrementing char codes over a 2K charset ($D018=$18, MCM on).",
+  "Drazlace: two multicolor bitmaps alternated each frame with a 1-pixel $D016 shift ($D8/$D9) and a $DD00 bank flip, faking double X resolution.",
+  "SuperHires: 12x25 char screen plus two layers of 4 multiplexed sprites = 96x200 in 4 colours; one all-sprite layer = 192x200 in 3 colours; bitmap variants exist.",
+  "FLI family (per-line colour via forced bad lines): AFLI, IFLI, UFLI, UIFLI (interlaced), MUFLI/MUIFLI (sprite colour splits), NUFLI (converter-made timing code, full 320x200), SHFLI, SHIFLI, XFLI.",
+  "Hires bitmap view over a multicolor bitmap panel: one 8K bitmap, two screen RAMs ($D018 $91/$81 in bank $4000), MCM and $D018 flipped by two raster IRQs per frame."
+ ],
+ "gotchas": [
+  "Multicolor text is per cell: colour RAM 0-7 leaves the cell hires, so the 11-pair colour is limited to colours 0-7 (value AND 7).",
+  "Invalid modes output black, but the sequencer still generates data: sprite-background collisions in $D01F still fire, so the hidden image can be read back (fg/bg only).",
+  "In invalid modes sprites stay visible; with $D01B behind-foreground priority, foreground pixels show as black over the sprite.",
+  "ECM bitmap (invalid) shows the bitmap as 4 sections each repeated 4 times, because g-address bits 9-10 are forced to 0.",
+  "ECM and MCM must not be combined: the result is an invalid black mode, not a 4-background multicolor mode.",
+  "ECM custom charsets must keep all needed glyphs in slots 0-63; codes 64+ reuse those shapes with another background.",
+  "Turning ECM on under the KERNAL text screen changes little visibly: plain codes $00-$3F keep $D021, reverse codes ($80-$BF, incl. the cursor) take $D023 and shifted/graphics codes $40-$7F take $D022 as background.",
+  "Idle-state colours: standard/multicolor text and ECM show 0 pixels in $D021 and 1 pixels black; multicolor bitmap shows 00 as $D021 and 01/10/11 black. Clear $3FFF/$39FF to get clean bands.",
+  "Opening the side border inside the top/bottom border: with only the vertical border flop set, only background colour shows; with both opened the idle byte graphics show.",
+  "Multicolor art from PC tools can break the 3-plus-background colours per 4x8 cell limit; nothing in the tools enforces it.",
+  "$D016 bit 5 (RES) must be 0: on the early 6566 it stops the VIC; 6567/6569 ignore it.",
+  "Multicolor pixel data: mirroring a byte swaps pairs 01 and 10 (colours 2/3), a 1-bit shift splits pairs (shift by 2), and EOR #$FF swaps 00<->11 and 01<->10.",
+  "Adjacent hires pixels of different colours blend on composite/PAL output into extra apparent colours and textures; art may rely on it."
+ ],
+ "tips": [
+  "Changing $D021-$D024 recolours every pixel using that register at once, with no screen RAM rewrite: used for ECM flashing windows and hiding or revealing text.",
+  "ECM flashing (note-editor style): $D011=$5B, then step $D022-$D024 every frame or two from colour tables in the IRQ.",
+  "Use an invalid mode (set ECM on top of a bitmap or MCM, e.g. $7B, or $5B with $D016=$18) to blank bands: hiding FLI/linecrunch garbage, or fading a picture in line by line.",
+  "DEN off ($D011 bit 4 = 0) blanks to the border colour and stops bad lines, giving the CPU the full bus except sprite DMA; common in init, decrunching and tape loaders.",
+  "Junk-mode animation: make the 256-step char animation loop so incrementing screen bytes wrap $FF to $00 cleanly; a static colour RAM pattern can add a second layer cheaply.",
+  "8x4 or 4x8 junk bitmap: fill the bitmap with an alternating multicolor pattern (e.g. $5A) to double resolution on one axis.",
+  "Interlace: flip the scroll half a pixel per frame or alternate two video RAMs; pair colours within 2 luma steps. Luma order: 0, 6/9, 2/B, 4/8, C/E, 5/A, 3/F, 7/D, 1.",
+  "Mixed cells: one multicolor charset can hold double-wide tiles plus hires glyphs (colour RAM 0-7) for status bars, scores or text boxes.",
+  "ECM code bits 6-7 double as per-cell state: OR $40/$80/$C0 into a screen byte to mark and colour it, then read screen RAM back for collisions.",
+  "Effect flashes: flick a hires bitmap view in and out of multicolor for a frame or so from the raster handler (e.g. an explosion or bomb effect)."
+ ],
+ "re_signals": [
+  "ORA #$20 / AND #$DF on $D011 = bitmap on/off; ORA #$40 / AND #$BF = ECM on/off; ORA #$10 / AND #$EF on $D016 = multicolor on/off.",
+  "$D016 written as $D8 or $C8 equals $18 or $08: bits 6-7 are unused (they read back as 1).",
+  "$D011 values $60 or $7x (ECM+BMM) are deliberate blanking, not a mode the program displays.",
+  "Koala picture layout: bitmap +$0000, screen +$1F40, colour +$2328, background +$2710; loaded at $6000 this is $7F40/$8328/$8710, at $2000 it is $3F40/$4328.",
+  "Koala viewer: copies the screen block to $0400 and colour to $D800 in 4 page loops, then $D011=$3B, $D016=$18, $D018=$18.",
+  "Raster IRQ that writes $D011/$D016/$D018 from small tables indexed by a stage counter = split screen with mixed modes.",
+  "Writes to $D022-$D024 inside an IRQ while $D011=$5B = ECM colour flashing.",
+  "Per-frame toggling of $D016 low bit and $DD00 after a $D011 bit 7 frame sync = interlace picture (drazlace).",
+  "SuperCPU code may set or clear BMM with a 16-bit TSB/TRB $D010 and mask #$2000, which hits $D011 bit 5.",
+  "$D018 toggled between two values differing only in the screen nybble (e.g. $81/$91) with $D016 bit 4 in an IRQ: bitmap split with a separately coloured panel.",
+  "ORA #$40/#$80/#$C0 or AND #$3F on screen RAM bytes while $D011=$5B: ECM cell state flags; INC $D024 per frame then flashes all %11 cells."
+ ],
+ "addresses": [
+  {
+   "addr": "$D011",
+   "role": "ECM bit 6, BMM bit 5, DEN bit 4"
+  },
+  {
+   "addr": "$D016",
+   "role": "MCM bit 4"
+  },
+  {
+   "addr": "$D018",
+   "role": "screen matrix and charset or bitmap base within the bank"
+  },
+  {
+   "addr": "$D021",
+   "role": "background 0: text 0 pixels, multicolor 00, ECM codes $00-$3F"
+  },
+  {
+   "addr": "$D022",
+   "role": "multicolor text 01; ECM codes $40-$7F"
+  },
+  {
+   "addr": "$D023",
+   "role": "multicolor text 10; ECM codes $80-$BF"
+  },
+  {
+   "addr": "$D024",
+   "role": "ECM codes $C0-$FF only"
+  },
+  {
+   "addr": "$D800",
+   "role": "colour RAM: text foreground, multicolor-cell flag (bit 3), multicolor bitmap 11 colour"
+  },
+  {
+   "addr": "$0400",
+   "role": "default screen matrix; bitmap colours in bitmap modes"
+  },
+  {
+   "addr": "$3FFF",
+   "role": "idle-state graphics byte ($39FF with ECM), relative to the VIC bank"
+  },
+  {
+   "addr": "$D01B",
+   "role": "sprite priority; multicolor 01 counts as background"
+  },
+  {
+   "addr": "$D01F",
+   "role": "sprite-background collision, also live in invalid modes"
+  },
+  {
+   "addr": "$DD00",
+   "role": "VIC bank select"
+  },
+  {
+   "addr": "$ECB9",
+   "role": "KERNAL VIC init table"
+  }
+ ],
+ "related_topics": [
+  "bitmap-graphics",
+  "charsets",
+  "colour-ram",
+  "vic-banks",
+  "raster-irq",
+  "sprite-collisions",
+  "fli",
+  "demo-effects",
+  "open-borders",
+  "vsp-dma-delay",
+  "4x4-mode",
+  "chip-revisions"
+ ],
+ "timing": [
+  "Bad lines steal about 40 cycles in all text and bitmap modes; DEN off removes them."
+ ],
+ "model_notes": [
+  "Standard bitmap in idle state shows all black: c-data is 0, so both nybble colours are 0.",
+  "KERNAL init sets $D021=6 (blue), $D020=14, $D022-$D024 = 1, 2, 3 and $D018=$14 (screen $0400, ROM charset $1000).",
+  "Mid-line mode changes show a glitch where the switch lands; splits need a stable raster (general VIC-II knowledge, not from the notes)."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D011"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D016"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D018"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "vic_layout_fact",
+   "where": {
+    "mcm": true
+   },
+   "strength": "strong"
+  },
+  {
+   "kind": "record",
+   "type": "vic_layout_fact",
+   "where": {
+    "ecm": true
+   },
+   "strength": "strong"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "fill-screen-and-colour-ram-with-a-char-and-colour-using-zero",
+   "title": "Fill screen and colour RAM with a char and colour using zero-page pointers",
+   "shows": "Writes one character through a screen pointer and one colour through a colour pointer in 256-byte pages, bumping both high bytes, with the last page cut short to 232 bytes so it stops at the 1000-byte end.",
+   "code": "fillscreen\t\t\t\t\t\t\n\t\t\t\t\t\nstx temp4\t\t\t; what colour to use\nsty temp5\t\t\t; what char to fill screen with\t\t\n\t\t\t\t\t\t\t\t\t\t\nldx #0\t\t\t\t; clear how many times to change high byte pointer\nldy #0\t\t\t\t; clear how many bytes we have written\n\t\t\t\t\t\n_conloop\t\t\t\nlda temp5\t\t\t; do char\nsta (temp0),y\t\t\t; poke char value to screen memory\n\t\t\t\t\t\nlda temp4\t\t\t; do colour\nsta (temp2),y\t\t\t; poke colour value to colour memory\niny\t\t\t\t; increase byte counter\n\t\t\t\t\t\ncpx #3\t\t\t        ; are we on the last block of byte to write\nbeq _less\t\t\t; yes then only 231 bytes are needed to be written\n\t\t\t\t\t\ncpy #0\t\t\t\t; if zero then y counter has rap around from 255 \n                                ; so we have done 256 bytes\nbne _conloop\t\t\t; no\njmp _contine\n\t\t\t\t\t\n_less\t\t\t\t\ncpy #232\t\t\t; have we done 231 bytes\nbne _conloop\t\t        ; no\nrts\t\n\t\t\t\t\t\n_contine\t\t\t\ninx\t\t\t        ; yes so increase highe byte counter\ninc temp1 \t\t\t; increase high byte of memeory address\t\t\ninc temp3 \t\t\t; increase high byte of memeory address\t\t\t\t\ncpx #4\t\t\t\t; if x = 4 then we have done 4 blocks of bytes \n                                ; 3*(0 to 255=256) and 1 (0 to 231=232)\nbne _conloop\t\t\t; no\nrts\t\t\t\t; yes then we are done",
+   "addresses": [
+    "$0400",
+    "$D800"
+   ],
+   "notes": "Pointers are passed in zero page; the fill count is 3 full pages plus 232 bytes, which is 1000 cells.",
+   "also": [
+    "colour-ram",
+    "text-output"
+   ]
+  },
+  {
+   "ref": "smooth-scrolling/copy-visible-screen-to-hidden-screen-offset-by-one-char-for-"
+  },
+  {
+   "ref": "smooth-scrolling/double-buffer-swap-between-two-text-screens"
+  },
+  {
+   "ref": "self-modifying-code/rectangular-block-copy-to-screen-or-colour-ram"
+  },
+  {
+   "ref": "vic-banks/per-frame-vic-bank-and-fine-x-flip-for-interlaced-bitmaps"
+  },
+  {
+   "ref": "raster-bars/two-way-raster-split-changing-vic-modes-per-region"
+  },
+  {
+   "ref": "bitmap-graphics/copy-colour-data-and-enable-multicolour-bitmap-mode"
+  },
+  {
+   "ref": "raster-irq/chained-raster-irqs-switching-bitmap-and-text-mode"
+  },
+  {
+   "id": "extended-colour-mode-on-and-per-frame-background-colour-anim",
+   "title": "Extended colour mode on and per-frame background colour animation",
+   "shows": "Sets $D011 to $5B for extended background colour mode, installs a $0314 IRQ and on each interrupt writes the three extra background registers $D022-$D024 from colour tables indexed by X.",
+   "code": "           sei\n           lda #$00\n           sta flashpt\n           sta $d020\n           sta $d021\n           lda #<irq\n           ldx #>irq\n           sta $314\n           stx $315\n           lda #$7f\n           sta $dc0d\n           lda #$5b\n           sta $d011 ;Swich on EBC mode\n           lda #$01\n           sta $d01a\n           cli\n           rts\nirq        inc $d019\n           jsr flash\n           jmp $ea31\n    ...\nflash      inc flashpt\n           lda colour1,x\n           sta $d022\n           lda colour2,x\n           sta $d023\n           lda colour3,x\n           sta $d024\n           inx",
+   "addresses": [
+    "$0314",
+    "$0315",
+    "$DC0D",
+    "$D011",
+    "$D019",
+    "$D01A",
+    "$D022",
+    "$D023",
+    "$D024",
+    "$EA31"
+   ],
+   "notes": "X is not preserved between interrupts in this listing, so the table index is unreliable; use a zero page or memory counter.",
+   "also": [
+    "irq-handling",
+    "raster-irq"
+   ]
+  },
+  {
+   "id": "interlace-flip-loop-on-frame-sync",
+   "title": "Interlace flip loop on frame sync",
+   "shows": "Waits for the start of a frame by polling $D011 bit 7, then toggles a self-modified value each frame and writes it to $D016 and the VIC bank bits in $DD00.",
+   "code": "\tlda d021    ;RTFM to learn about VIC registers.\n\tsta $d021\n\tlda #$3b\n\tsta $d011\n\tlda #$78\n\tsta $d018\nloop\n\tbit $d011\n\tbpl *-3\n\tbit $d011\n\tbmi *-3\n\n\tlda #0\n\teor #1\n\tsta *-3\n\tora #$d8\n\tsta $d016\n\teor #$d9\n\tasl\n\tsta $dd00\n\tjmp loop",
+   "addresses": [
+    "$D011",
+    "$D016",
+    "$D018",
+    "$D021",
+    "$DD00"
+   ],
+   "notes": "The LDA #0 operand is rewritten by the sta *-3.",
+   "also": [
+    "vic-banks",
+    "raster-timing",
+    "demo-effects"
+   ]
+  }
+ ]
+}

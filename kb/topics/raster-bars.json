@@ -1,0 +1,330 @@
+{
+ "id": "raster-bars",
+ "title": "Raster bars",
+ "group": "vic",
+ "keywords": [
+  "rasterbars",
+  "colour bars",
+  "copper bars",
+  "border bars",
+  "$D020 per line",
+  "colour table",
+  "rastertime",
+  "overlapping bars",
+  "flasher",
+  "colour split",
+  "luminance ramp",
+  "sprite sync",
+  "vertical colour stripes",
+  "fld bars"
+ ],
+ "summary": "Horizontal colour bands made by rewriting $D020/$D021 (or $D022/$D023) once per raster line from a colour table, in a loop cycle-timed to the line length.",
+ "how_it_works": [
+  "Sync to a raster line (poll $D012 or raster IRQ), then each line: LDA table,X / STA $D020 (and $D021) / INX / delay to fill the line.",
+  "Loop body must total exactly 63 cycles per line on PAL, 65 on NTSC; any drift slants or tears the colour edge.",
+  "In the top/bottom border (or with screen blanked, $D011=$00) there are no badlines, so only $D020 changes and plain delays suffice; no stable raster needed.",
+  "With the screen on, every 8th line is a badline (~40 cycles stolen); the loop needs a shorter path on that line, typically a Y counter of 8 that branches to a short body.",
+  "Animation: scroll or rewrite the colour table each frame (rotate a byte, copy down one entry) or use separate index and line-count registers to roll colours."
+ ],
+ "steps": [
+  "SEI, kill CIA IRQs ($7F to $DC0D), set raster line in $D012 (bit 8 in $D011), enable raster IRQ in $D01A, set $0314/$0315.",
+  "In the IRQ ack $D019, pre-delay (LDX #n / DEX / BNE) so the first write lands at the line edge, ideally in the border.",
+  "Run the per-line loop: load colour from table,X, store to $D020/$D021, INX, pad to 63 cycles, compare with end count, branch.",
+  "Restore default colours after the last bar; exit via JMP $EA31/$EA81 or RTI.",
+  "Once per frame outside the bar loop, update the colour table for movement."
+ ],
+ "gotchas": [
+  "Indexed loads crossing a page add 1 cycle (LDA abs,X 4 becomes 5); keep colour tables page-aligned (!align 255, or own page like $1100).",
+  "Taken branches that cross a page cost an extra cycle too; code layout matters in cycle-counted loops.",
+  "Sprites displayed on a line steal cycles and wreck cycle-counted bars; avoid sprites over the bar area or compensate.",
+  "Busy-wait CPY $D012 bars (no IRQ) consume the whole frame and are not stable: edges jitter by several cycles.",
+  "Stable screen-on bars sync on the line just before a badline: wait for raster $x2 or $xA so the loop starts as badline $x3/$xB arrives (default YSCROLL 3), keeping the 8-line pattern lined up.",
+  "PAL/NTSC: the same loop needs patching for 65-cycle lines (e.g. change a NOP byte to $D1 so NOP NOP becomes CMP ($EA),Y, 4 to 5 cycles; LDA #0 to LDA $00,X, 2 to 4; STA abs to STA abs,Y, 4 to 5).",
+  "Simple 'wait for $D012 to change, then store' bars hold for only about 7 of 8 lines: the badline shifts the store, so edges jump each character row.",
+  "A PAL bar loop running past line $FF to about $127 covers lines NTSC lacks; NTSC ports shorten the loop (offsetting table indices) and gain cycles for music.",
+  "Mistimed per-line $D011 writes in badline-pushing bars make the picture below flicker or jitter, with graphics fetched on the first line after the bars."
+ ],
+ "tips": [
+  "Wait for $D012 to change (LDY $D012 / CPY $D012 / BEQ *-3) to sync roughly to a line start before simple splits.",
+  "Do colour changes while the beam is in the side border so the edge is straight; LDX #9 / DEX / BNE *-1 after a stable IRQ is a typical placement delay.",
+  "JSR to an RTS costs 12 cycles in 3 bytes: chains of JSR/RTS are compact line padding.",
+  "The same loop drives $D022/$D023 for multicolour-char bars by changing the target registers; most of the line is spare cycles.",
+  "Unrolled per-line code with the delay baked into each line makes adding splits easy (and is how 'shower'-style streams write $D018/$D011/$DD00 per line).",
+  "Order the 16 colours by luminance to build smooth shaded bars (e.g. 0,6,9,2,11,4,8,14,12,5,10,3,15,7,13,1 style ramps)."
+ ],
+ "variants": [
+  "Border-only bars: $D011=$00 blanks the screen so the whole area is border and badline-free.",
+  "Idle-mode bars: write $00 to $D011 at the bottom (lines $F8-$FA) so DEN is clear on line $30, then $1B on lines $31-$F6; the display opens but no badlines occur, so the screen shows only the $3FFF ghostbyte plus sprites, leaving full lines free for colour writes.",
+  "Overlapping bars: base table, overlay table and backup; each update restore base from backup, merge overlay where colour != 0 (black = transparent), rotate overlay one byte.",
+  "Flasher: copy the colour table down one entry per frame and refill the tail from a pattern table via self-modified LDA operands (INC operand); per-line delay from a timing table.",
+  "Colour washing: rotate a ~41-byte colour table each frame and copy it into colour RAM ($D800 row) for a moving gradient across text.",
+  "DYSP/side-border bars: LDA d021_tab,X / DEC $D016 / STA $D021 / STY $D016 / LDA d011_tab,X / STA $D011 opens side borders while colouring each line.",
+  "FLI-style copper plasma: cycle $D011 through $38-$3F per line (bitmap mode, badline every line) while alternating $D018, giving per-line colour from freshly fetched screen-RAM data.",
+  "5-cycle-wide split: LDX #$FF, LDY #col, LDA #0, then STY $D021 / STA $CF22,X: the second store hits $D021 exactly 5 cycles later.",
+  "Inline split from a polling loop: CMP $D012 / BNE then STA $D021 for a single midscreen colour change without IRQs.",
+  "Sprite-sync bars: sprite 0 enabled over the bar area stalls the CPU at a fixed cycle each line; then 12 alternating STA/STX $D020 per line give ~32-px colour cells.",
+  "FLD under the bars: suppress badlines on the main screen with FLD, then write $D020/$D021 every line with a plain 63-cycle loop."
+ ],
+ "timing": [
+  "PAL 63 cycles per line, NTSC 65 (old NTSC 64); badlines leave about 20-23 CPU cycles.",
+  "Throttle bar movement with a frame counter (e.g. update every 3rd frame) rather than per-line work."
+ ],
+ "re_signals": [
+  "Tight loop of LDA tab,X / STA $D020 / STA $D021 / INX / CPX #n with NOPs, BIT zp or JSR-to-RTS padding: raster bars.",
+  "LDY #8 (or #7) inner counter around a colour loop: badline compensation every 8 lines.",
+  "Page-aligned 1-byte-per-line colour tables, often $C8 or ~$8C entries, next to an IRQ handler.",
+  "INC/DEC $D020 around a routine call, reset at frame end: rastertime profiling, not an effect.",
+  "LOOP: INC $D020 / JMP LOOP: the classic first 'raster' demo, unsynchronised stripes.",
+  "Commented 'NTSC: change this byte' or two alternate timing paths: PAL/NTSC-patched bar code.",
+  "Long runs of STA $D020 / STX $D020 alternating within one line, with sprite 0 on and no delay padding: sprite-synchronised per-cycle colour bars."
+ ],
+ "addresses": [
+  {
+   "addr": "$D020",
+   "role": "border colour: the main bar target, especially in the border"
+  },
+  {
+   "addr": "$D021",
+   "role": "background colour: bars across the screen area"
+  },
+  {
+   "addr": "$D022",
+   "role": "extra background colour 1: multicolour-char bars"
+  },
+  {
+   "addr": "$D023",
+   "role": "extra background colour 2: multicolour-char bars"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster line: polled or IRQ compare to sync the loop"
+  },
+  {
+   "addr": "$D011",
+   "role": "$00 blanks screen for badline-free bars; YSCROLL controls badline positions"
+  },
+  {
+   "addr": "$D016",
+   "role": "toggled per line in side-border bar variants"
+  },
+  {
+   "addr": "$D018",
+   "role": "rewritten per line in FLI-style plasma bars"
+  },
+  {
+   "addr": "$D019",
+   "role": "IRQ acknowledge"
+  },
+  {
+   "addr": "$D01A",
+   "role": "raster IRQ enable"
+  },
+  {
+   "addr": "$D800",
+   "role": "colour RAM target for colour-washing variants"
+  },
+  {
+   "addr": "$3FFF",
+   "role": "ghostbyte shown in idle-mode bar variant"
+  }
+ ],
+ "related_topics": [
+  "raster-irq",
+  "stable-raster",
+  "raster-timing",
+  "pal-ntsc",
+  "open-borders",
+  "dysp",
+  "fli",
+  "fld",
+  "self-modifying-code",
+  "colour-ram",
+  "demo-effects"
+ ],
+ "model_notes": [
+  "In Graham's small bar IRQ each line gets its own colour (INX per line); the LDY #8 counter only re-paths timing every 8 lines for badlines, not 8-line colour groups.",
+  "JMP $EA34 skips the KERNAL UDTIM call at $EA31 and resumes at cursor blink/keyboard scan.",
+  "STA abs,X always takes 5 cycles whether or not the page is crossed; that fixed length, not a dummy write, sets the 5-cycle split width.",
+  "Example luminance ramp in tips is the commonly used ordering; exact cheatsheet order varies slightly between VIC revisions."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D020-$D021"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D012"
+   ],
+   "access": "read",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "loop",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "two-way-raster-split-changing-vic-modes-per-region",
+   "title": "Two-way raster split changing VIC modes per region",
+   "shows": "A state byte selects which of two raster handlers runs; each reprograms $D012, $D016, $D018 and the sprite colours or priority for its screen region, then flips the state for the next interrupt.",
+   "code": "IRQ1     LDA RASNUM\n         CMP #$02\n         BEQ RASTER2\n         LDA #$00\n         STA $D012\n         LDA #$1B\n         STA $D011\n         LDA #$08\n         STA $D016 ;SCREEN MULTICOL OFF\n         LDA #$FF\n         STA $D015 ;ALL SPRITES AND MCOL\n         LDA #$00\n         STA $D01C ;OFF\n         LDA #$FF  ;ALL SPRITES BLACK\n         STA $D01B ;AND BEHIND THE\n                   ;SCREEN.\n\n\n;OUR LOOP FOR THE SPRITE COLOURS, ALL\n;PAINTED IN BLACK.\n\n         LDX #$00\nCOLOOP   LDA #$00\n         STA $D028,X\n         INX\n         CPX #$07\n         BNE COLOOP\n\n         LDA #$12  ;SCORE CHARSET\n         STA $D018\n         LDA #$02\n         STA RASNUM\n         JMP $EA81\n    ...\nRASTER2  LDA #$C4\nWAIT4    STA $D012\n\n;STRAIGHTEN THE BOTTOM RASTER USING\n;GENERAL TIMING\n\n         LDX #$0A\nTIME1    DEX\n         BNE TIME1\n\n;NOW FOR THE MAIN BITS FOR THE SECOND\n;RASTER\n\n         LDA #$1B  ;SCREEN ON\n         STA $D011\n         LDA #$18  ;SCREEN MULTICOLOR\n         STA $D016 ;IS ON\n\n         LDX #$00  ;ALL SPRITES ARE\nCOLSPR   LDA COLOURS+$00,X\n         STA $D028,X\n         INX\n         CPX #$07\n         BNE COLSPR\n         LDA #$FF  ;SPRITE MULTICOL ON\n         STA $D01C\n         LDA #$00  ;ALL SPRITES IN FRONT\n         STA $D01B ;OF THE GRAPHICS\n         LDA #$18  ;GAME GRAPHICS ON\n         STA $D018\n         LDA #$01  ;SWITCH RASNUM VALUE\n         STA RASNUM;FOR SPLITS\n\n         LDA #$01  ;ADD 1 TO SYNC\n\n         STA SYNC\n         JSR MOVEBAD ;MOVE ENEMIES\n         JSR MOVEJOY ;JOYSTICK\n         JSR $1003 ;PLAY MUSIC\n         JMP $EA31",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$D015",
+    "$D016",
+    "$D018",
+    "$D01B",
+    "$D01C",
+    "$D028",
+    "$EA81",
+    "$EA31"
+   ],
+   "notes": "The delay loop (LDX #$0A / DEX) is only rough timing, not a stable raster.",
+   "also": [
+    "raster-irq",
+    "screen-modes"
+   ]
+  },
+  {
+   "id": "scrolling-colour-table-with-overlay-of-non-black-entries",
+   "title": "Scrolling colour table with overlay of non-black entries",
+   "shows": "Rotates a colour table by one byte with wraparound, then copies its non-zero entries over a static base bar table so the moving bar overlaps the fixed one.",
+   "code": "movesilver\n   lda ras2end-1          ;Grab last byte of the silver bar raster table\n   sta rtemp1             ;put to a temp byte.\n   ldx #ras2end-ras2start \nloop2   \n   lda ras2start,x        ;Shift the raster forward to the next\n   sta ras2start+1,x      ;byte\n   dex\n   bpl loop2\n   lda rtemp1\n   sta ras2start\n   rts\n    ...\ncopysilver\n   ldx #ras2end-ras2start \nloop4   \n   lda ras2start,x\n   cmp #0\n   beq next \n   sta ras1start,x\nnext\n   dex\n   bpl loop4\n   rts",
+   "notes": "Colour 0 acts as transparent when merging tables; the merged table is what the raster IRQ reads per line.",
+   "also": [
+    "demo-effects"
+   ]
+  },
+  {
+   "id": "cycle-exact-raster-bars-with-badline-timing",
+   "title": "Cycle-exact raster bars with badline timing",
+   "shows": "Syncs to a badline, then runs a loop whose lines are cycle counted so each raster line gets new colours at a fixed cycle; the badline path is balanced with different code.",
+   "code": "\tsei\t\t\nloop\tlda #$42\t\t;must start on a badline. ($x2 or $xA)\n-\tcmp $d012\n\tbne -\n\tcmp ($00),y\n\tldx #$00\n\tldy #$01\n\tnop\t\t\t;NTSC : change this byte to $d1, becomes cmp ($ea),y\nbr1\tnop\n\tcmp ($00,x)\nbr2\tlda #$00\t\t;NTSC : change this to lda $00,x\n\tcmp ($00,x)\n\t\t\n\tinx\n\tlda col1,x\n\tsta val1+1\n\tlda col2,x\n\tsta val2+1\n\tdex\n\n\tlda col1,x\n\tsta $d021\n\tsta $d020\n\tlda col2,x\n\tsta $d022\n\tinx\n\tdey\n\tbne br1\nval1\tlda #$00\t\t;badline code. Y=0\n\tsta $d021\t\t;NTSC : change this to sta$d021,y\t\n\tsta $d020\t\t;NTSC : change this to sta$d020,y\nval2\tlda #$00\t\t\n\tsta $d022,y\n\tnop\n\tnop\n\tldy #$07\n\tinx\n\tcpx #$22\t\t;this value should be $x2 or $xA\n\tbne br2\n\tjmp loop",
+   "addresses": [
+    "$D012",
+    "$D020",
+    "$D021",
+    "$D022"
+   ],
+   "notes": "The listed NTSC variants change the cycle count of specific instructions; the colour tables must be page aligned to avoid an extra cycle on indexed reads.",
+   "also": [
+    "stable-raster",
+    "raster-timing",
+    "pal-ntsc"
+   ]
+  },
+  {
+   "id": "per-line-border-and-background-colour-loop-driven-by-a-timin",
+   "title": "Per-line border and background colour loop driven by a timing table",
+   "shows": "After waiting for a raster line, a table of colours and a table of delay counts are walked, writing both colour registers and burning cycles with a DEY loop; the colour table is then shifted by one entry for animation.",
+   "code": "\tldx #$3a     \t//set raster\n!loop:\tcpx $d012       \n\tbne !loop-    \t\n\tldx #$08        \n!loop:\tdex             \n\tbpl !loop-   \n\tnop           \t// waste some cycles.\n\tnop\n\tnop  \t\t\n\tldx #$00        \ncolrout: lda colours,x\t//load in our custom colours\n\tsta $d020       \n\tsta $d021       \n\tldy timing,x\t//and corresponding timing.\n!loop:\tdey             \n\tbpl !loop-   \n\tinx             \n  \tcpx #$c0      \t//how many do we have? - 192\n  \tbne colrout     //keep going otherwise..\t\t\n  \tlda #$00        //clear \n  \tsta $d020       \n   \tsta $d021     \t\t  \n  \tldx #$00        \n!loop:   lda colours+$01,x     //store our colours\n  \tsta colours,x     \n   \tinx             \n   \tcpx #$c0        \n   \tbne !loop-   \t\t  ",
+   "addresses": [
+    "$D012",
+    "$D020",
+    "$D021"
+   ],
+   "notes": "The timing table supplies the per-line delay; the 192-entry count is hard coded.",
+   "also": [
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "compact-irq-driven-raster-bars-from-a-colour-table",
+   "title": "Compact IRQ-driven raster bars from a colour table",
+   "shows": "A raster IRQ writes a colour from a table to the border and background every line in groups of eight, with short delay loops for alignment, and exits through the KERNAL IRQ tail.",
+   "code": "\tsei\n\tlda #<irq\n\tsta $0314\n\tlda #>irq\n\tsta $0315\n\tlda #$01\n\tsta $d01a\n\tcli\n\trts\n\nirq:\n\tlda #$ff\n\tsta $d019\n\n\tldx #$05\nd\tdex\n\tbne d\n\n\tldx #$00\nc\tldy #$08\na\tlda colors,x\n\tsta $d020\n\tsta $d021\n\tinx\n\tdey\n\tbeq c\n\n\ttxa\n\tldx #$07\nb\tdex\n\tbne b\n\ttax\n\n\tcpx #$8c\n\tbcc a\n\n\tjmp $ea34",
+   "addresses": [
+    "$0314",
+    "$0315",
+    "$D01A",
+    "$D019",
+    "$D020",
+    "$D021",
+    "$EA34"
+   ],
+   "notes": "Not stabilised, so the colour changes jitter; the table repeats in blocks of 14 colours.",
+   "also": [
+    "raster-irq",
+    "irq-handling"
+   ]
+  },
+  {
+   "id": "polling-raster-bar-with-the-screen-off",
+   "title": "Polling raster bar with the screen off",
+   "shows": "Loads a colour, busy-waits for the current raster line to match a counter in Y using CPY $D012 and BNE back, and writes the colour to the border; X and Y advance through colour table and lines.",
+   "code": "main     ldy #$7a         ;load $7a into Y. this is the line where our rasterbar will start.\n         ldx #$00         ;load $00 into X\nloop     lda colors,x     ;load value at label 'colors' plus x into a. if we don't add x, only the first \n                          ;value from our color-table will be read.\n\n         cpy $d012        ;ComPare current value in Y with the current rasterposition.\n         bne *-3          ;is the value of Y not equal to current rasterposition? then jump back 3 bytes (to cpy).\n\n         sta $d020        ;if it IS equal, store the current value of A (a color of our rasterbar)\n                          ;into the bordercolour\n\n         cpx #51          ;compare X to #51 (decimal). have we had all lines of our bar yet?\n         beq main         ;Branch if EQual. if yes, jump to main.\n\n         inx              ;increase X. so now we're gonna read the next color out of the table.\n         iny              ;increase Y. go to the next rasterline.\n\n         jmp loop         ;jump to loop.",
+   "addresses": [
+    "$D012",
+    "$D020"
+   ],
+   "notes": "The CPU does nothing else, and the screen must be blanked so badlines do not disturb the timing.",
+   "also": [
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "cycle-counted-raster-bar-routine-with-line-grouping",
+   "title": "Cycle-counted raster bar routine with line grouping",
+   "shows": "Uses cycle-annotated instructions and JSR to an RTS as a 12 cycle delay so each raster line sets colours at the same cycle, with a counter distinguishing normal and badline-length lines.",
+   "code": "raster  \n         ldx #$00\n--\n         ldy #$07       ;2\n\u00a0\n         lda tab,x      ;4\n         sta $d020      ;4\n         sta $d021      ;4\n         inx            ;2\n         cpx #$c8       ;2\n         beq +          ;2\n         nop            ;2 _20\n-\n         lda tab,x      ;4\n         sta $d020      ;4\n         sta $d021      ;4\n         jsr +          ;12\n         jsr +          ;12\n         jsr +          ;12 _48\n         nop            ;2\n         inx            ;2\n         cpx #$c8       ;2\n         beq +          ;2\n         dey            ;2\n         beq --         ;2 / 3 _61 (+2)\n         bne -          ;3     _63\n+\n         rts",
+   "addresses": [
+    "$D020",
+    "$D021"
+   ],
+   "notes": "The cycle comments give the budget per line; the table must be page aligned.",
+   "also": [
+    "raster-timing"
+   ]
+  },
+  {
+   "ref": "sprite-stretching/per-scanline-loop-stretching-sprites-while-opening-the-side-"
+  },
+  {
+   "ref": "tech-tech/tech-tech-line-loop-writing-scroll-and-charset-per-raster-li"
+  },
+  {
+   "ref": "raster-irq/two-alternating-raster-irqs-one-chained-to-rom-and-one-exiti"
+  },
+  {
+   "id": "two-chained-raster-irqs-drawing-colour-bars",
+   "title": "Two chained raster IRQs drawing colour bars",
+   "shows": "Each handler acknowledges the interrupt with a read-modify-write of $D019, calls a routine that waits for the next raster line and writes a colour to both $D020 and $D021, then reprograms $D012 and the IRQ vector for the other handler and exits through the ROM tail.",
+   "code": "sei\nlda #127\nlda #18\nlda #1\nlda #100\nlda #<main\nlda #>main\ncli\n    ...\nmain\nldx #1\njsr rast\nldx #0\njsr rast\nlda #126\nsta 53266\nlda #<rain\nsta 788\nlda #>rain\nsta 789\njmp $ea81\n    ...\nrast\nlda 53266\nrast2\ncmp 53266\nbeq rast2\nstx 53280\nstx 53281\nrts",
+   "addresses": [
+    "$DC0D",
+    "$D011",
+    "$D01A",
+    "$D012",
+    "$0314",
+    "$0315",
+    "$D019",
+    "$EA81",
+    "$D020",
+    "$D021"
+   ],
+   "notes": "ROL on $D019 acknowledges by rewriting the value just read. The second handler (not shown in full) mirrors the first.",
+   "also": [
+    "raster-irq"
+   ]
+  },
+  {
+   "id": "overlapping-raster-bars-rotate-a-colour-table-and-merge-it-o",
+   "title": "Overlapping raster bars: rotate a colour table and merge it over a static one",
+   "shows": "Rotates the moving bar's colour table by one entry, then copies its non-zero entries over the base table so the moving bar passes in front of the static one.",
+   "code": "movesilver\n   lda ras2end-1          ;Grab last byte of the silver bar raster table\n   sta rtemp1             ;put to a temp byte.\n   ldx #ras2end-ras2start\nloop2\n   lda ras2start,x        ;Shift the raster forward to the next\n   sta ras2start+1,x      ;byte\n   dex\n   bpl loop2\n   lda rtemp1\n   sta ras2start\n   rts\n    ...\ncopysilver\n   ldx #ras2end-ras2start\nloop4\n   lda ras2start,x\n   cmp #0\n   beq next\n   sta ras1start,x\nnext\n   dex\n   bpl loop4\n   rts",
+   "notes": "Colour 0 (black) is treated as transparent in the overlay. A raster IRQ outside this snippet reads the table into $D020/$D021.",
+   "also": [
+    "demo-effects"
+   ]
+  }
+ ]
+}

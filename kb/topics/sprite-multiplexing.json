@@ -1,0 +1,441 @@
+{
+ "id": "sprite-multiplexing",
+ "title": "Sprite multiplexing",
+ "group": "vic",
+ "keywords": [
+  "multiplexer",
+  "virtual sprites",
+  "sprite reuse",
+  "y sort",
+  "ocean sort",
+  "insertion sort",
+  "radix sort",
+  "bucket sort",
+  "zone split",
+  "sortorder",
+  "chained raster irq",
+  "more than 8 sprites",
+  "9th sprite rejection",
+  "sprite plexer"
+ ],
+ "summary": "Show more than 8 sprites by rewriting a hardware sprite's registers once its previous use has been drawn; still at most 8 sprites on any raster line.",
+ "how_it_works": [
+  "VIC draws a sprite only on lines where it was armed by Y; after its 21 lines (42 if Y-expanded) end, the same sprite can be given a new, lower Y.",
+  "Not possible horizontally: the 24-pixel shift register empties per line, so the limit stays 8 sprites per raster line.",
+  "General scheme: keep virtual sprites in tables, sort them by Y, map sorted sprites onto the 8 physical ones, write registers from raster IRQs top to bottom.",
+  "Round-robin mapping: sorted sprite i goes to physical i mod 8 (AND #7); reverse the order to change priority (sprite 0 is drawn in front).",
+  "A physical sprite is free again when its previous user is at least 21 lines above (true height can be used for short sprites such as 3-4 line bullets).",
+  "Zone split (big bosses, e.g. Turrican fist 5x4 sprites): one IRQ per sprite row adds 21 to Y of the reused sprites and rewrites pointers and colours; X set once.",
+  "Each enabled sprite steals VIC DMA cycles on the lines it covers, so IRQ timing must allow for it."
+ ],
+ "steps": [
+  "Main code updates the unsorted tables (sprx, spry, sprc, sprf); unused sprites get Y=$FF so they sort last.",
+  "Sort an index array (sortorder) by Y, then copy X/Y/colour/frame (and a precomputed $D010 byte) into sorted tables, optionally double-buffered.",
+  "Optionally reject off-screen sprites and any 9th sprite on a line.",
+  "Top-of-frame IRQ: write the first up-to-8 sprites directly, set $D015 from a count mask table ($00,$01,$03..$FF), build $D010.",
+  "Chain per-sprite raster IRQs: for each further sprite, set $D012 just after its physical sprite's previous user ends (Y+21 plus a margin), write Y, X, pointer, colour.",
+  "After the last sprite, park all Y at $FF (or disable via $D015) so sprites moving down do not show early next frame; re-arm the top IRQ (first Y minus ~8)."
+ ],
+ "gotchas": [
+  "A reused sprite's new Y must be written before the raster reaches it, else it is not shown that frame. Writing Y while the old copy is still drawing does not cut it.",
+  "Pointer and colour writes take at least a line: too early corrupts the old copy's last line, too late shows old data on the new copy's first line.",
+  "Design sprite edge lines to tolerate split timing: blank first lines, or use only multicolour (not the per-sprite colour) on the first line.",
+  "Flicker/slowdown when the next IRQ line is already at or before the current $D012, or when the score-panel IRQ gets missed.",
+  "Keep sprites out of the invisible area and a couple of lines above a panel split (e.g. no Y 198-199 if the panel IRQ is at 200).",
+  "9th-sprite rejection with 21 lines is wrong for Y-expanded (42-line) sprites.",
+  "Insertion sort cannot handle a changing sprite count directly: use Y=$FF terminators; display code stops at the first $FF.",
+  "Y values $FE/$FF become unusable in bucket sorts that use them as empty/collision markers.",
+  "Sprite data and sorted tables changed while displayed cause glitches: double-buffer them (24-sprite plexer needs 48 slots); each code layer needs its own copy.",
+  "IRQ handlers must CLD (decimal flag is not cleared on interrupt) and save/restore A/X/Y identically on every exit path.",
+  "Self-modified sort routines (RTS poked at the last needed block) are not re-entrant.",
+  "Busy-waiting on $D012 inside one IRQ works for demos but leaves no time for main code.",
+  "Naive plexing over FLI would need 8 pointer x 8 matrices + 8 Y = 72 stores per line; impossible, hence pointers baked per matrix.",
+  "Per-matrix pointers: sprite line n uses matrix (n-1) mod 8, cycle repeats every lcm(21,8) = 168 lines, so each sprite's data is spread over 8 pointer targets.",
+  "A $D018 write in the display window takes effect for pointers only on the next line (pointers fetch in the side border): 167 usable lines, first bitmap line empty."
+ ],
+ "tips": [
+  "Write Y first in an IRQ (critical); X, pointer and colour are only cosmetic if late.",
+  "'Just after the old sprite' placement with Y written last: a late write drops the sprite instead of glitching; reported as the best-working placement.",
+  "'Just before the new sprite' placement needs worst-case write time of lead: ~2 lines for one sprite, 10-12 lines for eight.",
+  "Lateness check at IRQ end: STA $D012 / SEC / SBC #3 / CMP $D012 / BCC irqbody, skipping save, restore and ack. A 2-line margin still flickered rarely.",
+  "Reject test: reject candidate if spry[next] - sortspry[accepted-8] < 21; the first 8 are always accepted.",
+  "Precompute $D010 per sprite in the sort stage and STA it, instead of ORA/AND read-modify-write per sprite.",
+  "Fast IRQ: separate unrolled code per physical sprite; write the pointer only to the active screen by self-modifying the STA high byte.",
+  "Enter unrolled top-of-frame setup via a jump table indexed by sprite count so unused sprites cost nothing.",
+  "Self-modified opcode switch: byte set to $4C (JMP exit) when <=8 sprites, $2C (BIT abs, falls through into the chain) when more.",
+  "Sort index array in zero page for fast indexed access; init sortorder to 0..N-1 once.",
+  "Sort and move in the exit IRQ (after the last sprite) or hand off via a flag at a bottom-border IRQ, so tables never change while displayed.",
+  "Rewriting 8 pointers within one line (<44 cycles) needs SAX/STA pairs with preloaded registers and a stable raster.",
+  "Turning $D015 off in the border gains raster time; re-enable before the first sprite line.",
+  "Each reuse can also change colour or multicolour registers ($D026) to vary copies of one sprite."
+ ],
+ "variants": [
+  "Bubble sort with index array: O(N^2), index swapped with Y, no clean place to reject.",
+  "Selection sort (find next lowest Y, mark it 255 in a temp copy): O(N^2) but clean rejection point and unrollable compare loop.",
+  "Ocean continuous insertion sort (Green Beret, Midnight Resistance, Dragon Breed, SWIV): order kept between frames; ~1 compare per sprite when nearly sorted, slow on big reshuffles or reversed order.",
+  "One approach sorts bottom to top with running compare in A; another saves its resume index by self-modifying an LDX operand (sortreload+1).",
+  "Y/8 bucket sort: O(N) but not exact; used in some games, later abandoned.",
+  "Two-pass radix sort (Y&15 then Y/16): exact, O(N), memory hungry; used in at least one demo. One version: 32 actors in 1970 cycles, ~2 KB code, 60 ZP bytes.",
+  "Hash/bucket sort with Y-sorted collision lists: steady timing; 128 buckets best for 32 sprites, 64 if memory tight.",
+  "Ocean-bucket hybrid: insertion sort counting swaps, abort to bucket sort if swaps exceed i/2+10 at position i.",
+  "Flagged bucket sort (Christopher Jam): one bucket per Y, bitflag table, lowest-set-bit table; output pushed on the stack page ($0160-$017F).",
+  "Priority mapping: LOW tries physical 8..1, MEDIUM 5,4,6,3,7,2,8,1, HIGH 1..8; picks the first free sprite.",
+  "Fixed IRQ chain of 24 handlers whose immediate operands (Y, X, MSB, pointer, colour, next raster, end flag) are patched each frame.",
+  "Minimal plexer: one IRQ at top, busy-wait $D012 to fixed lines (e.g. 78, 100, 122, 144) and rewrite Y and pointer of sprite 0.",
+  "Sprite crunching manipulates VIC sprite counters to change sprite height or layout (related, not plain multiplexing).",
+  "Frame-alternating plexer: show two sprite sets on alternate frames (25/30 Hz); fuses for small fast objects with little difference, flickers otherwise.",
+  "Static zone reuse: sprites 0-3 draw a top logo, then are reprogrammed below it for score and play objects; unused ones disabled via $D015.",
+  "FLI sprites (SHIFLI): pointers at the end of each of the 8 FLI matrices, so the per-line $D018 write also switches pointers; only Y is rewritten, +21 every 21 lines.",
+  "Sprite scroller split into vertical bands: a sine path bounds how many letters fall in each band, so each band gets a fixed set of reused sprites."
+ ],
+ "timing": [
+  "Sprite height 21 lines; schedulers use Y+21 (+$15) or Y+$17 for the next reuse, plus a minimum of ~3 lines ahead of the current raster.",
+  "Set a reused sprite's Y about 2 lines ahead of the current raster.",
+  "Flagged bucket sort worst case for 32 sprites ~38.5 raster lines (a radix sort is ~12% faster); one radix sort takes 1970 cycles (~31 PAL lines), 61.6 cycles/actor.",
+  "A multiplexer frame IRQ typically sits in the lower border (e.g. line $FB) to sort and re-arm.",
+  "SHIFLI Y writes: one LDX #y per 21-line block, then STX $D00n squeezed into ~3 spare cycles/line, with the next $D011 preloaded in Y; 17 lines used, 4 padded with NOPs.",
+  "Sprite carpet (back-to-back grid): Y update per sprite row costs 34+ cycles; a 21-line crunch loop cuts it to ~12 but needs exact timing and fails on badlines."
+ ],
+ "re_signals": [
+  "STA $D001 (bytes $8D $01 $D0) or $D001,X in IRQ code: search these to find a multiplexer.",
+  "An indexed table load whose value is not stored to VIC but used as X/Y index into other sprite tables is the sort order array.",
+  "LDA Y / ADC #$15 or #$17 / SBC $D012 / BCC plot-now, else CMP #3 and STA $D012: per-sprite reschedule in a chained plexer.",
+  "Table $00,$01,$03,$07,$0F,$1F,$3F,$7F,$FF written to $D015: sprite count to enable mask.",
+  "STA $D001,$D003..$D00F with #$FF after the last split: parking sprites for next frame.",
+  "Writes to $FFFE/$FFFF per sprite with $01=$35: RAM-only IRQ chain stepping through per-sprite handlers.",
+  "ORA #bit / AND #~bit on $D010 per sprite, or ASL of X into carry: per-sprite MSB update; doubled X means only even X positions.",
+  "Pointer written to both $xxF8+n of two screens: double-buffered screens (Ocean style).",
+  "LDY sortorder+1,X / LDA spry,Y / LDY sortorder,X / CMP spry,Y: Ocean insertion sort.",
+  "Opcode bytes $4C/$2C or $60 poked into code: self-modified exit switch or sort length.",
+  "Bank with 8 matrices $4000-$5FFF and one sprite's pointer set to a different value in each matrix (e.g. sprite 0 = $80..$87 at $43F8,$47F8..$5FF8, data $6000-$61FF): FLI with per-matrix sprite pointers."
+ ],
+ "scene": [
+  "Commercial games usually show 16-24 sprites; Armalyte reaches about 30.",
+  "112 sprites is the reported maximum without sprite crunching; a 1997 demo showed 144 with crunching (1997).",
+  "Common pattern in games: three layers (logic, frame update, raster IRQs for splits/plexer/music), each with its own sprite data set."
+ ],
+ "addresses": [
+  {
+   "addr": "$D001",
+   "role": "sprite Y registers ($D001-$D00F odd): the critical per-reuse write"
+  },
+  {
+   "addr": "$D000",
+   "role": "sprite X registers"
+  },
+  {
+   "addr": "$D010",
+   "role": "shared X MSB byte; precomputed or ORA/AND per sprite"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster compare for chained per-sprite IRQs and lateness checks"
+  },
+  {
+   "addr": "$D015",
+   "role": "sprite enable mask by count; often cleared in border"
+  },
+  {
+   "addr": "$D027",
+   "role": "per-sprite colour, rewritten per reuse"
+  },
+  {
+   "addr": "$07F8",
+   "role": "sprite pointers (screen+$3F8), rewritten per reuse"
+  },
+  {
+   "addr": "$D019",
+   "role": "raster IRQ acknowledge"
+  },
+  {
+   "addr": "$FFFE",
+   "role": "IRQ vector repointed per handler when ROMs are off"
+  },
+  {
+   "addr": "$D017",
+   "role": "Y-expand doubles the reuse distance to 42 lines"
+  }
+ ],
+ "related_topics": [
+  "raster-irq",
+  "sprites",
+  "stable-raster",
+  "self-modifying-code",
+  "optimisation",
+  "game-loop",
+  "irq-handling",
+  "vic-banks"
+ ],
+ "model_notes": [
+  "Y-expanded sprites occupy 42 lines, so reuse and rejection distances must double when $D017 bits are set.",
+  "Each sprite active on a line costs the CPU about 2 cycles of DMA plus BA setup (more for the first of a group), shrinking IRQ budgets on sprite-heavy lines.",
+  "In the ADC #$17 / SBC $D012 reschedule idiom carry is not set up explicitly; the off-by-one is absorbed into the margin, so do not 'fix' it when reversing."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D000-$D00F"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D012"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "table_cand",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "sorting/radix-sort-of-actors-by-y-with-linked-lists-in-code"
+  },
+  {
+   "ref": "sorting/flagged-bucket-sort-insert-and-drain"
+  },
+  {
+   "id": "multiplexer-entry-jmp-bit-patched-switch-and-jump-table-disp",
+   "title": "Multiplexer entry: JMP/BIT patched switch and jump-table dispatch",
+   "shows": "Chooses how many sprites to set up with a table-driven indirect JMP when 8 or fewer are active; for more it patches a JMP opcode into BIT so the first-8 setup falls through into the IRQ chain.",
+   "code": "\tLDA #$4C\t;JMP $0000\n\tSTA .SWITCH\n\n\tLDA .ACTIVATETAB,X\n\tSTA $D015\n\n\tLDA .JUMPLO,X\n\tSTA JUMPLO\n\tLDA .JUMPHI,X\n\tSTA JUMPHI\n\tLDA #$00\n\tSTA $D010\n\tJMP (JUMPLO)\n    ...\n\tLDA #$2C\t;BIT $0000\n\tSTA .SWITCH\n\tLDA #$00\n\n;--------------------------------------\n.DOSPR7\tLDY INDEXTABLE+7\n\tLDX YTABLE,Y\n\tSTX $D00F\n    ...\n.SWITCH\tJMP EXITINTER",
+   "addresses": [
+    "$D015",
+    "$D010"
+   ],
+   "notes": "The opcode byte $4C versus $2C is rewritten each frame at the .SWITCH label.",
+   "also": [
+    "self-modifying-code",
+    "dispatch-tables"
+   ]
+  },
+  {
+   "id": "schedule-next-sprite-reuse-irq-from-the-sprite-s-y",
+   "title": "Schedule next sprite reuse IRQ from the sprite's Y",
+   "shows": "Checks whether the sprite's Y plus its height has already been passed by the raster; if so it blits immediately, otherwise it sets $D012 to that line (minimum 3 lines ahead), installs the next handler vector and returns with RTI.",
+   "code": ".NEXTSPR0\tLDA $D001\n\tADC #$17\n\tSBC $D012\n\tBCC .BLIT0\n\tCMP #$03\n\tBCS .NEXT0\n\tLDA #$03\n.NEXT0\tCLC\n\tADC $D012\n\tSTA $D012\n\n\tLDA #<INTER0\n\tSTA $FFFE\n\tLDA #>INTER0\n\tSTA $FFFF\n\n\tINC $D019\n\tLDA $DC0D\n\n\tLDA AREG\n\tLDY YREG\n\tRTI\n\nINTER0\tSTA AREG\n\tSTY YREG\n\n\tLDY COUNTER",
+   "addresses": [
+    "$D001",
+    "$D012",
+    "$D019",
+    "$DC0D",
+    "$FFFE",
+    "$FFFF"
+   ],
+   "notes": "The pattern repeats per hardware sprite, with registers rotating through $D001, $D003 and so on. Relies on the carry state for the ADC/SBC trick.",
+   "also": [
+    "raster-irq",
+    "irq-handling"
+   ]
+  },
+  {
+   "ref": "sorting/unrolled-insertion-sort-of-the-sprite-index-table-with-a-sel"
+  },
+  {
+   "id": "end-of-the-multiplexer-chain-rearm-the-top-of-screen-irq-at-",
+   "title": "End of the multiplexer chain: rearm the top-of-screen IRQ at the first sprite",
+   "shows": "After the last sprite is plotted, the IRQ vector is pointed back at the main handler and the raster compare is set to the first sorted sprite's Y minus 8, clamped at 0, then the interrupt is acknowledged and registers restored for RTI.",
+   "code": "\tlda #<Multiplex_maininter\n\tsta KERNALIRQServiceRoutineLo\n\tlda #>Multiplex_maininter\n\tsta KERNALIRQServiceRoutineHi\n\n\t; MPi: First raster at the top of the first sprite minus a small amount of raster time to allow the first lot of sprite to be displayed\n\tldy Multiplex_indextable\n\tlda Multiplex_YTable,y\n\tsec\n\tsbc #8\n\tbcs .storeRaster\n\tlda #0\t\t; MPi: Don't go up beyond the top line\n.storeRaster\n\tsta VIC2Raster\n\n\tinc VIC2InteruptStatus\n\tlda CIA1InterruptControl\n\n!ifdef Multiplexor_DebugBorder {\n\tlda #3 : sta VIC2BorderColour\n}\n\n\tlda Multiplex_areg\n\tldx Multiplex_xreg\n\tldy Multiplex_yreg\n\trti",
+   "addresses": [
+    "$D012",
+    "$D019",
+    "$DC0D",
+    "$0314",
+    "$0315"
+   ],
+   "notes": "Assumes registers were saved in zero page on entry to the chain.",
+   "also": [
+    "raster-irq"
+   ]
+  },
+  {
+   "ref": "sprites/copy-sprite-positions-to-vic-with-the-9th-x-bit"
+  },
+  {
+   "id": "reuse-one-sprite-via-raster-waits",
+   "title": "Reuse one sprite via raster waits",
+   "shows": "A raster IRQ busy-waits for chosen lines, rewrites sprite Y, pointer and colour each time so one hardware sprite appears several times.",
+   "code": "irq      lda #$00\n         sta $d012\n\n         jsr animate      ; move on x-axis\n\n\nl0       lda $d012\n         cmp #78          ; y = 78\n         bne l0     \n         sta $d001\n         lda #$28         ; Spritepointer Sprite 1 \n         sta $07f8        ; $0a00 = $28*$40\n\nl1       lda $d012\n         cmp #100         ; y = 100\n         bne l1\n         sta $d001          \n         lda #$29         ; write Sprite-Pointer again\n         sta $07f8\n         lda #6           ; a new color\n         sta $d026\n    ...\nle       lda $d012\n         cmp #255\n         bne le        \n         jmp $ea81",
+   "addresses": [
+    "$D012",
+    "$D001",
+    "$07F8",
+    "$D026",
+    "$EA81"
+   ],
+   "notes": "Simple busy-wait approach; each reuse needs at least one sprite height of lines.",
+   "also": [
+    "raster-irq",
+    "sprites"
+   ]
+  },
+  {
+   "id": "index-list-bubble-sort-of-sprites-by-y",
+   "title": "Index-list bubble sort of sprites by Y",
+   "shows": "Sorts an index table by Y position with an adjacent-swap pass that steps back one slot after each swap.",
+   "code": "       ldx #$00         ;init x index to 00\nloop1  ldy sort+1,x     ;load y index from linked list plus 1\nloop2  lda ypos,y       ;load a with y position for that index\n       ldy sort,x       ;load y index from linked list\n       cmp ypos,y       ;compare yposition(index+1,x) to yposition(index,x)\n       bcc swap         ;if yposition(index,x) is less than yposition(index+1,x) then swap the indexes\n       inx              ;if more than, increment index\n       cpx maxspr+1     ;checked all ypositions?\n       bne loop1        ;no\n       beq end          ;yes\nswap   \n       lda sort+1,x     ;swap yposition(index+1,x) with yposition(index,x)\n       sta sort,x\n       sty sort+1,x\n       tay\n       dex\n       bpl loop2        ;if not first sprite loop to main\n       inx              ;correct index\n       beq loop1        ;restart sort from sprite(index+1,x)\nend",
+   "notes": "Sorts the indexes, not the sprite data; run it every frame so the previous order predicts the next.",
+   "also": [
+    "sorting"
+   ]
+  },
+  {
+   "id": "multiplexer-irq-plotting-one-sprite-and-chaining",
+   "title": "Multiplexer IRQ plotting one sprite and chaining",
+   "shows": "Writes Y, X, the X MSB bit, pointer and colour of the next buffered sprite, then compares its Y plus 21 against the raster to either continue immediately or set the next IRQ line and vector.",
+   "code": "      inc $d019     ;acknowledge irq\n      ldx sptr      ;get current sprite index\nhlop1 lda ybuf,x    ;get sprite y position\n      sta $d001     ;store sprite y postion.\n      lda xbuf,x    ;get sprite x position.\n      sta $d000     ;sta sprite x position.\n      lda mbuf,x    ;get sprite x position msb\n      bne no1       ;set msb register\n      lda $d010\n      ora #%00000001\n      bne yes1\nno1   lda $d010\n      and #%11111110\nyes1  sta $d010\n      lda pbuf,x    ;get sprite image pointer\n      sta $63f8     ;store it, double buffered screen.\n      sta $67f8\n      lda cbuf,x    ;get sprite color\n      sta $d027     ;store sprite color\n      inx           ;next sprite index\n      cpx mnt       ;lets go to next plot, if < then 8 yet.\n      bcc hlop2\n      cpx cnt       ;no more sprites?\n      bne ok1\n      jmp done      ;no more sprites.\n\nok1   stx sptr      ;save sprite index\n      lda $d003     ;get last position of next sprite\n      clc\n      adc #$15      ;add 21 lines\n      cmp $d012     ;we there yet?\n      bcc hlop2     ;yeah, so plot next sprite\n      adc #$02      ;no, so calculate next irq position (+3)\n      sta $d012     ;set it\n      lda #<irq2    ;irq for next sprite.\n      sta $fffe\n      lda #>irq2\n      sta $ffff\n      jmp eirq",
+   "addresses": [
+    "$D000",
+    "$D001",
+    "$D010",
+    "$D027",
+    "$D012",
+    "$FFFE",
+    "$FFFF",
+    "$D019"
+   ],
+   "notes": "One copy per hardware sprite; each handler rewrites the next vector. Pointers are written to two screen banks.",
+   "also": [
+    "raster-irq",
+    "sprites"
+   ]
+  },
+  {
+   "id": "copy-sprite-data-into-sorted-raster-buffers",
+   "title": "Copy sprite data into sorted raster buffers",
+   "shows": "Uses each sorted index to gather Y, X, colour and pointer into consecutive buffers, which the raster IRQs then read in order; the code is unrolled once per sprite (two entries shown).",
+   "code": "         ldy sort     ;re-order buffers\n         lda ypos,y\n         sta ybuf\n         lda xpos,y\n         sta xbuf\n         lda sprc,y\n         sta cbuf\n         lda sprp,y\n         sta pbuf\n\n         ldy sort+1\n         lda ypos,y\n         sta ybuf+1\n         lda xpos,y\n         sta xbuf+1\n         lda sprc,y\n         sta cbuf+1\n         lda sprp,y\n         sta pbuf+1",
+   "notes": "The full routine repeats this block for all 32 entries.",
+   "also": [
+    "sorting"
+   ]
+  },
+  {
+   "id": "chained-per-sprite-irq-with-self-modified-operands",
+   "title": "Chained per-sprite IRQ with self-modified operands",
+   "shows": "Each IRQ stage writes one sprite's Y, X, MSB, pointer and colour from operands patched earlier, then either chains to the next stage with a new raster line or jumps to the end.",
+   "code": "irq2\n         pha\n         inc $d019\n\ny9       lda #$00\n         sta $d001\nx9       lda #$00\n         sta $d000\nm9       lda #$00\n         sta $d010\np9       lda #$00\n         sta $63f8\n         sta $67f8\nc9       lda #$00\n         sta $d027\ne9       lda #$00\n         beq s9\n         jmp end\ns9\n\n         lda #$00\n         bne y10\nr9       lda #$00\n         sta $d012\n         lda #<irq3\n         sta $fffe\n         lda #>irq3\n         sta $ffff\n         pla\n         rti",
+   "addresses": [
+    "$D019",
+    "$D001",
+    "$D000",
+    "$D010",
+    "$D027",
+    "$D012",
+    "$FFFE",
+    "$FFFF",
+    "$63F8",
+    "$67F8"
+   ],
+   "notes": "Runs with $01=$35 so the hardware IRQ vector at $FFFE is used directly. Sprite pointers are written to two screen buffers.",
+   "also": [
+    "raster-irq",
+    "self-modifying-code"
+   ]
+  },
+  {
+   "id": "zone-split-reusing-sprites-4-8-below-the-first-row",
+   "title": "Zone split: reusing sprites 4-8 below the first row",
+   "shows": "Moves the Y of the lower sprites 21 lines down and rewrites their pointers and colours from tables during the frame, so the same hardware sprites draw a second row.",
+   "code": "\t\tlda $d007\t\t;Take the Y-coord of the 4th sprite,\n\t\tclc\t\t\t;advance it 21 pixels lower and\n\t\tadc #21\t\t\t;write to Y-coords of sprites 4-8.\n\t\tsta $d007\t\t;This must happen before the raster\n\t\tsta $d009\t\t;line reaches the new Y-coordinate,\n\t\tsta $d00b\t\t;or sprites won't be displayed.\n\t\tsta $d00d\n\t\tsta $d00f\n\t\tldx spriteindex\n\t\tlda frametable,x\t;Here, X has been loaded with an index\n\t\tsta $c3fb\t\t;into the boss enemy's sprite frame &\n\t\tlda frametable+1,x\t;color tables. Screen memory is at\n\t\tsta $c3fc               ;$c000\n\t\tlda frametable+2,x\n\t\tsta $c3fd\n\t\tlda frametable+3,x\n\t\tsta $c3fe\n\t\tlda frametable+4,x\n\t\tsta $c3ff\n\t\tlda colortable,x\n\t\tsta $d02a\n\t\tlda colortable+1,x\n\t\tsta $d02b\n\t\tlda colortable+2,x\n\t\tsta $d02c\n\t\tlda colortable+3,x\n\t\tsta $d02d\n\t\tlda colortable+4,x\n\t\tsta $d02e\n\t\ttxa\t\t\t;Increase the sprite index with 5\n\t\tclc\t\t\t;for the next sprite row.\n\t\tadc #5\n\t\tsta spriteindex",
+   "addresses": [
+    "$D007",
+    "$D009",
+    "$D00B",
+    "$D00D",
+    "$D00F",
+    "$D02A",
+    "$D02B",
+    "$D02C",
+    "$D02D",
+    "$D02E",
+    "$C3FB",
+    "$C3FF"
+   ],
+   "notes": "Must run before the raster beam reaches the new Y coordinate. Screen assumed at $C000.",
+   "also": [
+    "sprites"
+   ]
+  },
+  {
+   "ref": "sorting/sprite-order-sort-with-restart-index"
+  },
+  {
+   "id": "writing-one-sorted-sprite-to-a-hardware-slot",
+   "title": "Writing one sorted sprite to a hardware slot",
+   "shows": "Maps the virtual sprite number to a physical slot with and #7, writes colour, pointer, Y, doubled X and then sets or clears the X MSB bit using or/and tables.",
+   "code": "\t\ttya\n\t\tand #$07\t\t ;Get physical spritenum\n\t\ttax\t\t\t ;to X\n\t\tlda sortsprc,y\n\t\tsta $d027,x\n\t\tlda sortsprf,y\n\t\tsta $c3f8,x\t\t ;Write frame to both screens of the\n\t\tsta $c7f8,x\t\t ;doublebuffered screen (unnecessary!)\n\t\ttxa\n\t\tasl\n\t\ttax\n\t\tlda sortspry,y\n\t\tsta $d001,x\n\t\tlda sortsprx,y\t\t ;Multiply sprite X-coord by 2; Ocean\n\t\tasl\t\t\t ;games are really fond of this, I\n\t\tsta $d000,x\t\t ;prefer 1-pixel accuracy\n\t\tbcc msb_low\nmsb_high:\tlda $d010\n\t\tora ortbl,x\n\t\tsta $d010\n\t\tjmp nextsprite\nmsb_low:\tlda $d010\n\t\tand andtbl,x\n\t\tsta $d010\nnextsprite:\tiny",
+   "addresses": [
+    "$D027",
+    "$C3F8",
+    "$C7F8",
+    "$D001",
+    "$D000",
+    "$D010"
+   ],
+   "notes": "X is stored halved and doubled with asl, the carry giving the MSB.",
+   "also": [
+    "sprites"
+   ]
+  },
+  {
+   "id": "unrolled-per-slot-sprite-writer",
+   "title": "Unrolled per-slot sprite writer",
+   "shows": "One block per hardware sprite writes Y, X, MSB, frame and colour from the sorted buffers and exits early when the end index is reached.",
+   "code": "sprite0:\tlda sortspry,y\n\t\tsta $d001\n\t\tlda sortsprx,y\n\t\tsta $d000\n\t\tlda sortsprd010,y\n\t\tsta $d010\n\t\tlda sortsprf,y\nframe0:\t\tsta $c3f8\n\t\tlda sortsprc,y\n\t\tsta $d027\n\t\tiny\n\t\tcpy endspr\n\t\tbcs done\n\nsprite1:\tlda sortspry,y\n\t\tsta $d003\n\t\tlda sortsprx,y\n\t\tsta $d002\n\t\tlda sortsprd00,y\n\t\tsta $d010\n\t\tlda sortsprf,y\nframe1:\t\tsta $c3f9\n\t\tlda sortsprc,y\n\t\tsta $d028\n\t\tiny\n\t\tcpy endspr\n\t\tbcs done",
+   "addresses": [
+    "$D001",
+    "$D000",
+    "$D010",
+    "$D003",
+    "$D002",
+    "$D027",
+    "$D028",
+    "$C3F8",
+    "$C3F9"
+   ],
+   "notes": "Entry point is chosen so the correct block runs first; the frame operand addresses are patched.",
+   "also": [
+    "speedcode"
+   ]
+  },
+  {
+   "id": "late-irq-check-before-returning",
+   "title": "Late-IRQ check before returning",
+   "shows": "After setting the next raster line, compares it against the live raster minus a margin and branches straight to the next handler if it is already due.",
+   "code": "                sta $d012\n                sec\n                sbc #$03\n                cmp $d012                       ;Late from next IRQ?\n                bcc go_to_irq_directly",
+   "addresses": [
+    "$D012"
+   ],
+   "notes": "Avoids missing a raster compare that has already passed.",
+   "also": [
+    "raster-irq"
+   ]
+  },
+  {
+   "ref": "fld/per-line-fld-with-sprite-x-updates-in-a-unrolled-loop"
+  },
+  {
+   "ref": "sorting/insertion-sort-of-sprite-order-by-y"
+  },
+  {
+   "id": "radix-sort-of-sprite-y-values-with-linked-lists-in-zero-page",
+   "title": "Radix sort of sprite Y values with linked lists in zero page",
+   "shows": "A pass inserts each actor into a bucket list with STA (ptr,x) / STA ptr,x using a table that maps the Y value to a bucket offset, and a following pass joins the buckets by storing first pointers; SAX writes pairs of table bytes fast.",
+   "code": "        ldx     #$fb\n.for(var i = 0; i < 8; i++) {\n        lda     #<join_lo+1+i*8+4\n        sax     loptr+(15-i*2)*2\n        sta     loptr+(14-i*2)*2\n        .if(i != 7) {\n        sax     hiptr+(13-i*2)*2\n        sta     hiptr+(12-i*2)*2\n        }\n}\n    ...\n.for(var i = 0; i < N_ACTOR; i++) {\n        ldy     ypos+i\n        ldx     lobits,y\n        lda     #i\n        sta     (loptr,x)\n        sta     loptr,x\n}\n        ldy     #0\n        jmp     join_lo\n    ...\nlobits:\n        .fill   $100, (i & 15) * 2\nlonext:\n        .fill   N_ACTOR, 0\n    ...\njoin_lo:\n.for(var i = 14; i >= 0; i--) {\n        lda     #0      // operand is first[i+1]\n        sta     (loptr+2*i),y\n}\n        lda     #0      // operand is first[0]",
+   "notes": "Written with KickAssembler loops that unroll into straight code. Needs $100-aligned tables.",
+   "also": [
+    "sorting",
+    "illegal-opcodes",
+    "speedcode"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,7 @@
+.label nmi1=$839
+.label start=$80e
+.label nmi4=$88b
+.label main=$836
+.label nmi3=$878
+.label nmi2=$851
+.label hw=$869

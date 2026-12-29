@@ -1,0 +1,185 @@
+{
+ "about": "Picture file layouts as they sit in memory once loaded: the customary load address, the file length (with its 2-byte load address) and each part's offset from the load address, size and role. `fli` formats switch the screen every raster line.",
+ "roles": [
+  "bitmap",
+  "screen",
+  "colour",
+  "background",
+  "border",
+  "line_backgrounds",
+  "d018_table",
+  "unused"
+ ],
+ "formats": [
+  {
+   "name": "Koala",
+   "mode": "multicolour",
+   "fli": false,
+   "load_address": "$6000",
+   "length": 10003,
+   "parts": [
+    {
+     "offset": 0,
+     "size": 8000,
+     "role": "bitmap"
+    },
+    {
+     "offset": 8000,
+     "size": 1000,
+     "role": "screen"
+    },
+    {
+     "offset": 9000,
+     "size": 1000,
+     "role": "colour"
+    },
+    {
+     "offset": 10000,
+     "size": 1,
+     "role": "background"
+    }
+   ],
+   "source": "codebase64"
+  },
+  {
+   "name": "Doodle",
+   "mode": "hires",
+   "fli": false,
+   "load_address": "$5C00",
+   "length": 9218,
+   "parts": [
+    {
+     "offset": 0,
+     "size": 1000,
+     "role": "screen"
+    },
+    {
+     "offset": 1000,
+     "size": 24,
+     "role": "unused"
+    },
+    {
+     "offset": 1024,
+     "size": 8000,
+     "role": "bitmap"
+    },
+    {
+     "offset": 9024,
+     "size": 192,
+     "role": "unused"
+    }
+   ],
+   "source": "codebase64"
+  },
+  {
+   "name": "Art Studio",
+   "mode": "hires",
+   "fli": false,
+   "load_address": "$2000",
+   "length": 9009,
+   "parts": [
+    {
+     "offset": 0,
+     "size": 8000,
+     "role": "bitmap"
+    },
+    {
+     "offset": 8000,
+     "size": 1000,
+     "role": "screen"
+    },
+    {
+     "offset": 9000,
+     "size": 1,
+     "role": "border"
+    },
+    {
+     "offset": 9001,
+     "size": 6,
+     "role": "unused"
+    }
+   ],
+   "source": "codebase64"
+  },
+  {
+   "name": "Advanced Art Studio",
+   "mode": "multicolour",
+   "fli": false,
+   "load_address": "$2000",
+   "length": 10018,
+   "parts": [
+    {
+     "offset": 0,
+     "size": 8000,
+     "role": "bitmap"
+    },
+    {
+     "offset": 8000,
+     "size": 1000,
+     "role": "screen"
+    },
+    {
+     "offset": 9000,
+     "size": 1,
+     "role": "border"
+    },
+    {
+     "offset": 9001,
+     "size": 1,
+     "role": "background"
+    },
+    {
+     "offset": 9002,
+     "size": 14,
+     "role": "unused"
+    },
+    {
+     "offset": 9016,
+     "size": 1000,
+     "role": "colour"
+    }
+   ],
+   "source": "codebase64"
+  },
+  {
+   "name": "Blackmail FLI",
+   "mode": "multicolour",
+   "fli": true,
+   "load_address": "$3B00",
+   "length": 17474,
+   "parts": [
+    {
+     "offset": 0,
+     "size": 200,
+     "role": "line_backgrounds"
+    },
+    {
+     "offset": 200,
+     "size": 56,
+     "role": "unused"
+    },
+    {
+     "offset": 256,
+     "size": 1000,
+     "role": "colour"
+    },
+    {
+     "offset": 1256,
+     "size": 24,
+     "role": "unused"
+    },
+    {
+     "offset": 1280,
+     "size": 8192,
+     "role": "screen"
+    },
+    {
+     "offset": 9472,
+     "size": 8000,
+     "role": "bitmap"
+    }
+   ],
+   "source": "codebase64"
+  }
+ ]
+}

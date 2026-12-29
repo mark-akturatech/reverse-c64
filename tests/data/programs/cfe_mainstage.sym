@@ -1,0 +1,6 @@
+.label wait=$829
+.label flag=$879
+.label start=$80e
+.label irq1=$861
+.label irq2=$86d
+.label two=$84e

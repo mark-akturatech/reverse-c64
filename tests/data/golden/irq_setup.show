@@ -1,0 +1,42 @@
+; sub_0812  r:$0812  [derived]  kind subroutine
+;   ranges $0812-$081F
+;   inputs -  outputs a  stack min 0
+;   calls -
+;   called from r:$080E
+;   --- entry state, context [$080E]
+;     regs unknown  flags D0I0
+;     banking $01=$37
+;     $0000=$2F $0001=$37 $0314=$31 $0315=$EA $0316=$66 $0317=$FE
+;     $0318=$47 $0319=$FE $D011=$1B $D015=$00 $D016=$C8 $D018=$15
+;     $D01A=$00 $DC0D=$81 $DD00=$97 $DD02=$3F
+;   --- summary (what a call does)
+;     A sets $01  X preserves  Y preserves
+;     $D01A sets $01  $DC0D sets $7F
+;   --- registers written
+;     $D01A at $081A  IRQMASK = $01: raster IRQ on, light pen IRQ off, sprite-sprite IRQ off, sprite-bg IRQ off  [derived]
+;     $DC0D at $0815  CIAICR = $7F: clear all masks (TA, TB, ALRM, SP, FLAG)  [derived]
+sub_0812:
+  0812  78        sei
+  0813  A9 7F     lda #$7F
+  0815  8D 0D DC  sta CIAICR                  // clear all masks (TA, TB, ALRM, SP, FLAG)
+  0818  A9 01     lda #$01
+  081A  8D 1A D0  sta IRQMASK                 // raster IRQ on, light pen IRQ off, sprite-sprite IRQ off, sprite-bg IRQ off
+  081D  58        cli
+  081E  60        rts
+;   --- cells  -
+;   --- context
+;     reads -
+;     writes -
+;     side mainline
+;     phase init
+;   --- seen running  -
+;   --- calls  -
+;   --- called with
+;     $080E in sub_080e  no inputs  [derived]
+;   --- data neighbours  -
+;   --- callers
+;     sub_080e  r:$080E  in - out -  init mainline
+;   --- callees  -
+;   --- same shape  -
+;   --- known algorithms (inferred)  -
+;   --- open questions  -

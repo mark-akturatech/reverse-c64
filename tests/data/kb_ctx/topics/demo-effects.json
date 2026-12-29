@@ -1,0 +1,205 @@
+{
+ "id": "demo-effects",
+ "title": "Demo effects",
+ "group": "techniques",
+ "keywords": [
+  "plasma",
+  "8x8 plasma",
+  "4x4 plasma",
+  "fire",
+  "starfield",
+  "logo swing",
+  "distorter",
+  "wobbler",
+  "twister",
+  "fpp",
+  "sprite scroller",
+  "sprite crunch",
+  "vector",
+  "filled vector",
+  "dot scroller",
+  "junk modes",
+  "interlace",
+  "spectrometer",
+  "sine table",
+  "speedcode",
+  "tech-tech",
+  "char zoom",
+  "x-cube",
+  "chessboard",
+  "hypercube",
+  "polygon fill",
+  "double buffer",
+  "petscii slideshow",
+  "sine sprites"
+ ],
+ "summary": "Catalogue of classic C64 demo effects (plasmas, starfields, scrollers, logo swings, twisters, vectors, sprite tricks) with how they are built, their tables and code fingerprints.",
+ "how_it_works": [
+  "Most effects = per-frame sine-table lookups (counters advanced by small speeds) feeding unrolled speedcode or per-rasterline register tables replayed by an IRQ.",
+  "Cheap 'junk modes' avoid FLD/FLI: 8x8 char (256-step pattern charset), 8x8 checker bitmap, 4x4 char (80x50, 4 colours), 8x4/4x8 bitmap.",
+  "Effects are often data-driven: fixed-size parameter records (spreads, speeds, starts, colours, duration) copied into a work area to switch effects.",
+  "Per-line effects (FPP, distorters, twisters) keep a table of $D011/$D016/$D018 values per rasterline, rewritten each frame by sine routines."
+ ],
+ "steps": [
+  "Build page-aligned sine tables ($100/$200 bytes, e.g. 32+32*sin, 64+64*sin) and colour/pattern tables at init.",
+  "Generate unrolled speedcode from a template, patching operand addresses/immediates once at startup.",
+  "Raster IRQ syncs the frame; main loop or IRQ advances counters by speed values and runs the speedcode.",
+  "When switching effect: blank screen via $D011, copy new parameter block, regenerate speedcode/colour table, unblank."
+ ],
+ "variants": [
+  "8x8 plasma: bitmap filled $55/$AA, $D011=$3B, $D018=$18; only screen RAM colour bytes (fg/bg nibbles) change, 1000 STAs/frame.",
+  "Plasma cell value = sine64[sine128[x+row]+sine64[y+row]+col*3] + add, then colorTable lookup; row bases step +4/+7.",
+  "Plasma behind text drawn in a hires bitmap: ((sin[x]+sin[y]+ctr1+ctr2) AND $7F)>>1 into a 64-entry ink/paper colour table written to the bitmap colour matrix (screen RAM).",
+  "4x4 plasma: half-FLI forcing a badline every 4th line with two screen RAMs gives 80x50 colour cells.",
+  "Colour-cycle plasma (Cruzer): 15 precalculated MC sprite cycle frames of 96x63; sprite pointers switched per line via $D018/$DD00 'shower' code.",
+  "4x4 charset fire: 13-step gradient chars $00..$CC step $11; propagate up via LUT decrementing both nybbles; sine-moved hot spots on bottom row.",
+  "ROL starfield (Hyper Duel): screen filled once with ABCD char pattern shifted per line; ROL char rows 1-3 times for parallax, 32 bytes per update.",
+  "Uridium-style static starfield: one blank char whose single set bit is chosen from $80..$01 by the X soft-scroll so the star stays still.",
+  "Sprite starfields: 8 sprites with per-star speed and 8-bit wrap, or one sprite reused per star (stars >=21 lines apart, repositioned on $D012).",
+  "Logo swing: MC char logo matrix (64 bytes/row); sine/8 picks start column copied to screen, sine AND 7 OR $D0 into $D016 in IRQ.",
+  "Distorter/wobbler (Cruzer): sine picks pre-generated animation frame per rasterline; lines same as last frame skipped; fade via ECM bit 6 in line table.",
+  "FPP scroller (Payday): per-line $D018 chartab replayed by AFLI IRQ; scrolltext bytes $41-$5F pick effect, $60-$68 speed, $80+ logo.",
+  "Twister: 2nd-line FLI switches screen+charset via $D018; 32 prerendered prism substeps as charset chunks, Bresenham picks chunk per line.",
+  "Rotating X-cube: face rasterised as 32 lines 128->64 px; change $D021-$D023 at face boundary for per-face colour.",
+  "Waving chessboard: $D021/$D022 updated every 2nd line, chunk per line from a z-table (nearer overwrites farther).",
+  "Sprite scrollers: ROL 3 bytes per row across 5 sprites (carry chained), or 8 sprites 43 px apart moving 4 px and shifting pointers.",
+  "Sprite FPP: $D017-stretched sprites using one data line each, 8 side by side, all pointers rewritten per line: 192 px wide layer.",
+  "Sprite crunch: clear $D017 at an exact cycle so MC changes by other than +3; used to shrink (Crest 21->17 lines) or repeat (Rutig Banan) sprites.",
+  "Sprite-edge vectors (Glance): sprites with per-line X form polygon edges, priority stacks them; cube needs ~4 edge sprites, ~160x160 max.",
+  "Char-based filled vectors: screen doubles as char allocation map (0 = free); fill inner 8x8 blocks with solid chars, edges per char.",
+  "3D dot scroller: font bits ROLed through zero page, unrolled code EORs 1024 bitmap plots along precomputed 3D path.",
+  "Charset dissolve: shuffled 0-63 bit index list, each step ORs one bit position into every char of the new set.",
+  "Char zoom 8x: shift font bits, write space/$A0 cells forming an enlarged glyph.",
+  "Spectrometer: voice freq -> band via 4-step binary search of a 12/octave table; height = sustain nibble+6 clamped 21; bars decay via sine.",
+  "Video playback (Reanim8ed): 80x50 4x4 text frames, frame-delta packed with two control bytes (run, skip-same) and end-of-frame mark.",
+  "Polygon object: list of count-prefixed 3D points (count 0 ends); edges drawn as the triangle then a fan from vertex 0; hidden faces skipped by flag.",
+  "4D hypercube: X-Y, Y-Z, X-Z rotations plus one W-X rotation; at 90/180 degrees W and X swap/negate, turning the cube inside out.",
+  "Char-matrix double buffer: two 2K charsets at $2000/$2800 used as bitmaps; EOR #$02 on $D018 swaps the shown one, the other is cleared and drawn.",
+  "PETSCII slideshow: 1K screen + 1K colour per picture at 2K spacing; add/subtract $08 to the pointer high byte to step pictures.",
+  "Sine-moving sprites: two $100-byte X/Y tables, per-sprite index offsets advanced each frame, written to $D000/$D001...",
+  "Text scroller: $D016 fine X from 7 down each frame, set in an IRQ before the scroll line; on wrap shift the row left one char and add a new one.",
+  "512-byte 3D game: single turn angle (0-63 = full circle) via INC/DEC + table; tetrahedron objects (4 vertices, 12 bytes, all edges implied)."
+ ],
+ "gotchas": [
+  "Plasma speedcode often omits CLC between cells ('lda / adc add'), so carry leaks; only safe if sums never overflow.",
+  "Colour table offsets in unrolled plasma wrap mod $40; code assumes the table is replicated/page-safe for Y+offset.",
+  "Wiki sources contain bugs: 'adc #label' on memory labels, 'adc SINLEAP' missing #, logo-swing sync flag never set, 17-iteration loop on 16 bands.",
+  "Small 3D faces make 8-bit backface area imprecise; make the filler stop when x1 > x2 on a line.",
+  "Interlace fakes flicker: choose colours of equal luminance."
+ ],
+ "tips": [
+  "Backface cull: sign of (v1.y-v0.y)*(v2.x-v1.x)-(v1.x-v0.x)*(v2.y-v1.y) on first 3 projected vertices; positive = draw.",
+  "Perspective: Z indexes a factor table; x*f via square tables with pointer pages z1 and ~z1. Fake zoom by shifting the factor index.",
+  "Line drawer can plot straight into filler immediates (eor #$xx / ldx,ldy operands) using per-slope y tables; ~25% faster.",
+  "Precompute plasma x pointers once per frame; sum of four sine lookups per pixel.",
+  "Plasma palette as triangle-wave index (x*8 folded via EOR #$FF) loops smoothly; mask 'add' with $3F.",
+  "Interlace (junk modes): fake res-interlace flips the scroll register by half a junk-mode pixel (e.g. 2 hardware pixels in 4x4) per frame; colour interlace alternates two video RAMs.",
+  "Cheap polish: scanline overlay, checkerboard overlay, bassdrum background flash, sprite borders, MC picture overlay.",
+  "Make 256-step char animations loop so INC on screen bytes wraps $FF->$00 cleanly; ECM gives 4 colours with hires chars.",
+  "Plotter: 16x16 char area with column-sequential char codes gives linear Y 0-127 in one charset.",
+  "2nd-line FLI leaves a full normal line per line pair for sprite/colour writes; 4x4 sprite crunch toggles $D017 twice per 4 lines.",
+  "Mirror FPP effects by copying the first chartab half reversed into the second.",
+  "Update slow layers (starfields) every Nth frame from the raster IRQ (e.g. counter, IRQ at line $FC).",
+  "EOR-buffer fill: draw outlines with EOR, one pixel per vertical run, then a running EOR down each column gives the span; EOR it to screen and clear the buffer.",
+  "Rotation matrix from sum/difference angle identities (sin/cos of sy-sz, sy+sz, ...) halved: table lookups, no multiplies.",
+  "Perspective via 128-entry ZDIV[z] = d/(z+z0); zoom $40 = 1.0, second multiply only when zoom is not $40.",
+  "4D->3D->2D is the same perspective divide applied twice; pushing an object along W shrinks it, so one routine draws both.",
+  "Draw one 3D object and get the others by reflecting through X=0 and Y=0; a dotted-line mode in the line routine makes nested objects readable.",
+  "Grow an object by ramping coordinates from zero axis by axis (X, then Y, Z, W): it gains a dimension per step.",
+  "Run the rotation with SEI and allow IRQs only around GETIN so the keyboard scan still runs.",
+  "Flicker colour mixing: alternate two bitplanes per frame with checkerboard dither; pair colours of equal luma: 1; 7,D; 3,F; 5,A; C,E; 4,8; 2,B; 6,9; 0."
+ ],
+ "timing": [
+  "Payday AFLI loop uses 'cmp ($00,x)' as a 6-cycle delay between $D011/$D018 writes.",
+  "Cruzer's tech-tech shower only needs to update every 4th line; remaining cycles are NOPs.",
+  "Plot cost: ~70 cycles table-driven on a char grid (under 60 possible), ~35 claimed on a full bitmap from X,Y, 26 on a custom char grid."
+ ],
+ "re_signals": [
+  "Long runs of 'lda tbl+n,x / adc zp / tay / lda tbl2+m,y / sta $07xx' with n+=3, m+=1: generated plasma speedcode.",
+  "Bitmap filled with $55/$AA plus heavy screen RAM writes: 8x8 checker plasma.",
+  "ROL chains over 8 consecutive charset bytes: char-rotation starfield or scroller; ROL across sprite bytes: sprite scroller.",
+  "Unrolled sta $D011 / lda tab+m / sta $D018 sequences: FLI/FPP replay of a per-line table.",
+  "Generator loops copying a code template and patching operands at init: speedcode builder.",
+  "Multiplexers: search for bytes $01 $D0 (STA $D001) and look near the IRQ vector target.",
+  "Music usually at $1000, often under $1000 bytes long."
+ ],
+ "addresses": [
+  {
+   "addr": "$D011",
+   "role": "bitmap mode $3B for plasmas; blank via bit 4 during regeneration; ECM bit 6 in line tables to fade"
+  },
+  {
+   "addr": "$D016",
+   "role": "fine X for logo swing (sine AND 7 OR $D0) and FLI tricks"
+  },
+  {
+   "addr": "$D018",
+   "role": "per-line screen/charset select for FPP, twister, sprite pointer screens"
+  },
+  {
+   "addr": "$D017",
+   "role": "sprite Y-stretch for sprite FPP and crunching"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster sync and sprite-reuse starfields"
+  },
+  {
+   "addr": "$DD00",
+   "role": "bank switching in shower/twister code"
+  },
+  {
+   "addr": "$D021",
+   "role": "per-line background/multicolour changes ($D021-$D023) for x-cube and chessboard"
+  },
+  {
+   "addr": "$0400",
+   "role": "screen RAM: plasma colour bytes in bitmap mode"
+  },
+  {
+   "addr": "$D010",
+   "role": "sprite X MSB via ASL/ROR for sprite scrollers and starfields"
+  }
+ ],
+ "related_topics": [
+  "speedcode",
+  "fli",
+  "4x4-mode",
+  "sprites",
+  "self-modifying-code",
+  "raster-irq",
+  "tech-tech",
+  "screen-modes",
+  "charsets",
+  "maths",
+  "illegal-opcodes",
+  "dysp",
+  "bitmap-graphics"
+ ],
+ "model_notes": [
+  "ANC #$3F also clears carry (bit 7 of result is 0), so it masks and prepares a following ADC in one opcode.",
+  "Prefer AND #$3F when emulator/chip compatibility matters; ANC is an illegal opcode."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D011",
+    "$D016",
+    "$D018"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "generated_region",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "irq_chain",
+   "strength": "weak"
+  }
+ ]
+}

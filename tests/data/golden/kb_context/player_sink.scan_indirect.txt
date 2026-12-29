@@ -1,0 +1,20 @@
+# player_sink / scan_indirect
+
+==== r:$080E
+selection: c64:D018 card, c64:D400-D418 card, c64:07F8 card
+
+## Registers
+
+[c64:D018 card] VMCSB - VIC-II memory control register (screen and charset/bitmap pointers)
+Selects where, inside the current 16K VIC bank, the VIC fetches the video matrix (screen) and the char/bitmap data.
+more: rc64 kb addr D018
+
+[c64:D400-D418 card] SID registers
+SID register block: three 7-byte voices then filter and volume registers.
+more: rc64 kb addr D400-D418
+
+## Other addresses
+
+[c64:07F8 card] Sprite pointers (screen at $0400)
+Eight sprite shape pointers in the last 8 bytes of screen RAM; pointer N selects sprite data at N*$40 in the VIC bank.
+more: rc64 kb addr 07F8

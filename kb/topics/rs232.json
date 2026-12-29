@@ -1,0 +1,146 @@
+{
+ "id": "rs232",
+ "title": "KERNAL RS-232 (device 2)",
+ "group": "kernal",
+ "keywords": [
+  "RS232",
+  "6551",
+  "$0293",
+  "M51CTR",
+  "M51CDR",
+  "RSSTAT",
+  "$0297",
+  "baud",
+  "NMI",
+  "user port"
+ ],
+ "summary": "KERNAL RS-232 is software emulating a 6551 ACIA in RAM $0293-$02A1, timed by CIA2 NMIs; limited to 2400 baud.",
+ "how_it_works": [
+  "$0293 control (M51CTR), $0294 command (M51CDR), $0295/$0296 nonstandard baud timing (M51AJB), $0297 status. OPEN 2,2,0,name copies up to 4 name chars to $0293-$0296.",
+  "M51CTR: bit 7 stop bits (0=1, 1=2), bits 6-5 word length 00=8,01=7,10=6,11=5, bits 3-0 baud 1=50, 2=75, 3=110, 4=134.5, 5=150, 6=300, 7=600, 8=1200, 9=1800, 10=2400.",
+  "M51CDR: bits 7-5 parity (001 odd, 011 even, 101 mark, 111 space, bit 5=0 none), bit 4 duplex (1 half), bit 0 handshake (0 3-line, 1 X-line).",
+  "RSSTAT: 7 break, 6 DSR missing, 4 CTS missing, 3 receiver buffer empty, 2 overrun, 1 framing, 0 parity.",
+  "$0298 BITNUM: zero pad bits to fill the word length. $0299/$029A BAUDOF: prescaler = (clock/baud)/2-100, tables at $FEC2 (NTSC) and $E4EC (PAL).",
+  "Buffers: two 256-byte wraparound FIFOs; $029B RIDBE, $029C RIDBS, $029D RODBS, $029E RODBE.",
+  "$02A1 ENABL: copy of CIA2 ICR mask: bit 4 waiting for receiver edge, bit 1 receiving, bit 0 transmitting.",
+  "Pins: PA2 TXD; PB0 RXD (pin C), PB1 RTS, PB2 DTR, PB3 RI, PB4 DCD, PB6 CTS, PB7 DSR.",
+  "CIA2 does the timing: FLAG pin (RXD start-bit edge) NMI starts receive, timer A ($DD04) clocks transmit bits, timer B ($DD06) clocks receive bits."
+ ],
+ "gotchas": [
+  "Bit timing from CIA2 timers via NMI: rates above 2400 baud unsupported; baud codes 11-15 and user rate (0) not implemented, so M51AJB is nonfunctional.",
+  "Reading RSSTAT via ST/READST ($FE07) clears it; copy before testing multiple bits. PEEK $0297 does not clear.",
+  "Error handling: bits 0/1 while sending, resend last byte; bit 2, GET#2 too slow (BASIC copes at 300, not above); bit 7, stop sending and GET#2.",
+  "DDRB default 0; opening the channel makes PB1 and PB2 outputs.",
+  "Only $0293 is mandatory when opening.",
+  "OPEN 2 puts two 256-byte buffers below MEMTOP (pointers $F7, $F9), lowering it 512 bytes with a CLR; CLOSE frees them. Open before creating variables.",
+  "While ENABL $02A1 is nonzero, serial-bus (IEC) routines call $F0A4 to wait for RS-232 to go idle, since both depend on interrupt timing."
+ ],
+ "tips": [
+  "OPEN 2,2,0,CHR$(38) gives $0293=38: 300 baud, 7 data bits, 1 stop. Adding CHR$(48) as 2nd char gives odd parity, half duplex, 3-line."
+ ],
+ "re_signals": [
+  "Stores to $0293-$0294 then OPEN of device 2: RS-232 setup.",
+  "Direct hits on $029B-$029E: custom buffer handling bypassing KERNAL.",
+  "JSR $F0A4 or a test of $02A1 before IEC I/O: KERNAL-style wait for RS-232 NMIs to stop."
+ ],
+ "addresses": [
+  {
+   "addr": "$0293",
+   "role": "control register"
+  },
+  {
+   "addr": "$0294",
+   "role": "command register"
+  },
+  {
+   "addr": "$0295",
+   "role": "baud timing lo/hi"
+  },
+  {
+   "addr": "$0297",
+   "role": "RS-232 status"
+  },
+  {
+   "addr": "$0299",
+   "role": "baud prescaler"
+  },
+  {
+   "addr": "$029B",
+   "role": "buffer indices"
+  },
+  {
+   "addr": "$02A1",
+   "role": "NMI enable copy"
+  },
+  {
+   "addr": "$FEC2",
+   "role": "NTSC baud table"
+  },
+  {
+   "addr": "$E4EC",
+   "role": "PAL baud table"
+  },
+  {
+   "addr": "$DD01",
+   "role": "user port"
+  },
+  {
+   "addr": "$00F7",
+   "role": "RIBUF: receive buffer pointer"
+  },
+  {
+   "addr": "$00F9",
+   "role": "ROBUF: transmit buffer pointer"
+  },
+  {
+   "addr": "$DD04",
+   "role": "CIA2 timer A: transmit bit timing"
+  },
+  {
+   "addr": "$DD06",
+   "role": "CIA2 timer B: receive bit timing"
+  }
+ ],
+ "related_topics": [
+  "cia-serial-port",
+  "rs232-carts",
+  "nmi"
+ ],
+ "model_notes": [
+  "Stop-bit meaning of bit 7 corrected from 6551 semantics."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$0293-$0294"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$029B-$029E"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DD01"
+   ],
+   "access": "read",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "rs232-carts/polling-serial-get-on-a-uart-cartridge"
+  },
+  {
+   "ref": "rs232-carts/16550-uart-init-behind-an-i-o-cartridge"
+  }
+ ]
+}

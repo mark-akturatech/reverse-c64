@@ -1,0 +1,18 @@
+d:$085F  $085F-$0869  10 bytes  kind screen_data  [inferred]  screen_data_085f
+  start $085F  basis split.text  by piece.text:$085F
+  end   $0869  basis split.text  by piece.text:$085F
+  beat  acc:$085F:terminator:$0869  table
+  beat  sink:screen_data:$085F:$0869  screen_data
+  beat  cand:screen_text:$085F  screen_text
+  piece piece.text:$085F  $085F-$0869  basis pointer_entry  [inferred]
+  split split.text:$084A  $084A-$0874  [inferred]
+layout  [inferred]  source split.text:$084A
+  +0     $085F  9 x 1 text  encoding screencode_upper
+  +9     $0868  1 x 1 hex  ; terminator
+text  [inferred]
+  $085F-$0869  screencode_upper  "GET READY"  terminator $00  rendered text
+selected at (1)
+  $081A in sub_080e -> sub_0829  A=$02  word $085F  "GET READY"  [inferred]
+preview: none (stored to a screen, not shown as one)
+bytes (10 of 10):
+  $085F  07 05 14 20 12 05 01 04 19 00

@@ -1,0 +1,171 @@
+{
+ "sha256": "5e9598978f6b347dfa1d7166c0d30adb3713fdd2698d264cfde26180cbb65656",
+ "bytes": 5162,
+ "entries": [
+  {
+   "id": "c64:0400-04FF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:A000-BFFF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D000",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D000-DFFF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D011",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D012",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D016",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D018",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D019",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D01A",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D020",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D021",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D400",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D401",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D404",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D405",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D406",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D418",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC01",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC0D",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DD00",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DD0D",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:E000-FFFF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:FFD2",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFE4",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "topic:banking-01",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:decrunching",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:illegal-opcodes",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:irq-handling",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:raster-irq",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:raster-timing",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:sid-music-players",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:sid-registers",
+   "section": "signals",
+   "coverage": "line"
+  }
+ ]
+}

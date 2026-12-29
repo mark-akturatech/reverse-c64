@@ -1,0 +1,705 @@
+{
+ "id": "1541-internals",
+ "title": "1541 drive internals and drive code",
+ "group": "drive",
+ "keywords": [
+  "1541",
+  "drive code",
+  "job queue",
+  "M-W",
+  "M-E",
+  "U3",
+  "U4",
+  "GCR",
+  "$1800",
+  "$1C00",
+  "$1C01",
+  "drive LED",
+  "sector read",
+  "CMD HD",
+  "1581",
+  "drive-side cpu",
+  "virus",
+  "IP",
+  "FDC",
+  "job codes",
+  "byte ready",
+  "SO pin",
+  "execute job",
+  "M-R",
+  "drive ROM routines"
+ ],
+ "summary": "The 1541 is a separate 6502 computer (1 MHz, 2 KB RAM, VIAs at $1800/$1C00); C64 programs upload code with M-W and run it with M-E/U3+, then drive sectors via the DOS job queue.",
+ "how_it_works": [
+  "DOS job queue: job/command bytes at $00-$05 (one per buffer), track/sector pairs from $06 (buffer n at $06+2n); buffers at $0300,$0400,..$0700.",
+  "Buffer 1 ($0400): track $08, sector $09, command $01. Write $80 (read) to $01; the job IRQ runs it and replaces the byte with a result.",
+  "Result: bit 7 clears when done; $01 = OK, $02 and up = error. Read job code is $80 on all Commodore/CMD drives.",
+  "Custom code sits in $0300-$07FF (usually $0500 with $0400 as sector buffer); it talks to the C64 by bit-banging $1800 (IEC port) with interrupts off.",
+  "GCR level: wait for SYNC, then each byte-ready sets the 6502 V flag (SO pin): BVC * / CLV, then read $1C01.",
+  "$1C00 bit 3 = drive LED (ORA #$08 on, AND #$F7 off, EOR #$08 toggle).",
+  "Hardware: 1 MHz 6502, two 6522s (VIA1 $1800 serial bus, VIA2 $1C00 disk), 2 KB RAM $0000-$07FF, 16 KB ROM $C000-$FFFF with code from $C100 (DOS 2.6).",
+  "RAM map: $00-$15 job queue, header table and disk IDs; $0100 stack; $0200-$0229 command buffer; $0300-$07FF data buffers, $0700 normally holds the BAM.",
+  "Two halves: the IP (interface processor) parses C64 commands and queues jobs; the FDC loop, run from IRQ about every 10 ms, scans the queue and executes them.",
+  "Job codes (bit 7 set): $80 read, $90 write, $A0 verify, $B0 seek, $C0 bump, $D0 jump, $E0 execute. Set header T/S first, then the job byte.",
+  "FDC results: $01 OK, $02 header not found (20), $03 no sync (21), $04 no data block (22), $05 data checksum (23), $07 verify (25), $08 write protect (26).",
+  "More results: $09 header checksum (27), $0B ID mismatch (29), $0F drive not ready (74). DOS error = FDC code + 18 for $02-$0B; a value still $80 or above means the job has not finished.",
+  "$1C00 bits: 7 SYNC, 5-6 density zone, 4 write protect, 3 LED, 2 motor, 0-1 stepper phase (phase +1 = half track inward, -1 = outward).",
+  "Stock ROM buffers a sector's raw GCR first, then decodes it in a separate pass via two 32-entry nybble tables; too slow to catch the next interleaved sector."
+ ],
+ "steps": [
+  "C64: send a small bootstrap with M-W (chunks of $20 bytes; header 'M-W' + addr lo/hi + length).",
+  "C64: start it with M-E or U3/U4.. (U3 = $0500, U4 = $0503).",
+  "Drive stub: SEI, then pull the rest of the drive code over a fast custom protocol (e.g. 5 pages) and jump to it.",
+  "Per sector: set T/S in $08/$09, store $80 in $01, CLI, poll $01 until bit 7 clears, SEI, check result, transfer $0400 to the C64.",
+  "Direct job from the C64: M-W T/S into the header table, M-W the job code, M-R poll until value < $80 (cap at ~500 tries), seek before read/write."
+ ],
+ "gotchas": [
+  "Polling the job byte needs CLI: the job queue is serviced by the drive IRQ. Do the CLI only after the command is in $01 so a pending IRQ runs it at once (big speed win).",
+  "SEI again after the read completes before the timed data transfer, else the IRQ wrecks bit timing.",
+  "On read errors retry (game loaders typically use 5 tries) and copy the disk ID $16/$17 to $12/$13 between retries so ID mismatch does not fail the job.",
+  "Leave interrupts enabled while idle so the DOS can stop the motor.",
+  "Drive and C64 clocks are not locked: drive has no badlines and drifts; protocols must handshake or allow for skew. Serial transfer, not drive CPU, is the bottleneck.",
+  "1581/FD job queue differs: job for buffer 0 at $02, its T/S at $0B/$0C.",
+  "CMD HD: only the native job queue works on all partition types: jobs $20,$21,.., T/S pairs $2800/$2801,$2802/$2803,.., buffers $0300,$0400,..",
+  "Any KERNAL disk access asserts ATN; drive code should test ATN on $1800 and return to DOS when it sees it.",
+  "EXECUTE ($E0) first waits for motor speed and head settle, then runs uninterruptible; the routine must store $01 in its job byte or it reruns forever.",
+  "Drive code cannot be debugged (not even BRK); a runaway routine, or a SEEK on an unformatted track, hangs until the drive is power cycled.",
+  "Direct jobs skip all range checks: track 0 or above 35 can drive the head past its stop; a bad sector number just ends in FDC $02 (20).",
+  "Header table pair must belong to the same buffer as the job slot, or the FDC seeks garbage; always bound the poll loop.",
+  "WRITE job auto-verifies the sector; a mismatch returns FDC $07 (25).",
+  "Job READ of damaged tracks is flaky: partial tracks or scattered 20 errors give results that vary run to run; 22, 23 and 27 errors report cleanly.",
+  "After a custom write, call $FE00 (back to read mode) or the write head stays on and erases the track.",
+  "Drive ROM cannot be patched and DOS has no hooks for a faster transfer, so fast copiers and loaders replace the DOS path with their own drive code.",
+  "Very early 1540/1541 ROMs jumped to $E780 after reset: with CLK and DATA high they auto-ran '&*' (load and run a USR file). Later ROMs dropped it."
+ ],
+ "tips": [
+  "Detect ATN in drive code with LDA #$85 / BIT $1800 style test of N; then pop the return address twice and RTS to the DOS loop to quit cleanly.",
+  "Custom track scanning can reuse ROM: $F556 wait for SYNC (Y=0), $F7E8 decode 5 GCR bytes at Y into $52-$55 (header sector at $54), $F505 to finish a job with OK.",
+  "Once in SEI and never returning to ROM, a stub can load code anywhere in drive RAM (mind the stack), escaping the $0300-$07FF buffer area.",
+  "Drive-running semaphore: drive code holds a $1800 line so the C64 can BIT $DD00 / BPL to see if its code is already resident.",
+  "LED feedback: loaders turn the LED on at sector read start and toggle it back on success.",
+  "Job-queue reads skip the parser and the head-bump retry; no I command needed, so damaged or protected tracks can be probed silently.",
+  "$D0 JUMP runs RAM code without the EXECUTE preconditions; $E0 on buffer n runs code at its page; M-E $0400 runs buffer 1 code directly.",
+  "'&name' on channel 15 loads a USR file into drive RAM and runs it; B-E loads a block into a buffer and runs it from offset 0 until RTS.",
+  "M-R takes an undocumented third byte (count 1-255) to return n bytes per command; M-W chunks of 8, 16 or 32 divide a page evenly.",
+  "Minimal upload test: send I, M-W $60 (RTS) to $0300, M-E $0300.",
+  "Device number change in software: M-W $0077 with 2 bytes, dev+32 (listen) and dev+64 (talk).",
+  "Custom code ends a job with A=$01 and JMP $F969 (job error/exit handler); $C194 returns to the IP when a command finishes."
+ ],
+ "variants": [
+  "GCR decoding: Booze stores nibbles interleaved via a $80-byte table; Spindle decodes on the fly with two $100 tables in the stack page; Krill/Bitfire decode mostly on the fly then post-process.",
+  "Drive as coprocessor: drivecalc demo uploads math code; drive rotates/projects 3D points and returns 2D points each frame (commands Z/P/R/W, unknown -> JMP ($FFFC)).",
+  "CMD HD DOS patching: 'ROM' is write-protectable RAM toggled by bit 5 of $8F00; code at $0500 via M-W+U3, backpack copied to $FF60, ROM JMP target overwritten.",
+  "CMD HD SCSI jobs in $20: $F8 start (unpark), $FA stop; $49 bit 7 = write-protect switch state.",
+  "HIV virus (Rogue/Cult): 2-block drive-resident virus; infects first 4 files, flags in T18/S0 byte $A7 low nibble; 5th infection deletes the first file; set nibble to %1111 to inoculate.",
+  "Multiple-ID format (protection): IP loop stores a new ID in $12/$13 per track ($51 = track), then buffer-3 code JMP $FAC7 lets the FDC format it.",
+  "Error-track writers: full-track 20/27 via custom header tables plus the ROM format; 21 by writing a whole track of non-sync bytes with $FDC9.",
+  "Other drives: 2040/4040 decode GCR in hardware and always hit interleave; 4040 header gap differs so it is not write-compatible; later drives have 2 MHz CPUs."
+ ],
+ "timing": [
+  "Drive CPU 1 MHz with no DMA stalls; C64 PAL 0.985 MHz with badlines, so cycle-counted transfers need resync per byte or block.",
+  "GCR byte every 32/30/28/26 drive cycles by speed zone; 26 on the densest tracks (1-17).",
+  "ROM fetch loop BVC/CLV/LDA $1C01/STA (zp),Y/INY/BNE is 19 cycles; up to ~25 is safe, 26 borderline, more drops bytes on dense tracks.",
+  "Drive clock is exactly 1 MHz on PAL and NTSC machines; cycle-exact loaders tuned for one C64 need cycles added or removed (easiest drive side) for the other."
+ ],
+ "re_signals": [
+  "C64 side: JSR $EDDD/$FFA8 loops sending 'M-W' bytes, then 'U3'/'U4' ($55,$33/$34) or 'M-E': drive code upload.",
+  "M-W header table stored reversed ('W-M' + addr) and sent with X counting 5..0, low address patched per $20 block (HIV).",
+  "Code assembled at $0300-$07FF using $1800, $1C00, $1C01, $00-$0F: drive-side code shipped inside a C64 program.",
+  "STA $01 #$80 + loop on LDA $01 / BMI: sector read via job queue; LDA $16/STA $12 pair: disk ID refresh retry.",
+  "BVC * / CLV / LDA $1C01: raw GCR read; EOR #$08 on $1C00: LED toggle.",
+  "Short STA $1800 / LDA $1800 ASL/EOR sequences with NOP padding: 2-bit fast serial protocol.",
+  "C64 code doing M-W to $0077/$0078: software device-number change; M-R loops on $00-$05: direct job polling from BASIC or ML.",
+  "Drive code storing $B0/$80/$90/$E0 into $00-$04 then LDA/BMI loop: direct job; INC/DEC of $1C00 bits 0-1 with VIA timer delay: head stepping.",
+  "JSR $F556/$F510/$FDA3/$FDC9/$FE00 in drive code: custom track scanner or error-track writer (protection or nibbler)."
+ ],
+ "addresses": [
+  {
+   "addr": "$0001",
+   "role": "drive: job/command byte for buffer 1 ($80 = read, result $01 = OK)"
+  },
+  {
+   "addr": "$0008",
+   "role": "drive: buffer 1 track"
+  },
+  {
+   "addr": "$0009",
+   "role": "drive: buffer 1 sector"
+  },
+  {
+   "addr": "$0012",
+   "role": "drive: expected disk ID (refreshed from $16/$17 on retry)"
+  },
+  {
+   "addr": "$0016",
+   "role": "drive: ID read from last header"
+  },
+  {
+   "addr": "$0300",
+   "role": "drive: buffer 0 / upload area for bootstrap code"
+  },
+  {
+   "addr": "$0400",
+   "role": "drive: buffer 1, common sector buffer for loaders"
+  },
+  {
+   "addr": "$0500",
+   "role": "drive: typical custom code start (U3 target)"
+  },
+  {
+   "addr": "$1800",
+   "role": "drive VIA1 port B: IEC lines, ATN detect, fast protocol"
+  },
+  {
+   "addr": "$1C00",
+   "role": "drive VIA2 port B: motor, LED (bit 3), stepper, SYNC"
+  },
+  {
+   "addr": "$1C01",
+   "role": "drive VIA2 port A: GCR data byte from/to head"
+  },
+  {
+   "addr": "$F505",
+   "role": "drive ROM: end job with OK"
+  },
+  {
+   "addr": "$F556",
+   "role": "drive ROM: wait for SYNC"
+  },
+  {
+   "addr": "$F7E8",
+   "role": "drive ROM: decode 5 GCR bytes"
+  },
+  {
+   "addr": "$EDDD",
+   "role": "C64 KERNAL: send byte on serial bus (CIOUT core) for M-W uploads"
+  },
+  {
+   "addr": "$DD00",
+   "role": "C64 CIA2: serial lines read by the C64 side"
+  },
+  {
+   "addr": "$0000",
+   "role": "drive: job queue, one job byte per buffer $00-$05"
+  },
+  {
+   "addr": "$0006",
+   "role": "drive: header table, T/S pair per buffer ($06/$07 buffer 0 .. $0E/$0F buffer 4)"
+  },
+  {
+   "addr": "$0030",
+   "role": "drive: buffer pointer lo/hi at $30/$31; set $31 to the sector page"
+  },
+  {
+   "addr": "$0051",
+   "role": "drive: current track while formatting"
+  },
+  {
+   "addr": "$0077",
+   "role": "drive: listen address (dev+32); $0078 talk address (dev+64)"
+  },
+  {
+   "addr": "$0200",
+   "role": "drive: command buffer, not a data buffer"
+  },
+  {
+   "addr": "$0700",
+   "role": "drive: buffer 4, normally the BAM"
+  },
+  {
+   "addr": "$C100",
+   "role": "drive ROM: SETLDA, LED on for current drive; start of ROM code"
+  },
+  {
+   "addr": "$C194",
+   "role": "drive ROM: end-of-command return to the IP"
+  },
+  {
+   "addr": "$E780",
+   "role": "drive ROM (early only): reset-time auto-run of a USR file"
+  },
+  {
+   "addr": "$EE0D",
+   "role": "drive ROM: NEW (format) command"
+  },
+  {
+   "addr": "$F510",
+   "role": "drive ROM: find a sector header"
+  },
+  {
+   "addr": "$F56E",
+   "role": "drive ROM: write data block job; $F575 computes the data checksum into $3A, $F57A tests write protect"
+  },
+  {
+   "addr": "$F78F",
+   "role": "drive ROM: convert buffer to GCR (checksum in $3A)"
+  },
+  {
+   "addr": "$F969",
+   "role": "drive ROM: job exit/error handler, A = result"
+  },
+  {
+   "addr": "$FAC7",
+   "role": "drive ROM: FDC format-track entry"
+  },
+  {
+   "addr": "$FDA3",
+   "role": "drive ROM: erase track with sync (first format step)"
+  },
+  {
+   "addr": "$FDC9",
+   "role": "drive ROM: write X/Y-counted run of the byte in $1C01"
+  },
+  {
+   "addr": "$FE00",
+   "role": "drive ROM: switch head back to read mode"
+  }
+ ],
+ "related_topics": [
+  "fastloaders",
+  "irq-loaders",
+  "iec-bus",
+  "copy-protection"
+ ],
+ "model_notes": [
+  "Job slots are $00-$05 with header table $06-$11; only buffers 0-4 ($0300-$07FF) exist in RAM on a stock 1541.",
+  "U3..U8 jump to $0500,$0503,..$050F; M-W carries at most 34 data bytes per command, hence $20-byte chunks.",
+  "$1C00 bit 2 = motor, bits 0-1 = stepper phase, bit 4 = write protect, bit 7 = SYNC (low when found).",
+  "A data block is 260 bytes (id, 256 data, checksum, 2 off) = 325 GCR bytes; the ROM reads 256 into the buffer and the overflow into the stack page.",
+  "Byte-ready comes from the drive's bit counter (reset by SYNC) into the SO pin; CLV only clears the CPU flag."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFB1",
+    "$FF93",
+    "$FFA8",
+    "$FFAE"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$EDDD"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DD00"
+   ],
+   "access": "any",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "fastloaders/1541-side-of-the-2-bit-send-with-a-nibble-lookup-table"
+  },
+  {
+   "ref": "fastloaders/1541-asynchronous-bit-by-bit-receive-from-the-c64"
+  },
+  {
+   "ref": "1541-dos/reading-a-sector-through-the-drive-job-queue"
+  },
+  {
+   "id": "drive-code-that-harvests-sector-track-sector-links-in-one-re",
+   "title": "Drive code that harvests sector track/sector links in one revolution",
+   "shows": "Runs inside the drive via a job, waits for SYNC with the ROM routine, reads 5 raw GCR bytes of the header and 5 of the data start, decodes them with the ROM decoder, and stores each sector's next-track/next-sector link into tables indexed by sector number.",
+   "code": "drv_scan:       lda #>drvbuf\n                sta bufhi\n                lda sectors\n                sta drvtemp\ndrv_scansector: lda #<drvbuf            ;Read sector header to $0400\n                jsr drv_scan5bytes\n                lda drvbuf              ;Check for correct header\n                cmp #$52\n                bne drv_scansector\n                lda #<drvbuf+5          ;Read data beginning to $0405\n                jsr drv_scan5bytes\n                ldy #$00\n                sty buflo\n                jsr decode              ;Decode the header\n                lda $54                 ;Take sectornumber\n                pha\n                ldy #$05\n                jsr decode              ;Decode the data beginning\n                pla\n                tax\n                lda $53                 ;Store T/S link to our linktable\n                sta drvtrklinktbl,x     ;so that we can \"virtually\" loop\n                lda $54                 ;through the sectors later\n                sta drvsctlinktbl,x\n                dec drvtemp             ;Loop until all sectors scanned\n                bne drv_scansector\n    ...\ndrv_scan5bytes: sta buflo\n                jsr waitsync            ;Wait for SYNC (clears Y)\ndrv_5byteloop:  bvc drv_5byteloop       ;Wait for data from the R/W head\n                clv\n                lda $1c01\n                sta (buflo),y\n                iny\n                cpy #$05                ;Read 5 GCR bytes\n                bne drv_5byteloop\n                rts",
+   "drive": [
+    "$F556",
+    "$F7E8",
+    "$1C01",
+    "$0400",
+    "$0405",
+    "$53",
+    "$54",
+    "$30",
+    "$31",
+    "$43"
+   ],
+   "notes": "Skips sector order and follows the links virtually afterwards. Header GCR must start with $52.",
+   "also": [
+    "fastloaders",
+    "disk-format"
+   ]
+  },
+  {
+   "id": "running-custom-drive-code-with-the-seek-and-execute-job-e0",
+   "title": "Running custom drive code with the seek-and-execute job $E0",
+   "shows": "Stores $E0 in the buffer-2 command slot so the DOS seeks the given track and executes the code in buffer 2, waits for completion, and loops while the code leaves a non-zero track. The code returns through the ROM job-return address.",
+   "code": "drv_scandone:   sta buf2trk             ;files\n                jmp $f505               ;Otherwise, have to return from the\n    ...\ndrv_scanloop:   lda #$e0\n                sta buf2cmd\n                cli\ndrv_scanwait:   lda buf2cmd\n                bmi drv_scanwait\n                sei\n                cmp #$02                ;If error, retry\n                bcs drv_initfail\ndrv_scanok:     lda buf2trk             ;Keep calling the job until the file is\n                bne drv_scanloop        ;at an end",
+   "drive": [
+    "$02",
+    "$0A",
+    "$0B",
+    "$F505"
+   ],
+   "notes": "The executed code lives in buffer 2 at $0500. A carry or error code of 2 or more aborts.",
+   "also": [
+    "1541-dos",
+    "fastloaders"
+   ]
+  },
+  {
+   "id": "drive-side-sector-read-via-the-job-queue-with-retries",
+   "title": "Drive-side sector read via the job queue with retries",
+   "shows": "Writes $80 to the job code of buffer 1 ($01), polls until the DOS finishes, retries up to 5 times, and toggles the drive LED through VIA2 port B on each call.",
+   "code": "readsect:       ldy #RETRIES    ;Retry counter\nretry:          cli             ;Enable interrupts so that command can be\n                jsr success     ;executed, turn on led\n                lda #$80\n                sta acsbf       ;Command:read sector\npoll1:          lda acsbf       ;Wait until ready\n                bmi poll1\n                sei\n                cmp #1\n                beq success     ;Also sets carry flag to 1\n                lda id\t        ;Check for disk ID change\n                sta iddrv0\n                lda id+1\n                sta iddrv0+1\n                dey             ;Decrease retry counter\n                bne retry\nfailure:        clc\nsuccess:        lda $1c00\n                eor #$08\n                sta $1c00\n                rts",
+   "drive": [
+    "$0001",
+    "$1C00",
+    "$0012",
+    "$0016"
+   ],
+   "notes": "Job result 1 means OK. CLI is needed while the job runs so the DOS IRQ can execute it; SEI after.",
+   "also": [
+    "fastloaders",
+    "1541-dos"
+   ]
+  },
+  {
+   "ref": "irq-loaders/drive-side-byte-send-on-the-serial-port"
+  },
+  {
+   "ref": "irq-loaders/drive-side-byte-receive-with-atn-exit"
+  },
+  {
+   "ref": "fastloaders/drive-side-fast-byte-receive-loop"
+  },
+  {
+   "ref": "fastloaders/drive-side-byte-send-macro-with-nybble-table"
+  },
+  {
+   "ref": "reverse-patching/patching-a-drive-rom-routine-to-jump-to-code-in-ram"
+  },
+  {
+   "id": "byte-ready-wait-loop-for-reading-disk-data",
+   "title": "Byte-ready wait loop for reading disk data",
+   "shows": "BVC spins until the drive sets overflow when a byte is ready, CLV re-arms it, then the byte is read from the VIA data port and stored through a pointer.",
+   "code": "loop\n        bvc     loop\n        clv\n        lda     $1c01\n        sta     ($30),y\n        iny\n        bne     loop",
+   "drive": [
+    "$1C01",
+    "$30"
+   ],
+   "notes": "The standard drive-side raw read loop.",
+   "also": [
+    "fastloaders",
+    "disk-format"
+   ]
+  },
+  {
+   "id": "on-the-fly-gcr-nybble-decoding-with-self-modified-table-look",
+   "title": "On-the-fly GCR nybble decoding with self-modified table lookups",
+   "shows": "Reads raw GCR bytes with LAX and uses SAX and SBX to patch table-lookup operands in place, then combines odd and even tables and pushes decoded bytes onto the stack.",
+   "code": "                lax     $1c01              ; 62 63 64 65   44445555\n                and     #$f0               ; 66 67\n                adc     #0                 ; 68 69         A <- C, also clears V\n                tay                        ; 70 71\nzpc_mod3        lda     oddtable           ; 72 73 74 75   lsb = --33333-\n                ora     eventable,y        ; 76 77 78 79   y = 4444---4, lsb = --------\n\n    ...\nzpc_b2          bvc     zpc_b2             ; 0 1\n\n                pha                        ; 2 3 4         second complete byte (nybbles 3, 4)\nzpc_entry\n                lda     #$0f               ; 5 6\n                sax     zpc_mod5+1         ; 7 8 9\n\n                lax     $1c01              ; 10 11 12 13   56666677\n                and     #$80               ; 14 15\n                tay                        ; 16 17\n                lda     #$03               ; 18 19\n                sax     zpc_mod7+1         ; 20 21 22\n                lda     #$7c               ; 23 24\n                sbx     #0                 ; 25 26\n\nzpc_mod5        lda     oddtable,y         ; 27 28 29 30   y = 5-------, lsb = ----5555\n                ora     eventable,x        ; 31 32 33 34   x = -66666--, lsb = --------\n                pha                        ; 35 36 37      third complete byte (nybbles 5, 6)\n\n                lax     $1c01              ; 38 39 40 41   77788888\n                clv                        ; 42 43\n                and     #$1f               ; 44 45\n                tay                        ; 46 47\n\n                ; in total, 48 cycles from b2\n\nzpc_b1          bvc     zpc_b1             ; 0 1\n\n                lda     #$e0               ; 2 3\n                sbx     #0                 ; 4 5\nzpc_mod7        lda     oddtable,x         ; 6 7 8 9       x = 777-----, lsb = ------77\n                ora     eventable,y        ; 10 11 12 13   y = ---88888, lsb = --------\n                pha                        ; 14 15 16      fourth complete byte (nybbles 7, 8)",
+   "drive": [
+    "$1C01"
+   ],
+   "notes": "Uses illegal opcodes LAX, SAX, SBX. Cycle counts in comments show it must keep pace with the disk bit rate.",
+   "also": [
+    "fastloaders",
+    "self-modifying-code",
+    "illegal-opcodes"
+   ]
+  },
+  {
+   "id": "drive-job-queue-read-of-track-37-sector-15",
+   "title": "Drive job queue read of track 37 sector 15",
+   "shows": "Writes track and sector into the header slot and a READ job code into the job slot, then polls until bit 7 clears.",
+   "code": "     LDA #$25 ;track 37\n     STA $06\n     LDA #$0F ;sector 15\n     STA $07\n     LDA #$80 ;READ job code\n     STA $00 ;put job code for FDC\nloop LDA $00\n     BMI loop ;wait for FDC to clear",
+   "drive": [
+    "$00",
+    "$06",
+    "$07"
+   ],
+   "notes": "Track 37 is outside the standard format, used for protection.",
+   "also": [
+    "copy-protection"
+   ]
+  },
+  {
+   "id": "read-and-write-sync-and-data-bytes-on-the-drive-via",
+   "title": "Read and write sync and data bytes on the drive VIA",
+   "shows": "Uses BVC/CLV to wait for each byte-ready pulse and the PCR/DDR registers to switch the head between read and write.",
+   "code": "loop BIT $1C00\n     BMI loop\n     CLV\n     LDA $1C01\n     LDA #$FF\n     LDX #$05\n     STA $1C01\n     CLV\nloop BVC loop\n     CLV\n     DEX\n     BNE loop\n     LDA $1C0C\n     ORA #$E0\n     STA $1C0C ;PCR\n     LDA #$00\n     STA $1C03 ;DDR\n     CLV\nloop BVC loop\n     CLV\n     LDA $1C01\n     STA $data\n     LDX #$FF\n     STA $1C03 ;DDR\n     LDA $1C0C\n     AND #$1F\n     ORA #$C0\n     STA $1C0C ;PCR\n     LDA $data\n     STA $1C01\n     CLV\nloop BVC loop\n     CLV",
+   "drive": [
+    "$1C00",
+    "$1C01",
+    "$1C03",
+    "$1C0C"
+   ],
+   "notes": "Labels are repeated for each fragment, so they are separate examples.",
+   "also": [
+    "copy-protection",
+    "disk-format"
+   ]
+  },
+  {
+   "id": "step-head-one-half-track-with-a-settle-delay",
+   "title": "Step head one half-track with a settle delay",
+   "shows": "Increments the two phase bits of $1C00, masks and merges them, then waits on a VIA timer for settling.",
+   "code": "step LDX $1C00 ;head phase is bits 0, 1\n     INX       ;step inward\n     TXA\n     AND #$03 ;mask phase bits only\n     STA $44\n     LDA $1C00\n     AND #$FC ;mask off phase bits\n     ORA $44   ;apply new phase bits\n     STA $1C00\n     LDA #$D0\n     STA $1805 ;set timer\nwait BIT $1805 ;allow head to settle\n     BMI wait\n     RTS",
+   "drive": [
+    "$1C00",
+    "$1805",
+    "$44"
+   ],
+   "notes": "Phase bits are bits 0 and 1.",
+   "also": [
+    "copy-protection"
+   ]
+  },
+  {
+   "ref": "1541-dos/drive-job-wait-and-retry-loop"
+  },
+  {
+   "id": "drive-controller-scan-of-the-job-queue",
+   "title": "Drive controller scan of the job queue",
+   "shows": "The main controller loop walks the job queue from the top looking for entries with bit 7 set, then picks the job on the nearest track and starts head stepping.",
+   "code": "LCC\n;\n\tTSX             ; SAVE CURRENT STACK POINTER\n\tSTX SAVSP\n;\n\tLDA T1LC2       ;RESET IRQ FLAG\n;\n\tLDA PCR2        ; ENABLE S.O. TO 6502\n\tORA #$0E        ; HI OUTPUT\n\tSTA PCR2\n;\n;\n;\nTOP\tLDY #NUMJOB-1   ; POINTER INTO JOB QUE\n;\nCONT10\n\tLDA JOBS,Y      ; FIND A JOB (MSB SET)\n\tBPL CONT20      ; NOT ONE HERE\n;\n\tCMP #JUMPC      ; TEST IF ITS A JUMP COMMAND\n\tBNE CONT30\n    ...\nQUE\tLDA #$20        ; STATUS=RUNNING\n\tSTA DRVST\n;\n\tLDY #NUMJOB-1\n\tSTY JOBN\n;\nQUE10\tJSR SETJB\n\tBMI QUE20\n;\nQUE05\tDEC JOBN\n\tBPL QUE10\n;\n;\n\tLDY NXTJOB\n\tJSR SETJB1\n;\n\tLDA NXTRK\n\tSTA STEPS\n\tASL STEPS       ; STEPS*2\n;\n\tLDA #$60        ; SET STATUS=STEPPING\n\tSTA DRVST\n;\n;\n;\n\tLDA (HDRPNT),Y  ; GET DEST TRACK #\n\tSTA DRVTRK\nFIN\tJMP END",
+   "drive": [
+    "$1C0C",
+    "$0000"
+   ],
+   "notes": "Status byte values $20 running and $60 stepping drive the stepper logic; jobs execute from the buffer page.",
+   "also": [
+    "1541-dos"
+   ]
+  },
+  {
+   "id": "execute-job-jumps-into-a-drive-buffer",
+   "title": "Execute job jumps into a drive buffer",
+   "shows": "An execute job turns the job number into a buffer page and jumps indirectly to offset zero of it, which is how uploaded code runs in the drive.",
+   "code": "EX\tLDA JOBN        ; JUMP TO BUFFER\nEX2\tCLC\n\tADC #>BUFS\n\tSTA BUFPNT+1\n\tLDA #0\n\tSTA BUFPNT\nEX3\tJMP (BUFPNT)\n;\n;\nBMP",
+   "drive": [
+    "$0300",
+    "$0400",
+    "$0500",
+    "$0600",
+    "$0700"
+   ],
+   "notes": "Buffers are one page each starting at $0300; the job number selects the page.",
+   "also": [
+    "fastloaders"
+   ]
+  },
+  {
+   "id": "sector-read-with-sync-wait",
+   "title": "Sector read with sync wait",
+   "shows": "After finding the header and waiting for the data sync mark, bytes are read as they arrive using the BVC-self-loop and CLV idiom on the byte-ready flag.",
+   "code": "REED\tCMP #0          ; TEST IF READ JOB\n\tBEQ READ01      ; GO TEST IF WRITE\n\tJMP WRIGHT\n;\nREAD01\tJSR DSTRT       ; FIND HEADER AND START READING DATA\n;\nREAD11\tBVC *           ; WAIT FOR BYTE\n\tCLV\n;\n\tLDA DATA2       ; STORE AWAY DATA\n\tSTA (BUFPNT),Y  ; IN DATA BUFFER\n\tINY\n\tBNE READ11\n    ...\nDSTRT\tJSR SRCH        ; FIND HEADER\n\tJMP SYNC        ; AND THEN DATA BLOCK SYNC\n    ...\nSYNC\n;\n\tLDA #$80+80     ; WAIT 20 MS FOR SYNC MAX\n\tSTA TIMER1\n;\n\tLDA #3          ; ERROR CODE FOR NO SYNC\n;\nSYNC10\tBIT TIMER1      ; TEST FOR TIME OUT\n\tBPL ERR\n\tBIT DSKCNT      ; TEST FOR SYNC\n\tBMI SYNC10\n;\n;\n\tLDA DATA2       ; RESET PA LATCH\n\tCLV\n\tLDY #0          ; CLEAR POINTER\n\tRTS",
+   "drive": [
+    "$1C00",
+    "$1C01",
+    "$1C0C"
+   ],
+   "notes": "The BVC to itself waits for the overflow flag set by byte ready; CLV must follow each byte.",
+   "also": [
+    "disk-format",
+    "1541-dos"
+   ]
+  },
+  {
+   "id": "writing-a-sector-sync-then-data",
+   "title": "Writing a sector: sync then data",
+   "shows": "Switch the VIA to write mode, emit sync bytes of $FF, then stream the buffer to the head, pacing each byte on the byte-ready flag.",
+   "code": "\tLDA #$FF        ; MAKE OUTPUT $FF\n\tSTA DDRA2\n;\n\tLDA PCR2        ; SET WRITE MODE\n\tAND #$FF-$E0\n\tORA #$C0\n\tSTA PCR2\n;\n\tLDA #$FF        ; WRITE 5 GCR SYNC\n\tLDX #NUMSYN     ;\n\tSTA DATA2\n\tCLV\n;\nWRTSNC\tBVC *\n;\n\tCLV\n\tDEX\n\tBNE WRTSNC\n;\n\tLDY #256-TOPWRT ; WRITE OUT OVERFLOW BUFFER\n;\nWRT30\tLDA OVRBUF,Y    ; GET A CHAR\n\tBVC *           ; WAIT UNTIL READY\n\tCLV\n;\n\tSTA DATA2       ; STUFF IT\n\tINY\n\tBNE WRT30       ; DO NEXT CHAR\n    ...\nWRT40\tLDA (BUFPNT),Y  ; NOW DO BUFFER\n\tBVC *           ; WAIT UNTIL READY\n\tCLV\n;\n\tSTA DATA2       ; STUFF IT AGAIN\n\tINY\n    ; TEST IF DONE\n\tBNE WRT40       ; DO THE WHOLE THING",
+   "drive": [
+    "$1C00",
+    "$1C01",
+    "$1C0C"
+   ],
+   "notes": "Port A direction is set to output for writing and back to input afterwards.",
+   "also": [
+    "disk-format"
+   ]
+  },
+  {
+   "id": "block-checksum-by-eor",
+   "title": "Block checksum by EOR",
+   "shows": "A 256-byte buffer checksum computed by EORing every byte, as used for GCR data blocks.",
+   "code": "CHKBLK\tLDA #0          ; GET EOR CHECKSUM\n\tTAY\n;\nCHKB10\tEOR (BUFPNT),Y\n\tINY\n\tBNE CHKB10\n;\n\tRTS             ; RETURN CHECKSUM IN .A",
+   "notes": "Checksum is returned in A.",
+   "also": [
+    "disk-format"
+   ]
+  },
+  {
+   "ref": "iec-bus/drive-side-atn-service"
+  },
+  {
+   "ref": "fastloaders/1541-side-bit-receive-routine-for-a-custom-serial-protocol"
+  },
+  {
+   "ref": "fastloaders/1541-sends-a-byte-as-nibbles-over-the-serial-lines"
+  },
+  {
+   "ref": "fastloaders/drive-sends-a-sector-byte-using-a-nibble-encoding-table"
+  },
+  {
+   "id": "drive-raw-gcr-read-with-sync-detection",
+   "title": "Drive raw GCR read with SYNC detection",
+   "shows": "Reads raw bytes from the drive head into memory by polling the byte-ready flag via BVC and CLV, distinguishing SYNC from a real $FF data byte by checking whether the next byte arrives too soon.",
+   "code": "        ldx #5      ; number of pages\n        ldy #0\n\nl1:     bvc l1      ; wait for byte\nlx:     lda $1c01   ; read byte\n        clv\n        cmp #$ff    ; special-case $ff\n        beq ff\nly:     sta ($fe),y ; store\n        iny\n        bne l1      ; page loop\n        inc $ff\n        dex\n        bne l1      ; loop\nend:    cli\n        rts\n\nff: ; $ff detected\n        iny         ; skip one byte\n        bne la\n        inc $ff\n        dex\n        beq end\nla:\n        bvs ss      ; next\n        bvs ss      ; byte\n        bvs ss      ; arrived\n        bvs ss      ; already?\n        bvs ss      ; then\n        bvs ss      ; it's\n        bvs ss      ; a\n        bvs ss      ; regular $ff\n        bvs ss      ; and\n        bvs ss      ; not\n        bvs ss      ; a\n        bvs ss      ; SYNC\n; SYNC detected\nlo:     bvc lo      ; wait for next data byte\n        lda $1c01   ; read it\n        clv\n        iny         ; skip one byte\n        bne ly\n        inc $ff\n        dex\n        bne ly\n        beq end\n\nss:     lda $1c01   ; read byte\n        clv\n        jmp ly      ; skip the $ff comparison",
+   "drive": [
+    "$1C01",
+    "$FE",
+    "$FF"
+   ],
+   "notes": "Uses the overflow flag as byte-ready; timing of the BVS chain is critical.",
+   "also": [
+    "disk-format",
+    "file-recovery"
+   ]
+  },
+  {
+   "ref": "fastloaders/drive-sends-a-byte-as-2-bit-groups"
+  },
+  {
+   "ref": "fastloaders/fast-loader-clk-data-handshake"
+  },
+  {
+   "id": "step-the-1541-head-by-changing-the-stepper-phase-bits-throug",
+   "title": "Step the 1541 head by changing the stepper phase bits through M-R and M-W",
+   "shows": "Reads VIA2 port B at $1C00 from the C64, adds 1 modulo 4 to bits 0-1 (the stepper phase), keeps the other bits, and writes the byte back; each phase change moves the head one half-track.",
+   "code": "doHalfStep:\n        // M-R $1C00: read current VIA2 state\n        ldx #CMDFILE\n        jsr CHKOUT\n        lda #'M'\n        jsr CHROUT\n        lda #'-'\n        jsr CHROUT\n        lda #'R'\n        jsr CHROUT\n        lda #$00\n        jsr CHROUT\n        lda #$1C\n        jsr CHROUT\n        lda #$01\n        jsr CHROUT\n        jsr CLRCHN\n        ldx #CMDFILE\n        jsr CHKIN\n        jsr CHRIN\n        sta dhsTmp          // save $1C00\n        jsr CLRCHN\n\n        // Compute next stepper phase: (phase+1) AND 3\n        lda dhsTmp\n        and #$03            // current phase bits\n        clc\n        adc #1\n        and #$03            // new phase\n        sta dhsPhase\n        lda dhsTmp\n        and #$FC            // clear old phase bits\n        ora dhsPhase        // merge new phase\n        sta dhsTmp\n    ...\n        lda #1\n        jsr CHROUT\n        lda dhsTmp\n        jsr CHROUT\n        jsr CLRCHN",
+   "addresses": [
+    "$FFC9",
+    "$FFC6",
+    "$FFCF",
+    "$FFCC",
+    "$FFD2"
+   ],
+   "drive": [
+    "$1C00"
+   ],
+   "notes": "Bits 0-1 of $1C00 select the stepper coil phase; the other bits (motor, LED, density) must be preserved. Two half-steps make one track. Wait several jiffies between steps.",
+   "also": [
+    "1541-dos",
+    "disk-format"
+   ]
+  },
+  {
+   "id": "set-the-drive-job-track-and-sector-with-m-w-to-000a",
+   "title": "Set the drive job track and sector with M-W to $000A",
+   "shows": "Writes two bytes to drive zero page $0A/$0B, which are the track and sector of buffer 2's job entry, using a memory-write over the command channel.",
+   "code": "sendMW_TrkSec:\n        ldx #CMDFILE\n        jsr CHKOUT\n        lda #'M'\n        jsr CHROUT\n        lda #'-'\n        jsr CHROUT\n        lda #'W'\n        jsr CHROUT\n        lda #$0A\n        jsr CHROUT\n        lda #$00\n        jsr CHROUT\n        lda #2\n        jsr CHROUT\n        lda mwTrkSec\n        jsr CHROUT\n        lda mwTrkSec+1\n        jsr CHROUT\n        jsr CLRCHN",
+   "addresses": [
+    "$FFC9",
+    "$FFD2",
+    "$FFCC"
+   ],
+   "drive": [
+    "$000A",
+    "$000B"
+   ],
+   "notes": "The job code itself goes to $02, which the drive's job loop polls.",
+   "also": [
+    "1541-dos",
+    "disk-format"
+   ]
+  },
+  {
+   "ref": "1541-dos/read-the-drive-job-result-byte-with-m-r"
+  },
+  {
+   "ref": "1541-dos/1541-job-queue-sector-verify-loop"
+  },
+  {
+   "ref": "1541-dos/interleaved-sector-read-with-done-bitmap"
+  },
+  {
+   "id": "set-the-density-bit-rate-bits-of-1c00-for-a-job-s-track",
+   "title": "Set the density (bit rate) bits of $1C00 for a job's track",
+   "shows": "the DOS finds the speed zone by scanning the zone boundary table from the highest boundary down, takes the sectors per track for that zone, shifts the zone number (0-3) into bits 5-6 and merges it into $1C00 after masking with $9F",
+   "code": "gotu    ldx  #4         ;  set track and sectr\n        lda  (hdrpnt),y          \n        sta  tracc       \n;\ngotu10  cmp  trknum-1,x          \n;\n        dex      \n        bcs  gotu10      \n;\n        lda  numsec,x    \n        sta  sectr       \n;\n        txa     ;  set density\n        asl  a   \n        asl  a   \n        asl  a   \n        asl  a   \n        asl  a   \n        sta  work        \n;\n        lda  dskcnt      \n        and  #$9f       ;  clear density bits\n        ora  work        \n        sta  dskcnt      ",
+   "drive": [
+    "$1C00",
+    "$0032",
+    "$0040",
+    "$0043",
+    "$0044",
+    "$FED1",
+    "$FED7"
+   ],
+   "notes": "Commodore's own controller code, assembled into the ROM at $F33C-$F35E. Names: dskcnt = $1C00, hdrpnt = $32 (header table pointer), tracc = $40, sectr = $43, work = $44, numsec = $FED1 (sectors per zone), trknum = $FED7 (zone boundaries 31, 25, 18 with trknum-1 = $FED6). The search must start at the highest boundary; scanning upward from track 1 always lands in zone 3. Resulting bits 6-5: %11 tracks 1-17, %10 18-24, %01 25-30, %00 31 and up.",
+   "also": [
+    "disk-format"
+   ]
+  },
+  {
+   "ref": "copy-protection/erase-a-whole-track-with-non-sync-bytes-21-error"
+  },
+  {
+   "ref": "copy-protection/kill-one-sector-s-data-sync-by-overwriting-it-21-error"
+  },
+  {
+   "ref": "copy-protection/bad-data-checksum-find-header-wait-out-gap-switch-to-write"
+  },
+  {
+   "id": "write-sync-then-the-325-byte-gcr-data-block",
+   "title": "Write SYNC then the 325-byte GCR data block",
+   "shows": "Writing $FF five times makes the sync mark, then the GCR overflow bytes $01BB-$01FF and the 256 bytes of buffer $0400 are fed to $1C01 one per byte-ready.",
+   "code": "LDA #$FF\nLDX #$05\nSTA $1C01\nCLV\nWRITESYNC BVC WRITESYNC\nCLV\nDEX\nBNE WRITESYNC\n;\nLDY #$BB\nOVERFLOW LDA $0100,Y ; WRITE OUT OVERFLOW BUFFER\nWAIT1 BVC WAIT1\nCLV\nSTA $1C01\nINY\nBNE OVERFLOW\nBUFFER LDA $0400,Y ; WRITE OUT BUFFER\nWAIT2 BVC WAIT2\nCLV\nSTA $1C01\nINY\nBNE BUFFER\nWAIT3 BVC WAIT3\n;\nJSR $FE00 ; ENABLE READ",
+   "drive": [
+    "$1C01",
+    "$0100",
+    "$0400",
+    "$FE00",
+    "$0031"
+   ],
+   "notes": "After $F78F the encoded block is split: 69 bytes at $01BB-$01FF plus the buffer page. Y starting at $BB and wrapping makes both loops. $31 is the buffer page pointer (set to 4 before, restored to 5 after).",
+   "also": [
+    "copy-protection",
+    "disk-format"
+   ],
+   "ocr_fixed": true
+  },
+  {
+   "ref": "disk-format/sectors-per-track-by-zone-next-sector-number"
+  },
+  {
+   "ref": "copy-protection/rebuild-and-rewrite-a-sector-header-in-place"
+  },
+  {
+   "ref": "disk-format/build-a-custom-header-table-for-the-rom-formatter"
+  },
+  {
+   "id": "gcr-the-headers-then-run-the-rom-track-writer-as-an-execute-",
+   "title": "GCR the headers, then run the ROM track writer as an execute job",
+   "shows": "Converts the header table and data block to GCR via ROM, plants LDA #$05 / STA $31 / JMP $FCAA at $0600, queues execute job $E0 for buffer 3 and polls $03 until bit 7 clears.",
+   "code": "LDA #$03\nSTA $31\nJSR $FE30\nPLA\nTAY\nDEY\nJSR $FDE5\nJSR $FDF5\nLDA #$05\nSTA $31\nJSR $F5E9\nSTA $3A\nJSR $F78F\n    ...\nLDA #$23\nSTA $51\n;\nLDA #$A9\nSTA $0600\nLDA #$05\nSTA $0601\nLDA #$85\nSTA $0602\nLDA #$31\nSTA $0603\nLDA #$4C\nSTA $0604\nLDA #$AA\nSTA $0605\nLDA #$FC\nSTA $0606\n;\nLDA #$E0\nSTA $03\n;\nWAIT LDA $03\nBMI WAIT\n;\nJMP $C194",
+   "drive": [
+    "$0030",
+    "$0031",
+    "$FE30",
+    "$FDE5",
+    "$FDF5",
+    "$F5E9",
+    "$F78F",
+    "$003A",
+    "$0051",
+    "$0600",
+    "$FCAA",
+    "$0003",
+    "$C194"
+   ],
+   "notes": "$FCAA is inside the ROM format routine, past the code that would rebuild the headers, so the custom table is written. Job code $E0 in $03 runs code at $0600.",
+   "also": [
+    "copy-protection",
+    "disk-format"
+   ],
+   "ocr_fixed": true
+  },
+  {
+   "ref": "copy-protection/format-with-a-different-disk-id-on-every-track"
+  }
+ ]
+}

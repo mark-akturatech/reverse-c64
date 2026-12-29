@@ -1,0 +1,233 @@
+{
+ "space": "1541",
+ "region": "stack",
+ "records": [
+  {
+   "key": "0100",
+   "space": "1541",
+   "addr": "$0100",
+   "end": "$0100",
+   "name": "No-drive flag, drive 1",
+   "group": "stack",
+   "subgroup": "drive-state",
+   "keywords": [
+    "NODRV",
+    "drive 1",
+    "dual drive",
+    "$0100"
+   ],
+   "summary": "Drive 1 entry of the NODRV table at $FF, unused on the single-drive 1541.",
+   "usage": [
+    "Never used on a real 1541, which has only drive 0, but the code is shared with dual-drive DOS and indexes it by drive number."
+   ],
+   "gotchas": [
+    {
+     "text": "$FF,X is a zero-page indexed access, so with X = 1 the 6502 reads $0000, not $0100: the drive 1 slot overlaps the job queue byte of buffer 0.",
+     "when": [
+      "indexed"
+     ]
+    },
+    {
+     "text": "$0100 itself is the bottom of the stack page; the stack starts at $0145 so it is normally untouched.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$00FF",
+     "why": "drive 0 entry and the meaning of the flag"
+    },
+    {
+     "addr": "$0000",
+     "why": "what $FF,X with X = 1 really reaches"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "Disassembly of the 901229-05 DOS ROM and model knowledge; no source notes",
+   "snippets": [
+    "1541-internals/write-sync-then-the-325-byte-gcr-data-block"
+   ]
+  },
+  {
+   "key": "0101",
+   "addr": "$0101",
+   "name": "DOS version byte",
+   "group": "stack",
+   "keywords": [
+    "dos version",
+    "$41",
+    "error 73",
+    "m-r"
+   ],
+   "summary": "DOS version byte loaded at init from track 18 sector 0 byte 2; $41 ('A') on a genuine 1541.",
+   "access": {
+    "read": "M-R $0101 returns 65 ($41) on a genuine 1541."
+   },
+   "values": [
+    {
+     "value": "$41",
+     "meaning": "required; any other value gives error 73 (DOS mismatch) on write",
+     "bytes": [
+      "$41"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Reading $0101 via M-R is a drive-type or genuineness check."
+   ],
+   "related": [
+    {
+     "addr": "$0100",
+     "why": "stack page neighbour"
+    }
+   ],
+   "topics": [
+    "1541-dos"
+   ],
+   "space": "1541"
+  },
+  {
+   "key": "0102",
+   "space": "1541",
+   "addr": "$0102",
+   "end": "$0102",
+   "name": "DOS version, drive 1",
+   "group": "stack",
+   "subgroup": "drive-state",
+   "keywords": [
+    "DSKVER",
+    "dos version",
+    "drive 1",
+    "error 73",
+    "$0102"
+   ],
+   "summary": "Drive 1 entry of the DSKVER pair at $0101: the version byte of the disk in drive 1, unused on a single-drive 1541.",
+   "usage": [
+    "$D535 reads it instead of $0101 when a write job ($90) has the drive bit set; non-zero and not $41 gives error 73."
+   ],
+   "related": [
+    {
+     "addr": "$0101",
+     "why": "drive 0 DOS version"
+    },
+    {
+     "addr": "$FED5",
+     "why": "the $41 version byte compared against"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "Disassembly of the 901229-05 DOS ROM and model knowledge; no source notes"
+  },
+  {
+   "key": "0103",
+   "space": "1541",
+   "addr": "$0103",
+   "end": "$0103",
+   "symbol": "ZPEND",
+   "name": "End of DOS variables",
+   "group": "stack",
+   "keywords": [
+    "ZPEND",
+    "unused",
+    "$0103"
+   ],
+   "summary": "Marker for the end of the DOS work variables that run from zero page into page 1; no ROM instruction reads or writes it.",
+   "related": [
+    {
+     "addr": "$0102",
+     "why": "last real variable"
+    },
+    {
+     "addr": "$0104",
+     "why": "rest of page 1: stack and GCR overflow"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "Disassembly of the 901229-05 DOS ROM and model knowledge; no source notes"
+  },
+  {
+   "key": "0104-01FF",
+   "space": "1541",
+   "addr": "$0104",
+   "end": "$01FF",
+   "name": "Stack and GCR overflow buffer",
+   "group": "stack",
+   "keywords": [
+    "stack",
+    "GCR",
+    "overflow buffer",
+    "$01BA",
+    "$01BB",
+    "325 bytes",
+    "$0145",
+    "free RAM"
+   ],
+   "summary": "Rest of page 1: the 6502 stack grows down from $0145; $01BA-$01FF holds the GCR bytes of a sector that do not fit in its 256-byte buffer.",
+   "usage": [
+    "Reset ($EB22), the command-end path ($E65A) and the ATN service ($E864) all load S with $45, so pushes start at $0145.",
+    "A read job ($F4D1) stores the first 256 GCR bytes in the buffer and the next 70 at $01BA-$01FF, then decodes them back to 256 data bytes.",
+    "A write job writes the 69 bytes at $01BB-$01FF first ($F5B1), then the buffer; verify ($F6A3) and format ($FCE9, $FD65) use the same area."
+   ],
+   "gotchas": [
+    {
+     "text": "Every DOS sector read or write overwrites $01BA-$01FF, so drive code that keeps data there loses it after the first job.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "No ROM instruction addresses $0146-$01B9 directly, and the stack grows downward from $0145, away from that range.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Drive code doing its own GCR read or write often keeps the overflow bytes at $01BA-$01FF the same way.",
+    "LDX #$45 / TXS in uploaded code restores the DOS stack before jumping back into the ROM."
+   ],
+   "related": [
+    {
+     "addr": "$0049",
+     "why": "stack pointer saved per controller pass"
+    },
+    {
+     "addr": "$0030",
+     "why": "buffer pointer used beside the overflow area"
+    },
+    {
+     "addr": "$1C01",
+     "why": "disk data port the GCR bytes pass through"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$F4DF",
+     "how": "read: 70 GCR bytes into $01BA-$01FF"
+    },
+    {
+     "addr": "$F5B1",
+     "how": "write: 69 GCR bytes from $01BB-$01FF"
+    },
+    {
+     "addr": "$FDF5",
+     "how": "format: copies $01BB-$01FF into the buffer"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "Disassembly of the 901229-05 DOS ROM and model knowledge; no source notes"
+  }
+ ]
+}

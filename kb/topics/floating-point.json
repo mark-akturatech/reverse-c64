@@ -1,0 +1,594 @@
+{
+ "id": "floating-point",
+ "title": "BASIC ROM floating point",
+ "group": "basic",
+ "keywords": [
+  "fac",
+  "fac1",
+  "fac2",
+  "arg",
+  "5-byte float",
+  "mflpt",
+  "movfm",
+  "movmf",
+  "conupk",
+  "fadd",
+  "fsub",
+  "fmult",
+  "fdiv",
+  "fcomp",
+  "qint",
+  "ayint",
+  "givayf",
+  "fout",
+  "fin",
+  "usr",
+  "rounding byte",
+  "series evaluation",
+  "woz rankin float"
+ ],
+ "summary": "CBM BASIC 5-byte floating point: packed memory format, the FAC1/FAC2 zero-page accumulators and the ROM entry points machine code calls for maths, conversion and printing.",
+ "how_it_works": [
+  "Packed memory float (5 bytes): exponent, then 4 mantissa bytes big-endian; bit 7 of mantissa byte 1 holds the sign, replacing the implied leading 1.",
+  "Exponent $00 means value 0 regardless of mantissa. Otherwise value = 0.1mmm(binary) x 2^(E-$80), i.e. 1.mmm x 2^(E-$81).",
+  "Values: 0.5=$80 00, 1=$81 00, 1.5=$81 40, 2=$82 00, -2=$82 80, 3=$82 40, -2.5=$82 A0, 4=$83 00, 6=$83 40, 10=$84 20, 24=$85 40, 27=$85 58, 40=$86 20.",
+  "FAC1 unpacked at $61-$66: exponent $61, mantissa $62-$65 with bit 7 of $62 explicit, sign $66 ($00 positive, $FF negative; only bit 7 matters).",
+  "FAC2/ARG at $69-$6E, same layout, sign $6E. $6F ARISGN = $66 EOR $6E ($00 like, $FF unlike signs). $70 is FAC1's rounding/extension byte; $68 overflow byte.",
+  "Memory-operand routines take the 5-byte operand pointer in A (lo)/Y (hi), unpack it into FAC2, then fall into the FAC2 entry (3 bytes on); result always in FAC1.",
+  "Non-commutative ops are reversed: FSUB $B850 = mem - FAC1, FDIV $BB0F = mem / FAC1 (FAC2 entries: $B853 FAC2-FAC1, $BB12 FAC2/FAC1).",
+  "Multiply/divide: $BAB7 adds exponents (re-bias $80, sets result sign from $6F); product/quotient accumulates in RES $26-$29/$2A, then $BB8F copies to FAC1 and normalises.",
+  "FMULT shift-and-add skips zero multiplier bytes via the byte-shift routine $B983 instead of 8 empty iterations; FDIV is bitwise restoring division.",
+  "FADD shifts the smaller operand right by the exponent difference ($B999, whole bytes first, X = FAC zp offset: $61, $69 or $25), extending into $70.",
+  "Normalise ($B8D7/$B8FE) shifts left (bytes first) until mantissa bit 7 set, reducing the exponent; underflow yields 0. Overflow error: X=$0F, JMP $A437 ($B97E).",
+  "Rounding: MOVMF and MOVAF round first ($BC1B: if $70 bit 7 set, increment mantissa, renormalise on carry); loads and copies clear $70.",
+  "Transcendentals use Horner series: $E059/$E05D plain polynomial, $E043 odd polynomial (x * P(x^2)); tables are a count byte (terms-1) then 5-byte coefficients.",
+  "LOG: <=0 gives ILLEGAL QUANTITY; splits exponent, series on sqr2/(x+1/sqr2) terms, adds -0.5 and the exponent, multiplies by ln2 ($B9E5).",
+  "Power $BF7B (FAC2^FAC1) = EXP(LOG(base)*exp); SQR $BF71 is just power 0.5. Negative base allowed only for integer exponent (odd/even from $07).",
+  "SIN reduces by 2*pi ($E2E5), INT, folds quarter-waves with 0.25 ($E2EA), runs 6-coefficient series $E2EF. COS adds pi/2 and falls into SIN; TAN = SIN/COS.",
+  "ATN works on ABS(x); for x>=1 uses 1/x and pi/2 minus result; 12-term series at $E33E; result in radians, sign restored.",
+  "FOUT $BDDD builds a $00-terminated string at $0100 (bottom of stack page) by repeatedly adding alternating-sign 32-bit powers of ten ($BF16) until the sign flips: no division.",
+  "FIN $BCF3 parses at CHRGET: digits accumulated by MUL10 ($BAE2) + add digit; then scaled by 10^n via repeated MUL10/DIV10."
+ ],
+ "steps": [
+  "Load operand: LDA #<v / LDY #>v / JSR $BBA2 (MOVFM, FAC1) or JSR $BA8C (CONUPK, FAC2).",
+  "Operate: LDA #<m / LDY #>m / JSR $B867 add, $B850 sub, $BA28 mul, $BB0F div, $BC5B compare.",
+  "Store: LDX #<dst / LDY #>dst / JSR $BBD4 (MOVMF, rounds first).",
+  "Integer in: A=hi, Y=lo, JSR $B391 (signed 16-bit). Integer out: JSR $B1AA (signed 16-bit, A=hi Y=lo) or JSR $BC9B (32-bit at $62-$65).",
+  "Print: JSR $BDDD then print from A/Y ($0100) with $AB1E; or LDA hi / LDX lo / JSR $BDCD for an unsigned 16-bit decimal."
+ ],
+ "gotchas": [
+  "Entries with FAC2 preloaded ($B86A, $BA2B, $BB12) need A = FAC1 exponent (LDA $61) so the zero flag is right on entry.",
+  "$6F is set only when FAC2 is loaded (CONUPK); load FAC2 after FAC1. $BB12 used directly leaves $6F stale: wrong-sign results. Other routines also clobber $6F.",
+  "ROM errors (ILLEGAL QUANTITY, OVERFLOW, DIVISION BY ZERO X=$14) jump to the BASIC error handler, which resets SP to $FA: save SP or hook $0300 to recover.",
+  "Underflow in multiply/divide exponent add pops the return address and returns FAC1=0 to the caller's caller.",
+  "Free zero page depends on what you call: RES $26-$2A only by mul/div; series temps $67/$71-$72 by trig/log/exp; $57-$60, $4E-$52, $22-$25 by conversions and variables.",
+  "FOUT destroys FAC2 and writes into $0100-$010A; code running with a deep stack can be corrupted.",
+  "Number parse: an exponent of 3+ digits forces negative exponents to underflow 0 and positive to OVERFLOW; spaces inside digits are ignored ('12 34' = 1234); ~9+ digits lose precision.",
+  "INT ($BCCC) floors toward minus infinity (INT(-1.5) = -2); QINT/AYINT truncate into integer registers.",
+  "Power/SQR via EXP(LOG()) is slow and inexact: LOG(EXP(x)) != x and integer powers may not come out exact.",
+  "Many published label lists are wrong: MOVFM is $BBA2 (not $BBD4), SIN is $E26B (not $E268), ATN $E30E (not $E20E), $BFB4 is unary minus not NOT.",
+  "C64 BASIC routine addresses are 3 bytes higher than VIC-20 equivalents from EXP on (EXP is split by JMP $E000 across the ROM gap).",
+  "32-bit mantissa is ~9.6 digits but PRINT shows 9, so equal-looking values differ: SQR(9)=3 is false (SQR(9)-3 ~ 9.3E-10).",
+  "SIN, EXP and friends are less accurate than the mantissa allows; keep intermediates as binary 5-byte floats, not printed decimal text.",
+  "Integer (%) variables are converted to float for all arithmetic: no speed gain; ROM + - * / are correct but size-optimised, so fast code rolls its own."
+ ],
+ "tips": [
+  "Multiply/divide by 2^n: just INC/DEC (or add/subtract n to) the exponent $61 (check for zero/overflow).",
+  "ABS inline: LSR $66. Sign test of a known non-zero FAC1: BIT $66 / LDA $66 instead of calling SGN.",
+  "Writing 0 to $70 after a result skips rounding: faster, less accurate.",
+  "Own load/store/compare using direct zp addressing beat the (zp),Y ROM versions; they must still set $6F and leave FAC1 exponent in A.",
+  "Replacing the ROM multiply inner loop with quarter-square table multiply cuts ~2300 to ~1400 cycles; finish with JMP $BB8F after setting $70 from the product's 5th byte.",
+  "Integer powers by square-and-multiply (x^21 = x*x^4*x^16: 4 squarings + 2 multiplies) beat ROM power; Newton SQR (4 iterations of (x+n/x)/2, table first guess) beats ROM SQR.",
+  "Shift-and-add LOG with a 20-entry log(1+2^-k) table: ~13000 cycles vs ~19000 ROM LOG; the matching EXP is inaccurate (exp(8) = 2980.95568; 8^8 via it gives 16777148.6, true 16777216).",
+  "Custom int to float: put mantissa MSB first in $62.., zero the rest, $66 and $70, set exponent $80+bits ($90 16-bit, $98 24-bit, $A0 32-bit), SEC, JMP normalise.",
+  "Float to int trick: add a constant with exponent $99 (e.g. $BEFA) via $B867; the integer lands in $65 with no QINT call.",
+  "USR: vector $03-$04 points at $B1AA (FAC1 to int) and $05-$06 at $B391 (int to FAC1) for parameter passing.",
+  "USR(x): $0310 holds JMP (vector $0311/$0312); x arrives in FAC1 and whatever FAC1 holds on return is the result (untouched FAC1 returns x)."
+ ],
+ "variants": [
+  "Woz/Rankin 1976 package (Apple/DDJ): 4-byte float, exponent bias 128 with sign bit inverted ($80=0), 24-bit two's-complement mantissa in 1.0-2.0; not CBM format.",
+  "Woz/Rankin layout: X1/M1 $08-$0B (result), X2/M2 $04-$07, scratch E $0C-$0F; LOG $1D00, EXP $1E00, FADD/FSUB/FMUL/FDIV/FIX/FLOAT at $1F00; errors are BRK.",
+  "Woz/Rankin: no underflow trap (gives 0.0), EXP 0 below int -120 and BRK at >=124; FIX/FLOAT use 16-bit M1/M1+1 with exponent $8E; FSUB = negate M1 then FADD.",
+  "The original Rankin LOG is wrong for arguments < 1; the fix sign-extends the exponent into M1 (LDX #0, BPL, DEX, STX M1), shifting code 3 bytes (LOG10 to $1DBF).",
+  "PET BASIC uses the same 6-byte FAC layout at $5E-$63 instead of $61-$66; VIC-20 and Plus/4 match the C64 location."
+ ],
+ "timing": [
+  "ROM FMULT about 2300 cycles; ROM LOG about 19000 cycles.",
+  "SIN-based 256-byte sine table through ROM calls takes about 5.9 s."
+ ],
+ "re_signals": [
+  "LDA #<x / LDY #>x / JSR $BBA2 ... LDX #<y / LDY #>y / JSR $BBD4: program uses BASIC float maths; label the 5-byte operands as floats.",
+  "Direct INC/DEC $61 or LDA $61 before JSR $B86A/$BA2B/$BB12: hand-optimised float code (x2, /2, preloaded FAC2 entries).",
+  "JSR $BDDD then output from $0100 (or JSR $BDCD): printing a number in decimal.",
+  "5-byte data like $82 $49 $0F $DA $A1 (pi), $81 $00 $00 $00 $00 (1), $84 $20 (10), $80 $00 (0.5) marks float constants, not code or tables.",
+  "Data blocks of a count byte then N*5 bytes: polynomial coefficient tables for a custom series evaluator.",
+  "Constants $7E $6F $2D $ED, $80 $5A $02 $7A, $7F $58 $B9 $0C, $80 $52 $80 $40 identify the Woz/Rankin float library.",
+  "Byte $88 used as both a float exponent and an opcode (DEY) suggests size-coded tricks that let code double as float data."
+ ],
+ "addresses": [
+  {
+   "addr": "$0003",
+   "role": "ADRAY1 vector to $B1AA float to int (BASIC never uses it)"
+  },
+  {
+   "addr": "$0005",
+   "role": "ADRAY2 vector to $B391 int to float"
+  },
+  {
+   "addr": "$0007",
+   "role": "INT leaves FAC1 mantissa 4 here for power odd/even test"
+  },
+  {
+   "addr": "$0012",
+   "role": "comparison result (1 >, 2 =, 4 <, OR-combined for >=/<=), reused as SIN/TAN quadrant toggle"
+  },
+  {
+   "addr": "$0022",
+   "role": "temp pointer for variable<->FAC moves"
+  },
+  {
+   "addr": "$0024",
+   "role": "pointer used by FCOMP and string to float"
+  },
+  {
+   "addr": "$0026",
+   "role": "RES $26-$2A: multiply/divide work area"
+  },
+  {
+   "addr": "$004E",
+   "role": "temp float $4E-$52: power, TAN, FN, STR$"
+  },
+  {
+   "addr": "$0057",
+   "role": "temp float $57-$5B (pack target $BBCA)"
+  },
+  {
+   "addr": "$005C",
+   "role": "temp float $5C-$60 (pack target $BBC7); $5D-$60 number parser state"
+  },
+  {
+   "addr": "$0061",
+   "role": "FAC1 exponent ($00 = zero)"
+  },
+  {
+   "addr": "$0062",
+   "role": "FAC1 mantissa $62-$65; QINT/AYINT result"
+  },
+  {
+   "addr": "$0066",
+   "role": "FAC1 sign"
+  },
+  {
+   "addr": "$0067",
+   "role": "series counter; parser negative flag"
+  },
+  {
+   "addr": "$0068",
+   "role": "FAC1 overflow byte for conversions"
+  },
+  {
+   "addr": "$0069",
+   "role": "FAC2 exponent, mantissa $6A-$6D, sign $6E"
+  },
+  {
+   "addr": "$006F",
+   "role": "ARISGN sign compare"
+  },
+  {
+   "addr": "$0070",
+   "role": "FAC1 rounding byte"
+  },
+  {
+   "addr": "$0071",
+   "role": "series/parse pointer"
+  },
+  {
+   "addr": "$008B",
+   "role": "RND seed $8B-$8F, initial $80 $4F $C7 $52 $58"
+  },
+  {
+   "addr": "$0100",
+   "role": "FOUT output buffer $0100-$010A"
+  },
+  {
+   "addr": "$AE43",
+   "role": "round FAC1 and push 5 bytes on stack"
+  },
+  {
+   "addr": "$AE66",
+   "role": "pop FAC2 from stack, set $6F"
+  },
+  {
+   "addr": "$AEA8",
+   "role": "constant pi"
+  },
+  {
+   "addr": "$AF87",
+   "role": "with $AF7E: unsigned 24-bit Y/X/A to FAC1"
+  },
+  {
+   "addr": "$B1A5",
+   "role": "constant -32768 ($90 $80 00 00 00)"
+  },
+  {
+   "addr": "$B1AA",
+   "role": "FAC1 to signed int16, A=hi Y=lo (also $64/$65); $B1BF without register return"
+  },
+  {
+   "addr": "$B391",
+   "role": "GIVAYF signed int16 A=hi Y=lo to FAC1"
+  },
+  {
+   "addr": "$B7F7",
+   "role": "GETADR FAC1 to unsigned 16-bit at $14/$15"
+  },
+  {
+   "addr": "$B849",
+   "role": "FADDH FAC1 += 0.5"
+  },
+  {
+   "addr": "$B850",
+   "role": "FSUB mem - FAC1; $B853 FAC2 - FAC1"
+  },
+  {
+   "addr": "$B867",
+   "role": "FADD FAC1 + mem; $B86A FAC1 + FAC2"
+  },
+  {
+   "addr": "$B8D7",
+   "role": "normalise FAC1 ($B8FE NORMAL)"
+  },
+  {
+   "addr": "$B947",
+   "role": "NEGFAC two's complement mantissa"
+  },
+  {
+   "addr": "$B97E",
+   "role": "OVERFLOW error"
+  },
+  {
+   "addr": "$B9BC",
+   "role": "constant 1.0 (FOR default STEP)"
+  },
+  {
+   "addr": "$B9C1",
+   "role": "LOG series table"
+  },
+  {
+   "addr": "$B9EA",
+   "role": "LOG"
+  },
+  {
+   "addr": "$BA28",
+   "role": "FMULT FAC1 * mem; $BA2B with FAC2"
+  },
+  {
+   "addr": "$BA8C",
+   "role": "CONUPK mem to FAC2, sets $6F, A = FAC1 exponent"
+  },
+  {
+   "addr": "$BAB7",
+   "role": "add exponents for mul/div"
+  },
+  {
+   "addr": "$BAE2",
+   "role": "MUL10"
+  },
+  {
+   "addr": "$BAF9",
+   "role": "constant 10"
+  },
+  {
+   "addr": "$BAFE",
+   "role": "DIV10"
+  },
+  {
+   "addr": "$BB0F",
+   "role": "FDIV mem / FAC1; $BB12 FAC2 / FAC1"
+  },
+  {
+   "addr": "$BB8F",
+   "role": "copy RES to FAC1 and normalise"
+  },
+  {
+   "addr": "$BBA2",
+   "role": "MOVFM mem to FAC1 (A=exponent, Y=0 on exit)"
+  },
+  {
+   "addr": "$BBD4",
+   "role": "MOVMF round and store FAC1 at X/Y; $BBC7/$BBCA/$BBD0 to $5C/$57/($49)"
+  },
+  {
+   "addr": "$BBFC",
+   "role": "MOVFA FAC2 to FAC1; $BBFE with sign from A"
+  },
+  {
+   "addr": "$BC0C",
+   "role": "MOVAF round FAC1 to FAC2; $BC0F without rounding"
+  },
+  {
+   "addr": "$BC1B",
+   "role": "ROUND"
+  },
+  {
+   "addr": "$BC2B",
+   "role": "SIGN to A: 0, 1, $FF"
+  },
+  {
+   "addr": "$BC39",
+   "role": "SGN"
+  },
+  {
+   "addr": "$BC3C",
+   "role": "signed 8-bit A to FAC1; $BC44 int16 in $62/$63; $BC49 unsigned with X=exponent"
+  },
+  {
+   "addr": "$BC58",
+   "role": "ABS (LSR $66)"
+  },
+  {
+   "addr": "$BC5B",
+   "role": "FCOMP FAC1 vs mem: A=0 equal, 1 greater, $FF less"
+  },
+  {
+   "addr": "$BC9B",
+   "role": "QINT FAC1 to 32-bit int at $62-$65"
+  },
+  {
+   "addr": "$BCCC",
+   "role": "INT"
+  },
+  {
+   "addr": "$BCF3",
+   "role": "FIN string to FAC1"
+  },
+  {
+   "addr": "$BDB3",
+   "role": "print-limit constants"
+  },
+  {
+   "addr": "$BDCD",
+   "role": "LINPRT print unsigned A=hi X=lo"
+  },
+  {
+   "addr": "$BDDD",
+   "role": "FOUT FAC1 to string at $0100"
+  },
+  {
+   "addr": "$BF11",
+   "role": "constant 0.5"
+  },
+  {
+   "addr": "$BF16",
+   "role": "powers-of-ten table for FOUT"
+  },
+  {
+   "addr": "$BF3A",
+   "role": "TI$ conversion table"
+  },
+  {
+   "addr": "$BF71",
+   "role": "SQR"
+  },
+  {
+   "addr": "$BF7B",
+   "role": "power FAC2^FAC1"
+  },
+  {
+   "addr": "$BFB4",
+   "role": "negate FAC1 (unary minus)"
+  },
+  {
+   "addr": "$BFBF",
+   "role": "EXP constants (1/ln2, series)"
+  },
+  {
+   "addr": "$BFED",
+   "role": "EXP (continues at $E000)"
+  },
+  {
+   "addr": "$E043",
+   "role": "odd series evaluator; $E059 plain polynomial"
+  },
+  {
+   "addr": "$E08D",
+   "role": "RND multiplier/additive constants"
+  },
+  {
+   "addr": "$E264",
+   "role": "COS"
+  },
+  {
+   "addr": "$E26B",
+   "role": "SIN"
+  },
+  {
+   "addr": "$E2B4",
+   "role": "TAN"
+  },
+  {
+   "addr": "$E2E0",
+   "role": "pi/2, 2pi ($E2E5), 0.25 ($E2EA), SIN table ($E2EF)"
+  },
+  {
+   "addr": "$E30E",
+   "role": "ATN"
+  },
+  {
+   "addr": "$E33E",
+   "role": "ATN series table"
+  },
+  {
+   "addr": "$00FF",
+   "role": "scratch for FOUT, continuing into $0100-$010A"
+  },
+  {
+   "addr": "$0310",
+   "role": "USR: JMP opcode, vector at $0311-$0312"
+  },
+  {
+   "addr": "$B1B2",
+   "role": "INTIDX: float subscript to non-negative integer"
+  },
+  {
+   "addr": "$BD7E",
+   "role": "FINLOG: add signed digit in A to FAC1 during parsing"
+  },
+  {
+   "addr": "$E097",
+   "role": "RND"
+  }
+ ],
+ "related_topics": [
+  "maths",
+  "basic-internals",
+  "vectors"
+ ],
+ "model_notes": [
+  "$B391 is signed: it jumps to $BC44 which takes the sign from bit 7 of $62; unsigned 16-bit uses $BC49 with SEC and X=$90 (as $BDCD does).",
+  "MOVAF copies $61-$66 to $69-$6E (indexed loop from $60/$68 base).",
+  "NOT is handled elsewhere ($AED4 area); $BFB4 only flips $66 when the exponent is non-zero.",
+  "$B8D2 normalises with carry set (positive) or negates first with carry clear; $AF7E ends with JMP $B8D2."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$BBA2",
+    "$BBD4",
+    "$BC0C",
+    "$BA28",
+    "$B867",
+    "$BB0F",
+    "$B86A",
+    "$BA2B",
+    "$BB12",
+    "$BDDD"
+   ],
+   "access": "any",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$0061-$006E"
+   ],
+   "access": "any",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "integer-to-float-and-mantissa-normalise-loop",
+   "title": "Integer to float and mantissa normalise loop",
+   "shows": "Sets exponent to 14, then shifts the 3-byte mantissa left (ASL/ROL/ROL) while decrementing the exponent until the top two bits differ; the classic normalise idiom of a software float package.",
+   "code": "1F2C  A9 8E     FLOAT  LDA =$8E\n1F2E  85 08            STA X1      SET EXPN TO 14 DEC\n1F30  A9 00            LDA =0      CLEAR LOW ORDER BYTE\n1F32  85 0B            STA M1+2\n1F34  F0 08            BEQ NORM    NORMALIZE RESULT\n1F36  C6 08     NORM1  DEC X1      DECREMENT EXP1\n1F38  06 0B            ASL M1+2\n1F3A  26 0A            ROL M1+1    SHIFT MANT1 (3 BYTES) LEFT\n1F3C  26 09            ROL M1\n1F3E  A5 09     NORM   LDA M1      HIGH ORDER MANT1 BYTE\n1F40  0A               ASL         UPPER TWO BITS UNEQUAL?\n1F41  45 09            EOR M1\n1F43  30 04            BMI RTS1    YES,RETURN WITH MANT1 NORMALIZED\n1F45  A5 08            LDA X1      EXP1 ZERO?\n1F47  D0 ED            BNE NORM1   NO, CONTINUE NORMALIZING\n1F49  60        RTS1   RTS         RETURN",
+   "notes": "Generic 6502 code using zero page $03-$1C, not the C64 BASIC ROM float format: 4-byte operand, 1-byte exponent plus 24-bit two's complement mantissa.",
+   "also": [
+    "maths"
+   ]
+  },
+  {
+   "id": "software-float-add-with-exponent-alignment",
+   "title": "Software float add with exponent alignment",
+   "shows": "Compares exponents, swaps or arithmetic-shifts the smaller mantissa right until aligned, adds the 3-byte mantissas, then normalises; the shift routine simulates ROR on a zero-page,X byte with LSR plus ORA.",
+   "code": "1F50  A5 04     FADD   LDA X2\n1F52  C5 08            CMP X1      COMPARE EXP1 WITH EXP2\n1F54  D0 F7            BNE SWPALG  IF UNEQUAL, SWAP ADDENDS OR ALIGN MANTISSAS\n1F56  20 00 1F         JSR ADD     ADD ALIGNED MANTISSAS\n1F59  50 E3     ADDEND BVC NORM    NO OVERFLOW, NORMALIZE RESULTS\n1F5B  70 05            BVS RTLOG   OV: SHIFT MANT1 RIGHT. NOTE CARRY IS CORRECT SIGN\n1F5D  90 BD     ALGNSW BCC SWAP    SWAP IF CARRY CLEAR, ELSE SHIFT RIGHT ARITH.\n1F5F  A5 09     RTAR   LDA M1      SIGN OF MANT1 INTO CARRY FOR\n1F61  0A               ASL         RIGHT ARITH SHIFT\n1F62  E6 08     RTLOG  INC X1      INCR EXP1 TO COMPENSATE FOR RT SHIFT\n1F64  F0 7E            BEQ OVFL    EXP1 OUT OF RANGE.\n1F66  A2 FA     RTLOG1 LDX =$FA    INDEX FOR 6 BYTE RIGHT SHIFT\n1F68  A9 80     ROR1   LDA =$80\n1F6A  B0 01            BCS ROR2\n1F6C  0A               ASL\n1F6D  56 0F     ROR2   LSR E+3,X   SIMULATE ROR E+3,X\n1F6F  15 0F            ORA E+3,X\n1F71  95 0F            STA E+3,X\n1F73  E8               INX         NEXT BYTE OF SHIFT\n1F74  D0 F2            BNE ROR1    LOOP UNTIL DONE\n1F76  60               RTS         RETURN",
+   "notes": "Generic 6502 routine; branches to labels defined elsewhere in the listing (ALGNSW, SWAP, ADD, NORM).",
+   "also": [
+    "maths"
+   ]
+  },
+  {
+   "id": "sine-table-via-basic-rom-floating-point-routines",
+   "title": "Sine table via BASIC ROM floating-point routines",
+   "shows": "Self-modifying loop where a 5-byte float acts as both data and code (the index byte is also a DEY opcode and the STA operand); calls the ROM routines at $BBA2, $E277 and $B867 to compute and convert sin() to a byte per step.",
+   "code": "loop\tlda #<index\t;; Load 5-byte float at 'index' into FAC, the fraction of\n\tldy #>index\t;; which is stepped between -0/256..-255/256.\n\tjsr $bba2\t;; However an integer bias is also added in order to fix\n\t\t\t;; the exponent and make hence it possible to increment the\n\t\t\t;; fraction as a normal binary byte, e.g. a version of the\n\t\t\t;; classic x86 float-to-int conversion trick.\n\t\n\tjsr $e277\t;; Now calculate sine of FAC. Except skip the initial part\n\t\t\t;; of the BASIC function which divides by 2*PI to get\n\t\t\t;; a fraction out of radians since we've already got one.\n\t\t\t;; The integer bias is taken care by BASIC since sin()\n\t\t\t;; is supposed to be periodic.\n\n\tlda #<bias\t;; Convert the output in FAC from a float in -1..+1 to a\n\tldy #>bias\t;; fixed-point value in -128..+127 at the LSB of the\n\tjsr $b867\t;; mantissa by employing the same trick as before of\n\tlda $65\t\t;; adding a high integer bias.\n\nindex\t.byte $88\t;; This is both a float *and* a piece of code. The exponent\n\tsta table\t;; ($88 corresponds to 2^8) fixes our 8-bit fraction as the\n\t\t\t;; second byte of the mantissa and the STA address' LSB\n\t\t\t;; (don't forget that BASIC floats are big-endian!). And $88\n\t\t\t;; when interpreted as code corresponds to a harmless DEY.\n\t\t\t;; Note that the STA's opcode is an integer part which only\n\t\t\t;; has the effect of negating the index (the sign bit is set).\n\t\t\t;; However the table address' high byte and the subsequent\n\t\t\t;; INC opcode *do* serve as a small offset, shifting the\n\t\t\t;; result by up to one index value. Some might even argue\n\t\t\t;; that placing the table at $8000 would produce the 'proper'\n\t\t\t;; rounding.\n\tinc *-2\n\tbne loop",
+   "addresses": [
+    "$BBA2",
+    "$E277",
+    "$B867",
+    "$BEFA",
+    "$65"
+   ],
+   "notes": "Needs BASIC and Kernal ROM mapped in. Table must be page aligned. The bias constant is an existing float in ROM.",
+   "also": [
+    "maths",
+    "basic-internals"
+   ]
+  },
+  {
+   "id": "integer-in-a-x-y-to-fac1-via-basic-rom-entries",
+   "title": "Integer in A/X/Y to FAC1 via BASIC ROM entries",
+   "shows": "Calls two BASIC ROM routines to convert a 16-bit integer held in registers into the floating point accumulator.",
+   "code": "  sec\n  jsr $af87  ; sets mantissa to 00yyxxaa\n  jsr $af7e  ; set rest of FAC1 and JMP to $b8d2",
+   "addresses": [
+    "$AF87",
+    "$AF7E",
+    "$B8D2"
+   ],
+   "notes": "Requires BASIC ROM visible. Carry set selects the sign handling.",
+   "also": [
+    "kernal-api",
+    "basic-internals"
+   ]
+  },
+  {
+   "id": "newton-square-root-on-fac-with-table-seeded-guess",
+   "title": "Newton square root on FAC with table-seeded guess",
+   "shows": "Seeds a guess from the exponent and top mantissa nibble, then runs four Newton iterations (divide, add, halve by decrementing the exponent) with ROM FP helpers.",
+   "code": "\tlda value\t;get guess based on argument\n        clc\n\tror\n\tbcs sqrtadd\n\tldx #$80\n\tstx result+1\nsqrtadd adc #$40\n\tsta result\n\tlda value+1\n\tora result+1\n\tlsr\n\tlsr\n\tlsr\n\tlsr\n\ttax\n\tlda sqrttable,x\n\tsta result+1\n\tlda #04\t\t;4 iterations of newton's method\n\tsta $fb\n\tlda #<result\n\tldy #>result\n\tjsr VARtoFAC\n-\tlda #<value\n\tldy #>value\n\tjsr div\n\tlda #<result\n\tldy #>result\n\tjsr add\n\tdec $61\n\tldx #<result\n\tldy #>result\n\tjsr FACtoVAR\n\tdec $fb\n\tbne -\ndone\trts",
+   "addresses": [
+    "$61",
+    "$FB"
+   ],
+   "notes": "Halving is done by DEC on the FAC1 exponent at $61. Uses a 16-entry seed table.",
+   "also": [
+    "maths",
+    "optimisation"
+   ]
+  },
+  {
+   "id": "calling-basic-rom-floating-point-routines-from-assembly",
+   "title": "Calling BASIC ROM floating-point routines from assembly",
+   "shows": "Macros wrap the ROM FAC routines for load, store, sub, div and mul using A/Y or X/Y as a pointer to a five-byte float.",
+   "code": "!macro OutputFAC {\n\tjsr $bddd\t; Convert FAC#1 to ASCII String. Kills FAC#2\n\tjsr $b487\t; Set Up String\n\tjsr $ab21\t; Output String\n}\n\nLDFAC = $bba2\nSTFAC = $bbd4\nSUBFAC = $b850\nDIVFAC = $bb0f\nCMPFAC = $bc5b\nMULFAC = $ba28\nADDFAC = $b867\nSETFAC = $b391\n\n!macro LoadFAC .addr {\n\tlda #<.addr\n\tldy #>.addr\n\tjsr LDFAC\n}",
+   "addresses": [
+    "$BDDD",
+    "$B487",
+    "$AB21",
+    "$BBA2",
+    "$BBD4",
+    "$B850",
+    "$BB0F",
+    "$BC5B",
+    "$BA28",
+    "$B867",
+    "$B391"
+   ],
+   "notes": "Floats are 5-byte packed values; the ROM must be visible.",
+   "also": [
+    "basic-internals",
+    "kernal-api"
+   ]
+  },
+  {
+   "id": "sine-table-built-with-basic-rom-float-routines",
+   "title": "Sine table built with BASIC ROM float routines",
+   "shows": "Loads a 5-byte float into FAC, calls the ROM SIN entry past its divide-by-2*pi step, then converts the result to a signed byte by adding a large integer bias. The float's exponent byte doubles as a harmless DEY, so the instruction stream and the float share bytes.",
+   "code": "loop\tlda #<index\t;; Load 5-byte float at 'index' into FAC, the fraction of\n\tldy #>index\t;; which is stepped between -0/256..-255/256.\n\tjsr $bba2\t;; However an integer bias is also added in order to fix\n\t\t\t;; the exponent and make hence it possible to increment the\n\t\t\t;; fraction as a normal binary byte, e.g. a version of the\n\t\t\t;; classic x86 float-to-int conversion trick.\n\n\tjsr $e277\t;; Now calculate sine of FAC. Except skip the initial part\n\t\t\t;; of the BASIC function which divides by 2*PI to get\n\t\t\t;; a fraction out of radians since we've already got one.\n\t\t\t;; The integer bias is taken care by BASIC since sin()\n\t\t\t;; is supposed to be periodic.\n\n\tlda #<bias\t;; Convert the output in FAC from a float in -1..+1 to a\n\tldy #>bias\t;; fixed-point value in -128..+127 at the LSB of the\n\tjsr $b867\t;; mantissa by employing the same trick as before of\n\tlda $65\t\t;; adding a high integer bias.\n\nindex\t.byte $88\t;; This is both a float *and* a piece of code. The exponent\n\tsta table\t;; ($88 corresponds to 2^8) fixes our 8-bit fraction as the\n\t\t\t;; second byte of the mantissa and the STA address' LSB\n\t\t\t;; (don't forget that BASIC floats are big-endian!). And $88\n\t\t\t;; when interpreted as code corresponds to a harmless DEY.\n\t\t\t;; Note that the STA's opcode is an integer part which only\n\t\t\t;; has the effect of negating the index (the sign bit is set).\n\t\t\t;; However the table address' high byte and the subsequent\n\t\t\t;; INC opcode *do* serve as a small offset, shifting the\n\t\t\t;; result by up to one index value. Some might even argue\n\t\t\t;; that placing the table at $8000 would produce the 'proper'\n\t\t\t;; rounding.\n\tinc *-2\n\tbne loop",
+   "addresses": [
+    "$BBA2",
+    "$E277",
+    "$B867",
+    "$BEFA",
+    "$65"
+   ],
+   "notes": "Needs BASIC ROM visible. The table page must be aligned and the output is negated (phase-shifted 180 degrees). The index operand is modified by the INC at the end of the loop.",
+   "also": [
+    "basic-internals",
+    "self-modifying-code",
+    "sid-sound-effects"
+   ]
+  }
+ ]
+}

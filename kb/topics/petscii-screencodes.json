@@ -1,0 +1,214 @@
+{
+ "id": "petscii-screencodes",
+ "title": "PETSCII and screen codes",
+ "group": "screen",
+ "keywords": [
+  "petscii",
+  "screen codes",
+  "screencode",
+  "chr$",
+  "control codes",
+  "colour codes",
+  "reverse video",
+  "rvs",
+  "charset switch",
+  "lowercase",
+  "uppercase",
+  "pi",
+  "chrout",
+  "text encoding",
+  "petscii to screen code",
+  "ascii conversion",
+  "petscii to ascii",
+  "screencode_mixed",
+  "petscii_mixed",
+  ".encoding"
+ ],
+ "summary": "PETSCII is the I/O encoding (keyboard, PRINT, CHROUT); screen codes are what screen RAM holds and the char ROM indexes. They differ, and text in a program is one or the other.",
+ "how_it_works": [
+  "PETSCII $00-$1F and $80-$9F are control codes: CHROUT acts on them (colour, cursor, reverse, charset) instead of drawing a glyph.",
+  "Printable PETSCII: $20-$5F, $A0-$BF, $C0-$DF are distinct; $60-$7F repeat $C0-$DF and $E0-$FE repeat $A0-$BE; $FF is pi.",
+  "Screen codes: $00 @, $01-$1A A-Z, $1B-$1F [ pound ] up-arrow left-arrow; $20-$3F same as ASCII digits/punctuation; $40-$7F graphics or capitals.",
+  "Screen code bit 7 = reverse video: code+$80 (EOR #$80) is the reversed glyph of any $00-$7F; the editor adds $80 when RVS flag $C7 is nonzero.",
+  "Two char sets: upper/graphics ($D018=$15) and lower/upper ($D018=$17); $01-$1A and $41-$5A swap between capitals/lowercase/graphics, most other codes look the same.",
+  "Conversion PETSCII->screen: $20-$3F same; $40-$5F -$40; $60-$7F -$20; $A0-$BF -$40; $C0-$DF -$80; $E0-$FE -$80 (as $A0-$BE twin); $FF -> $5E.",
+  "Controls converted for display (quote mode style) become reversed glyphs: $00-$1F -> $80-$9F, $80-$9F -> $C0-$DF.",
+  "Screen->PETSCII in the editor ($E632 area, $E640-$E652) maps result $DE to $FF, so pi read back from the screen is $FF.",
+  "CHROUT takes PETSCII and handles cursor, scrolling, colour RAM and a moved screen; a direct store needs the screen code ($18 for X, PETSCII $58) plus its own colour RAM write.",
+  "In lower/upper mode PETSCII $41-$5A show lowercase (match ASCII uppercase codes) and $C1-$DA show capitals, outside 7-bit ASCII."
+ ],
+ "gotchas": [
+  "PETSCII $FF (pi, also the BASIC pi token) prints as $DE; reading the screen line converts $DE back to $FF.",
+  "Keyboard buffer gets $DE for Shift+up-arrow, not $FF: no pi conversion at the keyboard stage.",
+  "PETSCII $7E, $DE and $FF all show the pi glyph (CHR$ 255 = CHR$ 126 in listings).",
+  "Quote mode ($D4 toggled by each $22) or a pending insert count ($D8 nonzero) makes control codes print as reverse glyphs instead of acting.",
+  "Shift+Space is PETSCII $A0 = screen $60 (a distinct char), not reversed space, which is screen $A0.",
+  "Colour names differ by source: $96 'pink' = light red (10), $9C purple = colour 4, $98 grey = medium grey (12).",
+  "Filling screen RAM with $00 shows '@' everywhere; blank is screen code $20.",
+  "Screen $20 and $60 both look blank and $A0/$E0 both solid in the upper set: compare codes, not appearance.",
+  "The pi glyph (screen $5E) is a checkerboard graphic in the lower/upper set.",
+  "Text in the wrong encoding gives wrong bytes: screen-code text must match the charset case, and KERNAL-printed text must be PETSCII."
+ ],
+ "tips": [
+  "Range converter: <$20 EOR #$80; <$60 AND #$3F; <$80 AND #$5F; <$A0 ORA #$40; <$C0 EOR #$C0; <$FF EOR #$80; $FF -> $5E.",
+  "In that converter the BPL after AND #$3F is always taken; a .byte $0C (NOP abs) skipping the 2-byte EOR #$80 saves cycles.",
+  "A 256-byte lookup table is the fast alternative: blocks of 32 = $80,$20,$00,$40,$C0,$60,$40,$60 (last block ends $7E then $5E).",
+  "CTRL+@..= produces every code $00-$1F (CTRL-A..Z = $01-$1A), so any low control code is typeable.",
+  "Shifted letters are bit-7 PETSCII: BASIC abbreviations (L+SHIFT-I) end a keyword match on a bit-7 char; a shifted first letter never tokenizes.",
+  "KickAssembler .text defaults to screencode_mixed; .encoding \"petscii_mixed\"/\"petscii_upper\" (or ascii, screencode_upper) for CHROUT text; also affects char literals and .import text."
+ ],
+ "variants": [
+  "Colour codes in VIC colour order 0-15: $90 $05 $1C $9F $9C $1E $1F $9E $81 $95 $96 $97 $98 $99 $9A $9B (KERNAL COLTAB $E8DA).",
+  "Cursor: $11 down, $91 up, $1D right, $9D left, $13 home, $93 clear, $14 delete, $94 insert.",
+  "Mode: $12 RVS on, $92 RVS off, $0E lower/upper set, $8E upper/graphics, $08 lock and $09 unlock SHIFT+C= switch.",
+  "Other: $03 RUN/STOP, $0D return, $8D shift-return (CR, no line link), $83 shift-RUN, $85-$88 F1/F3/F5/F7, $89-$8C F2/F4/F6/F8.",
+  "PETSCII->ASCII: <$40 unchanged; $41-$5A OR #$20 (to $61-$7A); $C1-$DA AND #$7F (to $41-$5A); $14->$08, $0D->$0D, $93->$0C.",
+  "ASCII->PETSCII: $41-$5A->$C1-$DA, $61-$7A->$41-$5A, BS $08->$14, LF $0A->$0D, FF $0C->$93, TAB $09 kept; terminal tables often use 0 for 'pass through'.",
+  "C128: charset lock/unlock is $0B/$0C instead of the C64's $08/$09."
+ ],
+ "re_signals": [
+  "Bytes $05,$1C,$90,$9E,$93,$11... in strings mean PETSCII text sent through CHROUT ($FFD2).",
+  "Text bytes with letters at $01-$1A (A=$01) or $40-$5F mapped to $00-$1F mean screen-code text stored straight to screen RAM.",
+  "Storing/printing $0E or $8E switches charset; $08 printed first locks it against SHIFT+C=.",
+  "CMP #$20/#$60/#$80/#$A0/#$C0 chain with AND #$3F/#$5F, ORA #$40, EOR #$80/#$C0 = PETSCII->screen code converter.",
+  "Loop scanning a 16-byte table of $90,$05,$1C... and storing the index to $0286 = colour-code handling (KERNAL $E8CB).",
+  "Tables or ORA #$20 / AND #$7F on $41-$5A / $C1-$DA ranges, near RS-232 or modem code: PETSCII<->ASCII translation for a terminal.",
+  "Fill/print routine that skips the char store for code $FF and writes colour only: $FF used as a 'keep char, change colour' marker."
+ ],
+ "addresses": [
+  {
+   "addr": "$FFD2",
+   "role": "CHROUT: interprets PETSCII controls, prints pi $FF as $DE"
+  },
+  {
+   "addr": "$0400-$07E7",
+   "role": "default screen RAM: holds screen codes, bit 7 reverse"
+  },
+  {
+   "addr": "$D018",
+   "role": "charset select: $15 upper/graphics, $17 lower/upper (bit 1)"
+  },
+  {
+   "addr": "$00C7",
+   "role": "RVS flag: $12 sets it, $92 clears; nonzero adds $80 to codes"
+  },
+  {
+   "addr": "$00D4",
+   "role": "quote mode flag, toggled by $22"
+  },
+  {
+   "addr": "$0286",
+   "role": "current text colour, set by PETSCII colour codes"
+  },
+  {
+   "addr": "$0291",
+   "role": "SHIFT+C= charset switch lock, set/cleared by $08/$09"
+  },
+  {
+   "addr": "$E8CB",
+   "role": "CHKCOL: maps colour code to index via COLTAB"
+  },
+  {
+   "addr": "$E8DA",
+   "role": "COLTAB: 16 PETSCII colour codes in colour order"
+  },
+  {
+   "addr": "$E716",
+   "role": "screen editor control-code dispatch"
+  },
+  {
+   "addr": "$EB81",
+   "role": "keyboard decode table: 64 PETSCII values + $FF no key"
+  },
+  {
+   "addr": "$EC78",
+   "role": "CTRL decode table: controls $00-$1F and colour codes"
+  },
+  {
+   "addr": "$A579",
+   "role": "BASIC tokenizer: $FF stored as pi token, bit-7 abbreviation rule"
+  },
+  {
+   "addr": "$0288",
+   "role": "screen page high byte used by the editor; screen codes are stored there"
+  },
+  {
+   "addr": "$00D8",
+   "role": "insert count; nonzero makes controls print as reverse glyphs"
+  }
+ ],
+ "related_topics": [
+  "screen-editor",
+  "keyboard-matrix",
+  "colour-ram",
+  "basic-internals",
+  "optimisation"
+ ],
+ "model_notes": [
+  "The example converter loads #$7E for $FF; the correct pi screen code is $5E ($DE-$80).",
+  "Screen code $00 (@) is the same in both sets; source listing '1' among identical codes is wrong (A vs a)."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFD2"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$0400-$07E7"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "smooth-scrolling/2x2-character-text-scroller-with-fine-scroll-counter"
+  },
+  {
+   "id": "hex-ascii-character-to-nibble",
+   "title": "Hex ASCII character to nibble",
+   "shows": "Subtract '0', accept 0-9 directly, otherwise mask to fold letter cases and accept A-F, returning $FF for anything else.",
+   "code": "  sec\n  sbc #'0'\n  bcc error\n\u00a0\n  cmp #10\n  bcc return\n\u00a0\nnondigit\n  and #$3f\n  cmp #('f'-'0'+1)\n  bcs error\n  cmp #('a'-'0')\n  bcc error\n\u00a0\n  sbc #('a'-'0'-10) \n  rts\nerror\n  lda #255\nreturn\n  rts",
+   "notes": "The AND #$3F maps both upper and lower case letters to the same range.",
+   "also": [
+    "maths"
+   ]
+  },
+  {
+   "id": "petscii-to-screen-code-conversion-by-range",
+   "title": "PETSCII to screen code conversion by range",
+   "shows": "Compares the code against range boundaries at 32, 96, 128, 160, 192 and 255, then applies AND, ORA or EOR to remap each range; the control and high ranges get reverse-video bit 7 flipped.",
+   "code": "\t\t// A = *SCII-code\n\n\t\tcmp #$20\t\t// if A<32 then...\n\t\tbcc ddRev\n\n\t\tcmp #$60\t\t// if A<96 then...\n\t\tbcc dd1\n\n\t\tcmp #$80\t\t// if A<128 then...\n\t\tbcc dd2\n\n\t\tcmp #$a0\t\t// if A<160 then...\n\t\tbcc dd3\n\n\t\tcmp #$c0\t\t// if A<192 then...\n\t\tbcc dd4\n\n\t\tcmp #$ff\t\t// if A<255 then...\n\t\tbcc ddRev\n\n\t\tlda #$7e\t\t// A=255, then A=126\n\t\tbne ddEnd\n\n\tdd2:\tand #$5f\t\t// if A=96..127 then strip bits 5 and 7\n\t\tbne ddEnd\n\n\tdd3:\tora #$40\t\t// if A=128..159, then set bit 6\n\t\tbne ddEnd\n\n\tdd4:\teor #$c0\t\t// if A=160..191 then flip bits 6 and 7\n\t\tbne ddEnd\n\n\tdd1:\tand #$3f\t\t// if A=32..95 then strip bits 6 and 7\n\t\tbpl ddEnd\t\t// <- you could also do .byte $0c here\n\n\tddRev:\teor #$80\t\t// flip bit 7 (reverse on when off and vice versa)\n\tddEnd:",
+   "notes": "The BPL after AND #$3F always branches because the result is below 128 and acts as a short jump. The listing uses // comments and local labels in KickAssembler style.",
+   "also": [
+    "text-output"
+   ]
+  },
+  {
+   "id": "petscii-to-screen-code-without-a-table",
+   "title": "PETSCII to screen code without a table",
+   "shows": "Compares A against range boundaries and applies AND, ORA or EOR per range, with EOR #$80 for the control and high ranges, to produce the screen code.",
+   "code": "\t\tcmp #$20\n\t\tbcc ddRev\n\t\tcmp #$60\n\t\tbcc dd1\n\t\tcmp #$80\n\t\tbcc dd2\n\t\tcmp #$a0\n\t\tbcc dd3\n\t\tcmp #$c0\n\t\tbcc dd4\n\t\tcmp #$ff\n\t\tbcc ddRev\n\t\tlda #$7e\n\t\tbne ddEnd\n\tdd2:\tand #$5f\n\t\tbne ddEnd\n\tdd3:\tora #$40\n\t\tbne ddEnd\n\tdd4:\teor #$c0\n\t\tbne ddEnd\n\tdd1:\tand #$3f\n\t\tbpl ddEnd\n\tddRev:\teor #$80\n\tddEnd:",
+   "notes": "The final range maps $FF to $7E.",
+   "also": [
+    "text-output"
+   ]
+  },
+  {
+   "id": "petscii-to-screen-code-conversion",
+   "title": "PETSCII to screen code conversion",
+   "shows": "Maps PETSCII $40-$5F down by $40 and $C1-$DA down by $80, leaving $20-$3F unchanged.",
+   "code": "petToScr:\n        cmp #$40\n        bcc ptsLow          // $20-$3F: same screencode\n        cmp #$60\n        bcs ptsHi\n        sec\n        sbc #$40            // $40-$5F -> $00-$1F\n        rts\nptsHi:  cmp #$C1\n        bcc ptsLow\n        cmp #$DB\n        bcs ptsLow\n        sec\n        sbc #$80            // $C1-$DA -> $41-$5A (graphic chars)\nptsLow: rts",
+   "notes": "Only covers letters and punctuation ranges; other codes pass through.",
+   "also": [
+    "text-output"
+   ]
+  }
+ ]
+}

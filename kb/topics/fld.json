@@ -1,0 +1,256 @@
+{
+ "id": "fld",
+ "title": "FLD (Flexible Line Distance)",
+ "group": "vic",
+ "keywords": [
+  "fld",
+  "flexible line distance",
+  "badline delay",
+  "yscroll",
+  "d011",
+  "vertical tweak",
+  "push screen down",
+  "fld parallax",
+  "fpd",
+  "fpp",
+  "linecrunch",
+  "idle state",
+  "$3fff",
+  "bad line suppression",
+  "bouncing screen",
+  "sprite warp"
+ ],
+ "summary": "Delay Bad Lines by rewriting $D011 YSCROLL every raster line so it never matches the raster low bits; the VIC stays idle and all graphics below move down in whole-line steps, no memory moved.",
+ "how_it_works": [
+  "A Bad Line (new text row: c-accesses, RC reset) starts only when RASTER is in $30-$F7, RASTER&7 == YSCROLL ($D011 bits 0-2) and DEN was set in line $30.",
+  "The condition is checked every cycle, so a YSCROLL write mid-line can create or cancel a Bad Line.",
+  "Keeping YSCROLL one ahead of the raster each line means no Bad Line fires; VIC stays in idle state and the next char row waits.",
+  "Lines inserted this way show the idle pattern: the last byte of the VIC bank ($3FFF, $39FF with ECM), drawn as black pixels on background.",
+  "When the rewrites stop, the next match starts the delayed row normally, so the whole display below is shifted down by the number of FLD lines.",
+  "Delaying only the first Bad Line scrolls the entire screen down; allowing Bad Lines only at chosen lines (e.g. $50, $78, $A0) shows just those rows with gaps between.",
+  "FLD can be stopped and restarted later in the same frame, giving two or more gaps; it always affects the full screen width."
+ ],
+ "steps": [
+  "Wait for frame start (bit $D011 / bpl, bmi), set $D011=$1B to restore normal YSCROLL.",
+  "Wait for the raster line where the gap should start (e.g. lda #$40 / cmp $D012 / bne *-3).",
+  "Per line: wait for $D012 to change (lda $D012 / cmp $D012 / beq *-3).",
+  "Then lda $D011 / clc / adc #1 / and #7 / ora #$18 / sta $D011 (DEN+RSEL kept, YSCROLL advanced).",
+  "Repeat N times; N per frame (often from a sine table) sets the gap height and the bounce.",
+  "Alternative line sync: LDY $D012 / CPY $D012 / BEQ until it changes, then write ((Y-1) AND 7) OR $10 (or $18) to $D011."
+ ],
+ "gotchas": [
+  "Clear the last byte of the VIC bank ($3FFF/$7FFF/$BFFF/$FFFF): non-zero shows garbage in the FLD gap and open borders; check nothing lives there.",
+  "Only $D011 bits 0-2 are compared with the raster; bit 3 is RSEL. ORA #$18 keeps DEN and 25 rows, ORA #$10 gives 24 rows.",
+  "Writing YSCROLL equal to the current line's low bits is only safe late in the line (after the c-access window); it then mismatches the next line.",
+  "Restore $D011 (typically $1B) each frame before the gap, or the displaced YSCROLL scrolls the top of the screen.",
+  "Sprites over an FLD (or FLI) area shift the per-line timing; unrolled FLD code needs its delays readjusted whenever the sprites move.",
+  "Bounce heights tuned in lines on one video system look skewed on the other (different line counts and frame rates).",
+  "Interrupts between computing and storing the $D011 value break the line; simple loops wrap the write in SEI/CLI."
+ ],
+ "tips": [
+  "Plain FLD needs no cycle-exact timing: any write before the line's Bad Line check works; even refreshing every ~6th line keeps the delay.",
+  "Alternative per-line form: lda $D012 / adc #k / and #7 / ora #$18 / sta $D011, with k chosen so YSCROLL never equals the raster low bits.",
+  "FLD with a fixed delay removes Bad Lines over an area, giving constant 63-cycle lines (PAL) for raster bars ($D020/$D021) or side-border opening.",
+  "Combined with linecrunch (vertical) and DMA delay/VSP (horizontal) it scrolls a screen in any direction without copying memory.",
+  "ORA #$30 instead of #$10/#$18 in the per-line value keeps bitmap mode, so the same loop pushes a hires picture down.",
+  "Set the bank's last byte to $FF to make the idle-state gap visible while debugging.",
+  "Suppressing Bad Lines over an area frees CPU time for per-line effects, e.g. about 52 cycles per line for sprite X warping with 4 sprites over 21 lines.",
+  "Plain FLD works from an unstable raster IRQ; only side-border or split combinations need a stable raster.",
+  "Moving all sprite Y positions together fakes FLD-like movement for sprite graphics."
+ ],
+ "variants": [
+  "FLD parallax: different gap heights per screen zone in vertical scrollers (Tusari, 1992).",
+  "Side-border/DYSP loops: each line write $D011 = (($D012+4)&7)|$18, or a d011_table ($18+((row+3)&7), or (row&7)|$10), with dec/inc $D016 to open the border.",
+  "$D017 sprite stretcher: per line sty $D017 (clear) then sta $D017 from table, FLD write to $D011 inside the dec/inc $D016 window.",
+  "Char-line repeat: toggling $D011 between $1A and $1B around lines $51-$54 repeats one text row; change charset/bank between to stretch graphics.",
+  "Linecrunch: the opposite trick, cancelling a Bad Line so RC stays 7 and VCBASE skips +40 per line; display moves up. Past 1000 it shows sprite-pointer bytes, wraps at 1024.",
+  "FPD (Flexible Pixel Distance): per line pick FLD (stretch) or linecrunch $D011 write from a 0/1 table to move single pixel lines.",
+  "FPP via repeating the first line: YSCROLL sequence $18..$1F plus $D018 changes, up to 128 line sources per bank; loop too tight to open side borders.",
+  "FPP via repeating a char's last line: graphics refetched, matrix not reread; time to open side borders but only 8 line sources per bank; stretched $D018 values give a stretcher (FPS).",
+  "Sprite FPD: $D017 stretcher plus per-line $D018 switch between a bank whose sprite pointers point to graphics and one pointing to an empty sprite.",
+  "Bouncing text rows: allow a Bad Line only when the next row is due, per row, so rows bounce independently or a hires picture scrolls down fast.",
+  "Bounce: line count stepped per frame (e.g. +7 up to $4F, then reversed), with $D011=$1B and $D018=$15 restored after each pass."
+ ],
+ "timing": [
+  "One FLD write per raster line (63 cycles PAL, 65 NTSC); without Bad Lines every line in the gap is a full-length CPU line.",
+  "Stable-raster variants (border opening) need cycle-exact loops; NTSC/PAL difference is often patched at run time (e.g. NOP -> EOR # based on $02A6)."
+ ],
+ "re_signals": [
+  "A loop doing lda $D011 / adc #1 / and #7 / ora #$18 / sta $D011 after waiting for $D012 to change, counted by X from a table: FLD.",
+  "lda $D012 / adc #n / and #7 / ora #$18 (or #$10) / sta $D011 every line, often next to dec/inc $D016: FLD to keep lines 63 cycles for border or DYSP code.",
+  "Per-line table of $D011 values cycling 8 low-bit values ($18-$1F or $10-$17): badline suppression / FLD.",
+  "sta $3FFF (or bank-end) with 0 before the effect: clearing the idle pattern shown in the FLD gap.",
+  "lda #$1B / sta $D011 at frame start followed by a variable-count line loop from a sine table: bouncing FLD logo or screen.",
+  "IRQ at a top line (e.g. $2A or $40) then X-counted loop: LDY $D012 / CPY $D012 / BEQ, DEY, TYA, AND #7, ORA #$10, STA $D011: simple FLD bounce.",
+  "Per-line $D011 rewrites over 21 lines mixed with $D000-$D006 stores: Bad Line suppression to make room for a sprite X warp."
+ ],
+ "addresses": [
+  {
+   "addr": "$D011",
+   "role": "YSCROLL bits 0-2 rewritten each line to dodge the Bad Line compare; DEN/RSEL kept with ORA #$18"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster line; polled for line change and source of the low 3 bits compared with YSCROLL"
+  },
+  {
+   "addr": "$3FFF",
+   "role": "idle-state byte shown in the FLD gap ($39FF with ECM); last byte of the active VIC bank"
+  },
+  {
+   "addr": "$D016",
+   "role": "dec/inc CSEL in the same loop when FLD is combined with side-border opening"
+  },
+  {
+   "addr": "$D017",
+   "role": "sprite Y-expand toggled per line in FLD-based sprite stretchers"
+  },
+  {
+   "addr": "$D018",
+   "role": "changed per line in FPP/FPS and sprite FPD variants"
+  },
+  {
+   "addr": "$D020",
+   "role": "raster bars without Bad Line jitter in an FLD area"
+  },
+  {
+   "addr": "$D021",
+   "role": "raster bars without Bad Line jitter in an FLD area"
+  }
+ ],
+ "related_topics": [
+  "raster-timing",
+  "vsp-dma-delay",
+  "fli",
+  "open-borders",
+  "dysp",
+  "smooth-scrolling",
+  "stable-raster",
+  "demo-effects",
+  "raster-bars"
+ ],
+ "model_notes": [
+  "Idle-state fetch address is $3FFF of the bank, or $39FF when ECM ($D011 bit 6) is set.",
+  "History: FLD appeared in the demo Think Twice (The Judges, ~1986, author's recollection) and early 1987 games (Thomas Larsen's The Vikings, Tiger Mission; Mega Jive)."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D011"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D012"
+   ],
+   "access": "read",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "sprite-stretching/d017-stretcher-loop-with-fld-and-side-border-opening"
+  },
+  {
+   "id": "basic-fld-loop-with-polled-raster-lines",
+   "title": "Basic FLD loop with polled raster lines",
+   "shows": "After waiting for a raster line, each pass bumps the YSCROLL bits of $D011 to equal the next line's low 3 bits, so the badline never triggers and the display is pushed down one line per iteration.",
+   "code": "        bit $d011 ; Wait for new frame\n        bpl *-3\n        bit $d011\n        bmi *-3\n\n        lda #$1b ; Set y-scroll to normal position (because we do FLD later on..)\n        sta $d011\n\n        jsr CalcNumLines ; Call sinus substitute routine\n\n        lda #$40 ; Wait for position where we want FLD to start\n        cmp $d012\n        bne *-3\n\n        ldx NumFLDLines\n        beq loop1 ; Skip if we want 0 lines FLD\nloop2\n        lda $d012 ; Wait for beginning of next line\n        cmp $d012\n        beq *-3\n\n        clc ; Do one line of FLD\n        lda $d011\n        adc #1\n        and #7\n        ora #$18\n        sta $d011\n\n        dex ; Decrease counter\n        bne loop2 ; Branch if counter not 0\n\n        jmp loop1 ; Next frame",
+   "addresses": [
+    "$D011",
+    "$D012"
+   ],
+   "notes": "Polled rather than IRQ-driven and not cycle-stable; wait for line change by comparing $D012 with itself. Number of FLD lines comes from a counter table or routine.",
+   "also": [
+    "raster-timing",
+    "vic"
+   ]
+  },
+  {
+   "id": "flexible-pixel-distance-loop-per-line-fld-or-line-crunch-fro",
+   "title": "Flexible pixel distance loop: per-line FLD or line crunch from a table",
+   "shows": "After a rough raster sync, every line a table bit decides whether $D011 is written so the badline is delayed (FLD) or skipped (crunch), and the loop is padded to 63 cycles.",
+   "code": "        lda #$59 ; Wait for position where we want FPD to start\n        cmp $d012\n        bne *-3\n\n        ldy #10 ; Wait one more line..\n        dey\n        bne *-1\n        nop\n        nop\n        cmp $d012 ; ..and make a bit more stabel raster\n        bne *+5\n        bit 0\n        nop\n    ...\n        ldx #0 ; Clear counter\nloop2\n        ldy #5 ; Wait some cycles\n        dey\n        bne *-1\n        nop\n        nop\n        nop\n\n        lda FPDTable,x ; Load 0 or 1 from table, where 0 will skip a line with FLD\n                       ; and 1 will draw a line using linecrunch\n        lsr ; 0 or 1 moves into carry flag\n        lda $d012\n        adc #7 ; Add 7 or 8 depending on carry\n        and #7\n        ora #$38\n        sta $d011 ; Do one line of FLD or LineCrunch\n\n        nop ; Wait some more cycles so that the whole loop ends up on 63 cycles (= one PAL raster line)\n\n        inx\n        cpx #100\n        beq loop1 ; Exit if end is reached\n        jmp loop2 ; Otherwise loop",
+   "addresses": [
+    "$D011",
+    "$D012"
+   ],
+   "notes": "PAL timing, 63 cycles per line. The table is page-aligned so the indexed load always costs 4 cycles.",
+   "also": [
+    "linecrunch",
+    "raster-timing"
+   ]
+  },
+  {
+   "ref": "open-borders/open-the-side-borders-with-d016-toggling"
+  },
+  {
+   "id": "repeat-a-character-line-by-writing-d011",
+   "title": "Repeat a character line by writing $D011",
+   "shows": "Syncs to a raster line then writes $1A to $D011 so the same text line is displayed again, restoring $1B a few lines later.",
+   "code": "loop\n        lda #$51 ; Wait for a line\n        cmp $d012\n        bne *-3\n\n        ldx #10 ; Wait one more line..\n        dex\n        bne *-1\n        nop\n\n\tcmp $d012 ; ..and make a bit more stable raster\n\tbne *+5\n\tbit $ea\n\tnop\n\n\tldx #5 ; Wait for the perfect moment..\n\tdex\n\tbne *-1\n\tnop\n\tnop\n\tnop\n\n        inc $d021 ; Display on screen\n        dec $d021\n\n        lda #$1a ; Do repeat char-line\n        sta $d011\n\n\tlda #$54 ; Wait a bit more..\n        cmp $d012\n        bne *-3\n\n        lda #$1b ; ..before setting $d011 back to original value.\n        sta $d011\n        nop\n\n        ldx #0 ; Make raster unstable again :)\n        inc *-1\n        inx\n\tbne *-1\n\n        jmp loop",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$D021"
+   ],
+   "notes": "Needs a stable raster; the INC $D021/DEC $D021 pair is just a visible marker.",
+   "also": [
+    "raster-timing"
+   ]
+  },
+  {
+   "ref": "demo-effects/moving-the-bad-line-with-per-line-d011-writes"
+  },
+  {
+   "id": "per-line-fld-with-sprite-x-updates-in-a-unrolled-loop",
+   "title": "Per-line FLD with sprite X updates in a unrolled loop",
+   "shows": "For each of 21 lines, $D011 is set to suppress the next bad line, sprite X positions are loaded into registers and stored in a burst, and a macro burns the remaining cycles.",
+   "code": ".for (var y = 0; y < 21; y++) {\n    .var cycles = 63\n    // skip bad line with FLD\n    .var rasty = SPRITE_LOGO_YSTART + y\n    .eval cycles = cycles - 3 - 8 // sprite overhead\n    // Suppress bad line\n    lda #$18 | ((rasty+1) & %111)\n    sta $d011\n    .eval cycles = cycles - 6\n\n    lda spritex + y*4 + 0\n    ldx spritex + y*4 + 1\n    ldy spritex + y*4 + 2\n    .eval cycles -= 3*4\n\n    sta $d000+0\n    stx $d000+2\n    sty $d000+4\n    .eval cycles -= 4*3\n\n    lda spritex + y*4 + 3\n    sta $d000+6\n    .eval cycles -= 8\n    waste_cycles(cycles)\n}",
+   "addresses": [
+    "$D011",
+    "$D000"
+   ],
+   "notes": "KickAssembler unrolled loop with a cycle budget counter; PAL line of 63 cycles.",
+   "also": [
+    "sprite-multiplexing",
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "fld-bounce-rewrite-d011-each-line-to-postpone-badlines",
+   "title": "FLD bounce: rewrite $D011 each line to postpone badlines",
+   "shows": "For each raster line the three low bits of $D011 are set to the current line plus one, so the VIC never sees a badline and the screen content is pushed down by a counted number of lines.",
+   "code": "fldmain  lda #$00\n         sta temp2\nfld      lda #$2a\n         cmp $d012\n         bne fld\n         lda temp2\n         cmp #$4f\n         beq fldmain2\nstart    ldx temp2\nbounce   ldy $d012\n         cpy $d012\n         dey\n         tya\n         and #$07\n         ora #$10\n         sei\n         sta $d011\n         cli\n         dex\n         bne bounce\n         ldy #$15\n         sty $d018\n         lda temp2\n         clc\n         adc #$07\n         sta temp2\n         jmp fld\nfldmain2 lda #$1b\n         sta $d011\n         clc\n         rts",
+   "addresses": [
+    "$D012",
+    "$D011",
+    "$D018"
+   ],
+   "notes": "The routine runs with the raster compared in a polling loop. $D012 is read twice to defend against a change at the line boundary.",
+   "also": [
+    "raster-timing",
+    "demo-effects"
+   ]
+  },
+  {
+   "id": "basic-fld-increment-yscroll-on-each-line-to-delay-the-bad-li",
+   "title": "Basic FLD: increment YSCROLL on each line to delay the bad lines",
+   "shows": "After syncing to a raster line, for each line waits for the next line to start then bumps the low three bits of $D011 so the VIC never sees a bad line and the display moves down.",
+   "code": "        sei\nloop1\n        bit $d011 ; Wait for new frame\n        bpl *-3\n        bit $d011\n        bmi *-3\n\n        lda #$1b ; Set y-scroll to normal position (because we do FLD later on..)\n        sta $d011\n\n        jsr CalcNumLines ; Call sinus substitute routine\n\n        lda #$40 ; Wait for position where we want FLD to start\n        cmp $d012\n        bne *-3\n\n        ldx NumFLDLines\n        beq loop1 ; Skip if we want 0 lines FLD\nloop2\n        lda $d012 ; Wait for beginning of next line\n        cmp $d012\n        beq *-3\n\n        clc ; Do one line of FLD\n        lda $d011\n        adc #1\n        and #7\n        ora #$18\n        sta $d011\n\n        dex ; Decrease counter\n        bne loop2 ; Branch if counter not 0\n\n        jmp loop1 ; Next frame",
+   "addresses": [
+    "$D011",
+    "$D012"
+   ],
+   "notes": "The line count comes from a small table routine, NumFLDLines.",
+   "also": [
+    "raster-timing",
+    "demo-effects"
+   ]
+  }
+ ]
+}

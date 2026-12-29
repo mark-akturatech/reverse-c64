@@ -1,0 +1,462 @@
+{
+ "id": "cartridge-exrom-game",
+ "title": "Cartridges, /EXROM and /GAME",
+ "group": "memory",
+ "keywords": [
+  "cartridge",
+  "exrom",
+  "game",
+  "ultimax",
+  "max machine",
+  "roml",
+  "romh",
+  "8k cart",
+  "16k cart",
+  "cbm80",
+  "autostart",
+  "io1",
+  "io2",
+  "$de00",
+  "$df00",
+  "bank switching",
+  "crt file",
+  "easyflash",
+  "action replay",
+  "retro replay",
+  "final cartridge iii",
+  "ocean",
+  "magic desk",
+  "c64gs",
+  "expansion port"
+ ],
+ "summary": "Expansion-port lines /EXROM and /GAME (with $01 LORAM/HIRAM) select 8K, 16K or Ultimax cartridge maps; ROML/ROMH appear at $8000/$A000/$E000, I/O1/I/O2 ($DE00/$DF00) carry cartridge registers, and CBM80 at $8004 autostarts.",
+ "how_it_works": [
+  "Lines are active low; the PLA combines them with $01 LORAM/HIRAM/CHAREN. Map tables list /LORAM,/HIRAM,/GAME,/EXROM: 1111 is the stock map.",
+  "8K (EXROM low, GAME high): ROML at $8000-$9FFF only when LORAM=HIRAM=1 ($37/$33); BASIC stays at $A000; 32K BASIC RAM. Used by BASIC extensions.",
+  "16K (both low): ROML at $8000 needs LORAM=HIRAM=1; HIRAM alone controls ROMH at $A000 and KERNAL together ($32/$33/$36/$37 show ROMH); no KERNAL-only config.",
+  "Ultimax (GAME low, EXROM high): RAM only $0000-$0FFF, ROML $8000, ROMH replaces KERNAL at $E000, I/O fixed at $D000; $1000-$7FFF and $A000-$CFFF open bus; $01 banking bits ignored.",
+  "A 16K Ultimax cart shows at $8000-$9FFF and $E000-$FFFF; some Ultimax carts are only 4K at $F000-$FFFF.",
+  "In 8K/16K modes /ROML and /ROMH fire on reads only: writes under cart ROM still land in internal RAM.",
+  "In Ultimax internal RAM ignores CPU accesses above $0FFF (writes to $8000/$E000 do not reach RAM); only VIC DMA and refresh touch unmapped areas.",
+  "/IO1 ($DE00-$DEFF) and /IO2 ($DF00-$DFFF) fire on both reads and writes whenever I/O is mapped; unmapped on a stock C64, reads return the leftover VIC bus byte.",
+  "Port pins: /IRQ 4, R/W 5, dot clock 6, /IO1 7, /GAME 8, /EXROM 9, /IO2 10, /ROML 11, BA 12, /DMA 13, D7-D0 14-21, /ROMH B, /RESET C, /NMI D, phi2 E, A15-A0 F-Y.",
+  "Autostart: KERNAL reset ($FCE2) does SEI/TXS/CLD, JSR $FD02 compares $8004-$8008 with $FD10 ('CBM80' = $C3 $C2 $CD $38 $30), and on match JMP ($8000) before any hardware init.",
+  "The default NMI handler ($FE43) also runs the $FD02 check and, on match, JMP ($8002) (cart warm start, i.e. RESTORE).",
+  "Only $8000 is checked; Ultimax carts start through the $FFFC reset vector in their own ROMH instead.",
+  "/DMA (pin 13) pulls CPU RDY and AEC low, so an expansion such as an REU takes the bus the same way the VIC does with BA.",
+  "Ultimax is the only mode in which VIC fetches can reach cartridge memory; in 8K/16K modes the VIC never sees ROML/ROMH.",
+  "Freezer: hold BA low to stop the CPU, assert Ultimax so cart ROM replaces $E000-$FFFF, pull /NMI, release BA; the CPU then vectors through the cart's $FFFA."
+ ],
+ "steps": [
+  "Header at $8000: .word cold_start, .word warm_start, .byte $C3,$C2,$CD,$38,$30.",
+  "Cold start: SEI, STX $D016, JSR $FDA3 (IOINIT), JSR $FD50 (RAMTAS), JSR $FD15 (RESTOR), JSR $FF5B (CINT), CLI.",
+  "If BASIC is needed: JSR $E453 (vectors), JSR $E3BF (BASIC RAM init), JSR $E422, LDX #$FB / TXS.",
+  "Launcher: copy a short mover to RAM ($0100 stack page or $0400), copy/depack the program from ROM to $0801, switch the cart off, JMP to start ($080B/$080D after the SYS stub).",
+  "RAM pseudo-cart boot: SEI, zero $D016, JSR $FF84, JSR $FF87, $01=$E6 (BASIC out) with a hook at $A000, JMP $FCF8 to finish KERNAL init into the hook.",
+  "Then $01=$E7, run BASIC init through the JSR operands at $E395/$E398/$E39B (JSR to a JMP (vector) stub), print LOAD, stuff keys at $0277, JMP $E39D."
+ ],
+ "gotchas": [
+  "Cart cold start runs with CIAs and VIC in power-on state: KERNAL has done no IOINIT/RAMTAS/RESTOR/CINT yet.",
+  "RAM at $8000 holding CBM80 is treated as a cart: soft resets and RESTORE get hijacked. Grounding /EXROM during reset defeats it.",
+  "Ultimax: VIC has no char ROM and sees cart ROMH at $3000-$3FFF of each 16K bank; code that enters Ultimax must run below $1000.",
+  "CRT header EXROM/GAME bytes ($18/$19) are line levels, 0 = pulled low: 8K = 0/1, 16K = 0/0, Ultimax = 1/0. Docs that say 'active (1)' are wrong; trust the bytes.",
+  "A sample 8K CRT with EXROM=0 GAME=0 actually describes 16K; check header against the ROM size.",
+  "CRT chip length includes the 16-byte CHIP header ($2010 for 8K); every CRT field is big-endian.",
+  "EasyFlash powers up in Ultimax: a custom CRT needs reset code in HIROM at $E000 and vectors at $FFFA-$FFFF.",
+  "EasyFlash bank register $DE00 is write-only: INC/DEC fail, keep a shadow copy.",
+  "Reading $DE00-$DEFF with an Action Replay crashes real hardware; emulators do not show it.",
+  "Retro Replay 3.8 Alpha fastload corrupts $9EC5 during load (breaks Turbo Assembler).",
+  "RR/AR breakpoints use BRK and need $FFFE and $0316 untouched; freezepoints use JSR $DFD3 instead.",
+  "Retro Replay with GAME asserted can only change $8000-$9FFF unless the Flashmode jumper is set, so IRQ/NMI still reach the KERNAL.",
+  "Terminator 2 (512K Ocean) maps all 64 banks at $8000-$9FFF; other Ocean carts put banks 16-31 at $A000.",
+  "/DMA may go low only while phi2 is low; /IO1 is unbuffered; port plus user port share 450mA.",
+  "Expansions without DMA need an I/O1/I/O2 window (GeoRAM style) or Ultimax, because ROM-area writes also hit internal RAM.",
+  "A freeze can lose a write: the CPU keeps running write cycles (up to 3) after BA drops, and a pending write above $0FFF vanishes once Ultimax is on.",
+  "Freezing while an instruction or operand lies above $0FFF fetches open bus: wrong opcode or operand; a non-writing instruction corrupts only a register.",
+  "Ultimax open bus often reads $BD on some machines, so a stray CPU slides through LDA $BDBD,X until it reaches cart ROM or a BRK.",
+  "With NMIs blocked (CIA2 NMI never acknowledged) a freeze button only leaves Ultimax on: RAM above $0FFF vanishes, I/O is forced, and the program hangs.",
+  "SwiftLink-style ACIA carts moved to I/O2 ($DF00) collide with an REU there."
+ ],
+ "tips": [
+  "Detect FCIII even when killed: $DE01-$DE04 holds $8D $FF $DF $60 (STA $DFFF / RTS); $DFFF reads $FF repeatedly, without cart it varies.",
+  "Detect a cart with I/O: read $DE10 ten times with delays; any change means floating bus, no cart. Fails on Trilogic Expert, risky on real AR.",
+  "Detect Retro Replay: $DE01=$42, write marker bytes to $8080 via $DE00=$2B (RAM bank 1, Ultimax) and $3B (bank 3), write normal RAM, check RR RAM kept them.",
+  "Disable AR/RR: SEI, LDA #$14, STA $DE00, JSR $E453, CLI (freeze still works). $00 to $DE00 then JMP $FCE2 enters the AR/RR menu.",
+  "Build a raw .bin without load address (16384 or 65536 bytes) and convert with cartconv -t normal / -t rgcd; banked carts want an assembler with several segments at one address.",
+  "Open bus at $DE00-$DFFF returns the VIC's last fetch: readable for fast VIC-data reads or for mapping VIC timing by loops one cycle apart per frame.",
+  "RAM pseudo-cart: copy a header (cold/warm vectors, CBM80) plus code to $8000 and reset; the stock reset runs it, so it works under JiffyDOS or RAMLink KERNALs too.",
+  "A pseudo-cart payload first clears $8004 (the 'C' of CBM80) so a later reset does not start it again.",
+  "Freezer cartridges such as Final Cartridge can change how demos behave; test with the cart removed."
+ ],
+ "variants": [
+  "Action Replay $DE00: bit0 GAME (1=low), bit1 EXROM (1=high), bit2 disable cart, bits 3-4 bank, bit5 RAM at $8000 and I/O, bit6 freeze reset. 4x8K at $8000.",
+  "Retro Replay $DE00 reset value $00 ($02 with Flashmode jumper); $DE01 bit2 NoFreeze is write-once (RR 3.8 clears it at $817F).",
+  "EasyFlash: 1MB in two 512K flash chips, 64 banks; $DE00 bank (LOROM+HIROM together), $DE02 mode, 256 bytes RAM at $DF00 visible in all modes; optional EAPI.",
+  "EasyFlash $DE02: $04 off, $05 Ultimax, $06 8K, $07 16K, +$80 LED; bit2 = GAME from bit0 (else jumper), bit1 EXROM, bit0 GAME, 1 = line low.",
+  "Final Cartridge III: $DFFF bits 0-1 bank (four 16K at $8000-$BFFF), bits 4-5 00 16K/01 freezer/10 8K/11 off, bit6 NMI line (0 = asserted), bit7 hides the register until reset; e.g. $42 = bank 2 16K.",
+  "FCIII banks: 0 BASIC+monitor, 1 notepad+BASIC bar, 2 desktop+freezer/print, 3 freezer. 512 bytes of ROM always visible at $DE00-$DFFF.",
+  "Ocean type 1: write bank to $DE00, bits 0-5 bank, bit7 always set; 8K banks at $8000, banks 16-31 at $A000 on 128K/256K carts.",
+  "Magic Desk/Domark/HES: bank to $DE00 (8K at $8000); $80 releases EXROM so RAM shows at $8000-$9FFF.",
+  "RGCD 64K: bank 0-7 to $DE00 maps 8K at $8000; $08 disables the cart.",
+  "Fun Play/Power Play: $DE00 = bank bits 0-2 at bits 3-5 plus bank bit 3 at bit 0 ($00..$38, $01..$39); $86 disables.",
+  "C64GS/System 3: any access to $DE00+N selects bank N (STA $DE00,X). Dinamic: read of $DE00+N (LDA $DE00,X), 16 banks.",
+  "Super Games: $DF00 bits 0-1 select 16K bank at $8000-$BFFF; bit2 = 8K only, bits 2+3 = cart off.",
+  "Simons' BASIC: 16K at $8000/$A000; $01 to $DE00 maps $A000 ROM, $00 drops it to RAM; $8000 stays ROM. CRT powers up as 8K (EXROM 0, GAME 1).",
+  "Comal-80: $80-$83 to $DE00 select 16K banks 0-3. Structured BASIC: access $DE00/$DE01 bank 0, $DE02 bank 1, $DE03 EXROM off.",
+  "Ross: read $DE00 = bank 1 (32K only), read $DF00 = cart off. WarpSpeed: 16K, $9E00-$9FFF mirrored at $DE00; write IO1 enables, write IO2 disables ROM.",
+  "Zaxxon: 4K at $8000 mirrored at $9000 plus two 8K banks at $A000; reading $8000-$8FFF selects bank 0, $9000-$9FFF bank 1; 16K mode.",
+  "Other carts: Final Cartridge I 16K at $8000; KCS Power 2x8K at $8000/$A000; Atomic Power 4x8K at $8000; Magic Formel 8x8K at $E000.",
+  "Z80 CP/M cart: write $DE00 halts the 6510 and starts the Z80; Z80 address = 6510 - $1000 (wrapping); Z80 code starts with 3 NOPs and hands back by writing its $CE00.",
+  "6551 ACIA carts (SwiftLink, DataBlast, CommPort) decode 4 registers at $DE00-$DE03 or $DF00 by jumper/switch, with NMI or IRQ selectable.",
+  "Extra SID boards sit at $DE00 or $DF00 (chip select on /IO1 pin 7 or /IO2), with registers laid out like $D400.",
+  "C128 boot sector (loaded to $0B00, 'CBM' at offset 0) can copy a CBM80 block to $8000 and go to C64 mode; the C64 reset then runs it as a cart."
+ ],
+ "re_signals": [
+  "$C3 $C2 $CD $38 $30 at offset 4 of a ROM/RAM block at $8000 = autostart cart header; first two words are cold and warm entry points.",
+  "Code that builds CBM80 at $8000 in RAM = reset-proofing: freezer, protection or virus (Magic Disk virus does it plus $0330 LOAD/SAVE hooks).",
+  "Writes or indexed accesses to $DE00-$DFFF in ROM code = bank switching; decode with the CRT hardware type.",
+  "STA $DE00,X = C64GS/System 3; LDA $DE00,X = Dinamic; writes to $DFFF = FCIII; $DF00 values $00-$03/$0C = Super Games.",
+  "SEI, STX $D016, JSR $FDA3/$FD50/$FD15/$FF5B right after a $8000 header = autostart cold start replicating KERNAL reset.",
+  "Startup that sets $DC00=$7F, reads $DC01, AND #$E0 / CMP #$E0 and on mismatch writes $04 to $DE02 = EasyFlash kill-key check (Run/Stop, Q, C=).",
+  "Vectors $0302-$030B and $0330/$0332 pointing into $DExx/$DFxx = FCIII resident; $0303 = $DE is a quick test.",
+  "Reads of $FC00/$FC0F/$FC1C for 'C' with $01=$36 = C64 Game System KERNAL detection.",
+  "Other $DExx/$DFxx code talks to expansions: RS-232, MIDI (TinyMidi, MidiSlave), IDE64, ethernet (SilverSurfer ORAs #$01 into $DE01), Wersiboard keys $DF00-$DF06.",
+  "Code that copies a CBM80 header to RAM $8000 and then resets = RAM pseudo-cart for a clean reboot, mode switch or auto LOAD/RUN.",
+  "C128 boot code writing 'CBM',$4D,$FF to $FFF5-$FFF9 in each bank points the SYSTEM vector at $FF4D (GO64): forced C64-mode boot."
+ ],
+ "addresses": [
+  {
+   "addr": "$0001",
+   "role": "LORAM/HIRAM/CHAREN combine with EXROM/GAME in the PLA"
+  },
+  {
+   "addr": "$8000",
+   "role": "ROML; autostart cold vector"
+  },
+  {
+   "addr": "$8002",
+   "role": "autostart warm (NMI/RESTORE) vector"
+  },
+  {
+   "addr": "$8004",
+   "role": "CBM80 signature $C3 $C2 $CD $38 $30"
+  },
+  {
+   "addr": "$A000",
+   "role": "ROMH in 16K mode, replacing BASIC"
+  },
+  {
+   "addr": "$E000",
+   "role": "ROMH in Ultimax, replacing KERNAL"
+  },
+  {
+   "addr": "$DE00",
+   "role": "I/O1 page: most cart bank/control registers"
+  },
+  {
+   "addr": "$DE02",
+   "role": "EasyFlash mode register"
+  },
+  {
+   "addr": "$DF00",
+   "role": "I/O2 page: EasyFlash RAM, Super Games, WarpSpeed off"
+  },
+  {
+   "addr": "$DFFF",
+   "role": "Final Cartridge III control"
+  },
+  {
+   "addr": "$FCE2",
+   "role": "KERNAL reset entry"
+  },
+  {
+   "addr": "$FD02",
+   "role": "cart signature check"
+  },
+  {
+   "addr": "$FD10",
+   "role": "CBM80 compare bytes in KERNAL"
+  },
+  {
+   "addr": "$FE43",
+   "role": "NMI handler, jumps ($8002) if cart"
+  }
+ ],
+ "related_topics": [
+  "banking-01",
+  "memory-map",
+  "retro-replay",
+  "file-formats",
+  "kernal-api",
+  "vectors",
+  "copy-protection",
+  "relocation",
+  "reu",
+  "rs232-carts",
+  "nmi"
+ ],
+ "model_notes": [
+  "KERNAL STX $D016 after a failed cart check (X = mismatch index 1-5, so bit 5 is 0) clears $D016 bit 5, the RES bit of early VIC chips; carts copy it so the VIC runs.",
+  "VIC fetches in Ultimax are forced to A12-A15 high, so $3000-$3FFF of each VIC bank shows the cart's $F000-$FFFF (upper 4K of ROMH).",
+  "Hardware type in the CRT header ($16-17) decides banking behaviour in emulators; for banked types the EXROM/GAME bytes are only the power-up state."
+ ],
+ "triggers": [
+  {
+   "kind": "record",
+   "type": "cart",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DE00-$DFFF"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$8000-$8008"
+   ],
+   "access": "any",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "cbm80-autostart-cartridge-header-and-reset-sequence",
+   "title": "CBM80 autostart cartridge header and reset sequence",
+   "shows": "The ROM begins with cold and warm start vectors and the CBM80 signature, then repeats the KERNAL reset calls before handing over to user code.",
+   "code": "\t* = $8000\n\n\t.BYTE\t$09, $80\t\t\t; Cartridge cold-start vector = $8009\n\t.BYTE\t$25, $80\t\t\t; Cartridge warm-start vector = $8025\n\t.BYTE\t$C3, $C2, $CD, $38, $30\t\t; CBM8O - Autostart key\n\n\n;\tKERNAL RESET ROUTINE\n\tSTX $D016\t\t\t\t; Turn on VIC for PAL / NTSC check\n\tJSR $FDA3\t\t\t\t; IOINIT - Init CIA chips\n\tJSR $FD50\t\t\t\t; RANTAM - Clear/test system RAM\n\tJSR $FD15\t\t\t\t; RESTOR - Init KERNAL RAM vectors\n\tJSR $FF5B\t\t\t\t; CINT   - Init VIC and screen editor\n\tCLI\t\t\t\t\t; Re-enable IRQ interrupts\n\n\n;\tBASIC RESET  Routine\n\n\tJSR $E453\t\t\t\t; Init BASIC RAM vectors\n\tJSR $E3BF\t\t\t\t; Main BASIC RAM Init routine\n\tJSR $E422\t\t\t\t; Power-up message / NEW command\n\tLDX #$FB\n\tTXS\t\t\t\t\t; Reduce stack pointer for BASIC",
+   "addresses": [
+    "$D016",
+    "$FDA3",
+    "$FD50",
+    "$FD15",
+    "$FF5B",
+    "$E453",
+    "$E3BF",
+    "$E422"
+   ],
+   "notes": "Placed at $8000; the signature bytes $C3 $C2 $CD $38 $30 are CBM80 in screen-code style.",
+   "also": [
+    "kernal-api"
+   ]
+  },
+  {
+   "id": "cartridge-launcher-that-copies-a-program-from-rom-into-ram",
+   "title": "Cartridge launcher that copies a program from ROM into RAM",
+   "shows": "After the KERNAL init calls, a small stub moves itself to $0400 and copies pages of the program from ROM into $0801 upward before jumping to BASIC start.",
+   "code": "launcher\n\tsei\n\tstx $d016\n\tjsr $fda3 ;prepare irq\n\tjsr $fd50 ;init memory\n\tjsr $fd15 ;init i/o\n\tjsr $ff5b ;init video\n\tcli\n    ...\nstart_all\n\tlda $d011\n\tand #%11101111\n\tsta $d011\n\n\tldx #$00\n\tsa1\n\tlda movecode1,x\n\tsta $0400,x\n\tinx\n\tbne sa1\n\tjmp $0400\n    ...\n\tldx #$00\n\tbm1\n\tlda main_file_start,x\n\tbm2\n\tsta $0801,x\n\tinx\n\tbne bm1\n\tinc bm1+2\n\tinc bm2+2\n\tlda bm1+2\n\tcmp #$c0\n\tbne basic_move\n\tjmp $080b",
+   "addresses": [
+    "$D011",
+    "$0400",
+    "$0801",
+    "$080B",
+    "$FDA3",
+    "$FD50",
+    "$FD15",
+    "$FF5B"
+   ],
+   "notes": "Page-copy uses self-modified high bytes of the load and store operands; ends when the source page reaches $C0.",
+   "also": [
+    "relocation"
+   ]
+  },
+  {
+   "id": "detect-a-cartridge-by-reading-its-i-o1-register",
+   "title": "Detect a cartridge by reading its I/O1 register",
+   "shows": "Reads a byte from $DE10 and re-reads it many times with a delay; a stable value means something answers there, floating bus noise means no cartridge.",
+   "code": "start:\tlda $de10\n\tldx #$0a\n\tldy #$00\n\ncompare:\n\tcmp $de10\n\tbne nocart\n\n\ndelay:\tdey\n\tbne delay\n\n\tdex\n\tbne compare\n\ncartfound:\n\tjsr print\n\trts",
+   "addresses": [
+    "$DE10"
+   ],
+   "notes": "The address and the expected behaviour are specific to one cartridge type; print is the caller's own routine."
+  },
+  {
+   "id": "generic-16k-cartridge-boot-frame-that-copies-a-packed-progra",
+   "title": "Generic 16K cartridge boot frame that copies a packed program to RAM",
+   "shows": "The $8000 header with cold and warm start vectors and the CBM80 signature, calls the Kernal init routines, copies a small starter to the stack page, and copies 16K of packed data into $0801 onwards.",
+   "code": "*=$8000\n.word launcher ;cold start\n.word launcher ;warm start\n.byte $c3\t;c\n.byte $c2\t;b\n.byte $cd\t;m\n.byte $38\t;8\n.byte $30\t;0\n\nlauncher\n  stx $d016\n  jsr $fda3\t;prepare irq\n  jsr $fd50\t;init memory\n  jsr $fd15\t;init i/o\n  jsr $ff5b\t;init video\n                ;make sure this sets up everything you need,\n                ;the calls above are probably sufficient\n    ...\nmove_starter\n  ldx #(starter_end-starter_start)\nloop1\n  lda starter_start,x\n  sta $100,x\n  dex\n  bpl loop1\n  jmp $100\n    ...\n  ldx #$40 ;64 pages = 256 * 64 = 16384 Bytes\n  ldy #0\nloop\nsrc\n  lda exomized_data,y\ndst\n  sta $801,y\n  iny\n  bne loop\n  inc src+2-starter_start+$100 \n  inc dst+2-starter_start+$100\n  dex\n  bpl loop",
+   "addresses": [
+    "$8000",
+    "$D016",
+    "$FDA3",
+    "$FD50",
+    "$FD15",
+    "$FF5B",
+    "$0100",
+    "$0801"
+   ],
+   "notes": "The final step in the original sets $01 to $35 and jumps into the unpacker; the self-modified high bytes of the copy loop are patched with inc on addresses relocated to the stack.",
+   "also": [
+    "relocation",
+    "decrunching"
+   ]
+  },
+  {
+   "id": "copy-multiple-cartridge-banks-into-ram-by-switching-bank-reg",
+   "title": "Copy multiple cartridge banks into RAM by switching bank register and $01",
+   "shows": "Writes the bank number to $DE00, reads a page from $8000 while ROM is visible, increments $01 to bring RAM in for the store, then decrements it again; repeated for 8 banks of 8K, then the cartridge is switched off.",
+   "code": ";continue on bank 1\n\tlda #$01 ;de00 =1\n\tsta $fb\n;-----------------------\nloop4\tsta $de00\n\n\tlda #$00\n\tsta $fc\n\tlda #$80\n\tsta $fd\n\n\tldx #$20\nloop5\tldy #$00\nloop6\tlda ($fc),y ;8000 (start of bank)\n\tinc $01\n\tsta ($fe),y ;continue from 0800 on...\n        dec $01\n        iny\n\tbne loop6 ;1 page\n\n \tinc $fd\n\tinc $ff\n\tdex\n\tbne loop5 ;32 pages = 8 KB\n\n \tinc $fb ;0-7\n\tlda $fb\n\tcmp #$08\n\tbne loop4\n\n        sei\n        lda #$08 ;kill cart\n        sta $de00",
+   "addresses": [
+    "$DE00",
+    "$8000",
+    "$01"
+   ],
+   "notes": "Code runs from the stack page since the ROM is paged in and out under it; writing $08 to $DE00 turns the cartridge off in this hardware.",
+   "also": [
+    "banking-01",
+    "ram-under-rom"
+   ]
+  },
+  {
+   "id": "select-a-bank-and-mode-on-a-banked-flash-cartridge-then-read",
+   "title": "Select a bank and mode on a banked flash cartridge, then read ROM",
+   "shows": "Enables ROM visibility via $01, writes the bank number to the bank register, sets the 16K mode in the control register, and reads data at $8000.",
+   "code": "lda #$37 ;enable CART ROM\nsta $01\n\nlda #$00 ;select bank\nsta $de00\n\nlda #%00000111 ;select 16 Kb configuration, low at $8000, high at $a000\nsta $de02\n\nldx #00\nlda $8000,x ;access data from EasyFlash ($8000-$bfff in this case)",
+   "addresses": [
+    "$01",
+    "$DE00",
+    "$DE02",
+    "$8000"
+   ],
+   "notes": "Mode bit values for ROM off, Ultimax, 8K and 16K differ in the low three bits of the control register.",
+   "also": [
+    "banking-01"
+   ]
+  },
+  {
+   "id": "cartridge-startup-scan-a-keyboard-row-to-decide-whether-to-k",
+   "title": "Cartridge startup: scan a keyboard row to decide whether to kill the cartridge",
+   "shows": "Pulls down one keyboard row through CIA 1, reads the columns, restores the CIA registers, and if any of three keys is held writes the kill value to the control register and resets.",
+   "code": "            lda #EASYFLASH_16K + EASYFLASH_LED\n            sta EASYFLASH_CONTROL\n\n            ; Check if one of the magic kill keys is pressed\n            ; This should be done in the same way on any EasyFlash cartridge!\n\n            ; Prepare the CIA to scan the keyboard\n            lda #$7f\n            sta $dc00   ; pull down row 7 (DPA)\n\n            ldx #$ff\n            stx $dc02   ; DDRA $ff = output (X is still $ff from copy loop)\n            inx\n            stx $dc03   ; DDRB $00 = input\n\n            ; Read the keys pressed on this row\n            lda $dc01   ; read coloumns (DPB)\n\n            ; Restore CIA registers to the state after (hard) reset\n            stx $dc02   ; DDRA input again\n            stx $dc00   ; Now row pulled down\n\n            ; Check if one of the magic kill keys was pressed\n            and #$e0    ; only leave \"Run/Stop\", \"Q\" and \"C=\"\n            cmp #$e0\n            bne kill    ; branch if one of these keys is pressed\n    ...\nkill:\n            lda #EASYFLASH_KILL\n            sta EASYFLASH_CONTROL\n            jmp ($fffc) ; reset",
+   "addresses": [
+    "$DE02",
+    "$DC00",
+    "$DC01",
+    "$DC02",
+    "$DC03",
+    "$FFFC"
+   ],
+   "notes": "This code runs from the stack page after being copied there from the Ultimax-mode ROM, since the reset vector area is only visible in that mode.",
+   "also": [
+    "keyboard-matrix",
+    "cia-timers"
+   ]
+  },
+  {
+   "ref": "flash-rom-programming/flash-chip-autoselect-command-via-bank-register"
+  },
+  {
+   "id": "fake-a-cartridge-header-to-survive-a-soft-reset",
+   "title": "Fake a cartridge header to survive a soft reset",
+   "shows": "Writes the CBM80 autostart signature and a custom cold-start vector into RAM at $8000, so a reset jumps into the program's own code, which restores the $00 data direction register and returns to the main loop.",
+   "code": "  * = $0900\n  sei\n  lda #$c3 ;the string \"CBM80\" at $8004 is used to check 8-ROM\n  sta $8004\n  lda #$c2\n  sta $8005\n  lda #$cd\n  sta $8006\n  lda #$38\n  sta $8007\n  lda #$30\n  sta $8008\n  lda #<reset ;redirect the vector at $8000 to our own code\n  sta $8000\n  lda #>reset\n  sta $8001\nmain\n  inc $d020 ;just something to look at\n  jmp *-3\n\nreset\n  lda #$2f ;reset data-direction register, otherwise the system won't start correctly\n  sta $00\n  jsr $e5a8 ;optional, refresh the VIC\n  jmp main ;go back to main code",
+   "addresses": [
+    "$8000",
+    "$8001",
+    "$8004",
+    "$8005",
+    "$8006",
+    "$8007",
+    "$8008",
+    "$00",
+    "$E5A8"
+   ],
+   "notes": "Works only when $8000 is RAM-backed or the signature persists across the reset; the data-direction register must be restored or the machine will not start correctly.",
+   "also": [
+    "memory-map",
+    "copy-protection"
+   ]
+  },
+  {
+   "ref": "flash-rom-programming/retro-replay-flashrom-command-sequence-and-autoselect"
+  },
+  {
+   "ref": "retro-replay/detect-retro-replay-by-ram-write-behaviour"
+  },
+  {
+   "id": "fake-cbm80-cartridge-header-and-auto-run-keyboard-stuffing",
+   "title": "Fake CBM80 cartridge header and auto-run keyboard stuffing",
+   "shows": "Places a CBM80 signature at $8000 so the KERNAL starts the code, hooks $A000 to regain control after init, and later stuffs a RETURN/RUN string into the keyboard buffer.",
+   "code": "code    .byt    $09,$80 ; cold start\n        .byt    $09,$80 ; warm start\n        .byt    $c3,$c2,$cd,$38,$30     ; cbm80\n;\n        .off    $8009   ; offset code\n;\n        lda     #$00    ; disable\n        sta     $8004   ; cartridge code\n        sei             ; disable interrupts\n;\n        lda     #$00    ; zero out\n        sta     $d016   ; VIC control Register\n;\n        jsr     $ff84   ; initialize I/O\n        jsr     $ff87   ; initialize RAM\n        lda     #$e6    ; switch in RAM\n        sta     $01     ; at $A000\n        lda     #<reenter       ; set up return vector\n        sta     $a000   ; at $A000 to bypass\n        lda     #>reenter       ; BASIC statup during\n        sta     $a001   ; initialization\n;\n        jmp     $fcf8   ; let Kernal finish up\n    ...\n+       ldx     #$00    ; put [RETURN]rU[RETURN]\n-       lda     keydata,x       ; into keyboard buffer\n        beq     +\n        sta     $0277,x\n        inx\n        bne     -\n;\n+       lda     sa1flag ; get load type and\n        bne     +       ; branch if it is ML (1)\n        lda     #$04    ; if not ML, change .A\n+       sta     $c6     ; store kybd buffer NDX\n;\n        jmp     $e39d   ; enter BASIC",
+   "addresses": [
+    "$8000",
+    "$A000",
+    "$FF84",
+    "$FF87",
+    "$FCF8",
+    "$E39D",
+    "$0277",
+    "$C6",
+    "$01"
+   ],
+   "notes": "Mid-section init calls are omitted from the second range.",
+   "also": [
+    "kernal-api",
+    "basic-internals"
+   ]
+  },
+  {
+   "id": "16k-cartridge-boot-header-and-copy-to-ram-starter",
+   "title": "16K cartridge boot header and copy-to-RAM starter",
+   "shows": "The CBM80 signature with cold and warm start vectors at $8000, the KERNAL init calls, then a small copier placed on the stack page that moves the cartridge payload to $0801 and runs it.",
+   "code": "*=$8000\n.word launcher ;cold start\n.word launcher ;warm start\n.byte $c3\t;c\n.byte $c2\t;b\n.byte $cd\t;m\n.byte $38\t;8\n.byte $30\t;0\n\nlauncher\n  stx $d016\n  jsr $fda3\t;prepare irq\n  jsr $fd50\t;init memory\n  jsr $fd15\t;init i/o\n  jsr $ff5b\t;init video\n    ...\nmove_starter\n  ldx #(starter_end-starter_start)\nloop1\n  lda starter_start,x\n  sta $100,x\n  dex\n  bpl loop1\n  jmp $100\n;---------------------------------\nstarter_start\n  ldx #$40 ;64 pages = 256 * 64 = 16384 Bytes\n  ldy #0\nloop\nsrc\n  lda exomized_data,y\ndst\n  sta $801,y\n  iny\n  bne loop\n  inc src+2-starter_start+$100\n  inc dst+2-starter_start+$100\n  dex\n  bpl loop",
+   "addresses": [
+    "$8000",
+    "$D016",
+    "$FDA3",
+    "$FD50",
+    "$FD15",
+    "$FF5B",
+    "$0100",
+    "$0801"
+   ],
+   "notes": "The copier runs from $0100 because it must not live in the area it is copying from. The last step switches $01 and jumps to the program.",
+   "also": [
+    "relocation",
+    "decrunching"
+   ]
+  },
+  {
+   "id": "easyflash-start-up-read-the-kill-key-row-otherwise-run",
+   "title": "EasyFlash start-up: read the kill-key row, otherwise run",
+   "shows": "Sets the control register, pulls keyboard row 7 low, reads the columns and restores the CIA, then branches to a kill routine that turns the cartridge off and resets when RUN/STOP, Q or C= is held.",
+   "code": "            lda #EASYFLASH_16K + EASYFLASH_LED\n            sta EASYFLASH_CONTROL\n    ...\n            lda #$7f\n            sta $dc00   ; pull down row 7 (DPA)\n\n            ldx #$ff\n            stx $dc02   ; DDRA $ff = output (X is still $ff from copy loop)\n            inx\n            stx $dc03   ; DDRB $00 = input\n\n            ; Read the keys pressed on this row\n            lda $dc01   ; read coloumns (DPB)\n\n            ; Restore CIA registers to the state after (hard) reset\n            stx $dc02   ; DDRA input again\n            stx $dc00   ; Now row pulled down\n\n            ; Check if one of the magic kill keys was pressed\n            and #$e0    ; only leave \"Run/Stop\", \"Q\" and \"C=\"\n            cmp #$e0\n            bne kill    ; branch if one of these keys is pressed\n    ...\nkill:\n            lda #EASYFLASH_KILL\n            sta EASYFLASH_CONTROL\n            jmp ($fffc) ; reset",
+   "addresses": [
+    "$DE02",
+    "$DC00",
+    "$DC01",
+    "$DC02",
+    "$DC03",
+    "$FFFC"
+   ],
+   "notes": "Runs in Ultimax mode after reset from code copied to the stack page. CIA direction registers are restored to their reset state before leaving.",
+   "also": [
+    "input-handling",
+    "keyboard-matrix"
+   ]
+  },
+  {
+   "id": "fake-cbm80-cartridge-signature-and-reset-hook",
+   "title": "Fake CBM80 cartridge signature and RESET hook",
+   "shows": "Writes the CBM80 signature at $8004 and a start vector at $8000, so that after a reset the KERNAL treats it as a cartridge and jumps to the supplied routine.",
+   "code": "  sei\n  sta $8004\n  lda #$c2\n  sta $8005\n  lda #$cd\n  sta $8006\n  lda #$38\n  sta $8007\n  lda #$30\n  sta $8008\n  lda #<reset ;redirect the vector at $8000\n  sta $8000\n  lda #>reset\n  sta $8001",
+   "addresses": [
+    "$8000",
+    "$8001",
+    "$8004",
+    "$8005",
+    "$8006",
+    "$8007",
+    "$8008"
+   ],
+   "notes": "Only works if RAM at $8000 survives the reset and the reset path checks for the signature in that area.",
+   "also": [
+    "vectors"
+   ]
+  }
+ ]
+}

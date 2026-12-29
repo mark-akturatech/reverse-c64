@@ -1,0 +1,293 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": ".rc64/verify_run.json: the last behaviour comparison of a runnable build against the input (written only by rc64 verify --run)",
+ "type": "object",
+ "required": [
+  "format",
+  "status",
+  "verdict",
+  "strict",
+  "target",
+  "build",
+  "build_sha256",
+  "input",
+  "backend",
+  "frames",
+  "ran",
+  "script",
+  "handover",
+  "stops",
+  "counts",
+  "compared",
+  "unrestored",
+  "differences",
+  "notes",
+  "source_digest"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "format": {
+   "const": 1
+  },
+  "status": {
+   "enum": [
+    "PASS",
+    "FAIL",
+    "ERROR"
+   ]
+  },
+  "verdict": {
+   "description": "equal: nothing differs; timing: only timing differences; behaviour: at least one behaviour difference; incomplete: the original did not run its frames",
+   "enum": [
+    "equal",
+    "timing",
+    "behaviour",
+    "incomplete"
+   ]
+  },
+  "strict": {
+   "type": "boolean"
+  },
+  "target": {
+   "enum": [
+    "restore",
+    "pruned"
+   ]
+  },
+  "build": {
+   "type": "string"
+  },
+  "build_sha256": {
+   "type": "string"
+  },
+  "input": {
+   "type": "string"
+  },
+  "backend": {
+   "enum": [
+    "machine",
+    "vice"
+   ]
+  },
+  "frames": {
+   "type": "integer",
+   "minimum": 0
+  },
+  "ran": {
+   "type": "integer",
+   "minimum": 0
+  },
+  "script": {
+   "description": "the input script both sides ran, or null",
+   "type": [
+    "object",
+    "null"
+   ]
+  },
+  "handover": {
+   "description": "where the frames are counted from: the snapshot's PC and SP, and on the machine recorder the launcher's instructions",
+   "type": "object",
+   "required": [
+    "pc",
+    "sp"
+   ],
+   "properties": {
+    "pc": {
+     "type": "string"
+    },
+    "sp": {
+     "type": "string"
+    },
+    "steps": {
+     "type": "integer",
+     "minimum": 0
+    }
+   },
+   "additionalProperties": false
+  },
+  "stops": {
+   "type": "object",
+   "required": [
+    "original",
+    "build"
+   ],
+   "properties": {
+    "original": {
+     "type": "object",
+     "required": [
+      "reason",
+      "pc",
+      "frame"
+     ],
+     "properties": {
+      "reason": {
+       "type": "string"
+      },
+      "pc": {
+       "type": "string"
+      },
+      "frame": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "detail": {
+       "type": "string"
+      }
+     },
+     "additionalProperties": false
+    },
+    "build": {
+     "type": "object",
+     "required": [
+      "reason",
+      "pc",
+      "frame"
+     ],
+     "properties": {
+      "reason": {
+       "type": "string"
+      },
+      "pc": {
+       "type": "string"
+      },
+      "frame": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "detail": {
+       "type": "string"
+      }
+     },
+     "additionalProperties": false
+    }
+   },
+   "additionalProperties": false
+  },
+  "counts": {
+   "type": "object",
+   "required": [
+    "behaviour",
+    "timing"
+   ],
+   "properties": {
+    "behaviour": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "timing": {
+     "type": "integer",
+     "minimum": 0
+    }
+   },
+   "additionalProperties": false
+  },
+  "compared": {
+   "description": "cells compared by kind",
+   "type": "object",
+   "additionalProperties": {
+    "type": "integer",
+    "minimum": 0
+   }
+  },
+  "unrestored": {
+   "description": "cells the launcher cannot restore that neither run touched: not compared",
+   "type": "object",
+   "required": [
+    "cells",
+    "ranges"
+   ],
+   "properties": {
+    "cells": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "ranges": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "minimum": 0
+      }
+     }
+    }
+   },
+   "additionalProperties": false
+  },
+  "differences": {
+   "description": "the first 50, in the order compared",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "cell",
+     "kind",
+     "original",
+     "build",
+     "class",
+     "writer_original",
+     "writer_build"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "cell": {
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "cpu",
+       "run",
+       "pc",
+       "port",
+       "register",
+       "colour",
+       "screen",
+       "ram"
+      ]
+     },
+     "original": {
+      "type": "string"
+     },
+     "build": {
+      "type": "string"
+     },
+     "class": {
+      "enum": [
+       "timing",
+       "behaviour"
+      ]
+     },
+     "writer_original": {
+      "description": "the instruction that last wrote the cell in the original's run (null: not written in the frames compared)",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "writer_build": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "note": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "notes": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "source_digest": {
+   "description": "the digest of the rendered source the build was made from; another digest on disk makes the result stale",
+   "type": [
+    "string",
+    "null"
+   ]
+  }
+ }
+}

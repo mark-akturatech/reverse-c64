@@ -1,0 +1,172 @@
+"""What the program does with the bytes it starts with.
+
+`Need` runs the program on rc64's machine and notes for every cell of memory whether the value it
+starts with is ever used: run, read or shown by the VIC before anything was written there. The
+same for the chips' registers and the color RAM. A cell written first needs no start value.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from array import array
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from rc64.relocate.evidence import spread
+from rc64.relocate.step import Logged
+from rc64.store.workspace import Workspace
+from rc64.trace import inputs, profile, recorder
+from rc64.trace.inputs import Event, Script
+from rc64.trace.shown import STAYS, Span
+
+FRAMES = 1500
+VIDEO = -1  # who shows a cell, where others are read by an instruction
+PLAY = 200  # the frame from which the play script moves the stick, its start keys pressed
+Scripts = list[tuple[str, Script]]
+
+
+def play_script(frames: int, seed: int) -> Script:
+    """The keys a title screen waits for, then the stick moved at random: a game under way."""
+    ev = []
+    for n, k in enumerate(("space", "return", "y", "f1")):
+        ev += [Event(40 * n + 40, keys_down=(k,)), Event(40 * n + 45, keys_up=(k,))]
+    ev += [Event(e.frame + PLAY, joy2=e.joy2)
+           for e in inputs.random_script(seed, max(1, frames - PLAY)).events]  # fmt: skip
+    return Script(ev, f"play:{seed}")
+
+
+def scripts(ws: Workspace, frames: int) -> Scripts:
+    """The four profile scripts, two of play, and each input the workspace's tests used."""
+    out: Scripts = [(n, profile.script(n, frames)) for n in profile.SCRIPTS]
+    out += [(f"play {n}", play_script(frames, n)) for n in (1, 2)]
+    seen = {json.dumps([e.to_json() for e in s.events]) for _n, s in out}
+    for p in sorted((ws.dir / "probes").glob("*/steps/0001.json")):
+        got = (json.loads(p.read_text(encoding="utf-8")).get("request") or {}).get("input")
+        try:
+            s = inputs.from_json(got)
+        except inputs.ScriptError:
+            continue
+        key = json.dumps([e.to_json() for e in s.events])
+        if key not in seen:
+            seen.add(key)
+            out.append((f"test {hashlib.sha256(key.encode()).hexdigest()[:6]}", s))
+    return out
+
+
+class Need(Logged):
+    """A run written down (`Logged`) that also notes which start values it uses."""
+
+    def __init__(self, *args: Any, **kw: Any) -> None:
+        super().__init__(*args, **kw)
+        self.first = bytearray(0x10000)  # 1: the start value was used, 2: written first
+        self.io_first: dict[int, str] = {}  # a register or color cell -> read | write
+        self.io_when: dict[int, int] = {}  # -> the frame it was first written in
+        self.looks: dict[Span, int] = {}
+        self.code: set[int] = set()
+        self.by: dict[int, int] = {}  # a cell -> the instruction that first used what it held
+
+    def use(self, a: int) -> None:
+        if not self.first[a]:
+            self.first[a] = 1
+
+    def step(self) -> Any:
+        pc = self.pc
+        if pc not in self.code and self.pages[pc >> 12] == "ram":
+            self.code.add(pc)
+            for a in range(pc, pc + self.fetch().length):
+                self.use(a & 0xFFFF)
+        return super().step()
+
+    def read(self, addr: int) -> int:
+        a = addr & 0xFFFF
+        if 0xD000 <= a < 0xE000 and self.pages[0xD] == "io":
+            self.io_first.setdefault(a, "read")
+        elif self.pages[a >> 12] == "ram" and not self.first[a]:
+            self.first[a] = 1
+            self.by[a] = self.pc
+        return super().read(addr)
+
+    def write(self, addr: int, value: int) -> None:
+        a = addr & 0xFFFF
+        if 0xD000 <= a < 0xE000 and self.pages[0xD] == "io":
+            self.io_first.setdefault(a, "write")
+            self.io_when.setdefault(a, self.frame)
+        elif not self.first[a]:
+            self.first[a] = 2
+        super().write(addr, value)
+
+    def showed(self, now: list[Span]) -> None:
+        super().showed(now)
+        for s in now:
+            n = self.looks[s] = self.looks.get(s, 0) + 1
+            if n == STAYS:  # (shown for good, not leftovers for a moment)
+                for a in range(s[0], min(s[1], 0x10000)):
+                    self.by.setdefault(a, VIDEO)
+                    self.use(a)
+
+
+@dataclass
+class Use:
+    """What the runs did, joined."""
+
+    used: set[int] = field(default_factory=set)  # cells whose start value was used
+    written: set[int] = field(default_factory=set)  # cells some run wrote before reading
+    ran: set[int] = field(default_factory=set)  # instructions
+    io: dict[int, tuple[str, int]] = field(default_factory=dict)  # first access, frame written
+    shown: set[int] = field(default_factory=set)
+    runs: list[dict[str, Any]] = field(default_factory=list)
+    by: dict[int, int] = field(default_factory=dict)  # a cell -> the instruction, VIDEO
+
+
+def _one(job: tuple[bytes, str, dict[str, bytes], str, Script, int]) -> dict[str, Any]:
+    data, fmt, rom, name, script, frames = job
+    m = recorder.start(Need, data, fmt, rom, script)
+    m.log = array("I")
+    why, pc, detail = m.run_frames(frames)
+    return {"script": name, "frames": min(m.frame, frames), "stop": why, "detail": detail,
+            "pc": pc, "steps": m.steps, "first": bytes(m.first),
+            "ran": m.code, "by": m.by, "io": m.io_first, "when": m.io_when,
+            "shown": [s for s, n in m.looks.items() if n >= STAYS]}  # fmt: skip
+
+
+def use(data: bytes, fmt: str, rom: dict[str, bytes], todo: Scripts, frames: int) -> Use:
+    out = Use()
+    for r in spread(_one, [(data, fmt, rom, n, s, frames) for n, s in todo]):
+        out.used |= {a for a, v in enumerate(r["first"]) if v == 1}
+        out.written |= {a for a, v in enumerate(r["first"]) if v == 2}
+        out.ran |= r["ran"]
+        out.by = r["by"] | out.by
+        for s, e, _what in r["shown"]:
+            out.shown |= set(range(s, min(e, 0x10000)))
+        for a, how in r["io"].items():
+            when = r["when"].get(a, frames)
+            old = out.io.get(a, (how, when))
+            out.io[a] = ("read" if "read" in (how, old[0]) else how, max(when, old[1]))
+        out.runs.append({k: r[k] for k in ("script", "frames", "stop", "detail", "steps")})
+    return out
+
+
+def kept_use(path: Path, data: bytes, fmt: str, rom: dict[str, bytes], todo: Scripts,
+             frames: int) -> Use:  # fmt: skip
+    """`use`, or what the same runs said the last time (`path`)."""
+    from rc64.clean.view import cells, rows  # noqa: PLC0415
+
+    said = json.dumps([n for n, _s in todo] + [frames]).encode()
+    key = hashlib.sha256(data + said).hexdigest()
+    old = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    if old.get("key") == key and "by" in old:
+        return Use(cells(old["used"]), cells(old["written"]), cells(old["ran"]),
+                   {int(a): (h, w) for a, (h, w) in old["io"].items()}, cells(old["shown"]),
+                   old["runs"], {int(a): w for a, w in old["by"].items()})  # fmt: skip
+    got = use(data, fmt, rom, todo, frames)
+    save(path, {"key": key, "used": rows(got.used), "written": rows(got.written),
+                "ran": rows(got.ran), "io": got.io, "shown": rows(got.shown),
+                "runs": got.runs, "by": got.by})  # fmt: skip
+    return got
+
+
+def save(path: Path, obj: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(obj, indent=1) + "\n", encoding="utf-8")

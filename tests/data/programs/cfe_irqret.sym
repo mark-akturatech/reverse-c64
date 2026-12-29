@@ -1,0 +1,4 @@
+.label wait=$81a
+.label start=$80e
+.label irq=$823
+.label after=$81d

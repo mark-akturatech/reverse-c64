@@ -1,0 +1,27 @@
+{
+ "id": "emulators",
+ "title": "Emulator accuracy",
+ "group": "tools",
+ "keywords": [
+  "VICE",
+  "emulator",
+  "$D020 bug",
+  "real hardware"
+ ],
+ "summary": "Emulators, even VICE, may not reproduce some VIC quirks.",
+ "gotchas": [
+  "The $D020 bug and some sprite behaviours were not reproduced; test on real hardware."
+ ],
+ "addresses": [
+  {
+   "addr": "$D020",
+   "role": "border colour bug not emulated"
+  }
+ ],
+ "pull_only": true,
+ "snippets": [
+  {
+   "ref": "chip-revisions/detect-c64-versus-dtv-and-its-revision"
+  }
+ ]
+}

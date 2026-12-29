@@ -1,0 +1,467 @@
+{
+ "space": "c64-charrom",
+ "region": "c64-charrom",
+ "records": [
+  {
+   "key": "D000-D3FF",
+   "space": "c64-charrom",
+   "addr": "$D000",
+   "end": "$D3FF",
+   "name": "Character ROM set 1 (upper case/graphics), normal glyphs",
+   "group": "charrom",
+   "subgroup": "set1",
+   "keywords": [
+    "character rom",
+    "chargen",
+    "font",
+    "upper case",
+    "graphics",
+    "PETSCII glyphs",
+    "screen codes 0-127",
+    "CHAREN",
+    "53248"
+   ],
+   "summary": "First quarter of the 4K character ROM: 128 glyphs x 8 bytes for set 1 (upper case + graphics), screen codes $00-$7F.",
+   "access": {
+    "read": "CPU reads with CHAREN=0; VIC reads as $1000-$13FF (bank 0) or $9000-$93FF (bank 2)",
+    "write": "ROM; CPU writes go to RAM under $D000"
+   },
+   "visible_when": "CPU: $01 bit 2 (CHAREN)=0 with bits 0-1 not both 0 ($01&7 = 1, 2 or 3, e.g. $33, $32, $31). VIC: always at $1000-$1FFF in banks 0 and 2 ($9000-$9FFF), independent of $01; not in banks 1, 3 or Ultimax mode.",
+   "usage": [
+    "Glyph for screen code n at $D000+n*8, 8 bytes top row first, bit 7 = leftmost pixel.",
+    "Layout: $00-$1F @ A-Z [ \u00a3 ] \u2191 \u2190; $20-$3F space, punctuation, 0-9; $40-$7F graphics (lines, card suits, blocks, corners).",
+    "Default font after reset: KERNAL sets $D018 to $14 (reads $15), screen $0400, chars $1000 = this set.",
+    "The whole 4K ROM: $D000 set 1, $D400 set 1 reversed, $D800 set 2, $DC00 set 2 reversed.",
+    "VIC char modes use screen codes $00-$FF, so $D018 char base $1000 covers this block plus the reversed block at $D400.",
+    "ECM uses only screen codes $00-$3F, so it shows just the first 64 glyphs of this block ($D000-$D1FF)."
+   ],
+   "gotchas": [
+    {
+     "text": "Banking it in removes all I/O at $D000-$DFFF: SEI first, and the IRQ/NMI handlers must not touch VIC/SID/CIA until $01 is restored.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "NMI cannot be masked; an NMI (RESTORE, CIA2) during the copy runs with CIA2 replaced by ROM, so its $DD0D acknowledge reads ROM.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Writes while the ROM is visible go to the RAM underneath; reads return ROM. Read-modify-write (INC $D000) reads ROM, writes RAM.",
+     "when": [
+      "write",
+      "rmw"
+     ]
+    },
+    {
+     "text": "$01&3 = 0 hides the ROM (all RAM) whatever CHAREN says; Ultimax cartridge mode keeps $D000 as I/O and VIC never sees char ROM.",
+     "when": []
+    },
+    {
+     "text": "Only the standard US/UK chargen 901225-01 is assumed; national (e.g. Danish, Swedish, Japanese) versions have different glyphs.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "In banks 0/2 a font can be at $1000/$1800 only as ROM; a RAM font there must use another char base ($0800, or $2000-$3800 via $D018 bits 1-3) or another bank.",
+    "Sprite data and bitmaps in banks 0/2 cannot use $1000-$1FFF: VIC sees ROM there, not the RAM the CPU wrote."
+   ],
+   "scene": [
+    "Big-character scrollers sample this ROM per pixel to draw letters 8x larger out of screen chars or sprites.",
+    "Many intros copy set 1 to RAM and replace a few glyphs (logo, borders) instead of shipping a full font."
+   ],
+   "re_signals": [
+    "SEI; LDA $01; AND #$FB (or LDA #$33/#$32); STA $01; copy loop LDA $D000,X / STA font,X; restore $01; CLI: copying the ROM font to RAM.",
+    "Copy of $D000-$D7FF (2K) to a RAM font then patching a few glyphs: custom font based on set 1; $D800-$DFFF source means set 2.",
+    "Reading single glyph rows (LDA $D000,Y with Y = code*8+row) then ASL/BIT per pixel: big-letter scroller or sprite text built from the ROM font."
+   ],
+   "related": [
+    {
+     "addr": "$D400",
+     "why": "reversed copy of these glyphs (screen codes $80-$FF)"
+    },
+    {
+     "addr": "$D800",
+     "why": "set 2 (lower/upper case)"
+    },
+    {
+     "addr": "$0001",
+     "why": "CHAREN/HIRAM/LORAM select char ROM for the CPU"
+    },
+    {
+     "addr": "$D018",
+     "why": "VIC char base: $1000 = set 1, $1800 = set 2 in banks 0/2"
+    },
+    {
+     "addr": "$DD00",
+     "why": "VIC bank; char ROM image only in banks 0 and 2"
+    },
+    {
+     "addr": "$D000",
+     "why": "I/O at the same CPU addresses (VIC) when CHAREN=1"
+    }
+   ],
+   "topics": [
+    "banking-01",
+    "ram-under-rom",
+    "memory-map"
+   ],
+   "authority": "inferred",
+   "basis": "chargen-901225-01.bin bytes and model knowledge; no source notes",
+   "access_when": {
+    "read": [
+     "read"
+    ],
+    "write": [
+     "write"
+    ]
+   }
+  },
+  {
+   "key": "D400-D7FF",
+   "space": "c64-charrom",
+   "addr": "$D400",
+   "end": "$D7FF",
+   "name": "Character ROM set 1 reversed glyphs",
+   "group": "charrom",
+   "subgroup": "set1",
+   "keywords": [
+    "character rom",
+    "reverse video",
+    "inverse characters",
+    "RVS ON",
+    "screen codes 128-255",
+    "chargen",
+    "54272"
+   ],
+   "summary": "Inverse-video copies of the 128 set 1 glyphs, screen codes $80-$FF; each byte is the complement of the one $400 lower.",
+   "access": {
+    "read": "CPU reads with CHAREN=0; VIC reads as $1400-$17FF (bank 0) or $9400-$97FF (bank 2)",
+    "write": "ROM; CPU writes go to RAM under $D400 (SID when I/O is on)"
+   },
+   "visible_when": "CPU: $01 bit 2 (CHAREN)=0 with bits 0-1 not both 0 ($01&7 = 1, 2 or 3, e.g. $33, $32, $31). VIC: always at $1000-$1FFF in banks 0 and 2 ($9000-$9FFF), independent of $01; not in banks 1, 3 or Ultimax mode.",
+   "usage": [
+    "Glyph for screen code $80+n at $D400+n*8 = EOR #$FF of $D000+n*8, with one exception (reversed @, see gotchas).",
+    "Reverse video in the editor is just screen code bit 7 (RVS ON makes the screen editor OR #$80); hardware has no inverse attribute.",
+    "Shown automatically by $D018 char base $1000 in standard and multicolour char modes; ignored in ECM (codes limited to $00-$3F)."
+   ],
+   "gotchas": [
+    {
+     "text": "Not an exact complement everywhere: reversed @ (screen code $80) row 5 is $99 in ROM, not $9D (= $62 EOR $FF).",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "A RAM font of only 1K ($D000-$D3FF copied) loses the reversed half; cursor and RVS text then show garbage unless $400 more is built.",
+     "when": []
+    },
+    {
+     "text": "Banking it in removes all I/O at $D000-$DFFF: SEI first, and the IRQ/NMI handlers must not touch VIC/SID/CIA until $01 is restored.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "NMI cannot be masked; an NMI (RESTORE, CIA2) during the copy runs with CIA2 replaced by ROM, so its $DD0D acknowledge reads ROM.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Writes while the ROM is visible go to the RAM underneath; reads return ROM. Read-modify-write (INC $D000) reads ROM, writes RAM.",
+     "when": [
+      "write",
+      "rmw"
+     ]
+    },
+    {
+     "text": "$01&3 = 0 hides the ROM (all RAM) whatever CHAREN says; Ultimax cartridge mode keeps $D000 as I/O and VIC never sees char ROM.",
+     "when": []
+    },
+    {
+     "text": "Only the standard US/UK chargen 901225-01 is assumed; national (e.g. Danish, Swedish, Japanese) versions have different glyphs.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "A program building inverse glyphs itself (EOR #$FF loop over 1K) instead of copying $D400 saves nothing but explains a 1K source copy."
+   ],
+   "re_signals": [
+    "Copy loops of $0800 bytes from $D000 include this block; a separate $D400 copy is usually wanted for the cursor or reverse text.",
+    "LDA $D000,X / EOR #$FF / STA font+$400,X: program generating its own reversed half.",
+    "SEI; LDA $01; AND #$FB (or LDA #$33/#$32); STA $01; copy loop LDA $D000,X / STA font,X; restore $01; CLI: copying the ROM font to RAM."
+   ],
+   "related": [
+    {
+     "addr": "$D000",
+     "why": "normal set 1 glyphs this block inverts"
+    },
+    {
+     "addr": "$00C7",
+     "why": "RVS flag: editor adds $80 to screen codes"
+    },
+    {
+     "addr": "$0001",
+     "why": "CHAREN/HIRAM/LORAM select char ROM for the CPU"
+    },
+    {
+     "addr": "$D018",
+     "why": "VIC char base: $1000 = set 1, $1800 = set 2 in banks 0/2"
+    },
+    {
+     "addr": "$DD00",
+     "why": "VIC bank; char ROM image only in banks 0 and 2"
+    },
+    {
+     "addr": "$D000",
+     "why": "I/O at the same CPU addresses (VIC) when CHAREN=1"
+    }
+   ],
+   "topics": [
+    "banking-01",
+    "ram-under-rom",
+    "memory-map"
+   ],
+   "authority": "inferred",
+   "basis": "chargen-901225-01.bin bytes and model knowledge; no source notes",
+   "access_when": {
+    "read": [
+     "read"
+    ],
+    "write": [
+     "write"
+    ]
+   }
+  },
+  {
+   "key": "D800-DBFF",
+   "space": "c64-charrom",
+   "addr": "$D800",
+   "end": "$DBFF",
+   "name": "Character ROM set 2 (lower/upper case), normal glyphs",
+   "group": "charrom",
+   "subgroup": "set2",
+   "keywords": [
+    "character rom",
+    "lower case",
+    "text mode",
+    "business mode",
+    "charset 2",
+    "CHR$(14)",
+    "screen codes 0-127",
+    "55296"
+   ],
+   "summary": "128 glyphs for set 2 (lower/upper case), screen codes $00-$7F; same layout as set 1 but with lower case in $01-$1A.",
+   "access": {
+    "read": "CPU reads with CHAREN=0; VIC reads as $1800-$1BFF (bank 0) or $9800-$9BFF (bank 2)",
+    "write": "ROM; CPU writes go to RAM under $D800 (colour RAM when I/O is on)"
+   },
+   "visible_when": "CPU: $01 bit 2 (CHAREN)=0 with bits 0-1 not both 0 ($01&7 = 1, 2 or 3, e.g. $33, $32, $31). VIC: always at $1000-$1FFF in banks 0 and 2 ($9000-$9FFF), independent of $01; not in banks 1, 3 or Ultimax mode.",
+   "usage": [
+    "Glyph n at $D800+n*8. $01-$1A a-z, $41-$5A A-Z; digits, punctuation and most graphics match set 1.",
+    "Glyphs different from set 1: $01-$1A, $41-$5A, $5E (checkerboard), $5F and $69 (diagonal half blocks), $7A (check mark).",
+    "Selected by $D018 char base $1800 ($D018 = $16/$17); KERNAL switches with CHR$(14), back with CHR$(142).",
+    "Shift+C= toggles the sets in the editor unless locked with CHR$(8) (MODE flag $0291); CHR$(9) unlocks."
+   ],
+   "gotchas": [
+    {
+     "text": "Same screen code shows different letters in the two sets: a text dump decoded with the wrong set gives upper case where lower was meant.",
+     "when": []
+    },
+    {
+     "text": "PETSCII to screen code mapping is the same in both sets; only the glyph shapes change.",
+     "when": []
+    },
+    {
+     "text": "Banking it in removes all I/O at $D000-$DFFF: SEI first, and the IRQ/NMI handlers must not touch VIC/SID/CIA until $01 is restored.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "NMI cannot be masked; an NMI (RESTORE, CIA2) during the copy runs with CIA2 replaced by ROM, so its $DD0D acknowledge reads ROM.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Writes while the ROM is visible go to the RAM underneath; reads return ROM. Read-modify-write (INC $D000) reads ROM, writes RAM.",
+     "when": [
+      "write",
+      "rmw"
+     ]
+    },
+    {
+     "text": "$01&3 = 0 hides the ROM (all RAM) whatever CHAREN says; Ultimax cartridge mode keeps $D000 as I/O and VIC never sees char ROM.",
+     "when": []
+    },
+    {
+     "text": "Only the standard US/UK chargen 901225-01 is assumed; national (e.g. Danish, Swedish, Japanese) versions have different glyphs.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "LDA #$17 (or ORA #$02) STA $D018 with screen at $0400: program switches to lower case text.",
+    "Copy source $D800-$DFFF: custom font derived from set 2.",
+    "SEI; LDA $01; AND #$FB (or LDA #$33/#$32); STA $01; copy loop LDA $D000,X / STA font,X; restore $01; CLI: copying the ROM font to RAM.",
+    "Copy of $D000-$D7FF (2K) to a RAM font then patching a few glyphs: custom font based on set 1; $D800-$DFFF source means set 2.",
+    "Reading single glyph rows (LDA $D000,Y with Y = code*8+row) then ASL/BIT per pixel: big-letter scroller or sprite text built from the ROM font."
+   ],
+   "related": [
+    {
+     "addr": "$DC00",
+     "why": "reversed copy of these glyphs"
+    },
+    {
+     "addr": "$D000",
+     "why": "set 1 glyphs"
+    },
+    {
+     "addr": "$0291",
+     "why": "MODE: Shift+C= set switch enable"
+    },
+    {
+     "addr": "$0001",
+     "why": "CHAREN/HIRAM/LORAM select char ROM for the CPU"
+    },
+    {
+     "addr": "$D018",
+     "why": "VIC char base: $1000 = set 1, $1800 = set 2 in banks 0/2"
+    },
+    {
+     "addr": "$DD00",
+     "why": "VIC bank; char ROM image only in banks 0 and 2"
+    },
+    {
+     "addr": "$D000",
+     "why": "I/O at the same CPU addresses (VIC) when CHAREN=1"
+    }
+   ],
+   "topics": [
+    "banking-01",
+    "ram-under-rom",
+    "memory-map"
+   ],
+   "authority": "inferred",
+   "basis": "chargen-901225-01.bin bytes and model knowledge; no source notes",
+   "access_when": {
+    "read": [
+     "read"
+    ],
+    "write": [
+     "write"
+    ]
+   }
+  },
+  {
+   "key": "DC00-DFFF",
+   "space": "c64-charrom",
+   "addr": "$DC00",
+   "end": "$DFFF",
+   "name": "Character ROM set 2 reversed glyphs",
+   "group": "charrom",
+   "subgroup": "set2",
+   "keywords": [
+    "character rom",
+    "reverse video",
+    "inverse lower case",
+    "screen codes 128-255",
+    "charset 2",
+    "56320"
+   ],
+   "summary": "Inverse-video copies of the 128 set 2 glyphs, screen codes $80-$FF; last 1K of the character ROM.",
+   "access": {
+    "read": "CPU reads with CHAREN=0; VIC reads as $1C00-$1FFF (bank 0) or $9C00-$9FFF (bank 2)",
+    "write": "ROM; CPU writes go to RAM under $DC00 (CIA1/CIA2/expansion when I/O is on)"
+   },
+   "visible_when": "CPU: $01 bit 2 (CHAREN)=0 with bits 0-1 not both 0 ($01&7 = 1, 2 or 3, e.g. $33, $32, $31). VIC: always at $1000-$1FFF in banks 0 and 2 ($9000-$9FFF), independent of $01; not in banks 1, 3 or Ultimax mode.",
+   "usage": [
+    "Glyph for screen code $80+n at $DC00+n*8 = EOR #$FF of $D800+n*8, except reversed @ (row 5 $99, not $9D).",
+    "Shown with $D018 char base $1800 for screen codes $80-$FF in standard and multicolour char modes."
+   ],
+   "gotchas": [
+    {
+     "text": "With CHAREN=0 the CIAs at $DC00/$DD00 vanish too: keyboard scan, timers and the VIC bank register are unreachable until $01 is restored.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Banking it in removes all I/O at $D000-$DFFF: SEI first, and the IRQ/NMI handlers must not touch VIC/SID/CIA until $01 is restored.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "NMI cannot be masked; an NMI (RESTORE, CIA2) during the copy runs with CIA2 replaced by ROM, so its $DD0D acknowledge reads ROM.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Writes while the ROM is visible go to the RAM underneath; reads return ROM. Read-modify-write (INC $D000) reads ROM, writes RAM.",
+     "when": [
+      "write",
+      "rmw"
+     ]
+    },
+    {
+     "text": "$01&3 = 0 hides the ROM (all RAM) whatever CHAREN says; Ultimax cartridge mode keeps $D000 as I/O and VIC never sees char ROM.",
+     "when": []
+    },
+    {
+     "text": "Only the standard US/UK chargen 901225-01 is assumed; national (e.g. Danish, Swedish, Japanese) versions have different glyphs.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "A $0800-byte copy from $D800 includes this block; a loop ending at $DFFF reads the whole set 2.",
+    "SEI; LDA $01; AND #$FB (or LDA #$33/#$32); STA $01; copy loop LDA $D000,X / STA font,X; restore $01; CLI: copying the ROM font to RAM."
+   ],
+   "related": [
+    {
+     "addr": "$D800",
+     "why": "normal set 2 glyphs this block inverts"
+    },
+    {
+     "addr": "$DC00",
+     "why": "CIA1 at the same CPU addresses when I/O is on"
+    },
+    {
+     "addr": "$0001",
+     "why": "CHAREN/HIRAM/LORAM select char ROM for the CPU"
+    },
+    {
+     "addr": "$D018",
+     "why": "VIC char base: $1000 = set 1, $1800 = set 2 in banks 0/2"
+    },
+    {
+     "addr": "$DD00",
+     "why": "VIC bank; char ROM image only in banks 0 and 2"
+    },
+    {
+     "addr": "$D000",
+     "why": "I/O at the same CPU addresses (VIC) when CHAREN=1"
+    }
+   ],
+   "topics": [
+    "banking-01",
+    "ram-under-rom",
+    "memory-map"
+   ],
+   "authority": "inferred",
+   "basis": "chargen-901225-01.bin bytes and model knowledge; no source notes",
+   "access_when": {
+    "read": [
+     "read"
+    ],
+    "write": [
+     "write"
+    ]
+   }
+  }
+ ]
+}

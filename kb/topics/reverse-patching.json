@@ -1,0 +1,126 @@
+{
+ "id": "reverse-patching",
+ "title": "Patching existing programs",
+ "group": "techniques",
+ "keywords": [
+  "patch",
+  "crack",
+  "trainer",
+  "freeze",
+  "cartridge freezer",
+  "free memory",
+  "high score",
+  "game variable",
+  "fix bug",
+  "hook"
+ ],
+ "summary": "Practical workflow for patching a binary: locate the relevant code, find free memory for new code, hook in and test every mode.",
+ "steps": [
+  "Know exactly what needs fixing, then learn the program's structure.",
+  "Locate code via vectors ($0314/$0315, $FFFA/$FFFE), hunt for LDA $DC01 keyboard reads, or freeze and disassemble.",
+  "Find free memory, write the patch, hook it in, test all game modes."
+ ],
+ "tips": [
+  "Free memory: fill suspect areas with a marker byte, run the program through all modes, see what survived; a gap may be sprite data or used in another mode.",
+  "Finding a game variable: trace the key-press code from LDA $DC01 to its stores, search for loads of that zero-page byte, confirm by tweaking an ADC or LSR.",
+  "High score table: freeze while entering the name and see what is stored where; tables are often copied around, so check the load address in the original loader.",
+  "Freezer snapshots RLE-pack memory, so fill unused areas first to keep them small.",
+  "Monitor saves often fail because init does not set all I/O; set the freeze point at init and JMP there."
+ ],
+ "gotchas": [
+  "Read the original loader: it shows which files load where, and games that swap display modules into spare memory use a swap variable to preload them."
+ ],
+ "re_signals": [
+  "IRQ drives the display while the main loop does game maths, then draws buffer 1, swaps, draws buffer 2, swaps, with a common JSR in each half: double-buffered 3D game (e.g. Stunt Car Racer)."
+ ],
+ "related_topics": [
+  "memory-map",
+  "fastloaders",
+  "game-loop",
+  "vectors",
+  "copy-protection"
+ ],
+ "pull_only": true,
+ "snippets": [
+  {
+   "id": "trainer-patch-that-nops-out-a-decrement-and-starts-the-game",
+   "title": "Trainer patch that NOPs out a decrement and starts the game",
+   "shows": "Writes $EA over three bytes of the game code to disable an instruction such as a lives decrement, then jumps to the original entry point.",
+   "code": "lda #$ea\nsta $1ff3\nsta $1ff4\nsta $1ff5\njmp $1000",
+   "addresses": [
+    "$1FF3",
+    "$1FF4",
+    "$1FF5",
+    "$1000"
+   ],
+   "notes": "A three-byte absolute decrement is replaced by three NOPs; the target addresses are specific to one game.",
+   "also": [
+    "self-modifying-code"
+   ]
+  },
+  {
+   "id": "patching-a-drive-rom-routine-to-jump-to-code-in-ram",
+   "title": "Patching a drive ROM routine to jump to code in RAM",
+   "shows": "Unprotects the drive RAM, copies a small stub to $FF60, overwrites the operand of a ROM instruction with JMP-style address bytes pointing to the stub, then re-protects; the stub runs the added logic and jumps back to the original routine through a self-modified address.",
+   "code": "rom_found:\nsta bp]mod+2    ; store address]hi into\n                             ; our backpack\nlda $8f00\nora #20\nsta $8f00            ; unprotect RAM\nldy #bp_len-1\n\ncopy_bp:\nlda backpack,y\nsta $ff60,y\ndey\nbpl copy]bp     ; copy backpack to $ff60\n\nlda #$60\nsta $f28b,x\nlda #$ff            ; apply JMP $ff60 to \n                          ; version-specific \nsta $f28c,x       ; address\n\nlda $8f00\nand #$df\nsta $8f00          ; protect RAM\ncli\nrts                     ; goodbye\n    ...\nbackpack:\nlda #$f8     ; SCSI_Jobcode 'Start\n                   ; Device'\nbit $49        ; Check for 'Write Protect'\nbpl wp_disabled   ; disabled, then skip\n                               ; next opcode\nlda #$fa  ; SCSI-Jobcode 'Stop Device'\n\nwp_disabled:\nsta $20  ; into Native-Job-Que\nbp]mod:\njmp $ffff ; back to original routine self-\n                 ; modified from above\nbp_len     = *-backpack",
+   "drive": [
+    "$8F00",
+    "$FF60",
+    "$F28B",
+    "$F28C",
+    "$20",
+    "$49"
+   ],
+   "notes": "Runs inside a CMD HD drive, after a ROM version check. The return address is chosen per ROM version.",
+   "also": [
+    "1541-internals"
+   ]
+  },
+  {
+   "id": "frame-counting-irq-hook-to-slow-a-game",
+   "title": "Frame-counting IRQ hook to slow a game",
+   "shows": "Increments a counter in the IRQ before jumping to the ROM exit, and a patched key routine waits until the counter reaches four frames.",
+   "code": ". CE00  $EE INC $CFFF\n. CE03  $4C JMP $EA7B\n. CE06  $20 JSR $CE15  ;Wait for $CFFF\n. CE09  $A5 LDA $D4\n. CE0B  $10 BPL $CE11\n. CE0D  $A2 LDX #$00   ;If key pressed, then LDX #$00\n. CE0F  $29 AND #$FF\n. CE11  $60 RTS\n. CE15  $AD LDA $CFFF\n. CE18  $C9 CMP #$04\n. CE1A  $90 BCC $CE15\n. CE1C  $A9 LDA #$00\n. CE1E  $8D STA $CFFF\n. CE21  $60 RTS",
+   "addresses": [
+    "$CFFF",
+    "$EA7B",
+    "$D4"
+   ],
+   "notes": "Used on SuperCPU to hold speed to the original.",
+   "also": [
+    "supercpu",
+    "irq-handling"
+   ]
+  },
+  {
+   "id": "raster-line-wait-delay-patch",
+   "title": "Raster-line wait delay patch",
+   "shows": "Spins on $D012 for a range of raster lines before jumping to a routine, throttling it to display speed.",
+   "code": "\tLDX #$FF\n\tCPX $D012\n\tBNE *-5\n\tDEX\n\tCPX #$FC\n\tBNE *-10\n\tJMP SomeRoutine",
+   "addresses": [
+    "$D012"
+   ],
+   "notes": "Loop counts down from $FF to $FC.",
+   "also": [
+    "supercpu",
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "trainer-patch-nop-out-an-instruction-then-start-the-game",
+   "title": "Trainer patch: NOP out an instruction, then start the game",
+   "shows": "After the unpacker has run, writes $EA over three bytes of the game code that decrement lives, then jumps to the start address.",
+   "code": ".C:c097   85 AE      STA $AE\n.C:c099   A9 72      LDA #$72\n.C:c09b   85 AF      STA $AF\n.C:c09d   A9 EA      LDA #$EA\t;our changes start here\n.C:c09f   8D F3 1F   STA $1FF3\n.C:c0a2   8D F4 1F   STA $1FF4\n.C:c0a5   8D F5 1F   STA $1FF5\n.C:c0a8   4C 00 10   JMP $1000",
+   "addresses": [
+    "$1FF3",
+    "$1FF4",
+    "$1FF5",
+    "$1000"
+   ],
+   "notes": "Monitor listing; the patch bytes are written after unpacking so they are not overwritten.",
+   "also": [
+    "self-modifying-code"
+   ]
+  }
+ ]
+}

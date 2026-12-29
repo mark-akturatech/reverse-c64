@@ -1,0 +1,3310 @@
+{
+ "space": "c64",
+ "region": "ram",
+ "records": [
+  {
+   "key": "0800",
+   "space": "c64",
+   "addr": "$0800",
+   "name": "Start of BASIC text",
+   "group": "basic",
+   "subgroup": "program-area",
+   "keywords": [
+    "basic start",
+    "2048",
+    "txttab",
+    "line format",
+    "basic stub",
+    "sys line"
+   ],
+   "summary": "Default start of BASIC program text; the byte at $0800 must be $00.",
+   "usage": [
+    "Line format: 2-byte link to next line, 2-byte line number, tokens (>=$80, PRINT=$97) with ASCII between, $00 terminator.",
+    "Program ends with a link whose high byte is 0 (link $0000).",
+    "PRG files for BASIC-stub starts load here; start-of-BASIC pointer is $2B/$2C."
+   ],
+   "gotchas": [
+    {
+     "text": "Missing leading $00 breaks NEW/LIST and RUN.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "Bottom of memory fixed at $0800 after power-up RAM test (non-destructive from $0300 up); screen at $0400, then BASIC cold start via $A000."
+   },
+   "re_signals": [
+    "PRG load address $0801 with link/line/$9E (SYS) digits is a BASIC stub.",
+    "Code that must overwrite all of $0800-$9FFF cannot live in BASIC RAM."
+   ],
+   "related": [
+    {
+     "addr": "$002B",
+     "why": "TXTTAB pointer to this area"
+    },
+    {
+     "addr": "$0801",
+     "why": "first link byte of first line"
+    }
+   ],
+   "topics": [
+    "basic-internals",
+    "basic-stub",
+    "memory-map"
+   ],
+   "part_of": "0800-9FFF"
+  },
+  {
+   "key": "0800-9FFF",
+   "space": "c64",
+   "addr": "$0800",
+   "end": "$9FFF",
+   "name": "BASIC program text area",
+   "group": "basic",
+   "keywords": [
+    "basic text",
+    "line link",
+    "tokens",
+    "NEW",
+    "$2B",
+    "program start"
+   ],
+   "summary": "BASIC program text, then variables, arrays, free area and strings growing down from the top.",
+   "usage": [
+    "Per line: 2-byte next-line link (lo,hi), 2-byte line number, tokens/ASCII, $00. Program end is a $0000 link.",
+    "Keywords are single bytes >=$80 (PRINT = $99); variable names, strings and numbers stay ASCII.",
+    "Layout upward: program, simple variables and string descriptors, arrays, free, strings (grow down), BASIC ROM. Pointers start at $2B.",
+    "BASIC variable entries are 7 bytes: 2 name bytes plus 5 value bytes; only the first two letters of a name are stored.",
+    "The program ends with three zero bytes (last line's terminator plus a $0000 link); the byte before the text at $0800 is also $00."
+   ],
+   "gotchas": [
+    {
+     "text": "Byte at $0800 must be $00 or BASIC fails; programs loaded at $0801 depend on it.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "NEW only zeroes the first link; recover by restoring the link, finding the $0000 terminator and setting $2D/$2F/$31 to the byte after it.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "PRG loading at $0801 starting with link, line number and $9E (SYS) is a BASIC stub launching machine code."
+   ],
+   "related": [
+    {
+     "addr": "$0801",
+     "why": "normal PRG load address"
+    },
+    {
+     "addr": "$2B",
+     "why": "start-of-BASIC pointer"
+    },
+    {
+     "addr": "$2D",
+     "why": "end of program pointer"
+    }
+   ],
+   "topics": [
+    "basic-internals",
+    "memory-map"
+   ],
+   "model_notes": [
+    "SYS token is $9E."
+   ],
+   "members": [
+    "0800",
+    "0801-0802",
+    "1000-1FFF",
+    "2000",
+    "27E1",
+    "39FF",
+    "3FFF",
+    "4000-403F",
+    "5C00",
+    "5FF8-5FFF",
+    "6000-7F3F",
+    "7900-7FFF",
+    "8000-9FFF"
+   ],
+   "snippets": [
+    "banking-01/copy-character-rom-to-ram-and-point-the-vic-at-it",
+    "cartridge-exrom-game/cartridge-launcher-that-copies-a-program-from-rom-into-ram",
+    "demo-effects/starfield-by-rotating-character-bytes",
+    "sprites/sprite-text-scroller-bit-shift"
+   ]
+  },
+  {
+   "key": "0801",
+   "space": "c64",
+   "addr": "$0801",
+   "name": "Start of BASIC program text",
+   "group": "basic",
+   "subgroup": "memory-layout",
+   "keywords": [
+    "basic start",
+    "sys stub",
+    "basicupstart",
+    "txttab",
+    "2049",
+    "2061",
+    "load address",
+    "prg"
+   ],
+   "summary": "Default start of BASIC text on the C64 (TXTTAB); the byte at $0800 must be $00. Machine programs put a one-line SYS stub here.",
+   "values": [
+    {
+     "value": "$0B $08 $0A $00 $9E '2061' $00 $00 $00",
+     "meaning": "minimal stub '10 SYS2061': link, line number, SYS token, digits, end, program terminator",
+     "bytes": [
+      "$0B",
+      "$08",
+      "$0A",
+      "$00",
+      "$9E",
+      "$32",
+      "$30",
+      "$36",
+      "$31",
+      "$00",
+      "$00",
+      "$00"
+     ]
+    },
+    {
+     "value": "$01 $08",
+     "meaning": "PRG file load address for BASIC programs",
+     "bytes": [
+      "$01",
+      "$08"
+     ]
+    }
+   ],
+   "default": {
+    "kernal": "TXTTAB $2B/$2C = $0801; program space $0801-$9FFF, 38911 bytes free"
+   },
+   "usage": [
+    "Stub layout: next-line pointer, line number (little endian), token $9E (SYS), PETSCII digits of target, $00, then $00 $00 ending the program.",
+    "Smallest stub is 12 bytes ending in three zeros; code can start at $080D, wasting nothing.",
+    "Digits can be generated at assembly time from `*`; BasicUpstart(addr) emits the stub, BasicUpstart2 also creates the memory blocks.",
+    "KERNAL LOAD can store anywhere in RAM, including RAM under ROM, but not into RAM under the I/O area ($D000-$DFFF, where writes hit the chips when I/O is visible); memory that cannot be loaded is filled by a copy, e.g. from a packed blob.",
+    "Pure machine-language programs can drop BASIC and use $0801-$CFFF contiguously, about 50K."
+   ],
+   "gotchas": [
+    {
+     "text": "The byte at $0800 must be $00 or BASIC fails; programs loaded at $0801 rely on it.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "LOAD \"n\",8 ignores the file address and loads at $0801; LOAD \"n\",8,1 honours it. A PET file ($0401) loaded with ,8,1 lands in screen RAM.",
+     "when": []
+    },
+    {
+     "text": "A program relocated by plain LOAD will not VERIFY: BASIC link pointers were rewritten after load.",
+     "when": []
+    },
+    {
+     "text": "Tape header bytes 03,01,08 mean it loads as a BASIC program at $0801; no autostart without SHIFT+RUN/STOP.",
+     "when": []
+    },
+    {
+     "text": "Screen routines writing past row 24 (beyond 1000 bytes of screen RAM) can overwrite a BASIC program here.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Program end has three zero bytes, no end pointer; programs need 3 bytes beyond the 38911 free figure.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "Most decrunchers keep their depacker at $0801-$0A00 behind a BASIC stub; some copy a small depacker to the stack page ($0100) after SEI and banking via $01.",
+    "Cartridge launcher pattern: copy a stub to $0400, then page-copy the PRG from ROM to $0801 and JMP $080B."
+   ],
+   "chip_diff": [
+    "C128 BASIC starts at $1C01, 5120 bytes higher ($2D/$2E); PET starts at $0401."
+   ],
+   "re_signals": [
+    "A PRG loading at $0801 with a $9E token line (e.g. '239 SYS2061') is a stub; real entry is the code just after it, often SEI.",
+    "AB cruncher and CruelCrunch instead keep depack code in the last two blocks of the file.",
+    "A 3-entry jump table after the stub (start, return-from-IRQ, return-from-sound) marks a sub-program return convention."
+   ],
+   "related": [
+    {
+     "addr": "$002B-$002C",
+     "why": "TXTTAB pointer; change it to relocate BASIC"
+    },
+    {
+     "addr": "$0800",
+     "why": "must hold $00"
+    },
+    {
+     "addr": "$0801-$0802",
+     "why": "link pointer of the first line"
+    },
+    {
+     "addr": "$0001",
+     "why": "banking used by stub decrunchers"
+    }
+   ],
+   "topics": [
+    "basic-stub",
+    "basic-internals",
+    "decrunching",
+    "file-formats",
+    "kickassembler"
+   ],
+   "part_of": "0801-0802",
+   "snippets": [
+    "basic-stub/basic-sys-stub-with-line-number-2017",
+    "basic-stub/sys-stub-that-computes-its-target-from-basic-arithmetic",
+    "basic-stub/sys-stub-using-asc-to-hide-the-address",
+    "cartridge-exrom-game/16k-cartridge-boot-header-and-copy-to-ram-starter",
+    "cartridge-exrom-game/cartridge-launcher-that-copies-a-program-from-rom-into-ram",
+    "cartridge-exrom-game/generic-16k-cartridge-boot-frame-that-copies-a-packed-progra"
+   ]
+  },
+  {
+   "key": "0801-0802",
+   "space": "c64",
+   "addr": "$0801",
+   "end": "$0802",
+   "name": "First BASIC line link pointer",
+   "group": "basic",
+   "subgroup": "memory-layout",
+   "summary": "Two-byte next-line link of the first BASIC line at $0801 (stub links commonly $080B or $080C).",
+   "usage": [
+    "Tools scanning BASIC text start here: one searcher stores its search string as line 0, then lists matching line numbers via SYS."
+   ],
+   "re_signals": [
+    "Walking links from $0801 until a $0000 link enumerates the program; the link is rewritten after every load."
+   ],
+   "related": [
+    {
+     "addr": "$0801",
+     "why": "start of BASIC text; stub layout, load behaviour and gotchas"
+    },
+    {
+     "addr": "$002B-$002C",
+     "why": "TXTTAB pointer"
+    }
+   ],
+   "topics": [
+    "basic-internals"
+   ],
+   "model_notes": [
+    "Link value is address of the next line, so a link of $080B marks a 10-byte line."
+   ],
+   "members": [
+    "0801"
+   ],
+   "part_of": "0800-9FFF"
+  },
+  {
+   "key": "1000-1FFF",
+   "space": "c64",
+   "addr": "$1000",
+   "end": "$1FFF",
+   "name": "Character ROM image seen by VIC in bank 0",
+   "group": "vic",
+   "subgroup": "memory-map",
+   "keywords": [
+    "char rom image",
+    "bank 0",
+    "vic bank",
+    "sprite blocks",
+    "$DD00"
+   ],
+   "summary": "In VIC bank 0 (default) the VIC sees character ROM here while the CPU sees RAM.",
+   "visible_when": "VIC bank 0 ($DD00 bits 0-1 = %11); bank 2 has the same image at $9000-$9FFF.",
+   "gotchas": [
+    {
+     "text": "Screen, charset or sprite data placed in this RAM is invisible to the VIC.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Sprite blocks 64-127 are unusable in bank 0.",
+     "when": []
+    },
+    {
+     "text": "Bitmap mode with a bank-0 screen shows ROM glyphs in the lower screen part.",
+     "when": []
+    },
+    {
+     "text": "The VIC sees char ROM here by PLA wiring (/AEC); it cannot be disabled and the CPU is unaffected, still seeing RAM.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$DD00",
+     "why": "VIC bank select"
+    },
+    {
+     "addr": "$9000-9FFF",
+     "why": "same image in bank 2"
+    }
+   ],
+   "topics": [
+    "vic-memory-pointers",
+    "vic-banks",
+    "charsets",
+    "ram-under-rom"
+   ],
+   "model_notes": [
+    "Bank 2 mirror at $9000-$9FFF added from general knowledge."
+   ],
+   "members": [
+    "105B"
+   ],
+   "part_of": "0800-9FFF",
+   "snippets": [
+    "banking-01/read-write-only-sid-registers-from-a-ram-copy",
+    "reverse-patching/trainer-patch-nop-out-an-instruction-then-start-the-game",
+    "reverse-patching/trainer-patch-that-nops-out-a-decrement-and-starts-the-game",
+    "sid-music-players/play-tune-then-mirror-sid-registers-to-shadow-copy",
+    "sid-music-players/poll-raster-line-to-call-music-play"
+   ]
+  },
+  {
+   "key": "105B",
+   "space": "c64",
+   "addr": "$105B",
+   "name": "Music player raster compare byte (player-specific)",
+   "group": "program",
+   "summary": "Raster-line compare value inside one specific SID music player's code or data; not a hardware or system address.",
+   "tips": [
+    "Setting this player byte to $FA puts the music IRQ at line 250, below the visible screen, which avoids flicker."
+   ],
+   "re_signals": [
+    "An indexed read like `lda $105B,x` is a player table read; a raster compare value stored here selects the music IRQ line."
+   ],
+   "topics": [
+    "sid-music-players"
+   ],
+   "model_notes": [
+    "Address is meaningful only for that player build; other players place their raster byte elsewhere."
+   ],
+   "part_of": "1000-1FFF"
+  },
+  {
+   "key": "2000",
+   "space": "c64",
+   "addr": "$2000",
+   "name": "Common hires bitmap base / sprite data block $80",
+   "group": "vic",
+   "subgroup": "bitmap",
+   "keywords": [
+    "bitmap",
+    "hires",
+    "$2000",
+    "$D018=$18",
+    "plasma",
+    "pixel plot",
+    "sprite block 128",
+    "Art Studio"
+   ],
+   "summary": "Standard bank-0 hires bitmap base ($2000-$3F3F), selected by $D018 bit 3; also sprite data block $80.",
+   "usage": [
+    "With $D018=$18 and $D011=$3B: screen RAM $0400, bitmap $2000; screen bytes hold per-cell fg (high nybble) / bg (low) colours.",
+    "Bank 0 bitmap cannot sit at $1000 because of the char ROM image, so $2000 is the usual spot.",
+    "Cell layout: 8 bytes per cell are 8 pixel rows; next cell column +8, next cell row +$140. Last byte $3F3F.",
+    "Art Studio 1.x loads bitmap at $2000 with screen at $3F40; Hi-Eddi $2000/$4000."
+   ],
+   "tips": [
+    "Charmap pixel plotter: fill 16x16 chars column-wise with screen codes 0-255 so a 128x128 bitmap is contiguous at $2000-$27FF and X, Y fit in a byte."
+   ],
+   "scene": [
+    "8x8 plasma: fill $2000-$3FFF with alternating $55/$AA so each cell dithers fg/bg, then only update screen RAM colour bytes (1000 STAs per frame); no bitmap writes at runtime.",
+    "Table-driven pixel plot using BitMask/X_Table/Y_Table with a compact runtime table generator."
+   ],
+   "re_signals": [
+    "Sprite pointers all $80 with zeroed $2000 and first byte $01 is a single-pixel sprite test."
+   ],
+   "related": [
+    {
+     "addr": "$D018",
+     "why": "bitmap base select"
+    },
+    {
+     "addr": "$D011",
+     "why": "bitmap mode bit"
+    },
+    {
+     "addr": "$0400",
+     "why": "colour matrix"
+    },
+    {
+     "addr": "$07F8",
+     "why": "pointer value $80 maps here"
+    },
+    {
+     "addr": "$1000-1FFF",
+     "why": "char ROM image blocks bitmap here"
+    }
+   ],
+   "topics": [
+    "bitmap-graphics",
+    "file-formats",
+    "demo-effects"
+   ],
+   "part_of": "0800-9FFF",
+   "snippets": [
+    "banking-01/copy-character-rom-to-ram-by-banking-it-in",
+    "bitmap-graphics/bitmap-pixel-address-from-x-and-y-via-lookup-tables",
+    "bitmap-graphics/pixel-plot-with-16-bit-x-using-tables-and-a-patched-high-byt",
+    "bitmap-graphics/plot-a-pixel-in-hires-bitmap-with-shift-based-address-maths",
+    "charsets/copy-the-character-rom-into-ram"
+   ]
+  },
+  {
+   "key": "27E1",
+   "space": "c64",
+   "addr": "$27E1",
+   "name": "Helikopter Jagd lives counter",
+   "group": "program",
+   "keywords": [
+    "lives",
+    "trainer",
+    "DEC",
+    "patch",
+    "helikopter jagd"
+   ],
+   "summary": "Lives counter of the game Helikopter Jagd (program-specific address).",
+   "usage": [
+    "Decremented by DEC $27E1 at $1FF3 (bytes CE E1 27)."
+   ],
+   "tips": [
+    "Trainer patch: unpacked title code writes NOP ($EA) over $1FF3-$1FF5 to freeze lives, then JMP $1000 to start the game."
+   ],
+   "re_signals": [
+    "Writes of $EA to a 3-byte DEC abs site before the game entry are infinite-lives trainer patches."
+   ],
+   "topics": [],
+   "part_of": "0800-9FFF"
+  },
+  {
+   "key": "39FF",
+   "space": "c64",
+   "addr": "$39FF",
+   "name": "VIC idle-state g-access address with ECM",
+   "group": "vic",
+   "subgroup": "idle-state",
+   "keywords": [
+    "idle state",
+    "ECM",
+    "g-access",
+    "$3FFF",
+    "borderless",
+    "FLD"
+   ],
+   "summary": "Address in the VIC bank the VIC reads in idle state when ECM is set; $3FFF otherwise.",
+   "usage": [
+    "Idle-state g-access fetches this byte (within the VIC bank, bits 9-10 forced low by ECM) with c-data = 0, and shows it repeatedly in the current mode."
+   ],
+   "gotchas": [
+    {
+     "text": "Hires idle: 0 bits show $D021, 1 bits black.",
+     "when": []
+    },
+    {
+     "text": "Visible in open borders and FLD/borderless tricks, so the content here shapes what appears.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$3FFF",
+     "why": "idle address with ECM clear"
+    },
+    {
+     "addr": "$D021",
+     "why": "background colour"
+    }
+   ],
+   "topics": [
+    "screen-modes"
+   ],
+   "part_of": "0800-9FFF"
+  },
+  {
+   "key": "3FFF",
+   "space": "c64",
+   "addr": "$3FFF",
+   "alt_symbols": [
+    "ghostbyte",
+    "idle byte"
+   ],
+   "name": "VIC idle-state graphics byte (last byte of bank 0)",
+   "group": "vic",
+   "subgroup": "memory",
+   "keywords": [
+    "ghostbyte",
+    "idle state",
+    "idle fetch",
+    "g-access",
+    "open borders",
+    "FLD",
+    "linecrunch",
+    "border pattern",
+    "16383",
+    "$39FF",
+    "vic bank",
+    "stripes"
+   ],
+   "summary": "VIC-II reads this byte for g-accesses in idle state and shows it repeatedly wherever no normal display is rendered; it is the last byte of the VIC bank ($3FFF in bank 0).",
+   "access": {
+    "read": "VIC fetches it every idle g-access, and each scanline in opened borders; result is displayed, not discarded, when display is on",
+    "write": "CPU write sets the pattern shown in idle areas; can be rewritten per scanline"
+   },
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "idle areas show nothing (background/black); normal choice for clean open borders and FLD",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$AA/$80/$BD",
+     "meaning": "visible test patterns used to make idle/border/FLD areas show up",
+     "bytes": [
+      "$AA",
+      "$80",
+      "$BD"
+     ]
+    },
+    {
+     "value": "$FF",
+     "meaning": "visible solid fill, used to expose the idle area shown behind FLD",
+     "bytes": [
+      "$FF"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "contents are ordinary RAM; nonzero gives stripes in idle areas"
+   },
+   "mirrors": "Moves with VIC bank ($DD00 bits 0-1): $3FFF, $7FFF, $BFFF, $FFFF. With ECM set the idle address is $39FF (bits 9-10 forced low) instead.",
+   "visible_when": "Idle display state: outside the display window, opened top/bottom/side borders, FLD lines, and lines without badlines ($D011 YSCROLL mismatch). Matrix data reads as 0, so only the 0/1 bits of this byte are drawn in the current mode.",
+   "usage": [
+    "Whole display in idle: no c-accesses, video-matrix data treated as 0, g-access here; the byte is output repeatedly in the current graphics mode.",
+    "Hires idle: 0 bits show background ($D021), 1 bits black; hence a nonzero byte looks like black garbage on non-black backgrounds.",
+    "Sprites are the intended content in opened borders; only sprites plus this byte appear there, with no char/colour fetch.",
+    "Per-line writes work: VIC rereads it each scanline, so the CPU can store a new byte every line for patterns or text in the opened border (Albert border demo copies charset shapes here line by line).",
+    "Idle-display trick: $D011=$1B on lines $31-$F6, then $00 on $F8-$FA leaves no badlines; screen shows only this pattern plus sprites (raster bars, sprite effects)."
+   ],
+   "gotchas": [
+    {
+     "text": "Clear it to $00 for open borders and FLD, but first check no code or data lives at the last byte of the bank.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Nonzero value shows as stripes at window top/bottom whenever YSCROLL != 3 (badline avoided), and in the 7 lines after a linecrunch exit; write another $D011 value on exit.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "In bitmap mode the idle byte may render differently from char mode; switch $D011 to $1B (text) in that region, or store $00, to hide it.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Sprite priority/overlap can make the pattern look dithered.",
+     "when": []
+    },
+    {
+     "text": "After moving the VIC bank, the equivalent byte is the new bank's last byte; clearing $3FFF alone is not enough.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Opened borders at 24-row tricks need $D011=$13/$1B toggling; ECM state changes the fetch address to $39FF so clearing $3FFF alone misses it.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Border graphics from this byte are always black; the colour cannot be changed, so use an inverted pattern plus per-line background colour changes. XSCROLL in $D016 shifts it (multicolour bit does not).",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Store a visible pattern such as $AA, $80 or $BD here while debugging to see idle, linecrunch and FLD areas.",
+    "Zero it in the setup of open-border effects (DYSP, sprite border demos) so empty areas show nothing.",
+    "Write timing: changes show at once; synced writes give a different pattern per line, up to seven writes per scanline when nothing else runs."
+   ],
+   "scene": [
+    "Last-VIC-fetch idiom: value placed at $3FFF is the stale bus data during border; a 6510 write to $00/$01 also drives a bus cycle carrying it, so this writes the RAM under $00/$01 (copy at bottom border).",
+    "FLD and linecrunch work by avoiding badlines so VIC shows this byte instead of graphics; compatible with open side borders.",
+    "Tech-tech in the border: a sine table value written to $D016 each raster line shifts the border graphics while the byte is rewritten per line.",
+    "Pseudo-ghostbyte: a value kept here is the stale bus data seen on internal 6510 writes, so it ends up in $00/$01 when written from a bottom-border routine."
+   ],
+   "timing": [
+    {
+     "text": "DRAM refresh also uses addresses in this area: 5 reads per line with an 8-bit counter reset to $FF in line 0 and decremented each access: $3FFF-$3FFB in line 0, $3FFA-$3FF6 in line 1.",
+     "when": []
+    },
+    {
+     "text": "Fetched each scanline during border/idle, so CPU changes take effect from the next line.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Border-graphics loops: up to seven STAs to this byte per scanline are possible in a raster-synced unrolled loop.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "STA $3FFF with #$00 in setup code beside $D011 toggling ($13/$1B) means opening top/bottom borders.",
+    "STA $3FFF with a nonzero pattern is a debug or deliberate idle-graphics effect.",
+    "Per-line STA $3FFF in a raster loop means graphics in the border.",
+    "STA $3FFF/$7FFF/$BFFF/$FFFF near a $DD00 bank write means ghostbyte clearing for the chosen bank.",
+    "Repeated STA/STX $3FFF in an unrolled raster-synced loop after an opened border marks border-graphics bars."
+   ],
+   "related": [
+    {
+     "addr": "$39FF",
+     "why": "idle g-access address when ECM is set"
+    },
+    {
+     "addr": "$D011",
+     "why": "YSCROLL/ECM/RSEL control; badline avoidance exposes this byte"
+    },
+    {
+     "addr": "$D021",
+     "why": "colour of 0 bits in idle hires"
+    },
+    {
+     "addr": "$DD00",
+     "why": "VIC bank select moves the ghostbyte"
+    },
+    {
+     "addr": "$0001",
+     "why": "RAM-under-$01 write idiom uses stale fetch"
+    },
+    {
+     "addr": "$7FFF",
+     "why": "ghostbyte in bank 1"
+    },
+    {
+     "addr": "$BFFF",
+     "why": "ghostbyte in bank 2"
+    },
+    {
+     "addr": "$FFFF",
+     "why": "ghostbyte in bank 3"
+    }
+   ],
+   "depends_on": [
+    "VIC bank ($DD00)",
+    "ECM bit ($D011 bit 6)"
+   ],
+   "topics": [
+    "open-borders",
+    "fld",
+    "vic-banks",
+    "screen-modes",
+    "vsp-dma-delay",
+    "smooth-scrolling",
+    "raster-timing"
+   ],
+   "model_notes": [
+    "Some texts place ECM in $D016; it is $D011 bit 6, so the idle address is $39FF when $D011 bit 6 is set.",
+    "Nonzero values show in black only against non-black backgrounds in the sense that 1 bits in idle hires are black; 0 bits show $D021."
+   ],
+   "part_of": "0800-9FFF",
+   "card": "Last byte of VIC bank 0: the VIC-II shows this byte in idle state wherever no normal display is fetched, e.g. opened borders and FLD gaps.",
+   "snippets": [
+    "open-borders/open-the-top-and-bottom-border-with-d011-then-store-3fff-eac",
+    "open-borders/remove-top-and-bottom-border-with-d011-flip"
+   ]
+  },
+  {
+   "key": "4000-403F",
+   "space": "c64",
+   "addr": "$4000",
+   "end": "$403F",
+   "name": "Sprite maker output block",
+   "group": "program",
+   "summary": "One 64-byte sprite block, left here by a sprite editor after editing (program-specific use).",
+   "re_signals": [
+    "A 64-byte block at $4000 is sprite data (pointer $00 in VIC bank 1)."
+   ],
+   "topics": [
+    "sprites"
+   ],
+   "model_notes": [
+    "Sprite pointer value for $4000 in VIC bank 1 (base $4000) is $00; its address is only valid as data in that bank."
+   ],
+   "part_of": "0800-9FFF"
+  },
+  {
+   "key": "5C00",
+   "space": "c64",
+   "addr": "$5C00",
+   "name": "Screen RAM of bitmap picture (VIC bank 1)",
+   "group": "screen",
+   "keywords": [
+    "doodle",
+    "bitmap screen",
+    "colour copy",
+    "vic bank 1",
+    "file format"
+   ],
+   "summary": "Typical screen RAM for a bitmap title picture in VIC bank 1; also Doodle load address.",
+   "usage": [
+    "Picture data stored after the bitmap as 1K screen plus 1K colour; screen part copied to $5C00 and colour to $D800.",
+    "Doodle loads at $5C00 (screen $5C00, bitmap $6000). Compare Art Studio $2000/$3F40, Hi-Eddi $2000/$4000, Interpaint $4000/$5F40, Image System $4000/$6000 (bitmap/screen).",
+    "Doodle file: PRG loading at $5C00, 1024 bytes of screen/colour first, then 8192 bytes of bitmap; always 37 blocks on disk."
+   ],
+   "re_signals": [
+    "Copy of 1000 bytes to $5C00 and $D800 from picture data indicates bitmap picture setup."
+   ],
+   "related": [
+    {
+     "addr": "$D800",
+     "why": "colour RAM target"
+    },
+    {
+     "addr": "$8000",
+     "why": "bitmap data location in the source"
+    }
+   ],
+   "topics": [
+    "file-formats",
+    "bitmap-graphics"
+   ],
+   "part_of": "0800-9FFF"
+  },
+  {
+   "key": "5FF8-5FFF",
+   "space": "c64",
+   "addr": "$5FF8",
+   "end": "$5FFF",
+   "name": "Sprite pointers for screen at $5C00",
+   "group": "sprite",
+   "keywords": [
+    "sprite pointers",
+    "screen $5C00"
+   ],
+   "summary": "Sprite pointer bytes at the end of a 1K screen based at $5C00.",
+   "usage": [
+    "One game's code writes its sprite pointers here ($5C00 screen, sprites $5B00-$5BFF, bitmap $6000-$7F3F, code $1000), though its header comment says $7FF8."
+   ],
+   "related": [
+    {
+     "addr": "$5C00",
+     "why": "screen base"
+    }
+   ],
+   "topics": [
+    "sprites"
+   ],
+   "part_of": "0800-9FFF"
+  },
+  {
+   "key": "6000-7F3F",
+   "space": "c64",
+   "addr": "$6000",
+   "end": "$7F3F",
+   "name": "GEOS background screen bitmap",
+   "group": "geos",
+   "summary": "GEOS background screen bitmap, 8000 bytes: a copy of the display used to restore areas overwritten by menus and dialogs.",
+   "usage": [
+    "Apps can use it as an undo buffer, or reuse it if displayBufferOn turns the feature off."
+   ],
+   "re_signals": [
+    "Bulk copies to or from $6000-$7F3F in a GEOS app are save/restore of the screen."
+   ],
+   "related": [
+    {
+     "addr": "$002F",
+     "why": "GEOS flag controlling the background buffer (displayBufferOn)"
+    },
+    {
+     "addr": "$7F40-$7FFF",
+     "why": "tail of the same area, free for app variables"
+    },
+    {
+     "addr": "$7900-$7FFF",
+     "why": "printer drivers load inside this area"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "members": [
+    "63F8"
+   ],
+   "part_of": "0800-9FFF",
+   "snippets": [
+    "sprite-multiplexing/chained-per-sprite-irq-with-self-modified-operands"
+   ]
+  },
+  {
+   "key": "63F8",
+   "space": "c64",
+   "addr": "$63F8",
+   "end": "$63FF",
+   "name": "Sprite pointers for screen at $6000 (VIC bank 1)",
+   "group": "sprite",
+   "keywords": [
+    "sprite pointers",
+    "multiplexer",
+    "bank 1",
+    "double buffer"
+   ],
+   "summary": "Sprite pointers of a screen at $6000 in VIC bank 1, written directly by sprite multiplexers.",
+   "usage": [
+    "Screen at $6000 needs $DD00 low bits=%10 and $D018=$80; pointers are stored as sprite data index+$90."
+   ],
+   "scene": [
+    "Multiplexer 2 writes pointers straight to $63F8-$63FF; multiplexer 3 stores each to both $63F8+n and $67F8+n to cover two screen buffers (double buffering).",
+    "Fungus multiplexer 3 uses a self-modifying IRQ chain for 24 sprites."
+   ],
+   "re_signals": [
+    "STA $63F8,x / $67F8,x pairs in a raster IRQ indicate a double-buffered sprite multiplexer."
+   ],
+   "related": [
+    {
+     "addr": "$67F8",
+     "why": "second buffer pointers"
+    },
+    {
+     "addr": "$DD00",
+     "why": "VIC bank"
+    },
+    {
+     "addr": "$D018",
+     "why": "screen select"
+    }
+   ],
+   "topics": [],
+   "part_of": "6000-7F3F",
+   "snippets": [
+    "sprite-multiplexing/chained-per-sprite-irq-with-self-modified-operands"
+   ]
+  },
+  {
+   "key": "7900-7FFF",
+   "space": "c64",
+   "addr": "$7900",
+   "end": "$7FFF",
+   "name": "GEOS printer driver area",
+   "group": "geos",
+   "summary": "GEOS printer drivers load at $7900, inside the background screen area; maximum 1792 bytes.",
+   "usage": [
+    "Driver jump table: InitForPrint $7900, StartPrint $7903, PrintBuffer $7906, StopPrint $7909, GetDimensions $790C, PrintASCII $790F."
+   ],
+   "gotchas": [
+    {
+     "text": "Overlaps the background screen buffer, so a loaded printer driver destroys the tail of that saved bitmap.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$6000-$7F3F",
+     "why": "background screen bitmap it overlaps"
+    },
+    {
+     "addr": "$7F40-$7FFF",
+     "why": "free application variable area at the end"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "members": [
+    "7F40-7FFF"
+   ],
+   "part_of": "0800-9FFF"
+  },
+  {
+   "key": "7F40-7FFF",
+   "space": "c64",
+   "addr": "$7F40",
+   "end": "$7FFF",
+   "name": "GEOS free application variables",
+   "group": "geos",
+   "summary": "192 bytes at the end of the GEOS background screen area, free for application variables.",
+   "related": [
+    {
+     "addr": "$6000-$7F3F",
+     "why": "background screen bitmap before it"
+    },
+    {
+     "addr": "$7900-$7FFF",
+     "why": "printer driver area overlapping it"
+    },
+    {
+     "addr": "$7FFF",
+     "why": "last byte of VIC bank 1, visible in opened borders"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "members": [
+    "7FFF"
+   ],
+   "part_of": "7900-7FFF"
+  },
+  {
+   "key": "7FFF",
+   "space": "c64",
+   "addr": "$7FFF",
+   "name": "Last byte of VIC bank 1",
+   "group": "vic",
+   "summary": "Last byte of VIC bank 1 ($4000-$7FFF); the VIC shows it in opened borders and in FLD gaps.",
+   "gotchas": [
+    {
+     "text": "Shown repeated in the area revealed behind FLD and in opened borders; non-zero gives stray garbage lines, $00 shows black.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Clear it, but first check no code or data lives there.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "A store of $00 to the last byte of the VIC bank ($3FFF, $7FFF, $BFFF, $FFFF) alongside border-opening or FLD code."
+   ],
+   "related": [
+    {
+     "addr": "$3FFF",
+     "why": "same byte for VIC bank 0"
+    },
+    {
+     "addr": "$BFFF",
+     "why": "same for bank 2"
+    },
+    {
+     "addr": "$FFFF",
+     "why": "same for bank 3"
+    },
+    {
+     "addr": "$7F40-$7FFF",
+     "why": "GEOS free variable area containing it"
+    }
+   ],
+   "topics": [
+    "open-borders",
+    "fld",
+    "vic-banks"
+   ],
+   "part_of": "7F40-7FFF"
+  },
+  {
+   "key": "8000",
+   "space": "c64",
+   "addr": "$8000",
+   "end": null,
+   "name": "Autostart ROM cartridge base (ROML)",
+   "group": "ram",
+   "subgroup": "cartridge",
+   "keywords": [
+    "cartridge",
+    "autostart",
+    "CBM80",
+    "ROML",
+    "cold start",
+    "warm start",
+    "EXROM",
+    "GAME",
+    "32768",
+    "ultimax"
+   ],
+   "summary": "Base of 8K cartridge ROM (ROML) and of the autostart header: cold-start vector at $8000, warm-start vector at $8002, CBM80 signature at $8004.",
+   "values": [
+    {
+     "value": "$8000-$8001",
+     "meaning": "cold-start vector, jumped through on reset when signature present"
+    },
+    {
+     "value": "$8002-$8003",
+     "meaning": "warm-start vector, used by default NMI/RESTORE handler"
+    },
+    {
+     "value": "$8004-$8008",
+     "meaning": "signature $C3 $C2 $CD $38 $30 (CBM80, screen/PETSCII style)"
+    }
+   ],
+   "visible_when": "/EXROM low: ROML at $8000-$9FFF wherever LORAM=HIRAM=1 (8K mode). /GAME+/EXROM both low: 16K at $8000-$BFFF. /GAME low only: Ultimax, ROML $8000, ROMH $E000, RAM only $0000-$0FFF.",
+   "usage": [
+    "Reset checks $8004 signature; if present jumps via ($8000) instead of normal init and BASIC start.",
+    "Typical launcher: STX $D016, JSR $FDA3, $FD50, $FD15, $FF5B (reset init), LDX #$FB/TXS, copy mover to stack, jump to it.",
+    "Cart ROM may instead overlay $A000 (replacing BASIC) or $E000/$F000 (replacing KERNAL, Ultimax mode).",
+    "16K carts (e.g. Simon's BASIC) can be switched on and off; bank-switched carts exist.",
+    "Bank carts: RGCD writes bank 0-7 to $DE00 to map 8K at $8000; $08 disables cart. EasyFlash: low flash chip at $8000, high at $A000/$E000, 64 banks.",
+    "EasyFlash $DE02: $04 ROM off, $05 Ultimax, $06 8K ($8000), $07 16K; add $80 for LED.",
+    "No cartridge: reset continues IOINIT $FDA3, RAMTAS $FD50, RESTOR $FD15, CINT $FF5B, CLI, then JMP ($A000) = BASIC cold start $E394.",
+    "GEOS reuses $8000 as diskBlkBuf (directory block after FindFile) and $8400 as dirEntryBuf; unrelated to cartridges."
+   ],
+   "gotchas": [
+    {
+     "text": "Autostart runs right after SEI/TXS/CLD, before any hardware init: cold start must do IOINIT/RAMTAS/RESTOR/CINT itself (or call them).",
+     "when": []
+    },
+    {
+     "text": "If KERNAL NMI routine ($FE47) is used, the vector at $8002 must also be valid.",
+     "when": []
+    },
+    {
+     "text": "Retro Replay with Flashmode jumper boots with $DE00=$02: no cart starts, BASIC shows 38911 bytes free; write bits 0-1 to map flash at $8000.",
+     "when": []
+    },
+    {
+     "text": "In Ultimax mode most RAM and char ROM are invisible; VIC sees ROMH ($F000-$FFFF) at its $3000-$3FFF, where char ROM normally appears.",
+     "when": []
+    },
+    {
+     "text": "Flash programming code must run from C64 RAM, not the flash being programmed.",
+     "when": []
+    },
+    {
+     "text": "The signature check at $FD02 returns Z set on a match; with no cartridge it returns non-zero (normally X=5, the first compare of $8008 failing). Signature letters have bit 7 set; code may begin at $8009.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "Soft-reset hijack: put CBM80 at $8004 and handler address at $8000/$8001 in RAM; RESET runs handler (restore $00=$2F first).",
+    "Flash chip 29F010: after Autoselect $90, $8000 reads manufacturer ($01 AMD), $8001 device ($20), $8002 bit0 sector protect; $F0 exits.",
+    "Sector erase: after $30 command wait 80us untouched, then poll $8000 (DQ7); erase up to 30s, use ~60s timeout."
+   ],
+   "scene": [
+    "Magic Disk virus installs a CBM80 header at $8000 with reset/NMI handlers to survive resets and hook LOAD/SAVE ($0330).",
+    "Zaxxon/Super Zaxxon: 4K ROM at $8000-$8FFF mirrored at $9000; reading $8000-$8FFF selects bank 0, $9000-$9FFF bank 1.",
+    "RAM pseudo-cartridge (RUN64 idea): copy vector pair plus CBM80 to $8000 and reset to get a clean boot or mode switch; the payload usually zeroes its own $8004 first so the next reset does not re-run it.",
+    "A C128 boot sector (loaded to $0B00 by BOOT $FF53) can copy a fake CBM80 header and code to $8000 and enter C64 mode; reset then autostarts it and types commands."
+   ],
+   "re_signals": [
+    "Code writing CBM80 plus two vectors into $8000-$8008 from RAM is a RAM autostart hook (reset protection, virus, RUN/STOP-RESTORE survival), not a cartridge.",
+    "Reset code compares the 5 signature bytes at $8004-$8008: match means jump via ($8000), skipping normal init.",
+    "Writes of $AA/$55 followed by $90/$30/$F0 to ROML-window addresses (e.g. $8555/$82AA or $9555/$8AAA depending on cart) are flash chip commands, not RAM stores."
+   ],
+   "related": [
+    {
+     "addr": "$8002",
+     "why": "warm-start vector, NMI/RESTORE"
+    },
+    {
+     "addr": "$8004",
+     "why": "CBM80 signature"
+    },
+    {
+     "addr": "$A000",
+     "why": "ROMH/BASIC overlay in 16K mode"
+    },
+    {
+     "addr": "$DE00",
+     "why": "bank select on RGCD/Retro Replay/EasyFlash"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FD02",
+     "how": "reset tests signature at $8004, JMP ($8000) if found, before IOINIT"
+    },
+    {
+     "addr": "$FE47",
+     "how": "NMI handler jumps via ($8002) when signature present"
+    }
+   ],
+   "topics": [
+    "cartridge-exrom-game",
+    "copy-protection",
+    "flash-rom-programming",
+    "nmi",
+    "vectors"
+   ],
+   "model_notes": [
+    "Other 6502-era devices (CMD HD) also place a serial port register at $8000, irrelevant to C64 cart use.",
+    "Flash command byte writes use $5555/$2AAA-style addresses mapped into ROML window; $8000 is only the poll/ID address."
+   ],
+   "part_of": "8000-8008",
+   "snippets": [
+    "cartridge-exrom-game/16k-cartridge-boot-header-and-copy-to-ram-starter",
+    "cartridge-exrom-game/copy-multiple-cartridge-banks-into-ram-by-switching-bank-reg",
+    "cartridge-exrom-game/fake-a-cartridge-header-to-survive-a-soft-reset",
+    "cartridge-exrom-game/fake-cbm80-cartridge-header-and-auto-run-keyboard-stuffing",
+    "cartridge-exrom-game/fake-cbm80-cartridge-signature-and-reset-hook",
+    "cartridge-exrom-game/generic-16k-cartridge-boot-frame-that-copies-a-packed-progra",
+    "cartridge-exrom-game/select-a-bank-and-mode-on-a-banked-flash-cartridge-then-read",
+    "flash-rom-programming/flash-block-erase-with-status-polling",
+    "flash-rom-programming/flash-chip-autoselect-command-via-bank-register",
+    "flash-rom-programming/flash-sector-erase-sequence",
+    "flash-rom-programming/retro-replay-flashrom-command-sequence-and-autoselect",
+    "vectors/hooking-load-save-vectors-and-a-cbm80-autostart-header"
+   ]
+  },
+  {
+   "key": "8000-8008",
+   "space": "c64",
+   "addr": "$8000",
+   "end": "$8008",
+   "name": "Cartridge autostart header",
+   "group": "cartridge",
+   "keywords": [
+    "CBM80",
+    "cold start",
+    "warm start",
+    "autostart",
+    "cartridge header"
+   ],
+   "summary": "Cartridge header: cold-start word, warm-start word, then 'CBM80' signature ($C3 $C2 $CD $38 $30).",
+   "usage": [
+    "Signature enables autostart.",
+    "Autostart cart skeleton reproduces KERNAL reset: STX $D016, JSR $FDA3 IOINIT, $FD50 RAMTAS, $FD15 RESTOR, $FF5B CINT, CLI; optionally BASIC init $E453, $E3BF, $E422, LDX #$FB TXS."
+   ],
+   "re_signals": [
+    "Entry code at the cold vector calling IOINIT/RAMTAS/RESTOR/CINT is the reset replica before launching the program."
+   ],
+   "related": [
+    {
+     "addr": "$8000-8009",
+     "why": "autostart mechanism via reset/NMI"
+    },
+    {
+     "addr": "$8002",
+     "why": "warm start vector"
+    },
+    {
+     "addr": "$8004-8008",
+     "why": "signature"
+    },
+    {
+     "addr": "$FDA3",
+     "why": "IOINIT"
+    }
+   ],
+   "topics": [
+    "cartridge-exrom-game"
+   ],
+   "members": [
+    "8000",
+    "8002",
+    "8004-8008"
+   ],
+   "part_of": "8000-8009",
+   "snippets": [
+    "cartridge-exrom-game/fake-a-cartridge-header-to-survive-a-soft-reset",
+    "cartridge-exrom-game/fake-cbm80-cartridge-signature-and-reset-hook",
+    "flash-rom-programming/flash-chip-autoselect-command-via-bank-register",
+    "flash-rom-programming/retro-replay-flashrom-command-sequence-and-autoselect"
+   ]
+  },
+  {
+   "key": "8000-8009",
+   "space": "c64",
+   "addr": "$8000",
+   "end": "$8009",
+   "name": "Autostart cartridge vectors and signature",
+   "group": "cartridge",
+   "keywords": [
+    "CBM80",
+    "reset",
+    "NMI",
+    "exrom",
+    "reset-proof"
+   ],
+   "summary": "If $8004-$8008 holds 'CBM80', RESET jumps via ($8000) and the default NMI handler jumps via ($8002).",
+   "gotchas": [
+    {
+     "text": "Programs that plant CBM80 in RAM can be made non-resident-proof by grounding /EXROM at reset start instead of patching ROM.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$8000-8008",
+     "why": "header layout"
+    },
+    {
+     "addr": "$8002",
+     "why": "warm vector"
+    }
+   ],
+   "topics": [
+    "cartridge-exrom-game"
+   ],
+   "members": [
+    "8000-8008"
+   ],
+   "part_of": "8000-80FF"
+  },
+  {
+   "key": "8000-80FF",
+   "space": "c64",
+   "addr": "$8000",
+   "end": "$80FF",
+   "symbol": "diskBlkBuf",
+   "name": "GEOS general disk block buffer",
+   "group": "geos",
+   "summary": "GEOS diskBlkBuf: general 256-byte disk block buffer.",
+   "related": [
+    {
+     "addr": "$8000-$89FF",
+     "why": "OS_VARS area containing it"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "members": [
+    "8000-8009"
+   ],
+   "part_of": "8000-89FF",
+   "snippets": [
+    "retro-replay/detect-retro-replay-by-ram-write-behaviour"
+   ]
+  },
+  {
+   "key": "8000-89FF",
+   "space": "c64",
+   "addr": "$8000",
+   "end": "$89FF",
+   "symbol": "OS_VARS",
+   "name": "GEOS OS variables",
+   "group": "geos",
+   "summary": "GEOS OS_VARS: disk buffers, disk names, drive info, dispatch vector table, mouse, menu, icon and alarm variables.",
+   "related": [
+    {
+     "addr": "$8000-$80FF",
+     "why": "diskBlkBuf, first page"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "members": [
+    "8000-80FF",
+    "8100-81FF",
+    "8200-82FF",
+    "8300-83FF",
+    "8400-85FF",
+    "851F-86BF"
+   ],
+   "part_of": "8000-9FFF"
+  },
+  {
+   "key": "8000-9FFF",
+   "addr": "$8000",
+   "end": "$9FFF",
+   "name": "Cartridge ROML window / RAM",
+   "group": "memory-map",
+   "keywords": [
+    "roml",
+    "cartridge",
+    "exrom",
+    "ultimax",
+    "8k rom"
+   ],
+   "summary": "8K block that is cartridge ROML when EXROM is low and LORAM and HIRAM are high (and always in Ultimax mode); plain RAM otherwise.",
+   "visible_when": "Cartridge ROML when EXROM=0 with HIRAM=1 and LORAM=1 (GAME high or low), and in Ultimax mode (EXROM=1, GAME=0) regardless of LORAM/HIRAM; RAM otherwise.",
+   "related": [
+    {
+     "addr": "$8004",
+     "why": "autostart signature checked inside this window"
+    }
+   ],
+   "topics": [
+    "cartridge-exrom-game"
+   ],
+   "space": "c64",
+   "members": [
+    "8000-89FF",
+    "8600-9FFF"
+   ],
+   "part_of": "0800-9FFF"
+  },
+  {
+   "key": "8002",
+   "space": "c64",
+   "addr": "$8002",
+   "end": "$8003",
+   "name": "Cartridge warm start vector",
+   "group": "cartridge",
+   "keywords": [
+    "warm start",
+    "RESTORE",
+    "NMI",
+    "CBM80"
+   ],
+   "summary": "Warm-start vector (bytes 2-3 of cartridge header), jumped through by the KERNAL NMI handler when the signature is present.",
+   "usage": [
+    "NMI (RESTORE) with 'CBM80' at $8004 does JMP ($8002); check is JSR $FD02 (A0INT) in the NMI path at $FE43/$FE47, after the RS-232 check and before the STOP test.",
+    "$8000 is the cold-start vector, $8004-$8008 the signature.",
+    "Default NMI path (via RAM vector $0318): if $DD0D shows no RS-232 cause it assumes RESTORE, runs the $FD02 check and exits via ($8002); otherwise a pressed STOP runs the BRK routine ($FE66)."
+   ],
+   "gotchas": [
+    {
+     "text": "If the KERNAL NMI routine ($FE47) is kept, the NMI vector at $8002 must be redirected too.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "Code writing CBM80 plus two vectors into $8000-$8008 from RAM is a RAM-resident autostart hook (reset/RESTORE survival, viruses)."
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FE43",
+     "how": "NMI cartridge check then JMP ($8002)"
+    },
+    {
+     "addr": "$FD02",
+     "how": "signature test"
+    }
+   ],
+   "related": [
+    {
+     "addr": "$8000-8008",
+     "why": "full header"
+    },
+    {
+     "addr": "$A002",
+     "why": "BASIC cartridge warm vector"
+    },
+    {
+     "addr": "$DD0D",
+     "why": "CIA2 ICR tested first by the NMI handler"
+    },
+    {
+     "addr": "$0318",
+     "why": "NMI RAM vector"
+    }
+   ],
+   "topics": [
+    "cartridge-exrom-game",
+    "nmi",
+    "vectors"
+   ],
+   "part_of": "8000-8008",
+   "snippets": [
+    "flash-rom-programming/flash-chip-autoselect-command-via-bank-register"
+   ]
+  },
+  {
+   "key": "8004",
+   "addr": "$8004",
+   "end": "$8008",
+   "name": "Autostart cartridge signature (CBM80)",
+   "group": "cartridge",
+   "keywords": [
+    "cbm80",
+    "autostart",
+    "cartridge signature",
+    "reset hook",
+    "c3 c2 cd 38 30"
+   ],
+   "summary": "Five-byte 'CBM80' signature ($C3 $C2 $CD $38 $30) that makes the KERNAL treat $8000 as a cartridge and start it via the header vectors.",
+   "values": [
+    {
+     "value": "$C3 $C2 $CD $38 $30",
+     "meaning": "'CBM' with bit 7 set, then '80' unshifted",
+     "bytes": [
+      "$C3",
+      "$C2",
+      "$CD",
+      "$38",
+      "$30"
+     ]
+    }
+   ],
+   "usage": [
+    "Header layout: $8000/$8001 cold-start vector, $8002/$8003 warm-start vector, signature at $8004-$8008.",
+    "On reset the KERNAL ($FD02) compares the five bytes against the table at $FD10; match jumps through ($8000).",
+    "On NMI (RESTORE) with the signature present, execution goes through ($8002).",
+    "Same signature also works at $A000 (replaces BASIC) or $E000 (replaces KERNAL)."
+   ],
+   "gotchas": [
+    {
+     "text": "The check reads whatever is mapped at $8000, so RAM can satisfy it, not only a cartridge.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Soft-reset hijack: write the signature at $8004 and a handler address at $8000/$8001 in RAM; RESET then runs the handler. Restore $00 to $2F first, since the handler runs before normal init."
+   ],
+   "re_signals": [
+    "Code writing $C3,$C2,$CD,$38,$30 to $8004-$8008 plus a vector at $8000/$8001 in RAM is a reset-protection or reset-hook trick, not a cartridge.",
+    "Loop X=5..1 comparing $FD0F+X with $8003+X is the KERNAL autostart check (Z=1 on match)."
+   ],
+   "related": [
+    {
+     "addr": "$8000",
+     "why": "cold-start vector"
+    },
+    {
+     "addr": "$8002",
+     "why": "warm-start (NMI) vector"
+    },
+    {
+     "addr": "$FD02",
+     "why": "KERNAL autostart check (A0INT)"
+    },
+    {
+     "addr": "$FD10",
+     "why": "reference signature table"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FD02",
+     "how": "compares $8004-$8008 with $FD10; Z set means cartridge present"
+    }
+   ],
+   "topics": [
+    "cartridge-exrom-game",
+    "copy-protection",
+    "nmi"
+   ],
+   "model_notes": [
+    "Signature bytes $C3 $C2 $CD $38 $30 appear in decimal as 195,194,205,056,048 in one listing; hex confirmed elsewhere."
+   ],
+   "space": "c64",
+   "part_of": "8004-8008",
+   "snippets": [
+    "cartridge-exrom-game/fake-a-cartridge-header-to-survive-a-soft-reset",
+    "cartridge-exrom-game/fake-cbm80-cartridge-signature-and-reset-hook"
+   ]
+  },
+  {
+   "key": "8004-8008",
+   "space": "c64",
+   "addr": "$8004",
+   "end": "$8008",
+   "symbol": null,
+   "name": "Cartridge autostart signature (CBM80)",
+   "group": "cartridge",
+   "subgroup": "header",
+   "keywords": [
+    "cbm80",
+    "autostart",
+    "cartridge header",
+    "signature",
+    "reset hijack",
+    "a0int",
+    "$fd02",
+    "soft reset"
+   ],
+   "summary": "Five bytes $C3 $C2 $CD $38 $30 ('CBM80', first three with bit 7 set) that make reset code treat the memory at $8000 as an autostart cartridge.",
+   "values": [
+    {
+     "value": "$C3 $C2 $CD $38 $30",
+     "meaning": "CBM80 signature; match makes RESET jump via ($8000), NMI/RESTORE via ($8002)",
+     "bytes": [
+      "$C3",
+      "$C2",
+      "$CD",
+      "$38",
+      "$30"
+     ]
+    }
+   ],
+   "usage": [
+    "Cartridge header layout: $8000 cold-start vector, $8002 warm-start (NMI/panic) vector, $8004 signature.",
+    "KERNAL reset ($FD02, A0INT) compares the five bytes with the table at $FD10 using X=5..1; Z set means cartridge present, then it jumps via ($8000) before IOINIT/RAMTAS.",
+    "The VIC-20 equivalent is the A0CBM signature at $A004: ASCII 'A' '0' ($41 $30) followed by CBM with bit 7 set ($C3 $C2 $CD)."
+   ],
+   "gotchas": [
+    {
+     "text": "The check only reads memory, so RAM satisfies it; no real cartridge is needed.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "NMI (RESTORE) with the signature present jumps via ($8002).",
+     "when": []
+    },
+    {
+     "text": "Restore $00=$2F first in a RAM-based handler.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "Soft-reset hijack: write CBM80 at $8004 and a handler address at $8000/$8001 in RAM; RESET then runs the handler."
+   ],
+   "scene": [
+    "Reset-surviving viruses and reset-protection tricks plant CBM80 plus two vectors in $8000-$8008 from RAM; Magic Disk virus does this to survive resets."
+   ],
+   "re_signals": [
+    "Code writing $C3 $C2 $CD $38 $30 to $8004 plus $8000/$8001 is a RAM reset hook, not a cartridge."
+   ],
+   "related": [
+    {
+     "addr": "$8000",
+     "why": "cold-start vector read when signature matches"
+    },
+    {
+     "addr": "$FD02",
+     "why": "KERNAL reset routine doing the check"
+    },
+    {
+     "addr": "$FD10",
+     "why": "ROM copy of the signature"
+    },
+    {
+     "addr": "$FCE2",
+     "why": "power-on reset entry"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FD02",
+     "how": "A0INT compares $8004-$8008 with $FD10 table"
+    }
+   ],
+   "topics": [
+    "cartridge-exrom-game",
+    "copy-protection"
+   ],
+   "members": [
+    "8004"
+   ],
+   "part_of": "8000-8008",
+   "snippets": [
+    "cartridge-exrom-game/fake-a-cartridge-header-to-survive-a-soft-reset",
+    "cartridge-exrom-game/fake-cbm80-cartridge-signature-and-reset-hook"
+   ]
+  },
+  {
+   "key": "8100-81FF",
+   "addr": "$8100",
+   "end": "$81FF",
+   "name": "GEOS fileHeader",
+   "group": "geos",
+   "keywords": [
+    "geos",
+    "fileheader",
+    "file header block",
+    "icon"
+   ],
+   "summary": "GEOS file header block buffer: icon, CBM and GEOS file types, load/end/init addresses, author, parent application for data files.",
+   "topics": [
+    "geos"
+   ],
+   "space": "c64",
+   "part_of": "8000-89FF"
+  },
+  {
+   "key": "8200-82FF",
+   "addr": "$8200",
+   "end": "$82FF",
+   "name": "GEOS curDirHead",
+   "group": "geos",
+   "keywords": [
+    "geos",
+    "curdirhead",
+    "directory header",
+    "bam"
+   ],
+   "summary": "GEOS buffer holding the directory header block (with BAM) of the current drive's disk.",
+   "related": [
+    {
+     "addr": "$8489",
+     "why": "curDrive selects which disk this describes"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "space": "c64",
+   "part_of": "8000-89FF"
+  },
+  {
+   "key": "8300-83FF",
+   "addr": "$8300",
+   "end": "$83FF",
+   "name": "GEOS fileTrScTab",
+   "group": "geos",
+   "keywords": [
+    "geos",
+    "filetrsctab",
+    "track sector chain"
+   ],
+   "summary": "GEOS track/sector chain buffer for a file.",
+   "gotchas": [
+    {
+     "text": "Limits files to 32,258 bytes unless partial-file read/write routines are used with a larger table.",
+     "when": []
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "space": "c64",
+   "part_of": "8000-89FF"
+  },
+  {
+   "key": "8400-85FF",
+   "addr": "$8400",
+   "end": "$85FF",
+   "name": "lib3d ROTMATH table / GEOS variables",
+   "group": "3d",
+   "keywords": [
+    "rotmath",
+    "lib3d",
+    "rotproj",
+    "signed multiply table"
+   ],
+   "summary": "lib3d ROTMATH table: special 8-bit signed multiply used by ROTPROJ.",
+   "usage": [
+    "Accessed through the pointer at $00AF, so it can be relocated."
+   ],
+   "related": [
+    {
+     "addr": "$00AF",
+     "why": "pointer to this table"
+    }
+   ],
+   "topics": [
+    "3d-graphics"
+   ],
+   "model_notes": [
+    "The same range holds GEOS system variables (dirEntryBuf $8400, curDrive $8489, turboFlags etc.) when running under GEOS; the use depends on the program."
+   ],
+   "space": "c64",
+   "members": [
+    "8489",
+    "848C",
+    "848D",
+    "8492-8495",
+    "8496-849A",
+    "849B-849C",
+    "849D-849E",
+    "849F-84A0",
+    "84A1-84A2",
+    "84A3-84A4",
+    "84A5-84A6",
+    "84A7-84A8",
+    "84A9-84AA",
+    "84AB-84AC",
+    "84AD-84AE",
+    "84AF-84B0",
+    "84B1-84B2",
+    "84B5",
+    "84B8-84BD",
+    "84C1-8500",
+    "8501-8503",
+    "8504",
+    "8505",
+    "8506-8509",
+    "850A-850B",
+    "8515",
+    "8516-851B",
+    "851C",
+    "851D",
+    "851E"
+   ],
+   "part_of": "8000-89FF"
+  },
+  {
+   "key": "8489",
+   "addr": "$8489",
+   "end": null,
+   "symbol": "curDrive",
+   "name": "GEOS curDrive",
+   "group": "geos",
+   "keywords": [
+    "geos",
+    "curdrive",
+    "active drive",
+    "device number"
+   ],
+   "summary": "GEOS active drive number, 8-11.",
+   "usage": [
+    "NewDisk loads the BAM of curDrive into drive RAM; required before reading files from a newly inserted disk. ChkDkGEOS ($C1DE) then sets isGEOS if it is a GEOS disk."
+   ],
+   "related": [
+    {
+     "addr": "$8200",
+     "why": "curDirHead for this drive"
+    },
+    {
+     "addr": "$C1DE",
+     "why": "ChkDkGEOS"
+    },
+    {
+     "addr": "$848D",
+     "why": "numDrives"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "space": "c64",
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "848C",
+   "addr": "$848C",
+   "symbol": "interleave",
+   "name": "GEOS Interleave",
+   "group": "geos",
+   "keywords": [
+    "geos",
+    "interleave",
+    "blkalloc",
+    "sector interleave"
+   ],
+   "summary": "Sector interleave used by BlkAlloc.",
+   "default": {
+    "kernal": "8"
+   },
+   "topics": [
+    "geos"
+   ],
+   "space": "c64",
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "848D",
+   "addr": "$848D",
+   "symbol": "numDrives",
+   "name": "GEOS numDrives",
+   "group": "geos",
+   "keywords": [
+    "geos",
+    "numdrives",
+    "drive count"
+   ],
+   "summary": "Number of drives GEOS recognized.",
+   "related": [
+    {
+     "addr": "$8489",
+     "why": "curDrive"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "space": "c64",
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "8492-8495",
+   "addr": "$8492",
+   "end": "$8495",
+   "symbol": "turboFlags",
+   "name": "GEOS turboFlags",
+   "group": "geos",
+   "keywords": [
+    "geos",
+    "turboflags",
+    "turbo mode",
+    "drive"
+   ],
+   "summary": "Per-drive flags (drives 8-11) for turbo vs normal transfer mode.",
+   "gotchas": [
+    {
+     "text": "Only the first two entries are actually used in this GEOS version.",
+     "when": []
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "space": "c64",
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "8496-849A",
+   "space": "c64",
+   "addr": "$8496",
+   "end": "$849A",
+   "name": "GEOS VLIR state block",
+   "group": "geos",
+   "keywords": [
+    "VLIR",
+    "curRecord",
+    "usedRecords",
+    "fileWritten",
+    "fileSize",
+    "variable length indexed record"
+   ],
+   "summary": "VLIR record state: current record, used count, written flag, size",
+   "usage": [
+    "$8496 curRecord, $8497 usedRecords, $8498 fileWritten flag, $8499/$849A fileSize in blocks (lo/hi)."
+   ],
+   "re_signals": [
+    "Reads/writes here in a GEOS app mean VLIR record handling (index table, per-record chains)."
+   ],
+   "tips": [
+    "VLIR is like a relative file: an index table of records, each with its own chain; header block holds icon, types, addresses, author."
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "849B-849C",
+   "space": "c64",
+   "addr": "$849B",
+   "end": "$849C",
+   "symbol": "applicationMain",
+   "name": "applicationMain",
+   "group": "geos",
+   "keywords": [
+    "applicationMain",
+    "main loop",
+    "GEOS vector"
+   ],
+   "summary": "GEOS vector: app routine run once per Main Loop pass",
+   "usage": [
+    "Routine called once per Main Loop pass; end with RTS. Zero = skipped."
+   ],
+   "re_signals": [
+    "A word store here installs the app's per-loop poll routine."
+   ],
+   "related": [
+    {
+     "addr": "$849D",
+     "why": "interruptTopVector, next vector"
+    },
+    {
+     "addr": "$849F",
+     "why": "interruptBottomVector"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "849D-849E",
+   "space": "c64",
+   "addr": "$849D",
+   "end": "$849E",
+   "symbol": "interruptTopVector",
+   "name": "interruptTopVector",
+   "group": "geos",
+   "keywords": [
+    "interruptTopVector",
+    "interruptMain",
+    "IRQ hook"
+   ],
+   "summary": "GEOS vector: start of interrupt chain, defaults to interruptMain",
+   "usage": [
+    "Points to interruptMain ($C100)."
+   ],
+   "tips": [
+    "To hook before GEOS reads input: save the old value, store your routine, finish it with JMP to the saved address."
+   ],
+   "re_signals": [
+    "Save-then-replace of this word with a JMP-back tail is an IRQ hook chain."
+   ],
+   "related": [
+    {
+     "addr": "$C100",
+     "why": "interruptMain, default target"
+    },
+    {
+     "addr": "$849F",
+     "why": "interruptBottomVector"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "849F-84A0",
+   "space": "c64",
+   "addr": "$849F",
+   "end": "$84A0",
+   "symbol": "interruptBottomVector",
+   "name": "interruptBottomVector",
+   "group": "geos",
+   "keywords": [
+    "interruptBottomVector",
+    "IRQ"
+   ],
+   "summary": "GEOS vector: routine run after the GEOS interrupt code",
+   "usage": [
+    "Run after the GEOS interrupt code. Zero skips it."
+   ],
+   "gotchas": [
+    {
+     "text": "End with RTS, not RTI.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$849D",
+     "why": "interruptTopVector"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "84A1-84A2",
+   "space": "c64",
+   "addr": "$84A1",
+   "end": "$84A2",
+   "symbol": "mouseVector",
+   "name": "mouseVector",
+   "group": "geos",
+   "keywords": [
+    "mouseVector",
+    "mouse button"
+   ],
+   "summary": "GEOS vector: called when mouse button pressed",
+   "usage": [
+    "Routine called when the mouse button is pressed."
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "84A3-84A4",
+   "space": "c64",
+   "addr": "$84A3",
+   "end": "$84A4",
+   "symbol": "keyVector",
+   "name": "keyVector",
+   "group": "geos",
+   "keywords": [
+    "keyVector",
+    "keypress",
+    "keyData"
+   ],
+   "summary": "GEOS vector: called on keypress",
+   "usage": [
+    "Called on keypress; read the key from keyData ($8504).",
+    "Zero = key is just buffered.",
+    "GetString calls it after its own handling."
+   ],
+   "gotchas": [
+    {
+     "text": "Not called if another GEOS keyboard routine is active.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$8504",
+     "why": "keyData"
+    },
+    {
+     "addr": "$84AB",
+     "why": "stringFaultVector used by GetString"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "84A5-84A6",
+   "space": "c64",
+   "addr": "$84A5",
+   "end": "$84A6",
+   "symbol": "inputVector",
+   "name": "inputVector",
+   "group": "geos",
+   "keywords": [
+    "inputVector",
+    "pressFlag"
+   ],
+   "summary": "GEOS vector: input-device handler",
+   "usage": [
+    "Called by Main Loop when the input-device bit of pressFlag is set."
+   ],
+   "related": [
+    {
+     "addr": "$0039",
+     "why": "pressFlag"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "84A7-84A8",
+   "space": "c64",
+   "addr": "$84A7",
+   "end": "$84A8",
+   "symbol": "mouseFaultVector",
+   "name": "mouseFaultVector",
+   "group": "geos",
+   "keywords": [
+    "mouseFaultVector",
+    "mouseLeft",
+    "mouseTop"
+   ],
+   "summary": "GEOS vector: pointer left mouse limits",
+   "usage": [
+    "Called when the pointer is moved outside mouseLeft/Right/Top/Bottom."
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "84A9-84AA",
+   "space": "c64",
+   "addr": "$84A9",
+   "end": "$84AA",
+   "symbol": "otherPressVector",
+   "name": "otherPressVector",
+   "group": "geos",
+   "keywords": [
+    "otherPressVector",
+    "click"
+   ],
+   "summary": "GEOS vector: click not on menu or icon",
+   "usage": [
+    "Called for mouse clicks not on a menu or icon. Zero = ignored."
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "84AB-84AC",
+   "space": "c64",
+   "addr": "$84AB",
+   "end": "$84AC",
+   "symbol": "stringFaultVector",
+   "name": "stringFaultVector",
+   "group": "geos",
+   "keywords": [
+    "stringFaultVector",
+    "rightMargin",
+    "word wrap"
+   ],
+   "summary": "GEOS vector: text output would pass rightMargin",
+   "usage": [
+    "Called when output text would pass rightMargin; can implement wrap.",
+    "GetString calls it on buffer overflow unless r1L bit 7 is set and r4 supplies a handler."
+   ],
+   "related": [
+    {
+     "addr": "$84A3",
+     "why": "keyVector"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "84AD-84AE",
+   "space": "c64",
+   "addr": "$84AD",
+   "symbol": "alarmTmtVector",
+   "name": "GEOS alarm timeout vector",
+   "group": "geos",
+   "summary": "Vector to a routine called when the alarm clock reaches zero; 0 = none.",
+   "topics": [
+    "geos"
+   ],
+   "end": "$84AE",
+   "keywords": [
+    "alarm",
+    "timeout",
+    "vector",
+    "clock"
+   ],
+   "access": {
+    "write": "set to routine address, 0 to disable"
+   },
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "84AF-84B0",
+   "space": "c64",
+   "addr": "$84AF",
+   "symbol": "BRKVector",
+   "name": "GEOS BRK vector",
+   "group": "geos",
+   "summary": "Vector to the routine run on a BRK instruction; default is Panic.",
+   "topics": [
+    "geos"
+   ],
+   "end": "$84B0",
+   "keywords": [
+    "brk",
+    "panic",
+    "vector",
+    "crash"
+   ],
+   "default": {
+    "kernal": "Panic: dialog showing the BRK address"
+   },
+   "re_signals": [
+    "stray BRK (opcode $00) in GEOS code pops the Panic dialog"
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "84B1-84B2",
+   "space": "c64",
+   "addr": "$84B1",
+   "symbol": "RecoverVector",
+   "name": "GEOS screen recover vector",
+   "group": "geos",
+   "summary": "Vector to the routine that restores screen area erased by menus or dialogs.",
+   "topics": [
+    "geos"
+   ],
+   "end": "$84B2",
+   "keywords": [
+    "recover",
+    "menu",
+    "dialog",
+    "restore screen",
+    "vector"
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "84B5",
+   "space": "c64",
+   "addr": "$84B5",
+   "symbol": "iconSelFlag",
+   "name": "GEOS icon selection highlight flags",
+   "group": "geos",
+   "summary": "Selects how a selected icon is highlighted.",
+   "topics": [
+    "geos"
+   ],
+   "keywords": [
+    "icon",
+    "select",
+    "flash",
+    "invert"
+   ],
+   "bits": [
+    {
+     "bits": "6",
+     "name": "ST_FLASH",
+     "meaning": "flash selected icon; rate in selectionFlash ($84B3)"
+    },
+    {
+     "bits": "7",
+     "name": "ST_INVERT",
+     "meaning": "invert selected icon"
+    }
+   ],
+   "values": [
+    {
+     "value": "0",
+     "meaning": "no highlight"
+    }
+   ],
+   "gotchas": [
+    {
+     "text": "If both ST_FLASH and ST_INVERT are set, flash wins.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$84B3",
+     "why": "selectionFlash: flash rate"
+    }
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "84B8-84BD",
+   "space": "c64",
+   "addr": "$84B8",
+   "symbol": "mouseTop",
+   "name": "GEOS mouse limit bounds",
+   "group": "geos",
+   "summary": "Six bytes bounding mouse movement: top, bottom, left, right.",
+   "topics": [
+    "geos"
+   ],
+   "end": "$84BD",
+   "alt_symbols": [
+    "mouseBottom",
+    "mouseLeft",
+    "mouseRight"
+   ],
+   "keywords": [
+    "mouse",
+    "limits",
+    "bounds",
+    "clip"
+   ],
+   "usage": [
+    "$84B8 mouseTop, $84B9 mouseBottom (1 byte each)",
+    "$84BA/$84BB mouseLeft, $84BC/$84BD mouseRight (16-bit)"
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "84C1-8500",
+   "space": "c64",
+   "addr": "$84C1",
+   "symbol": "mousePicData",
+   "name": "GEOS mouse pointer sprite data",
+   "group": "geos",
+   "summary": "64 bytes of sprite data for the mouse pointer.",
+   "topics": [
+    "geos"
+   ],
+   "end": "$8500",
+   "keywords": [
+    "mouse",
+    "pointer",
+    "sprite",
+    "cursor shape"
+   ],
+   "usage": [
+    "Overwrite to change the pointer shape (standard 64-byte sprite block)."
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "8501-8503",
+   "space": "c64",
+   "addr": "$8501",
+   "symbol": "maximumMouseSpeed",
+   "name": "GEOS mouse speed parameters",
+   "group": "geos",
+   "summary": "Mouse speed limits and acceleration.",
+   "topics": [
+    "geos"
+   ],
+   "end": "$8503",
+   "alt_symbols": [
+    "minimumMouseSpeed",
+    "mouseAcceleration"
+   ],
+   "keywords": [
+    "mouse",
+    "speed",
+    "acceleration",
+    "joystick"
+   ],
+   "usage": [
+    "$8501 maximumMouseSpeed, $8502 minimumMouseSpeed, $8503 mouseAcceleration",
+    "Speed range for joystick input is 0-127."
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "8504",
+   "space": "c64",
+   "addr": "$8504",
+   "symbol": "keyData",
+   "name": "GEOS last key pressed",
+   "group": "geos",
+   "summary": "Holds the last key pressed; key handlers read it here.",
+   "topics": [
+    "geos"
+   ],
+   "keywords": [
+    "key",
+    "keyboard",
+    "keypress"
+   ],
+   "access": {
+    "read": "keyVector handlers read the key here"
+   },
+   "related": [
+    {
+     "addr": "$84A3",
+     "why": "keyVector: routine called on keypress"
+    }
+   ],
+   "gotchas": [
+    {
+     "text": "keyVector is not called if another GEOS keyboard routine is active; a zero vector just buffers the key.",
+     "when": []
+    }
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "8505",
+   "space": "c64",
+   "addr": "$8505",
+   "symbol": "mouseData",
+   "name": "GEOS mouse button state",
+   "group": "geos",
+   "summary": "Bit 7 clear (positive) while the mouse button is pressed, set (negative) when released.",
+   "topics": [
+    "geos"
+   ],
+   "keywords": [
+    "mouse",
+    "button",
+    "click"
+   ],
+   "access": {
+    "read": "test N flag / bit 7: negative = released, positive = pressed",
+    "write": "input driver"
+   },
+   "bits": [
+    {
+     "bits": "7",
+     "name": "button",
+     "meaning": "0 = pressed, 1 = released"
+    }
+   ],
+   "usage": [
+    "Input driver InitMouse sets it to its initial value and UpdateMouse updates it every interrupt."
+   ],
+   "related": [
+    {
+     "addr": "$FE80",
+     "why": "driver jump table; InitMouse entry"
+    },
+    {
+     "addr": "$FE86",
+     "why": "UpdateMouse entry"
+    },
+    {
+     "addr": "$003A",
+     "why": "mouseXPosition"
+    },
+    {
+     "addr": "$003C",
+     "why": "mouseYPosition"
+    },
+    {
+     "addr": "$0039",
+     "why": "pressFlag"
+    },
+    {
+     "addr": "$8506",
+     "why": "inputData"
+    }
+   ],
+   "re_signals": [
+    "driver code storing here in its UpdateMouse routine is a custom input device"
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "8506-8509",
+   "space": "c64",
+   "addr": "$8506",
+   "symbol": "inputData",
+   "name": "GEOS input device data",
+   "group": "geos",
+   "summary": "Four bytes of device-specific input info, updated by the input driver.",
+   "topics": [
+    "geos"
+   ],
+   "end": "$8509",
+   "keywords": [
+    "input",
+    "joystick",
+    "direction",
+    "driver"
+   ],
+   "usage": [
+    "Joystick: byte 0 = direction, 0 = right, counterclockwise (1 right/up, 2 up, 3 up/left...), -1 when centred.",
+    "Joystick: byte 1 = current mouseSpeed."
+   ],
+   "related": [
+    {
+     "addr": "$0039",
+     "why": "pressFlag: another bit flags new inputData"
+    },
+    {
+     "addr": "$8505",
+     "why": "mouseData"
+    },
+    {
+     "addr": "$FE86",
+     "why": "UpdateMouse must update inputData each interrupt"
+    }
+   ],
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "850A-850B",
+   "addr": "$850A",
+   "end": "$850B",
+   "symbol": "random",
+   "name": "GEOS random seed word",
+   "group": "geos",
+   "keywords": [
+    "random",
+    "seed",
+    "GetRandom",
+    "pseudorandom"
+   ],
+   "summary": "GEOS 16-bit pseudorandom seed, incremented every interrupt; GetRandom updates it and returns it.",
+   "usage": [
+    "GetRandom ($C187) replaces the word with the next value and returns it in the same place."
+   ],
+   "tips": [
+    "Seed advances each IRQ, so it is time-varying entropy even before GetRandom is called."
+   ],
+   "re_signals": [
+    "Reads of $850A/$850B in a GEOS app are random-number use; a write seeds it."
+   ],
+   "related": [
+    {
+     "addr": "$C187",
+     "why": "GetRandom routine"
+    }
+   ],
+   "topics": [
+    "geos",
+    "random-numbers"
+   ],
+   "model_notes": [
+    "Reported GetRandom formula: random = (seed+1)*2 MOD 65521."
+   ],
+   "space": "c64",
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "8515",
+   "addr": "$8515",
+   "symbol": "dblClickCount",
+   "name": "GEOS double-click counter",
+   "group": "geos",
+   "keywords": [
+    "double click",
+    "icon"
+   ],
+   "summary": "Loaded when an icon is pressed and decremented each interrupt; nonzero at the next icon selection means a double click.",
+   "usage": [
+    "On a double click the high byte of r0 is returned TRUE."
+   ],
+   "topics": [
+    "geos"
+   ],
+   "space": "c64",
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "8516-851B",
+   "addr": "$8516",
+   "end": "$851B",
+   "name": "GEOS time-of-day clock",
+   "group": "geos",
+   "keywords": [
+    "clock",
+    "date",
+    "time",
+    "year",
+    "month",
+    "day",
+    "hour",
+    "minutes",
+    "seconds"
+   ],
+   "summary": "GEOS system date and time, six consecutive bytes.",
+   "values": [
+    {
+     "value": "$8516",
+     "meaning": "year"
+    },
+    {
+     "value": "$8517",
+     "meaning": "month"
+    },
+    {
+     "value": "$8518",
+     "meaning": "day"
+    },
+    {
+     "value": "$8519",
+     "meaning": "hour"
+    },
+    {
+     "value": "$851A",
+     "meaning": "minutes"
+    },
+    {
+     "value": "$851B",
+     "meaning": "seconds"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "space": "c64",
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "851C",
+   "addr": "$851C",
+   "symbol": "alarmSetFlag",
+   "name": "GEOS alarm armed flag",
+   "group": "geos",
+   "keywords": [
+    "alarm"
+   ],
+   "summary": "$FF if an alarm is armed, 0 otherwise.",
+   "topics": [
+    "geos"
+   ],
+   "model_notes": [
+    "Address was garbled ($8510) in the notes; $851C inferred from the sequence $851B then $851D."
+   ],
+   "space": "c64",
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "851D",
+   "addr": "$851D",
+   "symbol": "sysDBData",
+   "name": "GEOS dialog result",
+   "group": "geos",
+   "keywords": [
+    "dialog box",
+    "system dialog"
+   ],
+   "summary": "Records which command terminated a dialog box.",
+   "re_signals": [
+    "Read after DoDlgBox to learn which dialog button or icon was chosen."
+   ],
+   "topics": [
+    "geos"
+   ],
+   "space": "c64",
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "851E",
+   "addr": "$851E",
+   "symbol": "screencolors",
+   "name": "GEOS default screen colours",
+   "group": "geos",
+   "keywords": [
+    "colours",
+    "screen colour"
+   ],
+   "summary": "Default screen colour byte(s) used by GEOS.",
+   "topics": [
+    "geos"
+   ],
+   "space": "c64",
+   "part_of": "8400-85FF"
+  },
+  {
+   "key": "851F-86BF",
+   "addr": "$851F",
+   "end": "$86BF",
+   "symbol": "dlgBoxRamBuf",
+   "name": "GEOS dialog RAM save buffer",
+   "group": "geos",
+   "keywords": [
+    "dialog box",
+    "save state",
+    "buffer"
+   ],
+   "summary": "Holds application state (zero-page and other globals, menus, processes, sprites) saved while a dialog box runs.",
+   "gotchas": [
+    {
+     "text": "Contents are overwritten each time a dialog opens; do not keep your own data here.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "space": "c64",
+   "part_of": "8000-89FF"
+  },
+  {
+   "key": "8600-9FFF",
+   "addr": "$8600",
+   "end": "$9FFF",
+   "name": "lib3d code and tables region",
+   "group": "program",
+   "keywords": [
+    "lib3d",
+    "3d",
+    "rotation",
+    "polygon"
+   ],
+   "summary": "Region holding the lib3d 3D library code and tables; its entry jump table sits at $8A00.",
+   "related": [
+    {
+     "addr": "$8A00",
+     "why": "jump table"
+    }
+   ],
+   "topics": [
+    "3d-graphics"
+   ],
+   "model_notes": [
+    "Program-specific layout, not a hardware area; in GEOS apps $8000-$9FFF is general RAM variable space."
+   ],
+   "space": "c64",
+   "members": [
+    "8A00-8BFF",
+    "8C00-8FD7",
+    "9000-9FFF"
+   ],
+   "part_of": "8000-9FFF"
+  },
+  {
+   "key": "8A00",
+   "addr": "$8A00",
+   "symbol": "CALCMAT",
+   "name": "lib3d jump table entry CALCMAT",
+   "group": "program",
+   "keywords": [
+    "lib3d",
+    "CALCMAT",
+    "rotation matrix",
+    "jump table"
+   ],
+   "summary": "lib3d entry: builds the rotation matrix in $00B1-$00B9 from angles X=theta_x, Y=theta_y, A=theta_z.",
+   "usage": [
+    "Jump table at $8A00: CALCMAT $8A00, ACCROTX $8A03, ACCROTY $8A06, ACCROTZ $8A09, GLOBROT $8A0C, ROTPROJ $8A0F, POLYFILL $8A12.",
+    "Matrix is 3x3 signed bytes scaled by 64; third column is the current orientation (direction of travel)."
+   ],
+   "tips": [
+    "For spinning objects compute one matrix with CALCMAT (large angle steps allowed, unlike fixed-step ACCROT) and derive others by transposing or permuting rows when copying to zero page."
+   ],
+   "timing": [
+    {
+     "text": "Worst case 390 cycles.",
+     "when": []
+    }
+   ],
+   "depends_on": [
+    "TRIG sine table 32*sin(2*pi*x/128), 160 bytes used"
+   ],
+   "re_signals": [
+    "JSR $8A00 with X/Y/A set to three angles, then reads of $00B1-$00B9, is a lib3d matrix build."
+   ],
+   "related": [
+    {
+     "addr": "$00B1",
+     "why": "rotation matrix output"
+    },
+    {
+     "addr": "$8600",
+     "why": "lib3d region containing this table"
+    },
+    {
+     "addr": "$8A03",
+     "why": "ACCROTX"
+    }
+   ],
+   "topics": [
+    "3d-graphics"
+   ],
+   "space": "c64",
+   "part_of": "8A00-8BFF"
+  },
+  {
+   "key": "8A00-8BFF",
+   "addr": "$8A00",
+   "end": "$8BFF",
+   "name": "GEOS sprite image data",
+   "group": "geos",
+   "subgroup": "sprites",
+   "keywords": [
+    "sprite",
+    "spr0pic",
+    "sprite image"
+   ],
+   "summary": "GEOS sprite shapes, 64 bytes each: spr0pic $8A00, spr1pic $8A40, up to spr7pic $8BC0.",
+   "related": [
+    {
+     "addr": "$8FF8",
+     "why": "sprite pointers $8FF8-$8FFF"
+    },
+    {
+     "addr": "$8A00",
+     "why": "first sprite image"
+    }
+   ],
+   "topics": [
+    "geos",
+    "sprites"
+   ],
+   "space": "c64",
+   "members": [
+    "8A00",
+    "8A03",
+    "8A06",
+    "8A09",
+    "8A0C",
+    "8A0F",
+    "8A12",
+    "8AAA"
+   ],
+   "part_of": "8600-9FFF"
+  },
+  {
+   "key": "8A03",
+   "space": "c64",
+   "addr": "$8A03",
+   "end": null,
+   "symbol": "ACCROTX",
+   "name": "lib3d accumulate rotation about x-axis",
+   "group": "lib3d",
+   "keywords": [
+    "lib3d",
+    "3d",
+    "rotation matrix",
+    "accumulate rotation",
+    "ACCROTX"
+   ],
+   "summary": "lib3d entry point: applies a small rotation (2*pi/128) about the x-axis to the accumulated 3x3 rotation matrix.",
+   "topics": [
+    "3d-graphics"
+   ],
+   "access": {
+    "read": "carry: clear = positive rotation step, set = negative"
+   },
+   "timing": [
+    {
+     "text": "about 150 cycles per call",
+     "when": []
+    }
+   ],
+   "usage": [
+    "Updates the matrix bytes at $00B1-$00B9 and their fraction bytes at $004A-$0052 (ACCREM)."
+   ],
+   "re_signals": [
+    "JSR to $8A03/$8A06/$8A09 with carry chosen as direction: incremental object or viewer rotation, one 1/128-turn step per call."
+   ],
+   "related": [
+    {
+     "addr": "$00B1-$00B9",
+     "why": "rotation matrix, 3x3 signed bytes scaled by 64; third column is the direction of travel"
+    },
+    {
+     "addr": "$004A-$0052",
+     "why": "fractional parts of the matrix (ACCREM)"
+    },
+    {
+     "addr": "$8A06",
+     "why": "ACCROTY, same about y"
+    },
+    {
+     "addr": "$8A09",
+     "why": "ACCROTZ, same about z"
+    },
+    {
+     "addr": "$C600-$C7FF",
+     "why": "CDEL/CDELREM tables (x*cos delta and remainder)"
+    },
+    {
+     "addr": "$C800-$C9FF",
+     "why": "SDEL/SDELREM tables (x*sin delta and remainder)"
+    }
+   ],
+   "part_of": "8A00-8BFF"
+  },
+  {
+   "key": "8A06",
+   "space": "c64",
+   "addr": "$8A06",
+   "end": null,
+   "symbol": "ACCROTY",
+   "name": "lib3d accumulate rotation about y-axis",
+   "group": "lib3d",
+   "keywords": [
+    "lib3d",
+    "3d",
+    "rotation matrix",
+    "accumulate rotation",
+    "ACCROTY"
+   ],
+   "summary": "lib3d entry point: applies a small rotation (2*pi/128) about the y-axis to the accumulated 3x3 rotation matrix.",
+   "topics": [
+    "3d-graphics"
+   ],
+   "access": {
+    "read": "carry: clear = positive rotation step, set = negative (as ACCROTX)"
+   },
+   "related": [
+    {
+     "addr": "$8A03",
+     "why": "ACCROTX, the documented prototype (about 150 cycles, updates the matrix)"
+    }
+   ],
+   "re_signals": [
+    "Entry point in the lib3d jump table at $8A00-$8A12, three bytes per entry."
+   ],
+   "part_of": "8A00-8BFF"
+  },
+  {
+   "key": "8A09",
+   "space": "c64",
+   "addr": "$8A09",
+   "end": null,
+   "symbol": "ACCROTZ",
+   "name": "lib3d accumulate rotation about z-axis",
+   "group": "lib3d",
+   "keywords": [
+    "lib3d",
+    "3d",
+    "rotation matrix",
+    "accumulate rotation",
+    "ACCROTZ"
+   ],
+   "summary": "lib3d entry point: applies a small rotation (2*pi/128) about the z-axis to the accumulated 3x3 rotation matrix.",
+   "topics": [
+    "3d-graphics"
+   ],
+   "access": {
+    "read": "carry: clear = positive rotation step, set = negative (as ACCROTX)"
+   },
+   "related": [
+    {
+     "addr": "$8A03",
+     "why": "ACCROTX, the documented prototype (about 150 cycles, updates the matrix)"
+    }
+   ],
+   "re_signals": [
+    "Entry point in the lib3d jump table at $8A00-$8A12, three bytes per entry."
+   ],
+   "part_of": "8A00-8BFF"
+  },
+  {
+   "key": "8A0C",
+   "space": "c64",
+   "addr": "$8A0C",
+   "end": null,
+   "symbol": "GLOBROT",
+   "name": "lib3d rotate object centres",
+   "group": "lib3d",
+   "keywords": [
+    "lib3d",
+    "GLOBROT",
+    "object centres",
+    "global rotation",
+    "3d"
+   ],
+   "summary": "lib3d entry point: rotates 16-bit signed object centres by the current matrix into viewer-relative centres.",
+   "access": {
+    "read": "Y = number of points (processes 0..Y-1)",
+    "write": "results go to the CXLO/CXHI/CYLO/CYHI/CZLO/CZHI pointer set at $00A3-$00AE"
+   },
+   "gotchas": [
+    {
+     "text": "Multiply-table pointers $00F7-$00FE must be set up before the call.",
+     "when": []
+    },
+    {
+     "text": "Zero page $0063-$006E is clobbered by other lib3d routines: reload it before each call.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "Static-world trick: do not track viewer position P; subtract movement from all object centres Q, and rerun GLOBROT only when the viewer moves or turns."
+   ],
+   "re_signals": [
+    "JSR $8A0C with Y = object count after a matrix update: recomputes object positions relative to the viewer."
+   ],
+   "related": [
+    {
+     "addr": "$00A3-$00AE",
+     "why": "centre pointer tables (output)"
+    },
+    {
+     "addr": "$00B1-$00B9",
+     "why": "rotation matrix used"
+    },
+    {
+     "addr": "$00F7-$00FE",
+     "why": "multiply-table pointers needed"
+    },
+    {
+     "addr": "$0063-$006E",
+     "why": "clobbered pointer block"
+    },
+    {
+     "addr": "$8A0F",
+     "why": "ROTPROJ consumes the rotated centres"
+    }
+   ],
+   "topics": [
+    "3d-graphics"
+   ],
+   "part_of": "8A00-8BFF"
+  },
+  {
+   "key": "8A0F",
+   "space": "c64",
+   "addr": "$8A0F",
+   "end": null,
+   "symbol": "ROTPROJ",
+   "name": "lib3d rotate and project vertices",
+   "group": "lib3d",
+   "keywords": [
+    "lib3d",
+    "ROTPROJ",
+    "rotate",
+    "perspective projection",
+    "vertices",
+    "PLIST"
+   ],
+   "summary": "lib3d entry point: rotates 8-bit signed vertices by the matrix, adds the centre, optionally projects, stores to the PLIST tables.",
+   "access": {
+    "read": "X = object centre index; Y = number of points (0..Y-1); carry set = rotate and project, clear = rotate only (extra output pointers must then be set)",
+    "write": "projected 16-bit points via PLISTXLO/XHI/YLO/YHI pointers ($00BD-$00C4)"
+   },
+   "usage": [
+    "Projected screen position is offset by XOFFSET/YOFFSET ($0053-$0054); 160,100 centres on the bitmap.",
+    "Uses perspective tables PROJTAB $CA00 (d/x integer part) and PROJREM $CB00 (256*remainder)."
+   ],
+   "gotchas": [
+    {
+     "text": "Vertices must be signed bytes in -96..95 with vector length under 128 and within 128 of the centre, or the 8-bit multiply tables overflow.",
+     "when": []
+    },
+    {
+     "text": "Length check examples: tetrahedron (65,65,65) = 112 OK; cube (55,55,55) = 95 OK.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "JSR $8A0F with carry set, X = centre, Y = vertex count, followed by face draws via $8A12: wireframe/solid 3D object render."
+   ],
+   "related": [
+    {
+     "addr": "$00B1-$00B9",
+     "why": "rotation matrix"
+    },
+    {
+     "addr": "$00BD-$00C4",
+     "why": "PLIST output pointers"
+    },
+    {
+     "addr": "$0053-$0054",
+     "why": "XOFFSET/YOFFSET projection origin"
+    },
+    {
+     "addr": "$CA00-$CBFF",
+     "why": "projection tables"
+    },
+    {
+     "addr": "$8A0C",
+     "why": "GLOBROT supplies the centres"
+    },
+    {
+     "addr": "$8A12",
+     "why": "POLYFILL reads the projected points"
+    }
+   ],
+   "topics": [
+    "3d-graphics"
+   ],
+   "part_of": "8A00-8BFF"
+  },
+  {
+   "key": "8A12",
+   "space": "c64",
+   "addr": "$8A12",
+   "end": null,
+   "symbol": "POLYFILL",
+   "name": "lib3d pattern-filled convex polygon",
+   "group": "lib3d",
+   "keywords": [
+    "lib3d",
+    "POLYFILL",
+    "polygon fill",
+    "convex",
+    "hidden face",
+    "point queue",
+    "SETFILL"
+   ],
+   "summary": "lib3d entry point: draws a pattern-filled convex polygon into the bitmap from the point queue at $0200.",
+   "access": {
+    "read": "X = number of entries in the point queue at $0200; bitmap high byte in $00FF; fill pattern pointer FILLPAT $00BB-$00BC (8 bytes, one character)",
+    "write": "pixels into the bitmap"
+   },
+   "usage": [
+    "Queue entries are indices into the PLIST projected-point tables, written by ROTPROJ.",
+    "Slopes are divided via LOG $CC00, EXP $CD00, NEGEXP $CE00 tables.",
+    "Typical caller: a SETFILL macro copies the face index list to $0200, sets FILLPAT and X, then JSR/JMP $8A12."
+   ],
+   "gotchas": [
+    {
+     "text": "Polygon must run counter-clockwise: POLYFILL does the hidden-face test and culls back faces.",
+     "when": []
+    },
+    {
+     "text": "The list must close: first point equals the last, e.g. 4,1,2,4 with X=3.",
+     "when": []
+    },
+    {
+     "text": "Convex polygons only.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "Index lists ending with their first element, X loaded with the count, then call/jump to $8A12: a polygon-fill face draw. $8A00-$8A12 are lib3d entry points."
+   ],
+   "related": [
+    {
+     "addr": "$0200-$027F",
+     "why": "point queue"
+    },
+    {
+     "addr": "$00BB-$00BC",
+     "why": "FILLPAT"
+    },
+    {
+     "addr": "$00FF",
+     "why": "bitmap base high byte"
+    },
+    {
+     "addr": "$00BD-$00C4",
+     "why": "PLIST pointers"
+    },
+    {
+     "addr": "$8A0F",
+     "why": "ROTPROJ produces the points"
+    },
+    {
+     "addr": "$CC00-$CEFF",
+     "why": "log/exp tables"
+    }
+   ],
+   "topics": [
+    "3d-graphics",
+    "bitmap-graphics"
+   ],
+   "part_of": "8A00-8BFF"
+  },
+  {
+   "key": "8AAA",
+   "space": "c64",
+   "addr": "$8AAA",
+   "name": "Flash unlock address (chip $2AAA)",
+   "group": "cartridge",
+   "subgroup": "flash",
+   "keywords": [
+    "flash",
+    "29F010",
+    "unlock",
+    "$55",
+    "retro replay",
+    "$2AAA"
+   ],
+   "summary": "Cartridge ROM window address that, with bank $08 selected, hits flash chip address $2AAA: the second unlock cycle write ($55).",
+   "usage": [
+    "AMD 29F010 command: $AA to chip $5555, $55 to chip $2AAA, then command byte to $5555.",
+    "Retro Replay sequence: $DE00=$13, STA $9555 ($AA); $DE00=$0B, STA $8AAA ($55); $DE00=$13, STA $9555 (command); $DE00=$03 to finish.",
+    "Commands: $A0 program, $80 erase prefix (repeat unlock, $30 at sector), $90 autoselect, $F0 read/reset."
+   ],
+   "related": [
+    {
+     "addr": "$9555",
+     "why": "first/third cycle address (chip $5555)"
+    },
+    {
+     "addr": "$DE00",
+     "why": "bank select"
+    },
+    {
+     "addr": "$DE01",
+     "why": "bank register per one source"
+    }
+   ],
+   "topics": [
+    "flash-rom-programming",
+    "retro-replay"
+   ],
+   "part_of": "8A00-8BFF",
+   "snippets": [
+    "flash-rom-programming/flash-block-erase-with-status-polling",
+    "flash-rom-programming/flash-byte-program-command",
+    "flash-rom-programming/flash-chip-autoselect-command-via-bank-register",
+    "flash-rom-programming/flash-sector-erase-sequence",
+    "flash-rom-programming/retro-replay-flashrom-command-sequence-and-autoselect"
+   ]
+  },
+  {
+   "key": "8C00-8FD7",
+   "space": "c64",
+   "addr": "$8C00",
+   "end": "$8FD7",
+   "name": "GEOS colour matrix",
+   "group": "geos",
+   "keywords": [
+    "geos",
+    "colour matrix",
+    "colour RAM",
+    "bitmap screen"
+   ],
+   "summary": "GEOS colour matrix: the colour data (video matrix) for the hires bitmap screen, about 1000 bytes (one per 8x8 cell).",
+   "related": [
+    {
+     "addr": "$A000-$BF3F",
+     "why": "GEOS foreground bitmap this matrix colours"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "8600-9FFF"
+  },
+  {
+   "key": "9000-9FFF",
+   "space": "c64",
+   "addr": "$9000",
+   "end": "$9FFF",
+   "name": "Character ROM image for VIC in bank 2",
+   "group": "vic",
+   "subgroup": "memory-map",
+   "keywords": [
+    "char rom image",
+    "bank 2",
+    "vic bank"
+   ],
+   "summary": "VIC sees character ROM here when bank 2 ($8000-$BFFF) is selected.",
+   "visible_when": "VIC bank 2, via $DD00 bits 0-1 = %01.",
+   "gotchas": [
+    {
+     "text": "Banks 1 and 3 have no ROM image; supply the charset in RAM.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$1000-1FFF",
+     "why": "same image in bank 0"
+    },
+    {
+     "addr": "$DD00",
+     "why": "bank select"
+    }
+   ],
+   "topics": [
+    "vic-memory-pointers"
+   ],
+   "members": [
+    "9555",
+    "9EC5"
+   ],
+   "part_of": "8600-9FFF"
+  },
+  {
+   "key": "9555",
+   "space": "c64",
+   "addr": "$9555",
+   "name": "Flash command address (chip $5555)",
+   "group": "cartridge",
+   "subgroup": "flash",
+   "keywords": [
+    "flash",
+    "29F010",
+    "retro replay",
+    "$5555",
+    "autoselect",
+    "sector erase"
+   ],
+   "summary": "Cartridge window address that, with bank $10 selected, hits flash chip $5555: first/third unlock write and command byte.",
+   "usage": [
+    "Data written: $AA (unlock), $A0 program, $80 erase prefix, $90 autoselect, $F0 read/reset.",
+    "After $90, $8000 reads manufacturer ($01 AMD), $8001 device ($20 for 29F010), $8002 bit 0 sector protect; $F0 leaves the mode.",
+    "Sector erase: after $30 sector command, wait 80us without touching the chip, then poll $8000 (DQ7). Erase can take up to 30s; use ~60s timeout."
+   ],
+   "related": [
+    {
+     "addr": "$8AAA",
+     "why": "second unlock cycle (chip $2AAA)"
+    },
+    {
+     "addr": "$8000",
+     "why": "autoselect/poll reads"
+    },
+    {
+     "addr": "$DE00",
+     "why": "bank select"
+    }
+   ],
+   "topics": [
+    "flash-rom-programming",
+    "retro-replay"
+   ],
+   "part_of": "9000-9FFF",
+   "snippets": [
+    "flash-rom-programming/flash-block-erase-with-status-polling",
+    "flash-rom-programming/flash-byte-program-command",
+    "flash-rom-programming/flash-chip-autoselect-command-via-bank-register",
+    "flash-rom-programming/flash-sector-erase-sequence",
+    "flash-rom-programming/retro-replay-flashrom-command-sequence-and-autoselect"
+   ]
+  },
+  {
+   "key": "9EC5",
+   "space": "c64",
+   "addr": "$9EC5",
+   "name": "Byte corrupted by Retro Replay fastload",
+   "group": "program",
+   "keywords": [
+    "retro replay",
+    "fastload",
+    "turbo assembler",
+    "corruption"
+   ],
+   "summary": "Retro Replay ROM 3.8 Alpha with fastload enabled corrupts this byte during loading.",
+   "gotchas": [
+    {
+     "text": "Breaks programs that keep data here, e.g. Turbo Assembler.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "topics": [
+    "retro-replay"
+   ],
+   "part_of": "9000-9FFF"
+  }
+ ]
+}

@@ -1,0 +1,173 @@
+{
+ "about": "The one tuned file of the AI layer. `rc64 ai plan` scores every task from facts with the weights under `kinds` and gives it the highest tier whose `from` the score reaches; escalation-only tiers are reached only by `rc64 ai outcome` after the tier below used up its attempts. A tier moves to another model by changing its `model` key; a new model is one more row under `models`. Owner mapping 2026-12-12 (revised): tier names match effort: trivial and low Opus 5.6 at low effort (low is a retry of trivial with the refusal as evidence), medium Opus 5.6 at medium, hard Opus 5.6 at high, extreme Fable 5.2 at high. Thresholds tuned 2026-12-12 on turbotape_loader (small) and paperplanes_1888 (medium), checked on Archon and its slice. `passes`: a pass with a setting of its own, outside the ladder: `deep` is the deep rewrite; `--tier` of `rc64 ai deep` or `--deep-tier` of the whole run puts a tier or MODEL:EFFORT in its place. `window`: the tokens a model holds at once, against which a whole program is measured.",
+ "version": 1,
+ "efforts": ["low", "medium", "high", "xhigh", "max"],
+ "models": {
+  "opus-5.6": {"id": "claude-opus-5-6", "agent": "opus", "window": 1000000},
+  "fable-5.2": {"id": "claude-fable-5-2", "agent": "fable", "window": 1000000}
+ },
+ "tiers": [
+  {"name": "trivial", "model": "opus-5.6", "effort": "low", "attempts": 1, "from": 0},
+  {"name": "low", "model": "opus-5.6", "effort": "low", "attempts": 1, "from": 3},
+  {"name": "medium", "model": "opus-5.6", "effort": "medium", "attempts": 1, "from": 6},
+  {"name": "hard", "model": "opus-5.6", "effort": "high", "attempts": 2, "from": 8},
+  {"name": "extreme", "model": "fable-5.2", "effort": "high", "attempts": 1, "escalation_only": true}
+ ],
+ "passes": {
+  "deep": {"model": "opus-5.6", "effort": "high", "attempts": 1}
+ },
+ "checks": {"second": "task", "blind": "trivial", "predict": "trivial", "labels": "trivial", "triage": "trivial"},
+ "kinds": {
+  "start": {
+   "agent": "start-finder",
+   "weights": {
+    "base": {"each": 4},
+    "rests": {"bands": [[1, 0], [6, 1]]},
+    "handovers": {"bands": [[1, 0], [12, 1]]},
+    "failed_proof": {"each": 4}
+   }
+  },
+  "overview": {
+   "agent": "program-overview",
+   "weights": {
+    "routines": {"bands": [[10, 1], [50, 2], [150, 3]]},
+    "irq_handlers": {"each": 1, "cap": 3},
+    "state_machines": {"bands": [[1, 1], [5, 2]]},
+    "strings": {"bands": [[20, 1], [60, 2]]},
+    "no_text": {"each": 1}
+   }
+  },
+  "research": {
+   "agent": "program-research",
+   "weights": {
+    "searchable": {"each": 6},
+    "guess": {"each": 2},
+    "alternatives": {"each": 1, "cap": 2}
+   }
+  },
+  "brief": {
+   "agent": "program-brief",
+   "weights": {
+    "base": {"each": 3},
+    "research_items": {"bands": [[1, 1], [20, 2]]},
+    "routines": {"bands": [[10, 1], [50, 2], [150, 3]]}
+   }
+  },
+  "routine": {
+   "agent": "routine-analyst",
+   "weights": {
+    "instructions": {"bands": [[1, 0], [12, 1], [30, 2], [70, 3], [150, 4]]},
+    "callees": {"bands": [[4, 1], [10, 2]]},
+    "scc": {"bands": [[2, 1], [8, 2]]},
+    "indirect_unresolved": {"each": 3, "cap": 6},
+    "indirect_guessed": {"each": 2, "cap": 4},
+    "patched": {"each": 1, "cap": 3},
+    "generated": {"each": 2, "cap": 4},
+    "unknown_exits": {"each": 2, "cap": 4},
+    "havoc": {"each": 1},
+    "widened": {"each": 1},
+    "irq_side": {"each": 1},
+    "handler": {"each": 2},
+    "open_cells": {"each": 1, "cap": 3},
+    "indexed": {"bands": [[3, 1], [8, 2], [20, 3]]},
+    "io_registers": {"bands": [[3, 1], [8, 2]]},
+    "questions": {"each": 1, "cap": 3},
+    "not_run": {"each": 1}
+   }
+  },
+  "cell": {
+   "agent": "variable-namer",
+   "weights": {
+    "open_readings": {"each": 2, "cap": 4},
+    "routines": {"bands": [[4, 1], [10, 2], [25, 3]]},
+    "webs": {"bands": [[2, 1], [4, 2]]},
+    "irq_shared": {"each": 1},
+    "pointer_half": {"each": 1},
+    "unknown_stores": {"each": 1, "cap": 2}
+   }
+  },
+  "data": {
+   "agent": "data-labeller",
+   "weights": {
+    "bytes": {"bands": [[1, 0], [64, 1], [512, 2], [2048, 3]]},
+    "generic_kind": {"each": 1},
+    "guessed_bounds": {"each": 1},
+    "readers": {"bands": [[3, 1], [8, 2]]},
+    "parked": {"each": 1, "cap": 2},
+    "objects": {"bands": [[1, 0], [4, 1], [12, 2]]}
+   }
+  },
+  "pokes": {
+   "agent": "cheat-finder",
+   "weights": {
+    "variables": {"bands": [[1, 6], [4, 7], [8, 8]]},
+    "web_pokes": {"each": 1, "cap": 2}
+   }
+  },
+  "island": {
+   "agent": "routine-analyst",
+   "weights": {
+    "bytes": {"bands": [[1, 0], [16, 1], [64, 2], [200, 3]]},
+    "unclassified": {"each": 2},
+    "unreferenced": {"each": 1}
+   }
+  },
+  "architect": {
+   "agent": "program-architect",
+   "weights": {
+    "base": {"each": 3},
+    "routines": {"bands": [[10, 1], [50, 2], [150, 3]]},
+    "named": {"bands": [[50, 1], [300, 2]]},
+    "items": {"each": 1, "cap": 2}
+   }
+  },
+  "docs": {
+   "agent": "doc-writer",
+   "weights": {
+    "base": {"each": 6},
+    "findings": {"bands": [[150, 1]]}
+   }
+  },
+  "rewrite": {
+   "agent": "module-rewriter",
+   "weights": {
+    "base": {"each": 8},
+    "listed": {"bands": [[5, 1], [30, 2]]}
+   }
+  },
+  "sound": {
+   "agent": "sound-exporter",
+   "weights": {
+    "base": {"each": 8},
+    "writers": {"bands": [[1, 0], [10, 1]]},
+    "starts": {"bands": [[1, 0], [20, 1]]},
+    "tables": {"bands": [[1, 0], [30, 1]]}
+   }
+  },
+  "publish": {
+   "agent": "release-editor",
+   "weights": {
+    "base": {"each": 6}
+   }
+  },
+  "bugs": {
+   "agent": "bug-analyst",
+   "weights": {
+    "signals": {"bands": [[1, 1], [4, 2]]},
+    "strongest": {"bands": [[1, 0], [30, 1]]},
+    "earlier": {"each": 1, "cap": 1},
+    "instructions": {"bands": [[1, 4], [40, 5], [70, 6]]}
+   },
+   "signals": {
+    "threshold": 15,
+    "weight": {
+     "index_past_end": 1.0, "unhandled_state": 0.9, "stale_operand": 0.8, "read_before_write": 0.7,
+     "counter_wrap": 0.6, "shared_unguarded": 0.6, "assumed_flag": 0.5
+    },
+    "certainty": {"known": 1.0, "guess": 0.6, "guesses": 0.3},
+    "consequence": {"memory": 1.0, "control": 0.7, "value": 0.5, "shown": 0.3},
+    "reach": {"ran": 1.0, "static": 0.6, "dead": 0.2}
+   }
+  }
+ }
+}

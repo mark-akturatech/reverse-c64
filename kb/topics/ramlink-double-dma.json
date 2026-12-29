@@ -1,0 +1,145 @@
+{
+ "id": "ramlink-double-dma",
+ "title": "RAMLink double-DMA",
+ "group": "expansion",
+ "keywords": [
+  "ramlink",
+  "double dma",
+  "reu",
+  "rl-dos",
+  "ramcard",
+  "$de00 window",
+  "dacc partition",
+  "page transfer",
+  "cmd"
+ ],
+ "summary": "Fast RAMLink transfers using an REU: map a RAMLink page into the $DE00 window and move it with two REU DMAs through a temporary REU page, about 3.5x faster than CPU copying.",
+ "how_it_works": [
+  "RAMLink shows one 256-byte page at $DE00; writes to $DFC0-$DFC3 choose RL variable RAM, a RAMCard page, the RAM Port device page or the Pass-Thru Port device page.",
+  "Any write to $DF7E activates the RAMLink hardware and any write to $DF7F deactivates it; value ignored.",
+  "$DFA0/$DFA1 hold the low/high byte of the RAMCard page; a write to $DFC1 then maps it at $DE00.",
+  "With the RAMLink active, the REU registers at $DF00 stay visible (+1 command, +2/3 C64 addr, +4/5/6 REU addr, +7/8 length).",
+  "RAMLink to main: REU DMA $DE00 -> temp REU page, then temp -> main RAM. Main to RAMLink: main -> temp, then temp -> $DE00.",
+  "REU DMA moves 1 byte per cycle; CPU access to the RAMLink window costs about 8 cycles per byte."
+ ],
+ "steps": [
+  "C128: set bank; make I/O visible.",
+  "SEI, write $DF7E to activate.",
+  "Write page number to $DFA0/$DFA1, then write $DFC1 to map it at $DE00.",
+  "Run the two REU DMAs (command $90 for C64->REU stash, $91 for REU->C64 fetch); repeat per page.",
+  "Write $DFC0 to restore RL variable RAM at $DE00, write $DF7F to deactivate, restore flags (CLI)."
+ ],
+ "gotchas": [
+  "Bypassing RL-DOS, an REU in the RAM Port is not mapped as low RAMLink memory, but under RL-DOS (Normal switch) it is: subtract the REU size from the DACC partition start that G-P returns.",
+  "Keep at least 256 bytes of REU free for the temp page; direct hardware access bypassing RL-DOS can corrupt RAMLink memory.",
+  "Work with interrupts off: the $DE00 window and I/O state are switched during the transfer."
+ ],
+ "tips": [
+  "For short transfers fall back to a CPU copy loop through the $DE00 window; the DMA setup cost is fixed per page.",
+  "C128 in 64-style code: clear $D030 (2 MHz bit) around the write that starts the REU DMA, then restore it."
+ ],
+ "timing": [
+  "Bandwidth, bytes/s: REU direct 1,007,641; double-DMA 372,827; RAMLink by CPU 105,792; main RAM CPU copy 80-120k.",
+  "Latency per access, us: zero page 44.2, other RAM 56.3, REU 65.8, RAMLink 199.2, double-DMA 319.8."
+ ],
+ "re_signals": [
+  "Writes to $DF7E ... $DF7F around $DFA0/$DFA1 + $DFC1 and REU register setup at $DF01-$DF08: RAMLink double-DMA page op.",
+  "STA $DF7E / STA $DFC0 / STA $DF7F with the accumulator value irrelevant: RAMLink hardware enable/restore/disable."
+ ],
+ "addresses": [
+  {
+   "addr": "$DE00",
+   "role": "256-byte RAMLink page window, DMA source/target"
+  },
+  {
+   "addr": "$DF00",
+   "role": "REU registers used for both DMAs"
+  },
+  {
+   "addr": "$DF7E",
+   "role": "write: activate RAMLink hardware"
+  },
+  {
+   "addr": "$DF7F",
+   "role": "write: deactivate RAMLink hardware"
+  },
+  {
+   "addr": "$DFA0",
+   "role": "RAMCard page low byte"
+  },
+  {
+   "addr": "$DFA1",
+   "role": "RAMCard page high byte"
+  },
+  {
+   "addr": "$DFC0",
+   "role": "write: map RL variable RAM at $DE00 (default)"
+  },
+  {
+   "addr": "$DFC1",
+   "role": "write: map selected RAMCard page at $DE00"
+  },
+  {
+   "addr": "$DFC2",
+   "role": "write: map RAM Port device page at $DE00"
+  },
+  {
+   "addr": "$DFC3",
+   "role": "write: map Pass-Thru Port device page at $DE00"
+  }
+ ],
+ "related_topics": [
+  "reu",
+  "ace-os"
+ ],
+ "model_notes": [
+  "REU DMA does not work with the C128 in 2 MHz mode, which is why $D030 is cleared around the DMA start.",
+  "CPU fallback for short transfers is inferred from the example code's non-REU path and cut-off check."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$DF7E-$DF7F"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DFC0-$DFC3"
+   ],
+   "access": "any",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DF01"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "double-dma-page-transfer-sequence",
+   "title": "Double-DMA page transfer sequence",
+   "shows": "With the RAMLink page mapped at $DE00, the page is moved through a spare REU page in two REU DMA operations, in one order or the other depending on read or write.",
+   "code": "   rlPageOpReu = * ;( [mp]=rlmem, (zp)=nearmem, .Y=bytes, ramlinkOpcode )\n   ;** ramlink hardware already switched in\n   ldx #1\n   tya\n   beq +\n   ldx #0\n   cmp #0  ;xx cut-off value\n   bcc rlPageOpNonReu\n+  ldy ramlinkOpcode\n   cpy #$90\n   beq +\n   ldy #$90            ;rl->reu->intern\n   jsr rlPageOpReuRl\n   ldy #$91\n   jsr rlPageOpReuIntern\n   jmp ++\n+  ldy #$90            ;intern->reu->rl\n   jsr rlPageOpReuIntern\n   ldy #$91\n   jsr rlPageOpReuRl\n+  sta rlSram\n   sta rlDeactivate\n   plp\n   rts",
+   "addresses": [
+    "$DE00",
+    "$DFC0",
+    "$DF7F"
+   ],
+   "notes": "The caller has already activated the RAMLink and selected the page. The REU opcode values are $90 for stash and $91 for fetch.",
+   "also": [
+    "reu"
+   ]
+  },
+  {
+   "ref": "reu/start-an-reu-dma-with-vic-register-d030-saved-around-it"
+  }
+ ]
+}

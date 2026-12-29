@@ -1,0 +1,355 @@
+{
+ "id": "open-borders",
+ "title": "Opening the borders",
+ "group": "vic",
+ "keywords": [
+  "open border",
+  "border removal",
+  "hyperscreen",
+  "side border",
+  "top bottom border",
+  "upper lower border",
+  "rsel",
+  "csel",
+  "24 rows",
+  "38 columns",
+  "ghostbyte",
+  "$3FFF",
+  "idle state",
+  "dysp",
+  "border flip flop",
+  "sprite sync",
+  "badline"
+ ],
+ "summary": "Defeat the VIC-II border flip-flops by flipping RSEL ($D011 bit 3) or CSEL ($D016 bit 3) so the border-set compare is missed; the opened area shows sprites plus the idle ghostbyte.",
+ "how_it_works": [
+  "Border uses two flip-flops: vertical (top/bottom) and main (sides); main set shows $D020 colour above graphics and sprites.",
+  "Compares are exact equality, not ranges: vertical set at line 247 ($F7, RSEL=0) or 251 ($FB, RSEL=1); reset at 55 ($37) or 51 ($33).",
+  "Horizontal compares: main flop set at X $14F (CSEL=0) or $158 (CSEL=1); reset at X $1F or $18.",
+  "Vertical flop is set/reset at cycle 63 of the line; reset needs DEN ($D011 bit 4) set. Main flop resets at left X only if the vertical flop is clear.",
+  "Switching RSEL/CSEL between the two compare points means neither compare matches, so the flop never sets and the border stays open.",
+  "Display window: RSEL=1 lines $33-$FA (200 px), RSEL=0 $37-$F6 (192 px); CSEL=1 X $18-$157 (320 px), CSEL=0 X $1F-$14E (304 px).",
+  "RSEL=0 grows top and bottom border 4 px each; CSEL=0 grows left 7 px, right 9 px. Window position and 40x25 matrix do not move.",
+  "Outside lines $30-$F7 there are no Bad Lines, so the sequencer is idle: it shows the last byte of the VIC bank ($3FFF/$7FFF/$BFFF/$FFFF; $39FF-style with ECM) plus sprites."
+ ],
+ "steps": [
+  "Top/bottom: keep RSEL=1 (25 rows) during the frame.",
+  "Raster IRQ on line $F8-$FA (after the $F7 compare, before $FB): clear RSEL, e.g. $D011=$13, AND #$F7, or $00.",
+  "Any time after line $FB and before next frame's $F7 (often after line 255 via BIT $D011/BPL, or at line 0): set RSEL again ($1B).",
+  "Clear the ghostbyte ($3FFF in bank 0) or set a pattern; place sprites in the opened area. Repeat every frame.",
+  "Sides: stable raster, then on every wanted line clear CSEL exactly at cycle 56 and set it again before the next line (DEC $D016 / STY|INC $D016).",
+  "Remove Bad Line stalls in the side-border loop (FLD $D011 writes keeping YSCROLL off the line) and keep the sprite count per line constant."
+ ],
+ "gotchas": [
+  "Top/bottom write timing is loose (any cycle on lines $F8-$FA), no stable raster needed; side borders need cycle-exact writes on every line.",
+  "Opening top/bottom alone leaves the side borders on in the opened area; the main flop keeps working there.",
+  "Side-border opening inside the top/bottom border needs the vertical flop clear (open vertically too, or start before it sets); else only background shows.",
+  "Setting RSEL 0->1 in lines 52-54 misses both reset compares: the border then covers the whole screen.",
+  "If DEN=0 the vertical border is never reset; a frame with DEN off that also never set the border stays fully open/idle.",
+  "Ghostbyte: 0 bits show $D021, 1 bits show black (hires idle). Non-zero gives a stripe pattern; with ECM the fetch moves to $39FF.",
+  "Bitmap or other modes in the opened area may draw the ghostbyte differently; switch to $D011=$1B text mode there, or use ECM+BMM ($70) for black.",
+  "Check no code or data lives at the bank's last byte before clearing it as the ghostbyte.",
+  "DEC $D016 from $C8 leaves $C7 (XSCROLL 7); restore with STY/STX of $C8 rather than INC if XSCROLL matters.",
+  "Side-border code timing differs per VIC: 63 (6569 PAL), 64 (6567R56A), 65 (6567R8) cycles per line; pad per CYCLES or patch at runtime.",
+  "With side borders open, sprites 0-2 distort at the far right and sprites 6-7 vanish at the far left (all chip types).",
+  "No sprite-graphics collisions while the vertical border flop is set; idle-graphics collisions still occur inside the display window.",
+  "Sprite X wrap point differs PAL/NTSC: sprite-filled hyperscreens built for one system show a gap or overlap on the other.",
+  "On a Bad Line with 8 sprites there are too few cycles to open the side border: skip those lines, use at most 6 sprites there (PAL), or push Bad Lines away via $D011.",
+  "The timed loop must not have page-crossing branches (+1 cycle); keep it page-aligned and put helpers (e.g. the RESTORE lock) after it so they cannot shift it.",
+  "PAL raster-bar loops running past line $FF to about $127 hit lines NTSC does not have; trim them on NTSC to free cycles.",
+  "Porting a sprite-synced side-border loop between chips often needs only +1 cycle per half-loop, not +2, because the sprite sync point moves too."
+ ],
+ "tips": [
+  "VIC re-reads the ghostbyte each line: rewriting $3FFF per raster line draws patterns or text in the open border (Albert's charset-copy demo).",
+  "Idle-mode screen: DEN=0 during line $30 (then $1B later) plus top/bottom opening gives a whole screen of ghostbyte and sprites with no Bad Lines.",
+  "Sprite-background priority against the ghostbyte pattern can make sprites look dithered.",
+  "DEC $D016 is a 6-cycle RMW whose two write cycles complete even when BA drops, gaining cycles in tight side-border and sprite-FLI loops.",
+  "A colour-RAM double buffer opens the top/bottom border as a side effect, so the inner background is free per frame.",
+  "Test idiom: put %10000000 in $3FFF to make the opened area visible while timing the code.",
+  "A sprite enabled on the lines gives stable timing: its DMA steal at a known position syncs the loop. One cycle off and the side border stays shut.",
+  "Ghostbyte pixels are always black and obey $D016 XSCROLL; for colour, invert the pattern and change $D021 per line. Up to ~7 $3FFF writes fit per line.",
+  "Side borders with Y-moving sprites: stretch each sprite's first and last line so all are present on every line (constant cost, at least 12 cycles/line, 2 lines lost)."
+ ],
+ "variants": [
+  "$D011 values: $13 then $1B; $00 then $1B (DEN off briefly); $00 then $08 for permanent idle (FPP); $10/$18 in sprite bottom-side-border code.",
+  "Lower side border: sprites at Y $FF (or $FA), X-expanded, 48 px apart; open bottom border at $F8, then DEC/STY $D016 per line.",
+  "Variant skipping the bottom-border open: sprites at Y $FA and start the side loop in the last text line.",
+  "DYSP: side border plus per-line sprite Y movement; timing table self-modifies a BPL operand into a CPX #$E0 chain to waste 0-17 cycles.",
+  "$D017 DYSP: re-stretch all sprites each line, clearing $D017 bits from a table so each sprite row advances only where wanted.",
+  "FLI displayer: $D011=$70 (RSEL=0, ECM+BMM) after the FLI loop opens the upper/lower border; the lines the colour DMA cannot reach show black in the invalid mode.",
+  "Proposed: REU DMA with a fixed C64 address on the ghostbyte could rewrite it every cycle, giving real bitmap graphics in the opened top/bottom border."
+ ],
+ "timing": [
+  "Vertical: clear RSEL on raster $F8-$FA; restore any time after $FB (e.g. after line 255 or at line 0).",
+  "Side: CSEL 1->0 exactly in cycle 56 opens right/left; CSEL 0->1 in cycle 17 instead keeps the border from switching off.",
+  "Side loop must be exactly one line long (63 PAL): DEC $D016 (6) + STY $D016 (4) + filler; first write lands at the last char before the border.",
+  "Bad Lines and sprite DMA steal cycles; keep them constant per line (FLD, constant sprite set) or branch to a separate path.",
+  "PAL vs 6567R8 NTSC differ by 2 cycles per line; one patched opcode (NOP NOP -> EOR #imm) switches the delay using $02A6.",
+  "Main border flag clears at cycle 17 (CSEL=1) or 18 (CSEL=0) and sets at cycle 56 (CSEL=0) or 57 (CSEL=1); the vertical flag is latched at the same cycles."
+ ],
+ "re_signals": [
+  "Raster IRQ at $F8-$FA writing $D011 with bit 3 clear ($13, $10, $00, AND #$F7), then a later $1B/ORA #8: top/bottom border opener.",
+  "Write of 0 or a pattern to $3FFF/$7FFF/$BFFF/$FFFF at init: ghostbyte setup for open borders or idle effects.",
+  "Unrolled or tight loop of DEC $D016 / STY|STX|INC $D016 with Y/X=$C8 or 8: side-border opening (often with $D021 or $D011 table writes).",
+  "Per-line $D011 table writes ((line & 7) | $10/$18) inside a $D016 loop: FLD to kill Bad Lines for side borders.",
+  "Self-modified branch operand plus CPX #$E0 chain from a timing table: DYSP variable cycle delay.",
+  "Code choosing delays by $02A6 or a CYCLES constant around $D016 writes: PAL/NTSC side-border timing.",
+  "Sprites with Y near $FA-$FF or X beyond $157 with $D010 bits: content placed in the opened border.",
+  "LDA $D011 / SEC / SBC $D012 / AND #7 inside a $D016 loop: Bad Line detection to take a separate path where the border stays closed.",
+  "Unrolled, raster-synced STA/STX $3FFF writes after the border opener: ghostbyte border graphics or bars."
+ ],
+ "addresses": [
+  {
+   "addr": "$D011",
+   "role": "RSEL bit 3 toggled to open top/bottom; DEN bit 4 gates vertical reset; YSCROLL for FLD in side loops"
+  },
+  {
+   "addr": "$D016",
+   "role": "CSEL bit 3 toggled at cycle 56 each line to open side borders"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster compare for the $F8-$FA IRQ and line sync"
+  },
+  {
+   "addr": "$3FFF",
+   "role": "ghostbyte shown in opened areas (last byte of the active VIC bank)"
+  },
+  {
+   "addr": "$D020",
+   "role": "border colour; main flop draws it above graphics and sprites"
+  },
+  {
+   "addr": "$D021",
+   "role": "colour of 0 bits of the ghostbyte; often changed per line in side-border loops"
+  },
+  {
+   "addr": "$D017",
+   "role": "sprite Y expand used for stretcher DYSP"
+  },
+  {
+   "addr": "$D01D",
+   "role": "X-expanded sprites tiling the side border"
+  },
+  {
+   "addr": "$02A6",
+   "role": "KERNAL PAL/NTSC flag used to pick side-border delays"
+  }
+ ],
+ "related_topics": [
+  "raster-irq",
+  "stable-raster",
+  "fld",
+  "dysp",
+  "sprites",
+  "screen-modes",
+  "pal-ntsc",
+  "chip-revisions",
+  "fli",
+  "sprite-collisions",
+  "raster-timing",
+  "raster-bars"
+ ],
+ "model_notes": [
+  "$D011=$70 sets ECM+BMM (invalid mode), which draws black, so the opened FLI lower border stays black, not bitmap.",
+  "In the ACME example irq1 fires at line $FA and writes $00; even after KERNAL $0314 dispatch the write lands before the $FB compare.",
+  "Scene note: earliest listed uses (Rost list, disputed) are Flash/FCG 'Intro' 1985-10 for top/bottom and TSI/1001 'Border Letter I' 1986-04 for sides."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D011"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$3FFF"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D012"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "sprite-stretching/d017-stretcher-loop-with-fld-and-side-border-opening"
+  },
+  {
+   "id": "top-and-bottom-border-opening-by-writing-d011-with-24-rows",
+   "title": "Top and bottom border opening by writing $D011 with 24 rows",
+   "shows": "After a short delay loop the code writes a value with the row-select bit clear into $D011 (x is zero after the loop) then restores $1B after another delay, which suppresses the border flip.",
+   "code": "        ldx #3          ; open top/bottom borders to allow us to open the\n-       dex             ; side borders earlier in the $d017 stretcher\n        bne -\n        stx $d011\n        ldx #40\n-       dex\n        bne -\n        lda #$1b\n        sta $d011",
+   "addresses": [
+    "$D011"
+   ],
+   "notes": "The write has to land at a specific raster line near the bottom; timing differs between PAL and NTSC.",
+   "also": [
+    "raster-timing"
+   ]
+  },
+  {
+   "ref": "vsp-dma-delay/hsp-by-a-variable-nop-slide-then-d011-tweak"
+  },
+  {
+   "id": "open-the-side-borders-with-d016-toggling",
+   "title": "Open the side borders with $D016 toggling",
+   "shows": "After a rough raster sync, an FLD-style $D011 write on each line avoids badlines while DEC/INC of $D016 switches to 38 columns and back at the right cycle.",
+   "code": "        lda #$1b ; Set y-scroll\tto normal position (because we do FLD later on..)\n        sta $d011\n\n        lda #$3d ; Wait for position high up on the screen\n        cmp $d012\n        bne *-3\n\n\tlda $d012 ; Ugly way to get stable raster\n\tand #7\n        ora #$18\n        sta $d011\n    ...\n        nop ; Wait some cycles to make the loop work fine\n        nop\n        nop\n        nop\n\tnop\n\tlda 0\n    ...\n\tldx #0 ; Set 0 to counter\nloop2\n        clc ; Do FLD to avoid badlines\n\tlda $d012\n\tadc #4\n\tand #7\n\tora #$18\n\tsta $d011\n\n\tldy #5 ; Wait a\tlittle\n\tdey\n\tbne *-1\nPALFIX  nop\n\tnop\n\n        dec $d016 ; Set\t38-chars width of screen -> remove sideborder\n        inc $d016 ; Set\tback to\t40-chars\n\n        inx ; Increase counter\n        cpx #$80\n        bcc loop2 ; Branch if counter less than\t$80\n\n        jmp loop1 ; Next frame",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$D016"
+   ],
+   "notes": "A self-modified instruction compensates PAL versus NTSC cycle count; timing is cycle-critical.",
+   "also": [
+    "stable-raster",
+    "fld"
+   ]
+  },
+  {
+   "id": "open-the-top-and-bottom-borders",
+   "title": "Open the top and bottom borders",
+   "shows": "Clears the RSEL bit of $D011 at line $F9 so the 24-line comparison misses its bottom border trigger, then restores 25 lines after line $FC.",
+   "code": "bit $d011\nbpl *-3\nbit $d011\nbmi *-3\nlda #$1b\nsta $d011\n\n; For each frame, set screen-mode to 24 lines at y-position $f9 - $fa..\nloop:\nlda #$f9\ncmp $d012\nbne *-3\nlda $d011\nand #$f7\nsta $d011\n\n; .. and below y-position $fc, set it back to 25 lines.\nbit $d011\nbpl *-3\nora #8\nsta $d011\njmp loop",
+   "addresses": [
+    "$D011",
+    "$D012"
+   ],
+   "notes": "Polls the raster bit 7 of $D011 to wait.",
+   "also": [
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "remove-top-and-bottom-border-with-d011-flip",
+   "title": "Remove top and bottom border with $D011 flip",
+   "shows": "Waits for line $F9, clears $D011 to switch to 24-row mode, waits for the raster to wrap, then sets $D011 back to a no-badline value.",
+   "code": "loop1\n\tlda #$f9 ; Remove upper/lower border\n\tcmp $d012\n\tbne *-3\n\tlda #0\n\tsta $d011\n\tbit $d011\n\tbpl *-3\n\tlda #8 ; Set $d011 to idle mode -> no badlines\n\tsta $d011",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$3FFF"
+   ],
+   "notes": "The VIC idle byte at $3FFF shows in the opened border.",
+   "also": [
+    "vic",
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "opening-the-bottom-border-and-side-borders",
+   "title": "Opening the bottom border and side borders",
+   "shows": "Clears the 25-row bit of $D011 at line $F8 to open the lower border, then toggles $D016 every line with cycle-counted padding so sprites show in the side border.",
+   "code": "        ldy #$c8        ; value for 40 columns mode\n    ...\n        ; open the lower border\n        lda #$18&$f7\n        sta $d011\n\n        lda #$ff\nrl2     cmp $d012\n        bne rl2\n    ...\n        ldx #6             ; 2\nwl1     dex                ; 2\n        bpl wl1            ; 3 (2)\n\n        nop                ; 2\n\n        ; the actual loop to open the sideborders\n\n        ldx #21\nol1\n        dec $d016       ; 6\n        sty $d016       ; 4\n        nop             ; 2\n        nop             ; 2\n        nop             ; 2\n        nop             ; 2\n        nop             ; 2\n        nop             ; 2\n        nop             ; 2\n        nop             ; 2\n        nop             ; 2\n        nop             ; 2\n        nop             ; 2\n        nop             ; 2\n        nop             ; 2\n        clc             ; 2\n        bcc sk1         ; 3\nsk1\n        dex             ; 2\n        bpl ol1         ; 3\n                        ; -> 46 ( 63-((8*2)+1) )",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$D016"
+   ],
+   "notes": "Needs a stabilised raster and code aligned so branches stay in one page. The delay loop count sets the write position.",
+   "also": [
+    "raster-timing",
+    "sprites"
+   ]
+  },
+  {
+   "id": "open-upper-and-lower-border-by-toggling-24-25-rows",
+   "title": "Open upper and lower border by toggling 24/25 rows",
+   "shows": "Raster IRQ near line $F8 sets 24-row mode, waits past line 255, then restores 25 rows so the lower border does not start.",
+   "code": "  sei ;disable interrupts\n  lda #$35 ;bank off Kernal and BASIC roms\n  sta $01\n  lda #$7f ;disable timer and CIA IRQs/NMIs\n  sta $dc0d\n  sta $dd0d\n  lda $dc0d ;acknowledge any pending interrupt\n  lda $dd0d\n  lda #<irq ;set the IRQ vectors\n  sta $fffe\n  lda #>irq\n  sta $ffff\n  lda #$f8 ;set rasterline- can be done on lines $f8-$fa\n  sta $d012\n  lda #$01 ;enable raster irqs\n  sta $d01a\n    ...\nirq\n  lda #$13 ;make it 24 rows\n  sta $d011\n  lda #$fc ;wait for line $fc- anything not in the last row will work\n  cmp $d012\n  bne *-3\n  lda #$1b ;set back to 25 rows\n  sta $d011",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$D01A",
+    "$FFFE",
+    "$FFFF",
+    "$01",
+    "$DC0D",
+    "$DD0D"
+   ],
+   "notes": "Sprites are used to show the border is open. Timing is per frame.",
+   "also": [
+    "raster-irq",
+    "vic"
+   ]
+  },
+  {
+   "id": "two-irq-top-and-bottom-border-opening",
+   "title": "Two-IRQ top and bottom border opening",
+   "shows": "One handler clears the 25-row bit in $D011 at line 0 and the other restores it at line $FA, so the VIC never sees the bottom border comparison.",
+   "code": "irq1:    inc $d019\n         lda #$00\n         sta $d012\n         lda #$00\n         sta $d011\n         lda #<irq2\n         sta $314\n         lda #>irq2\n         sta $315\n         jmp $ea7e\nirq2:    inc $d019\n         lda #$fa\n         sta $d012\n         lda #$1b ;If you want to display a bitmap pic, use #$3b instead\n         sta $d011\n         lda #<irq1\n         sta $314\n         lda #>irq1\n         sta $315\n         jmp $ea7e",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$D019",
+    "$0314",
+    "$0315",
+    "$EA7E"
+   ],
+   "notes": "Use $3B instead of $1B when a bitmap is shown.",
+   "also": [
+    "raster-irq"
+   ]
+  },
+  {
+   "id": "side-border-opening-by-toggling-d016-each-line",
+   "title": "Side-border opening by toggling $D016 each line",
+   "shows": "Inside a raster loop, DEC $D016 then STX $D016 at an exact cycle narrows and widens the screen so the side border never closes; the loop counts lines and exits on the next bad line.",
+   "code": "irqloop:\n  ldy #2\n  dey\n  bne *-1       ; delay\n  dec $d016     ; narrow the screen (exact timing required)\n;3s4s5s6s7srrrrrgggggggggggggggggggggggggggggggggggggggg--||0s1s2s Phi-1 VIC-II\n;ssssssssss                                               ||ssssss Phi-2 VIC-II\n;==========xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx||XXX====== Phi-2 6510\n;          ^ now we are here\n  stx $d016     ; expand the screen\n    ...\n  dec m\n  bmi endirq\n  clc\n  lda $d011\n  sbc $d012\n  and #7\n  bne irqloop   ; This instruction takes 4 cycles instead of 3,",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$D016"
+   ],
+   "notes": "Needs all sprites on the line to keep the border open at the right moment; branch crossing a page adds a cycle, so alignment matters. Bad lines need separate timing.",
+   "also": [
+    "raster-timing",
+    "sprites"
+   ]
+  },
+  {
+   "ref": "sprite-stretching/per-scanline-loop-stretching-sprites-while-opening-the-side-"
+  },
+  {
+   "id": "open-the-top-and-bottom-border-with-d011-then-store-3fff-eac",
+   "title": "Open the top and bottom border with $D011, then store $3FFF each line",
+   "shows": "A raster IRQ writes $13 into $D011 to drop the 25-row bit at the right moment, burns cycles with a timing sprite dummy store, then runs a per-line loop that sets $D016 and alternately stores two values to $3FFF so graphics appear in the opened border.",
+   "code": "IRQ     LDA #$13        ; Open the bottom border (top border will open too)\n        STA $D011\n        NOP\n        LDY #111\t; Reduce for NTSC ?\n        INC DUMMY       ; Do the timing with a sprite\n        BIT $EA         ; Wait a bit (add a NOP for NTSC)\n\nLOOP3   LDA TECH,Y      ; Do the x-shift\n        STA $D016\nFIRST   LDX IMAGE0,Y    ; Load the graphics to registers\nSECOND  LDA IMAGE1,Y\n        STA $3FFF       ; Alternate the graphics\n        STX $3FFF\n        STA $3FFF\n        STX $3FFF\n        STA $3FFF\n        STX $3FFF\n        STA $3FFF\n        STX $3FFF\n        STA $3FFF\n        STX $3FFF\n        LDA #0          ; Throw away 2 cycles (add a NOP for NTSC)\n        DEY\n        BPL LOOP3\n\n        STA $3FFF       ; Clear the graphics\n        LDA #8\n        STA $D016       ; x-scroll to normal\n        LDA #$1B\n        STA $D011       ; Normal screen (be ready to open the border again)",
+   "addresses": [
+    "$D011",
+    "$D016",
+    "$3FFF"
+   ],
+   "notes": "Timed for PAL; the source says to add NOPs for NTSC. The restoring $1B in $D011 after the loop re-arms the trick for the next frame.",
+   "also": [
+    "raster-timing",
+    "raster-irq",
+    "sprites"
+   ]
+  },
+  {
+   "id": "per-line-dec-sty-d016-loop-for-border-opening",
+   "title": "Per-line DEC/STY $D016 loop for border opening",
+   "shows": "Toggles the 38/40 column bit each line with a cycle-exact pair of writes and padding, counted by X.",
+   "code": "        ldx #21\nol1\n        dec $d016       ; 6\n        sty $d016       ; 4\n        clc             ; 2\n        bcc sk1         ; 3\nsk1\n        dex             ; 2\n        bpl ol1         ; 3",
+   "addresses": [
+    "$D016"
+   ],
+   "notes": "A run of 13 NOPs is omitted from the listing; Y holds the restore value.",
+   "also": [
+    "raster-timing"
+   ]
+  }
+ ]
+}

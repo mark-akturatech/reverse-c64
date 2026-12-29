@@ -1,0 +1,588 @@
+{
+ "space": "c64",
+ "region": "colour-ram",
+ "records": [
+  {
+   "key": "D800",
+   "space": "c64",
+   "addr": "$D800",
+   "end": null,
+   "symbol": "COLRAM",
+   "alt_symbols": [
+    "COLOR_RAM",
+    "COLORAM"
+   ],
+   "name": "Colour RAM, first cell (row 0, column 0)",
+   "group": "vic",
+   "subgroup": "colour-ram",
+   "keywords": [
+    "colour ram",
+    "color ram",
+    "colram",
+    "attribute",
+    "foreground colour",
+    "multicolor bit 3",
+    "nybble",
+    "55296",
+    "d800",
+    "colour copy",
+    "colour shift"
+   ],
+   "summary": "Start of the 1K x 4-bit colour RAM ($D800-$DBFF); one nybble per screen cell gives its colour; cell n pairs with screen matrix byte n.",
+   "access": {
+    "read": "Low nybble only; high nybble floats (random on most machines, VIC bus echo on some). Always AND #$0F before comparing.",
+    "write": "Low nybble stored, high nybble ignored. CPU sees it only while I/O is banked in ($01 bits 0-1 not 00, CHAREN=1)."
+   },
+   "bits": [
+    {
+     "bits": "0-3",
+     "name": "COLOUR",
+     "meaning": "Cell colour 0-15 (hires text foreground; multicolor bitmap %11 colour)"
+    },
+    {
+     "bits": "3",
+     "name": "MC",
+     "meaning": "Multicolor text mode only: 1 = cell drawn multicolor, colour of %11 pairs = value AND 7; 0 = cell stays hires with colour 0-7"
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "meaning": "Not present; reads undefined"
+    }
+   ],
+   "values": [
+    {
+     "value": "0-15",
+     "meaning": "black, white, red, cyan, purple, green, blue, yellow, orange, brown, lt red, dk grey, md grey, lt green, lt blue, lt grey"
+    },
+    {
+     "value": "$08-$0F",
+     "meaning": "in multicolor text: multicolor cell using colour 0-7 for %11",
+     "bytes": [
+      "$08",
+      "$09",
+      "$0A",
+      "$0B",
+      "$0C",
+      "$0D",
+      "$0E",
+      "$0F"
+     ]
+    },
+    {
+     "value": "$0E",
+     "meaning": "light blue, the power-on text colour",
+     "bytes": [
+      "$0E"
+     ]
+    }
+   ],
+   "default": {
+    "kernal": "Screen clear (CLR/$E544) fills colour RAM per line: Kernal rev 1 with white, rev 2 with the background colour $D021, rev 3 (901227-03, most common) with the current text colour $0286 via $E4DA."
+   },
+   "visible_when": "Text modes and multicolor bitmap. Ignored in hires bitmap, hires FLI/AFLI and ECM background selection (ECM still uses it as foreground).",
+   "mirrors": "Fixed for the VIC: always fetched from $D800 regardless of VIC bank ($DD00) and $D018. Not relocatable or bank-switchable.",
+   "usage": [
+    "Address of cell (row r, col c) = $D800 + 40*r + c; 1000 visible cells $D800-$DBE7, last 24 bytes $DBE8-$DBFF unused.",
+    "From a screen pointer: colour hi = (screen hi AND $03) OR $D8, low byte unchanged; KERNAL editor (SCOLOR $EA24) does this into USER $F3/$F4.",
+    "Full fill/copy: X loop with four STA $D800,X / $D900,X / $DA00,X / $DB00,X; or offsets $D800/$D900/$DA00/$DAE8 so the last pass overlaps the tail.",
+    "Bitmap pictures: Koala file has colour RAM data at offset $2328 (bitmap $0000, screen $1F40, bg $2710), copied to $D800 at display time.",
+    "FLI layouts keep a 1K colour block (e.g. $3C00-$3FFF) and copy it to $D800 once at init; BFLI uses all 1024 nybbles, some twice via wrapping.",
+    "Games fill per-row or per-tile colours (e.g. $09/$0D multicolor values) with unrolled STA rows; score panel rows set separately."
+   ],
+   "gotchas": [
+    {
+     "text": "Not double-bufferable: a screen swap via $D018/$DD00 does not swap colours; colour data must be physically moved each time (VSP, scrolling, page flip).",
+     "when": []
+    },
+    {
+     "text": "Colour shift/copy must stay out of the beam: do it while the raster is in the score panel/border, or race ahead of it top to bottom.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Shifting colour downward: buffer the row at the split point first or it gets overwritten.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Multicolor text: values 0-7 leave the cell hires, so only 8 colours exist for the %11 multicolor colour.",
+     "when": [
+      "write",
+      "bit:3"
+     ]
+    },
+    {
+     "text": "A POKEd screen code is invisible if its colour RAM cell equals $D021; KERNAL clear may leave colour RAM at the background colour.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "High nybble reads garbage: code comparing colour RAM values without AND #$0F is buggy (or a fingerprint/timing trick).",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "With I/O banked out and CHAREN=0 the CPU reads char ROM set 2 (lower case) at $D800 instead; with RAM visible it reads plain RAM there.",
+     "when": [
+      "read",
+      "rom_banked_out"
+     ]
+    },
+    {
+     "text": "%01 pixel pairs in multicolor text count as background for sprite priority and collision, regardless of colour RAM.",
+     "when": []
+    },
+    {
+     "text": "Colour RAM ends at $DBFF right below CIA1 $DC00: an overrunning colour loop or stray plot offset corrupts CIA1 (keyboard, timers, IRQs).",
+     "when": [
+      "write",
+      "indexed"
+     ]
+    },
+    {
+     "text": "Multicolor bitmap %11 colours live here, so text-mode PRINT, scroll or clear destroys them, and %11 plotting recolours the text screen.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "FLI $D011 write mid-line: in the first three columns the VIC gets colour 9 or the low nybble of the bus byte (e.g. $A9 of LDA #) instead of colour RAM.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "Cheap colour fill: set $D021 to the wanted colour, clear screen, restore $D021 (on Kernals that fill with background colour).",
+    "Per-block colour (SEUCK style): on a 1-char scroll only every Nth column (block width) changes, cutting colour writes to 1/N.",
+    "NTSC-safe colour scroll: shift upper half while lower half is displayed, confirm display ended (SuperCPU may be late), then shift lower half.",
+    "Vertical scroll: copy colour RAM top lines first in the IRQ so the raster cannot overtake the copy; 20-21 rows fit in off-display time on PAL.",
+    "Keep a spare colour buffer and blit it to $D800 with unrolled 25-row loops to hide the update.",
+    "Bullet/char masking: use $D021+colour RAM for one shape, $D022/$D023 for the other; colour RAM only if all chars share one colour.",
+    "Patch the clear routine at $E4DA to LDA #1 / NOP so cleared colour RAM is white instead of the background/text colour.",
+    "Colour RAM nybbles can double as variable storage: INC/DEC abs or abs,X (there is no INC/DEC (zp),Y), then mask the read (AND #$0F or smaller)."
+   ],
+   "scene": [
+    "Colour washing/cycling: a colour table rotated each frame in the IRQ and written to $D800 rows (and e.g. $DBC0) for moving gradients.",
+    "Scrollers put darker colour RAM values at the row ends so characters appear to fade in and out.",
+    "8x8 plasmas and fire effects run purely in colour RAM, fading rows through colour lookup tables.",
+    "Colour RAM double-height trick: each text row shown twice with $D018 switching charsets, giving 8x16 characters.",
+    "Floating high nybble echoes the VIC's phase-1 fetch on some machines; used to measure VIC timing, and code can even execute from colour RAM."
+   ],
+   "timing": [
+    {
+     "text": "Colour lookup per byte (LDY screen,X / LDA tab,Y / STA colour,X) costs ~4 extra cycles vs a plain copy; too slow for NTSC full-screen scroll.",
+     "when": [
+      "write",
+      "indexed"
+     ]
+    },
+    {
+     "text": "KERNAL clear screen JSR $E544 takes more than a frame; real-time code fills $0400 and $D800 pages with its own STA abs,X loops.",
+     "when": [
+      "write",
+      "indexed"
+     ]
+    },
+    {
+     "text": "IFLI that rewrites colour RAM every frame in the vertical border can need more cycles than NTSC provides.",
+     "when": [
+      "write",
+      "ntsc"
+     ]
+    }
+   ],
+   "chip_diff": [
+    "High nybble reads random on most C64s, constant or VIC-echo on a few; not reliable.",
+    "Kernal clear fills colour RAM with white (rev 1), the background colour $D021 (rev 2) or the current text colour $0286 (rev 3).",
+    "Old-ROM 'push-wrap-crash' bug: cursor erase computes a bad colour pointer landing on $DC00, writing a colour nybble into CIA1 port A."
+   ],
+   "re_signals": [
+    "STA $D800,X / $D900,X / $DA00,X / $DB00,X in one loop: full colour RAM fill or copy (title screen, picture display, level init).",
+    "AND #$03 / ORA #$D8 on a pointer high byte: converting a screen-RAM pointer to its colour RAM twin.",
+    "LDA $xx28,X-style source at offset $2328 or $4328 into $D800: Koala picture display.",
+    "Copy $C800-$CBFF (or similar 1K) to $D800 then GETIN wait and JMP: typical cracker intro.",
+    "LDY screen,X / LDA tab,Y / STA $D8xx,X: colour derived from char code (char colour table) during scrolling.",
+    "Colour copy gated on $D012 or placed in a bottom-panel IRQ: colour RAM shift of a scrolling engine."
+   ],
+   "related": [
+    {
+     "addr": "$0400",
+     "why": "default screen matrix; cell n pairs with $D800+n"
+    },
+    {
+     "addr": "$D016",
+     "why": "bit 4 MCM: colour RAM bit 3 then selects multicolor per cell"
+    },
+    {
+     "addr": "$D021",
+     "why": "background colour; %00 pixels, and Kernal clear fill value"
+    },
+    {
+     "addr": "$D022",
+     "why": "multicolor text %01 colour"
+    },
+    {
+     "addr": "$D023",
+     "why": "multicolor text %10 colour"
+    },
+    {
+     "addr": "$D018",
+     "why": "moves screen/bitmap but never colour RAM"
+    },
+    {
+     "addr": "$DD00",
+     "why": "VIC bank select; colour RAM is unaffected"
+    },
+    {
+     "addr": "$0286",
+     "why": "current text colour written by the screen editor"
+    },
+    {
+     "addr": "$0001",
+     "why": "I/O must be banked in for CPU access"
+    },
+    {
+     "addr": "$DE00",
+     "why": "same floating-bus read behaviour as the colour RAM high nybble"
+    },
+    {
+     "addr": "$DC00",
+     "why": "CIA1 directly after colour RAM; overruns and an old KERNAL bug write into it"
+    }
+   ],
+   "depends_on": [
+    "$0001 I/O visible for CPU access",
+    "$D016 MCM for bit 3 meaning",
+    "$D011 BMM for bitmap use"
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$EA24",
+     "how": "SCOLOR: builds colour pointer $F3/$F4 from screen line pointer"
+    },
+    {
+     "addr": "$E544",
+     "how": "clear screen fills colour RAM"
+    },
+    {
+     "addr": "$E4DA",
+     "how": "rev 3 patch: LDA $0286 / STA ($F3),Y fills the colour cell during line clear (rev 2 loaded $D021 here)"
+    },
+    {
+     "addr": "$E9E0",
+     "how": "scroll helper: builds colour pointer $AE/$AF from screen pointer $AC/$AD as (hi AND 3) OR $D8"
+    }
+   ],
+   "topics": [
+    "colour-ram",
+    "screen-modes",
+    "bitmap-graphics",
+    "smooth-scrolling",
+    "fli",
+    "vsp-dma-delay",
+    "pal-ntsc",
+    "decrunching"
+   ],
+   "model_notes": [
+    "Colour RAM is a separate 1K x 4 SRAM on the VIC's D8-D11 data lines, read in parallel with the screen matrix during bad-line c-accesses.",
+    "Kernal rev 3 colour fill routine at $E4DA loads $0286, so POKEd chars on a cleared screen are visible in the text colour; only rev 2 makes them invisible.",
+    "In ECM, colour RAM still gives the foreground colour; bits 6-7 of the screen code pick the background."
+   ],
+   "part_of": "D800-DBE7",
+   "snippets": [
+    "banking-01/copy-character-rom-to-ram-and-point-the-vic-at-it",
+    "bitmap-graphics/copy-colour-data-and-enable-multicolour-bitmap-mode",
+    "colour-ram/print-a-character-and-save-what-was-underneath-in-screen-and",
+    "decrunching/splash-screen-run-before-an-sfx-decruncher",
+    "game-engines/character-based-bullet-find-a-free-slot-save-background-draw",
+    "optimisation/custom-screen-and-colour-ram-clear",
+    "screen-editor/screen-line-pointer-setup-and-line-copy",
+    "screen-modes/fill-screen-and-colour-ram-with-a-char-and-colour-using-zero",
+    "text-output/clear-screen-and-print-a-coloured-message-during-decrunch"
+   ]
+  },
+  {
+   "key": "D800-DBE7",
+   "space": "c64",
+   "addr": "$D800",
+   "end": "$DBE7",
+   "name": "Color RAM",
+   "group": "vic",
+   "subgroup": "color-ram",
+   "keywords": [
+    "color ram",
+    "colour",
+    "nibble",
+    "55296",
+    "multicolor char"
+   ],
+   "summary": "1000 nibbles of color RAM, one per screen cell; row r col c = $D800+40*r+c, value = color 0-15.",
+   "access": {
+    "read": "only low 4 bits valid; upper nibble is open bus",
+    "write": "low nibble stored"
+   },
+   "gotchas": [
+    {
+     "text": "Mask reads with AND #$0F, upper nibble is undefined.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Multicolor char mode: bit 3 of the color value selects multicolor per cell; 0-7 stay hires, 8-15 are multicolor using colors 0-7.",
+     "when": [
+      "write",
+      "bit:3"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Fill loops across $D800-$DBE7 (or 4 pages from $D800) = color clear; reads of it without AND #$0F are a latent bug."
+   ],
+   "related": [
+    {
+     "addr": "$D021",
+     "why": "background color"
+    }
+   ],
+   "topics": [],
+   "chip_diff": [
+    "KERNAL clear-screen colour RAM fill by revision: rev 1 white (1), rev 2 background colour ($D021, so POKEd chars are invisible), rev 3 text colour $0286."
+   ],
+   "members": [
+    "D800"
+   ],
+   "part_of": "D800-DBFF",
+   "snippets": [
+    "optimisation/custom-screen-and-colour-ram-clear"
+   ]
+  },
+  {
+   "key": "D800-DBFF",
+   "space": "c64",
+   "addr": "$D800",
+   "end": "$DBFF",
+   "symbol": "VICCOL",
+   "name": "Color RAM",
+   "group": "colour-ram",
+   "keywords": [
+    "colour ram",
+    "color ram",
+    "colram",
+    "nybble",
+    "4-bit",
+    "character colour",
+    "multicolor flag",
+    "koala",
+    "55296"
+   ],
+   "summary": "1K x 4-bit static RAM giving one colour nybble per screen cell; fixed at $D800 in I/O space, independent of VIC bank and screen base.",
+   "access": {
+    "read": "Low nybble is the stored colour; high nybble is open bus (random, constant on a few machines). Mask with AND #$0F before comparing.",
+    "write": "Only bits 0-3 are stored; upper bits ignored. Visible only while I/O is banked in ($01 bits)."
+   },
+   "bits": [
+    {
+     "bits": "0-3",
+     "name": "COLOR",
+     "meaning": "Cell colour 0-15; in multicolor text bit 3 is the per-cell multicolor flag and bits 0-2 the %11 colour"
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "meaning": "Not connected; read back undefined"
+    }
+   ],
+   "values": [
+    {
+     "value": "0-15",
+     "meaning": "black, white, red, cyan, purple, green, blue, yellow, orange, brown, light red, dark grey, mid grey, light green, light blue, light grey"
+    },
+    {
+     "value": "8-15 (MC text)",
+     "meaning": "cell is multicolor; bit-pair %11 uses colour value-8 (only colours 0-7 available)"
+    },
+    {
+     "value": "0-7 (MC text)",
+     "meaning": "cell shown hires in that colour"
+    }
+   ],
+   "visible_when": "Text modes: per-char foreground colour. Multicolor text: %11 colour plus MC flag (bit 3). Multicolor bitmap: %11 colour per 8x8 cell. Hires bitmap: unused.",
+   "mirrors": "Seen by VIC through its low 10 address bits, so the same colour data applies in every VIC bank and for every screen location.",
+   "usage": [
+    "$D800-$DBE7 (1000 nybbles) map to screen cells in screen order; $DBE8-$DBFF are spare and invisible.",
+    "Text output writes screen code to screen+offset and colour to $D800+offset with the same index register.",
+    "Koala picture: colour data is 1000 bytes at offset $2328 of the image data (after bitmap $0000-$1F3F and screen $1F40-$2327, not counting the 2-byte load address), copied to $D800; at the native $6000 load address that is $8328.",
+    "Typical fill/copy: LDX #0 loop on $D800,X/$D900,X/$DA00,X/$DB00,X with INX/BNE; touches all 1024, 24 past the visible area, harmless.",
+    "2KB picture/screen format: 1KB screen then 1KB colour; one X loop over 8 pages copies screen pages and $D800/$D900/$DA00/$DB00 together.",
+    "Games and loaders copy a prebuilt colour table into colour RAM at init (e.g. a fixed dashboard/HUD palette), high nybbles stored as 0."
+   ],
+   "gotchas": [
+    {
+     "text": "Cannot be relocated or bank-switched: changing screen via $D018/$DD00 leaves colours as they were; VSP/double-screen code must physically copy $D800.",
+     "when": []
+    },
+    {
+     "text": "No double buffering possible: scrollers must shift colour RAM while that part is off-screen (race the beam); split top/bottom halves, tighter on NTSC.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Upper nybble reads random: comparisons or LDA/CMP on colour RAM without AND #$0F misbehave.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Writes only land while I/O is mapped; with $01 set to RAM at $D000 the stores go to underlying RAM instead.",
+     "when": [
+      "write",
+      "rom_banked_out"
+     ]
+    },
+    {
+     "text": "CPU reaches colour RAM only while AEC is high, via a 4066 switch onto data bits 0-3; while the VIC owns the bus it is cut off from the CPU.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "Recolour or hide text (colour = background) by writing colour RAM only; screen codes stay untouched.",
+    "Vertical scrolling copy of colour RAM in IRQ goes top lines first so the raster cannot overtake it; 4 pages of 256.",
+    "With block-based maps (e.g. 4x4 chars per block, one colour per block) only every 4th column of colour RAM needs rewriting per char scroll.",
+    "Undefined upper nybbles make LDA $D800,X a crude noise source for random bits.",
+    "Rev 2 KERNAL only: set $D021 to the wanted colour, clear screen, restore $D021 to fill colour RAM in one go."
+   ],
+   "scene": [
+    "Colour RAM double buffer: put buffer 0 in even rows and buffer 1 in odd rows, show one set via doubled 8x16 text rows (12 rows x 2 charsets = 24 lines).",
+    "Scroller colour effects: darker colours at the edge characters, or colours cycling through/moving with the text."
+   ],
+   "timing": [
+    {
+     "text": "Deriving colour per char (LDY screen,X / LDA table,Y / STA $D800,X) costs about 4 more cycles per byte than shifting colour RAM directly.",
+     "when": [
+      "write",
+      "indexed"
+     ]
+    },
+    {
+     "text": "VIC reads the colour nybble on private data lines D8-D11 in the same cycle as each screen matrix c-access, so colour costs no extra bus cycles.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "STA $D800,X paired with STA $0400,X (same index) = printing text or drawing chars with colour.",
+    "Four-page loop over $D800/$D900/$DA00/$DB00 = colour clear or picture colour copy (Koala source = load address+$2328: $8328 at the native $6000, $4328 if loaded at $2000).",
+    "LDY screen,X / LDA colortab,Y / STA $D800,X per row = colour looked up from char code (tile/char-colour table) during scrolling.",
+    "Large unrolled $D800 copy in an IRQ = scroller shifting colour RAM behind the beam."
+   ],
+   "related": [
+    {
+     "addr": "$0400",
+     "why": "default screen matrix; same offsets as colour RAM"
+    },
+    {
+     "addr": "$D016",
+     "why": "MCM bit enables per-cell multicolor via colour RAM bit 3"
+    },
+    {
+     "addr": "$D018",
+     "why": "moves screen/charset but never colour RAM"
+    },
+    {
+     "addr": "$DD00",
+     "why": "VIC bank select does not affect colour RAM"
+    },
+    {
+     "addr": "$D021",
+     "why": "background colour; rev 2 KERNAL clear fills colour RAM with it"
+    },
+    {
+     "addr": "$0286",
+     "why": "current text colour; rev 3 KERNAL clear fills colour RAM with it"
+    }
+   ],
+   "topics": [
+    "colour-ram",
+    "screen-modes",
+    "bitmap-graphics",
+    "vic-banks",
+    "smooth-scrolling",
+    "vsp-dma-delay",
+    "linecrunch",
+    "text-output"
+   ],
+   "model_notes": [
+    "The VIC fetches colour RAM in parallel with the screen matrix over a separate 4-bit bus (bits 8-11 of its 12-bit fetch), so no extra bus cycles are spent on it.",
+    "KERNAL clear: rev 2 fills colour RAM with $D021 (POKEd chars invisible); rev 3, the common one, fills with $0286, so the set-$D021-and-clear trick only works on rev 2."
+   ],
+   "members": [
+    "D800-DBE7",
+    "DBE8-DBFF"
+   ],
+   "part_of": "D000-DFFF"
+  },
+  {
+   "key": "DBE8-DBFF",
+   "space": "c64",
+   "addr": "$DBE8",
+   "end": "$DBFF",
+   "name": "Colour RAM, unused tail",
+   "group": "colour-ram",
+   "subgroup": "spare",
+   "keywords": [
+    "colour ram",
+    "color ram",
+    "spare bytes",
+    "free nybbles",
+    "56296-56319",
+    "24 bytes"
+   ],
+   "summary": "Last 24 nybbles of the 1 KB colour RAM, past the 1000 visible cells ($D800-$DBE7); never displayed, free for small storage.",
+   "access": {
+    "read": "low 4 bits valid; high nybble is open bus (floating, often last VIC fetch)",
+    "write": "only bits 0-3 stored"
+   },
+   "usage": [
+    "Scratch storage of up to 24 4-bit values that survives screen clears limited to the 1000 visible cells."
+   ],
+   "gotchas": [
+    {
+     "text": "Only nybbles: mask reads with AND #$0F; upper bits are not stable.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Routines that fill all 1024 bytes (page loops of 4x256) overwrite this area.",
+     "when": [
+      "write",
+      "indexed"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Stores/loads in $DBE8-$DBFF with AND #$0F: program using colour RAM tail as hidden nybble storage."
+   ],
+   "related": [
+    {
+     "addr": "$D800-$DBE7",
+     "why": "visible colour RAM cells"
+    },
+    {
+     "addr": "$D800-$DBFF",
+     "why": "whole colour RAM block"
+    }
+   ],
+   "model_notes": [
+    "High nybble on read is open bus; masking needed (general colour RAM property).",
+    "Four-page fill loops cover the tail too."
+   ],
+   "part_of": "D800-DBFF"
+  }
+ ]
+}

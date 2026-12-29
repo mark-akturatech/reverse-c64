@@ -1,0 +1,229 @@
+{
+ "id": "colour-ram",
+ "title": "Colour RAM",
+ "group": "vic",
+ "keywords": [
+  "colour ram",
+  "color ram",
+  "$D800",
+  "55296",
+  "nybble",
+  "foreground colour",
+  "multicolour flag",
+  "colour scroll",
+  "color memory",
+  "colormem",
+  "1K x 4 SRAM"
+ ],
+ "summary": "Fixed 1K x 4-bit SRAM at $D800-$DBFF supplying the per-cell colour nybble (top 4 bits of the VIC's 12-bit video matrix fetch); 1000 bytes used, same in every VIC bank, never double-bufferable.",
+ "how_it_works": [
+  "Dedicated 1K x 4 SRAM wired to VIC data lines D8-D11; each c-access fetches 8 bits from screen RAM plus 4 bits colour, buffered per line (40x12 bits).",
+  "Addressed by the low 10 VIC address bits, so VIC sees the same data in all four banks regardless of $DD00 or $D018; it cannot be relocated.",
+  "CPU sees it at $D800-$DBFF only while I/O is banked in; cell n at $D800+n mirrors screen offset n ($0400+n etc.); $DBE8-$DBFF unused by display.",
+  "Only low nybble exists: high nybble reads as open-bus garbage (constant on a few machines). Writes of any byte are fine.",
+  "Text mode: nybble = cell foreground colour. Multicolour text: bit 3 set = multicolour cell with bit-pair 11 colour = value AND 7; 0-7 = hires cell in colours 0-7 only.",
+  "Multicolour bitmap: nybble = bit-pair 11 colour per 8x8 cell (01 = screen high nybble, 10 = screen low nybble, 00 = $D021). Hires bitmap ignores it.",
+  "FLI/AFLI: colour RAM cannot be switched per line like the screen matrix via $D018, so per-line colours come from the screen matrices; hires AFLI ignores colour RAM.",
+  "CPU reaches it only while AEC is high, through a 4066 switch onto data lines D0-D3; while the VIC owns the bus the chip is isolated and read by the VIC alone."
+ ],
+ "steps": [
+  "Fill: LDX #0 / loop STA $D800,X; STA $D900,X; STA $DA00,X; STA $DB00,X / INX / BNE; overrunning to $DBFF is harmless.",
+  "Per-cell colour address from a screen address: same low byte, high = (high AND $03) OR $D8.",
+  "Scrolling: shift colour RAM only while the rows being moved are off-screen (score panel, vertical blank, or split by halves), screens themselves double-buffered."
+ ],
+ "gotchas": [
+  "Mask reads with AND #$0F before comparing; upper nybble is undefined.",
+  "Cannot be double-buffered: a scroller must physically shift it while the affected area is not displayed, or it tears.",
+  "NTSC has too little off-display time for a full shift: move the upper half while the lower half is shown, confirm display ended, then the lower half.",
+  "Not bank-switched: VSP/double-screen scrollers flipping between screens must copy $D800 data themselves (e.g. a moveD800 routine).",
+  "POKEd screen codes are invisible if their colour RAM equals $D021. KERNAL clear fills colour RAM with 1 (white) on the first ROM, $D021 on the second, $0286 on the third.",
+  "Portable KERNAL clear to a chosen colour: STA $D021 then JSR $E536, rather than JSR $E544 with A, which differs across ROM revisions.",
+  "Late Bad Line / DMA delay: during the 3 cycles AEC stays high, VIC reads $FF as char pointer and colour = low nybble of the CPU's next opcode byte (D0-D3 linked to D8-D11).",
+  "Code written for one KERNAL clear behaviour breaks on another: programs that never set colour RAM, or relied on the $D021 fill, show invisible or wrong-coloured text.",
+  "CIA1 sits right after it at $DC00: a colour loop or plot offset that runs past $DBFF writes CIA1 registers (keyboard, timers).",
+  "Old-ROM push-wrap-crash: cursor erase computes a bad colour pointer at $DC00 and writes the colour into CIA1 port A; only colours with bit 1 set (2,3,6,7,10,11,14,15) trigger it.",
+  "Multicolour bitmap %11 colours live in colour RAM: switching to a text screen and using KERNAL PRINT, scroll or clear destroys them, and vice versa."
+ ],
+ "tips": [
+  "Recolour or hide text by touching colour RAM only; screen codes stay untouched.",
+  "Colour per tile/block (SEUCK style, 4x4 blocks): on a one-char scroll only every 4th column changes, cutting colour RAM writes to 1/4.",
+  "When shifting downward, buffer the row at the split point first (Metal Warrior 2/3 approach).",
+  "Vertical scroller copying in an IRQ: copy forward from the top lines so the raster cannot overtake the copy (4 pages).",
+  "Metal Warrior 4 style: frame 1 copies visible screen to hidden buffer with offset and draws edges; next frame shifts colour RAM and swaps buffers.",
+  "BASIC/KERNAL trick (only on ROMs whose clear fills from $D021): set $D021 to target colour, clear screen (CHR$(147)), restore $D021 to fill colour RAM with one colour.",
+  "Dithered patterns can share one table for chars and colours: the char byte's low nybble doubles as colour.",
+  "JSR $EA24 converts the screen line pointer $D1/$D2 into the colour pointer $F3/$F4.",
+  "Moving HIBASE $0288 redirects KERNAL screen output anywhere, but colour still goes to $D800 (pointer = (hi AND 3) OR $D8).",
+  "Spare 4-bit storage: tiny games keep the playfield or state in colour RAM nybbles via (zp),Y and INC/DEC; always mask reads.",
+  "The undefined upper nybble on read can serve as a crude noise source.",
+  "Fixed bitmap panels: build colour RAM and screen RAM tables at build time from per-cell grids and copy them in at load."
+ ],
+ "variants": [
+  "Colour per char: attribute looked up from the screen code each scroll; flexible but slow.",
+  "Colour per tile/block: attribute table by tile number; fewer colour writes, colours change rarely.",
+  "Static colour RAM in junk-mode/tunnel effects can look better than animating it and saves code; animating adds colours at a cost.",
+  "Board games: one solid-block char per cell, only colour RAM updated each frame through a small colour table indexed by cell state bits (~31 cycles per cell).",
+  "Scroller fade: fixed colour RAM per column (darker at the edges) so text fades in and out; colours may instead travel or cycle with the text."
+ ],
+ "timing": [
+  "Per-char colour lookup (LDY screen,X / LDA tab,Y / STA $D800,X) costs ~4 extra cycles per byte over a plain shift; rules out NTSC full-screen scrolling.",
+  "Without NTSC constraints about 20-21 rows of colour RAM can be shifted in the off-display time."
+ ],
+ "re_signals": [
+  "Four STA $D800,X / $D900,X / $DA00,X / $DB00,X in an INX/BNE loop: colour RAM fill or clear.",
+  "ORA #$D8 after AND #$03 on a screen-pointer high byte: deriving the colour RAM pointer for a cell or line.",
+  "LDY screen,X / LDA table,Y / STA $D800,X per row: colour derived per char from screen code (Nobby the Aardvark, Darkman, Cool World).",
+  "Colour writes with values $08-$0F under $D016 bit 4 set: multicolour text cells (e.g. $09 game screen fill, $0D road fill).",
+  "Unrolled LDA $D828,X / STA $D800,X chains timed against $D012: colour RAM scroll racing the beam.",
+  "Rotating a ~41-byte table each frame and copying into a $D800 row (and $DBC0): colour wash / cycling text effect.",
+  "STA $D800,X paired with STA $0400,X at the same offsets: text printer writing char and colour together.",
+  "A 1000-byte block after bitmap ($1F40 screen, $2328 colram in a Koala file) copied to $D800: Koala picture display.",
+  "Four page copies to $0400-$07FF then four to $D800-$DBFF from one 2 KB block: stored text picture (1K screen + 1K colour)."
+ ],
+ "addresses": [
+  {
+   "addr": "$D800",
+   "role": "colour RAM base; $D800-$DBE7 visible cells, to $DBFF total"
+  },
+  {
+   "addr": "$D016",
+   "role": "bit 4 enables multicolour, making colour RAM bit 3 a per-cell flag"
+  },
+  {
+   "addr": "$D021",
+   "role": "background; KERNAL clear-line copies it into colour RAM on some ROMs"
+  },
+  {
+   "addr": "$D022",
+   "role": "multicolour text bit-pair 01 colour (colour RAM gives 11)"
+  },
+  {
+   "addr": "$D023",
+   "role": "multicolour text bit-pair 10 colour"
+  },
+  {
+   "addr": "$DD00",
+   "role": "VIC bank select; has no effect on colour RAM"
+  },
+  {
+   "addr": "$0286",
+   "role": "COLOR: current KERNAL text colour written per printed char; power-on $0E"
+  },
+  {
+   "addr": "$00F3",
+   "role": "USER: colour RAM pointer for current line, synced with PNT $D1"
+  },
+  {
+   "addr": "$00AE",
+   "role": "colour pointer used by screen scroll (EAL/EAH), paired with $AC"
+  },
+  {
+   "addr": "$E4DA",
+   "role": "KERNAL: colour store to ($F3),Y during line clear; $D021 on the second ROM, $0286 on the third"
+  },
+  {
+   "addr": "$E8CB",
+   "role": "KERNAL: match printed char to colour code table, set $0286"
+  },
+  {
+   "addr": "$E8DA",
+   "role": "KERNAL: 16 PETSCII colour codes $90,$05,$1C,$9F,$9C,$1E,$1F,$9E,$81,$95-$9B"
+  },
+  {
+   "addr": "$E9C8",
+   "role": "KERNAL: move one screen line plus its colour ($AC->$D1, $AE->$F3)"
+  },
+  {
+   "addr": "$E9E0",
+   "role": "KERNAL TOFROM: build $AE/$AF colour pointer from $AC/$AD"
+  },
+  {
+   "addr": "$E9FF",
+   "role": "KERNAL: clear screen line X to spaces and colour via $E4DA"
+  },
+  {
+   "addr": "$EA1C",
+   "role": "KERNAL: store A to ($D1),$D3 and colour X to ($F3),$D3"
+  },
+  {
+   "addr": "$EA24",
+   "role": "KERNAL SCOLOR: $F3/$F4 = $D1 low, ($D2 AND 3) OR $D8"
+  }
+ ],
+ "related_topics": [
+  "screen-modes",
+  "bitmap-graphics",
+  "smooth-scrolling",
+  "fli",
+  "vic-banks",
+  "vsp-dma-delay",
+  "screen-editor",
+  "petscii-screencodes",
+  "chip-revisions",
+  "raster-bars",
+  "optimisation",
+  "game-engines",
+  "demo-effects"
+ ],
+ "model_notes": [
+  "Palette 0-15: black, white, red, cyan, purple, green, blue, yellow, orange, brown, light red, dark grey, mid grey, light green, light blue, light grey (\"pink\" for 4 in one source is purple).",
+  "The $E8DA colour code table: one source labels every entry 'color 0'; entries are colours 0-15 in order."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D800-$DBFF"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "fill",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "screen-modes/fill-screen-and-colour-ram-with-a-char-and-colour-using-zero"
+  },
+  {
+   "ref": "game-engines/character-based-bullet-find-a-free-slot-save-background-draw"
+  },
+  {
+   "ref": "self-modifying-code/rectangular-block-copy-to-screen-or-colour-ram"
+  },
+  {
+   "ref": "decrunching/splash-screen-run-before-an-sfx-decruncher"
+  },
+  {
+   "ref": "text-output/clear-screen-and-print-a-coloured-message-during-decrunch"
+  },
+  {
+   "ref": "plasma-effect/plasma-inner-loop-sum-two-sine-tables-into-a-colour-lookup"
+  },
+  {
+   "ref": "optimisation/custom-screen-and-colour-ram-clear"
+  },
+  {
+   "ref": "bitmap-graphics/copy-colour-data-and-enable-multicolour-bitmap-mode"
+  },
+  {
+   "ref": "plasma-effect/plasma-speedcode-sine-tables-chosen-per-cell"
+  },
+  {
+   "id": "print-a-character-and-save-what-was-underneath-in-screen-and",
+   "title": "Print a character and save what was underneath, in screen and colour RAM",
+   "shows": "Reads and stores the screen code under the object, writes the new character, then converts the screen pointer high byte to colour RAM ($D8 page) with AND/ORA to save and set the colour the same way.",
+   "code": "printbullet:\n\tldy bullet_column,x\t;= x-coordinate\n\tlda (tmp0),y\t\t;read char underneath bullet...\n\tsta chararctertmp,x\t;...and store it\n\tlda #bullet\t\t;value of char bullet\n\tsta (tmp0),y\t\t;print bullet on screen\n\n\tlda tmp0+1\t\t;switch to colorRAM\n\tand #$03\n\tora #$d8\n\tsta tmp0+1\n\n\tlda (tmp0),y\t\t;read color of original char\n\tsta colortmp,x\t\t;and store it\n\tlda #bulletcolor\t;color of char bullet\n\tsta (tmp0),y\t\t;set color\n\n\trts",
+   "addresses": [
+    "$D800"
+   ],
+   "notes": "The AND #$03, ORA #$D8 trick works for a pointer in any 1K screen.",
+   "also": [
+    "text-output"
+   ]
+  }
+ ]
+}

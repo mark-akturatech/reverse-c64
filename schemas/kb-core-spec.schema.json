@@ -1,0 +1,97 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "kb/core/spec.json: the sections, budgets and hand list of the generated core sheet",
+ "type": "object",
+ "required": [
+  "title",
+  "cap",
+  "sections"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "title": {
+   "type": "string"
+  },
+  "cap": {
+   "type": "integer",
+   "minimum": 1024
+  },
+  "line_width": {
+   "type": "integer",
+   "minimum": 40
+  },
+  "signals": {
+   "type": "integer",
+   "minimum": 0
+  },
+  "signal_width": {
+   "type": "integer",
+   "minimum": 40
+  },
+  "sections": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "title",
+     "budget"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "enum": [
+       "memory_map",
+       "port",
+       "registers",
+       "kernal",
+       "signals"
+      ]
+     },
+     "title": {
+      "type": "string"
+     },
+     "budget": {
+      "type": "integer",
+      "minimum": 1
+     }
+    }
+   }
+  },
+  "memory_map_skip_groups": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "register_ranges": {
+   "type": "array",
+   "items": {
+    "type": "array",
+    "items": {
+     "type": "string",
+     "pattern": "^\\$[0-9A-F]{4}$"
+    }
+   }
+  },
+  "full_sections": {
+   "type": "array",
+   "items": {
+    "enum": [
+     "memory_map",
+     "port",
+     "registers",
+     "kernal",
+     "signals"
+    ]
+   }
+  },
+  "full": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "pattern": "^[a-z0-9-]+:[0-9A-F]{4}(-[0-9A-F]{4})?$"
+   }
+  }
+ }
+}

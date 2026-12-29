@@ -1,0 +1,361 @@
+{
+ "id": "random-numbers",
+ "title": "Random numbers",
+ "group": "maths",
+ "keywords": [
+  "rng",
+  "prng",
+  "random",
+  "lfsr",
+  "galois lfsr",
+  "xorshift",
+  "x abc",
+  "xabc",
+  "tinyrand8",
+  "ax+",
+  "rnd",
+  "seed",
+  "sid noise",
+  "osc3",
+  "cia timer entropy",
+  "ranged random",
+  "modulo bias",
+  "eor #$1d",
+  "raster rng",
+  "colour ram noise",
+  "maze generator",
+  "getrandom",
+  "$8b",
+  "fac1",
+  "rnd(0)",
+  "cia timers"
+ ],
+ "summary": "C64 random bytes come from software PRNGs (LFSR, xorshift, X ABC, AX+), from free-running hardware (SID voice 3 noise, CIA timers, raster line), or from BASIC RND's float LCG.",
+ "how_it_works": [
+  "Galois LFSR: shift state one bit; if the bit shifted out is 1, EOR the state with a tap mask. n-bit state gives period 2^n-1; state 0 is a fixed point.",
+  "8-bit LFSR: ASL seed, EOR #$1D if bit 7 fell out; visits $01-$FF only. Right-shift form: LSR, BCC skip, EOR #tap.",
+  "Full 256-period 8-bit trick: if seed=0 force the EOR, if seed=$80 skip it ($00->$1D, $80->$00). 16-bit version special-cases $0000 and $8000 the same way.",
+  "16-bit xorshift 7/9/8 (Marsaglia): x^=x<<7; x^=x>>9; x^=x<<8. Period 65535, seed nonzero.",
+  "X ABC: inc x; a=a^c^x; b+=a; c=c+((b>>1)^a)+carry. 8-bit result in C (also A); B usable as a 16-bit high byte. State lives in immediate operands.",
+  "AX+ Tinyrand8: lda b; asl; eor a; sta b; adc a; sta a. 16-bit state in self-modified operands, 8-bit output, period 59748.",
+  "Multiply-add 16-bit: state*5 (two shifts plus self) + $3611; result in random+1 and A.",
+  "32-bit Galois LFSR: ASL/ROL four bytes, on carry EOR with CRC32 polynomial $04C11DB7. Period 2^32-1.",
+  "Dual LFSR: 65535-period left-shift (taps 10,12,13,15) XOR 32767-period right-shift (taps 13,14); combined period 2147385345 since factors are coprime.",
+  "BASIC RND: linear congruential step on the 5-byte float at $8B with multiplier $E08D and adder $E092, plus ad hoc byte swapping and reuse of the old exponent as low bits.",
+  "BASIC RND seed is the 5-byte float at $8B-$8F, initially $80 $4F $C7 $52 $58 (0.811635157), copied from ROM at cold start ($E3BA).",
+  "BASIC RND(1) step: next seed = seed*11879546 ($98 $35 $44 $7A $00) + 3.927677739E-8 ($68 $28 $B1 $46 $00), then the mantissa bytes are swapped.",
+  "BASIC RND(x<0) copies the mantissa-swapped FAC1 into the seed, giving a deterministic sequence per value.",
+  "BASIC RND(0) ignores the seed and builds a value from CIA1 (base $DC00, via the IOBASE call $FFF3): offsets 4,5 (timer A lo/hi) and 8,9 (TOD tenths and seconds).",
+  "BASIC RND finish: sign cleared, old exponent moved into the rounding byte, exponent set to $80 so 0 <= x < 1, normalise, store as the new seed."
+ ],
+ "steps": [
+  "Seed the state with a nonzero value (any for xorshift/LFSR; use the set_seed routine for AX+).",
+  "Optionally add entropy at start: count frames or read $D012/CIA timers until a key or fire press.",
+  "Call the step routine per random byte; take the result from A (or the high byte for LFSRs).",
+  "For a range, mask to the next power of 2 and fold out-of-range values, or scale a wide random by the maximum and keep the high byte."
+ ],
+ "gotchas": [
+  "LFSR and xorshift states lock at 0 forever; seed 0 is fatal unless the routine special-cases it (Whiteflame16 accepts 0).",
+  "AX+ with arbitrary seeds has ~10% chance of a short cycle; its set_seed (A AND 217, add 21263, i.e. $530F) guarantees the full period.",
+  "LFSR low bits of successive outputs are strongly correlated (long runs of zeros); bad as a base for trimmed ranges. Prefer X ABC there.",
+  "Indexing a 256-byte table to get a range that does not divide 256 (e.g. 0-156) gives some results double probability.",
+  "'Mask then subtract range' alone is biased; retry-until-in-range is unbiased but has variable run time.",
+  "Swapping seed bytes or reading SID noise several times to build one value adds no randomness and can wreck sequence quality.",
+  "BASIC RND(0) is weak: TOD is never started by the OS (bytes stay 0), TOD is BCD, and Timer A high only spans 0-$42 (66) on NTSC or 0-$40 (64) on PAL, since the KERNAL latch is $4295/$4025. Use it once to seed, then RND(1).",
+  "BASIC seed at $8B is copied from ROM at power-up, so RND(1) without reseeding repeats the same sequence after every reset.",
+  "SID noise is reproducible: reset voice 3 (test bit) only once at load, and start reading after a key/fire press so the offset varies.",
+  "Self-modifying PRNGs (X ABC, AX+, ranged offset) only run from RAM, never from ROM or cartridge.",
+  "None of these generators are cryptographically secure.",
+  "Raster-line randomness ($D012) only works from code with varying run time and occasional calls; inside a raster IRQ the value is predictable.",
+  "BASIC seed survives RUN, so sequences repeat unless reseeded with RND(-TI).",
+  "BASIC RND(0) ignores the seed, so it cannot be made repeatable."
+ ],
+ "tips": [
+  "Cheapest entropy: EOR/ADC of CIA timers $DC04/$DC05/$DD04-$DD07; call timing varies so values differ. ADC without CLC is fine here.",
+  "Quick byte: INC counter, then EOR $DC04, EOR a ROM byte indexed by the counter (e.g. $FEDC,Y), EOR $D012.",
+  "Trick: LDA from a self-incrementing address walking $0B00-$0BFF (code bytes as a noise table), ADC seed, ADC $D012, store seed; no CLC.",
+  "SID voice 3 noise: freq $8000 and read $D41B at 32-cycle spacing to see each noise value once; or prebuild a $2000-byte table to keep voice 3 free for music.",
+  "Unbiased range trick: and #pow2-1; cmp #range; bcc done; sbc #range; sbc mod_offset (self-modified); bcs +; adc #range; + sta mod_offset. 18 bytes plus RNG.",
+  "Pick any of the 16 full-period 8-bit EOR constants for a different sequence: $1D $2B $2D $4D $5F $63 $65 $69 $71 $87 $8D $A9 $C3 $CF $E7 $F5.",
+  "16-bit full-period scheme has 2048 magic EOR constants (e.g. $002D $0039 $003F $0053 $00BD $00D7); the source routine is untested by its author.",
+  "Dual LFSR: use the low byte (A) as the result; the high byte in Y is weaker. Keep sr1/sr2 in zero page for speed.",
+  "BASIC: RND(-TI) is the traditional seed; RND(-RND(0)) may seed better than RND(0) alone. Negative arguments give repeatable sequences.",
+  "Raster RNG: LDX $D012, run a delay loop X times, read $D012 again and keep the low bits; reject values out of range (e.g. >=6 for 0-5).",
+  "Colour RAM reads ($D800-$DBFF) return undefined upper nybbles: LDA $D800,X AND #$F0 gives crude random bits for free.",
+  "Small range from SID noise: LDA $D41B / AND #$03 / CLC / ADC #1 gives a direction 1-4.",
+  "BASIC RND(0) is a cheap, time-correlated entropy source."
+ ],
+ "variants": [
+  "Galois tap masks (bits:mask): 2:$03 3:$06 4:$0C 5:$14 6:$30 7:$60 8:$B8 9:$0110 10:$0240 11:$0500 12:$0CA0 13:$1B00 14:$3500 15:$6000 16:$B400.",
+  "Comparison (cycles/bytes): xorshift16 30/21 high; X ABC 38/28 high; Two16 LFSR 108/66 high; Galois32 60/50 medium; AX+ 18/15 high (8-bit).",
+  "Low quality: 'another 16bit PRG' 30/21, '16bit PRG' 69/49, Whiteflame8 16/14 (8-bit, all values). Whiteflame16 30/35 medium.",
+  "Game-style: 16-bit counters advanced by constants (13, 23, 29) each frame in the IRQ, wrapped by compare-subtract (mod 306, mod 180) for positions; no RNG at all.",
+  "Few-byte noise setup: LDA #$80 (or #$81) / STA $D40F / STA $D412, then each LDA $D41B is a new byte.",
+  "GEOS GetRandom: 16-bit seed word at $850A, random = (seed+1)*2 MOD 65521, result left in the seed."
+ ],
+ "timing": [
+  "AX+ Tinyrand8: 18 cycles, 15 bytes. xorshift16: 30 cycles, X/Y untouched. X ABC: 38 cycles, 28 bytes. 16-bit LFSR in $FD/$FE: about 30 cycles.",
+  "32-bit Galois LFSR about 60 cycles; dual 16-bit LFSR about 108 cycles."
+ ],
+ "re_signals": [
+  "ASL/EOR #$1D (or LSR, BCC, EOR #$B8) on one byte: 8-bit LFSR. Extra BEQ before the ASL and after it: full-period 0/$80 variant.",
+  "LSR hi; ROR lo; BCC; EOR #tap into the high byte: 16-bit Galois LFSR; look the tap up in the mask table to get the period.",
+  "ASL/ROL x4 then conditional EOR #$B7/#$1D/#$C1/#$04: 32-bit CRC32-polynomial Galois LFSR.",
+  "LDA sr+1; ASL; ASL; EOR sr+1; ASL; EOR sr+1; ASL; ASL; EOR sr+1; ASL; ROL sr; ROL sr+1: 16-bit LFSR, taps 10/12/13/15.",
+  "ASL/ROL twice, add self, ADC #$11 / ADC #$36 on a 2-byte pair: multiply-by-5 plus $3611 PRNG.",
+  "INC of an immediate operand followed by EOR/EOR/STA/ADC/STA/LSR/EOR/ADC with operand labels: X ABC.",
+  "lda #imm; asl; eor #imm; sta (into first operand); adc; sta (into second operand): AX+ Tinyrand8.",
+  "Reads of $D41B with $D40E/$D40F set high and $D412=$80 (noise): SID random source. EOR of $DC04/$DD04/$D012: hardware-entropy RNG.",
+  "JSR $E097 or values at $8B-$8F: BASIC RND in use.",
+  "LDX $D012 then a counted delay (DEX/BNE or DEY/BNE in a JSR) and a second $D012 read: raster RNG, not timing code.",
+  "LDA $D800,X with AND #$F0 or LSR x4 and no colour use: colour RAM open-bus noise as random bits.",
+  "Offset table $02,$B0,$FE,$50 (2,-80,-2,80) indexed by a random 0-3: maze carving on a 40-column screen.",
+  "Float constants $98 $35 $44 $7A and $68 $28 $B1 $46 identify the BASIC RND routine."
+ ],
+ "addresses": [
+  {
+   "addr": "$D41B",
+   "role": "SID voice 3 oscillator output; noise waveform gives random bytes, unaffected by envelope"
+  },
+  {
+   "addr": "$D412",
+   "role": "voice 3 control: noise waveform and test bit reset"
+  },
+  {
+   "addr": "$D40E",
+   "role": "voice 3 frequency; $8000 for one new noise value per 32 cycles"
+  },
+  {
+   "addr": "$DC04",
+   "role": "CIA1 timer A low; common entropy source and RND(0) seed"
+  },
+  {
+   "addr": "$DC05",
+   "role": "CIA1 timer A high; RND(0) seed, only 0-$42 (NTSC) or 0-$40 (PAL) under the KERNAL IRQ timer"
+  },
+  {
+   "addr": "$DD04",
+   "role": "CIA2 timers $DD04-$DD07; free-running entropy"
+  },
+  {
+   "addr": "$DC08",
+   "role": "CIA1 TOD tenths/seconds; read by RND(0) but never started by the OS"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster line mixed in as entropy"
+  },
+  {
+   "addr": "$008B",
+   "role": "RNDX: 5-byte float BASIC RND seed/last value"
+  },
+  {
+   "addr": "$E097",
+   "role": "BASIC RND routine"
+  },
+  {
+   "addr": "$E08D",
+   "role": "RMULC: RND multiplier float constant"
+  },
+  {
+   "addr": "$E092",
+   "role": "RADDC: RND additive float constant"
+  },
+  {
+   "addr": "$E3BA",
+   "role": "initial RND seed copied to $8B at power-up ($80 $4F $C7 $52 $58)"
+  },
+  {
+   "addr": "$D800",
+   "role": "colour RAM; upper nybble reads back undefined, crude noise"
+  },
+  {
+   "addr": "$850A",
+   "role": "GEOS random seed word used by GetRandom"
+  },
+  {
+   "addr": "$FFF3",
+   "role": "KERNAL IOBASE call used by RND(0) to find CIA1"
+  }
+ ],
+ "related_topics": [
+  "sid-random",
+  "self-modifying-code",
+  "maths",
+  "cia-tod",
+  "floating-point",
+  "optimisation"
+ ],
+ "model_notes": [
+  "For a 32-bit or 16-bit LFSR take the high byte as the output; low bits of consecutive outputs are correlated.",
+  "codebase64__013__09 ($FD/$FE LFSR) is the same algorithm as rand64k in the dual LFSR (taps 10,12,13,15, period 65535).",
+  "Source 8-bit Galois example uses EOR #$30, which is the 6-bit tap (period 63, as its comment says); the 8-bit full-period tap is $B8."
+ ],
+ "scene": [
+  "Maze generators: random direction 0-3 into an offset table 2,-80,-2,80 (40-col screen), carve 2 cells per step, leave direction markers to backtrack at dead ends."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D41B"
+   ],
+   "access": "read",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D412"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DC04"
+   ],
+   "access": "read",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "compact-8-bit-abc-random-generator-with-in-code-state",
+   "title": "Compact 8-bit ABC random generator with in-code state",
+   "shows": "Keeps its four state bytes as operands of immediate instructions that it rewrites each call, so no zero page is used; result in A and a second byte for 16 bits.",
+   "code": "rand8:\t\n\tinc x1\n\tclc\nx1=*+1\n\tlda #$00\t;x1\nc1=*+1\n\teor #$c2\t;c1\na1=*+1\n\teor #$11\t;a1\n\tsta a1\nb1=*+1\n\tadc #$37\t;b1\n\tsta b1\n\tlsr\n\teor a1\n\tadc c1\n\tsta c1\n\trts",
+   "notes": "About 38 cycles. The code must live in RAM; the seed is the initial operand values.",
+   "also": [
+    "self-modifying-code",
+    "optimisation"
+   ]
+  },
+  {
+   "id": "16-bit-pseudo-random-generator-via-multiply-add",
+   "title": "16-bit pseudo-random generator via multiply-add",
+   "shows": "Computes state*5+constant on a 16-bit seed (shift left twice and add), returning the high byte in A.",
+   "code": "getrandom:\n\n         lda random+1\n         sta temp1\n         lda random\n         asl a\n         rol temp1\n         asl a\n         rol temp1\n         clc\n         adc random\n         pha\n         lda temp1\n         adc random+1\n         sta random+1\n         pla\n         adc #$11\n         sta random\n         lda random+1\n         adc #$36\n         sta random+1\n\n         rts",
+   "notes": "Period is not full; the seed must be initialised nonzero by the data bytes."
+  },
+  {
+   "id": "16-bit-xorshift-random-generator",
+   "title": "16-bit xorshift random generator",
+   "shows": "Implements x ^= x<<7, x ^= x>>9, x ^= x<<8 in 12 instructions with LSR/ROR on two zero-page bytes; X and Y are left unchanged.",
+   "code": "random  LDA rng_zp_high\n        LSR\n        LDA rng_zp_low\n        ROR\n        EOR rng_zp_high\n        STA rng_zp_high ; high part of x ^= x << 7 done\n        ROR             ; A has now x >> 9 and high bit comes from low byte\n        EOR rng_zp_low\n        STA rng_zp_low  ; x ^= x >> 9 and the low part of x ^= x << 7 done\n        EOR rng_zp_high \n        STA rng_zp_high ; x ^= x << 8 done\n        RTS",
+   "notes": "Seed must not be zero.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "id": "32-bit-galois-lfsr-step",
+   "title": "32-bit Galois LFSR step",
+   "shows": "Shift the 32-bit state left; if a bit fell out of the top, XOR the feedback constant into all four bytes, giving a long-period pseudo-random sequence in a few instructions.",
+   "code": "rnd:\n        ASL random\n        ROL random+1\n        ROL random+2\n        ROL random+3\n        BCC .nofeedback\n        LDA random\n        EOR #$B7\n        STA random\n        LDA random+1\n        EOR #$1D\n        STA random+1\n        LDA random+2\n        EOR #$C1\n        STA random+2\n        LDA random+3\n        EOR #$04\n        STA random+3\n.nofeedback:\n        RTS",
+   "notes": "State must never be zero. One call advances a single bit, so call several times or use only the high byte for byte-sized values."
+  },
+  {
+   "id": "cheap-random-byte-from-free-running-cia-timers",
+   "title": "Cheap random byte from free-running CIA timers",
+   "shows": "Mixes the low and high counter bytes of CIA1 timer A and CIA2 timers A and B with eor and one adc, giving a quick pseudo-random byte with no seed or table.",
+   "code": "random\t\t\t  \t\nlda $DC04   \t\t\t; CIA#1  Timer A  Lo byte \neor $DC05   \t\t\t; CIA#1  Timer A  Hi byte \neor $DD04   \t\t\t; CIA#2  Timer A  Lo byte \nadc $DD05   \t\t\t; CIA#2  Timer A  Hi byte \neor $DD06   \t\t\t; CIA#2  Timer B  Lo byte \neor $DD07   \t\t\t; CIA#2  Timer B  Hi byte \nrts  ",
+   "addresses": [
+    "$DC04",
+    "$DC05",
+    "$DD04",
+    "$DD05",
+    "$DD06",
+    "$DD07"
+   ],
+   "notes": "Quality depends on the timers running and on the carry state at the adc; not reproducible between runs.",
+   "also": [
+    "cia-timers"
+   ]
+  },
+  {
+   "id": "cheap-random-byte-from-timer-rom-and-raster",
+   "title": "Cheap random byte from timer, ROM and raster",
+   "shows": "Increments an index, then XORs the low byte of CIA timer A with a byte read from ROM at that index and with the current raster line to give a pseudo-random byte.",
+   "code": "rand     inc val\n         ldy val\n         lda $dc04    ;generate random\n         eor $fedc,y  ;number $00-$ff\n         eor $d012\n         sta $57      ;save it in $57\n         rts\n\nval      .byte 0",
+   "addresses": [
+    "$DC04",
+    "$D012",
+    "$FEDC"
+   ],
+   "also": [
+    "sid-random"
+   ]
+  },
+  {
+   "id": "16-bit-shift-register-pseudo-random-step",
+   "title": "16-bit shift-register pseudo-random step",
+   "shows": "Shifts and XORs of the high byte of a two-byte state combine and rotate it each call to produce a new value.",
+   "code": "sr=$FD\n\nlda sr+1\nasl\nasl\neor sr+1\nasl\neor sr+1\nasl\nasl\neor sr+1\nasl\nrol sr\nrol sr+1\nrts",
+   "notes": "State at $FD/$FE must be seeded non-zero.",
+   "also": [
+    "maths"
+   ]
+  },
+  {
+   "id": "16-bit-galois-lfsr-pseudo-random-generator",
+   "title": "16-bit Galois LFSR pseudo-random generator",
+   "shows": "Shifts a 16-bit seed right one bit and, when a 1 falls out, XORs the high byte with a feedback mask; the full-period mask is $60 and the seed must not be zero.",
+   "code": "prng16:\n    lsr rand+1\n    ror rand\n    bcc skip\n    lda rand+1\n    ; $60 = 1..32767, see table above\n    eor #$60\n    sta rand+1\nskip:\n    rts\n\nrand:\n    ; seed mustn't be zero!\n    .byte $01,$00",
+   "notes": "Short and fast; low-order bits are weaker than high ones.",
+   "also": [
+    "maths"
+   ]
+  },
+  {
+   "id": "8-bit-galois-lfsr-pseudo-random-generator",
+   "title": "8-bit Galois LFSR pseudo-random generator",
+   "shows": "One-byte version of the Galois shift register: LSR then conditional EOR with a feedback mask; with mask $30 it cycles through 63 values and never produces 0.",
+   "code": "prng8:\n    lsr rand\n    lda rand\n    bcc skip\n    ; $30 = 1..63, see table above\n    eor #$30\n    sta rand\nskip:\n    rts\n\nrand:\n    ; seed mustn't be zero!\n    .byte $01",
+   "notes": "Seed must be non-zero; the period is only 63 with this mask.",
+   "also": [
+    "maths"
+   ]
+  },
+  {
+   "id": "even-distribution-ranged-random-number",
+   "title": "Even-distribution ranged random number",
+   "shows": "Masks a random byte to the next power of two, then folds values outside the range back in with a self-modified running offset so the distribution stays even.",
+   "code": "        jsr random\n        and #%00011111\n        cmp #25\n        bcc return\n        sbc #25\n    mod_offset = *+1\n        sbc #00\n        bcs +\n        adc #25\n    +   sta mod_offset\n    return:\n        rts",
+   "notes": "The range of 25 is hard coded; the offset lives in the operand of an SBC immediate.",
+   "also": [
+    "self-modifying-code"
+   ]
+  },
+  {
+   "id": "16-bit-galois-lfsr-random-generator",
+   "title": "16-bit Galois LFSR random generator",
+   "shows": "Shifts the seed left and XORs with a magic constant on carry, with special handling for the $0000 and $8000 seeds.",
+   "code": " lda seed\n beq lowZero ; $0000 and $8000 are special values to test for\n\u00a0\n ; Do a normal shift\n asl seed\n lda seed+1\n rol\n bcc noEor\n\u00a0\ndoEor:\n  ; high byte is in .A\n  eor #>magic\n  sta seed+1\n  lda seed\n  eor #<magic\n  sta seed\n  rts\n\u00a0\nlowZero:\n lda seed+1\n beq doEor ; High byte is also zero, so apply the EOR\n           ; For speed, you could store 'magic' into 'seed' directly\n           ; instead of running the EORs\n\u00a0\n ; wasn't zero, check for $8000\n asl\n beq noEor ; if $00 is left after the shift, then it was $80\n bcs doEor ; else, do the EOR based on the carry bit as usual\n\u00a0\nnoEor:\n sta seed+1\n rts",
+   "notes": "Constant must be a full-period polynomial.",
+   "also": [
+    "maths"
+   ]
+  },
+  {
+   "ref": "sid-registers/voice-3-as-a-free-running-oscillator-read-through-d41b"
+  },
+  {
+   "id": "two-combined-16-bit-lfsr-random-generators",
+   "title": "Two combined 16-bit LFSR random generators",
+   "shows": "Two shift-register generators, one shifting left and one right, are stepped and XORed into a combined result in A, with Y as the high byte.",
+   "code": ".proc rand\n\t\tjsr rand64k       ;Factors of 65535: 3 5 17 257\n\t\tjsr rand32k       ;Factors of 32767: 7 31 151 are independent and can be combined\n\t\tlda sr1+1         ;can be left out \n\t\teor sr2+1         ;if you dont use\n\t\ttay               ;y as suggested\n\t\tlda sr1           ;mix up lowbytes of SR1\n\t\teor sr2           ;and SR2 to combine both \n\t\trts\n.endproc\n    ...\n.proc rand64k\n\t\tlda sr1+1\n\t\tasl\n\t\tasl\n\t\teor sr1+1\n\t\tasl\n\t\teor sr1+1\n\t\tasl\n\t\tasl\n\t\teor sr1+1\n\t\tasl\n\t\trol sr1         ;shift this left, \"random\" bit comes from low\n\t\trol sr1+1\n\t\trts\n    ...\n.proc rand32k\n\t\tlda sr2+1\n\t\tasl\n\t\teor sr2+1\n\t\tasl\n\t\tasl\n\t\tror sr2         ;shift this right, random bit comes from high - nicer when eor with sr1\n\t\trol sr2+1\n\t\trts\n.endproc",
+   "notes": "Seeds must not be zero. The low byte is the usable one.",
+   "also": [
+    "maths"
+   ]
+  },
+  {
+   "ref": "sid-random/random-value-from-sid-voice-3-noise"
+  },
+  {
+   "ref": "sid-random/sid-noise-voice-3-as-random-number-source"
+  }
+ ]
+}

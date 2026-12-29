@@ -1,0 +1,527 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "a trace file under .rc64/trace/: what one run did (written only by rc64 trace)",
+ "type": "object",
+ "required": [
+  "format",
+  "recorder",
+  "evidence",
+  "input",
+  "frames",
+  "ran",
+  "steps",
+  "stop",
+  "script",
+  "date",
+  "phases"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "format": {
+   "const": 1
+  },
+  "recorder": {
+   "enum": [
+    "machine",
+    "vice"
+   ]
+  },
+  "evidence": {
+   "description": "machine: simulated; vice: observed",
+   "enum": [
+    "simulated",
+    "observed"
+   ]
+  },
+  "input": {
+   "type": "object",
+   "required": [
+    "name",
+    "sha256"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "sha256": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    }
+   }
+  },
+  "frames": {
+   "description": "frames asked for",
+   "type": "integer",
+   "minimum": 0
+  },
+  "ran": {
+   "description": "frames run before the stop",
+   "type": "integer",
+   "minimum": 0
+  },
+  "steps": {
+   "type": "integer",
+   "minimum": 0
+  },
+  "stop": {
+   "type": "object",
+   "required": [
+    "reason"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "reason": {
+     "enum": [
+      "frames",
+      "jam",
+      "unloaded",
+      "rom_missing",
+      "closed"
+     ]
+    },
+    "pc": {
+     "type": "string",
+     "pattern": "^\\$[0-9A-F]{4}$"
+    },
+    "frame": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "detail": {
+     "type": "string"
+    }
+   }
+  },
+  "script": {
+   "description": "the input script the run replayed (rc64.trace.inputs), null for none",
+   "type": [
+    "object",
+    "null"
+   ]
+  },
+  "date": {
+   "type": "string"
+  },
+  "phases": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "name",
+     "frame",
+     "exec",
+     "starts",
+     "read",
+     "write",
+     "values",
+     "transfers",
+     "handlers",
+     "patches",
+     "config"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+$"
+     },
+     "frame": {
+      "description": "the first frame run in this phase",
+      "type": "integer",
+      "minimum": 0
+     },
+     "exec": {
+      "description": "bytes executed, [start, end) ranges",
+      "type": "array",
+      "items": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "pattern": "^\\$(?:[0-9A-F]{4}|10000)$"
+       }
+      }
+     },
+     "starts": {
+      "description": "instruction starts executed",
+      "type": "array",
+      "items": {
+       "type": "string",
+       "pattern": "^\\$[0-9A-F]{4}$"
+      }
+     },
+     "read": {
+      "description": "bytes read as data (no opcode fetches), [start, end) ranges",
+      "type": "array",
+      "items": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "pattern": "^\\$(?:[0-9A-F]{4}|10000)$"
+       }
+      }
+     },
+     "write": {
+      "description": "bytes written, [start, end) ranges",
+      "type": "array",
+      "items": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "pattern": "^\\$(?:[0-9A-F]{4}|10000)$"
+       }
+      }
+     },
+     "values": {
+      "description": "per instruction start: the values A, X, Y, SP and the $01 latch held when it started",
+      "type": "object",
+      "additionalProperties": {
+       "type": "object",
+       "required": [],
+       "additionalProperties": false,
+       "properties": {
+        "a": {
+         "description": "a value set: up to 8 values, else the bits every value agreed on (known: the mask, bits: their values)",
+         "type": [
+          "array",
+          "object"
+         ],
+         "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+         },
+         "required": [
+          "known",
+          "bits"
+         ],
+         "additionalProperties": false,
+         "properties": {
+          "known": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 255
+          },
+          "bits": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 255
+          }
+         }
+        },
+        "x": {
+         "description": "a value set: up to 8 values, else the bits every value agreed on (known: the mask, bits: their values)",
+         "type": [
+          "array",
+          "object"
+         ],
+         "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+         },
+         "required": [
+          "known",
+          "bits"
+         ],
+         "additionalProperties": false,
+         "properties": {
+          "known": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 255
+          },
+          "bits": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 255
+          }
+         }
+        },
+        "y": {
+         "description": "a value set: up to 8 values, else the bits every value agreed on (known: the mask, bits: their values)",
+         "type": [
+          "array",
+          "object"
+         ],
+         "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+         },
+         "required": [
+          "known",
+          "bits"
+         ],
+         "additionalProperties": false,
+         "properties": {
+          "known": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 255
+          },
+          "bits": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 255
+          }
+         }
+        },
+        "sp": {
+         "description": "a value set: up to 8 values, else the bits every value agreed on (known: the mask, bits: their values)",
+         "type": [
+          "array",
+          "object"
+         ],
+         "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+         },
+         "required": [
+          "known",
+          "bits"
+         ],
+         "additionalProperties": false,
+         "properties": {
+          "known": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 255
+          },
+          "bits": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 255
+          }
+         }
+        },
+        "port": {
+         "description": "a value set: up to 8 values, else the bits every value agreed on (known: the mask, bits: their values)",
+         "type": [
+          "array",
+          "object"
+         ],
+         "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+         },
+         "required": [
+          "known",
+          "bits"
+         ],
+         "additionalProperties": false,
+         "properties": {
+          "known": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 255
+          },
+          "bits": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 255
+          }
+         }
+        }
+       }
+      }
+     },
+     "transfers": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "site",
+        "kind",
+        "targets"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "site": {
+         "type": "string",
+         "pattern": "^\\$[0-9A-F]{4}$"
+        },
+        "kind": {
+         "enum": [
+          "jmp_ind",
+          "rts",
+          "rti",
+          "patched"
+         ]
+        },
+        "cell": {
+         "type": "string",
+         "pattern": "^\\$[0-9A-F]{4}$"
+        },
+        "targets": {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "pattern": "^\\$[0-9A-F]{4}$"
+         }
+        }
+       }
+      }
+     },
+     "handlers": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "handler",
+        "vector",
+        "via",
+        "sources",
+        "port"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "handler": {
+         "type": "string",
+         "pattern": "^\\$[0-9A-F]{4}$"
+        },
+        "vector": {
+         "type": "string",
+         "pattern": "^\\$[0-9A-F]{4}$"
+        },
+        "via": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "pattern": "^\\$[0-9A-F]{4}$"
+        },
+        "sources": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "port": {
+         "description": "a value set: up to 8 values, else the bits every value agreed on (known: the mask, bits: their values)",
+         "type": [
+          "array",
+          "object"
+         ],
+         "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+         },
+         "required": [
+          "known",
+          "bits"
+         ],
+         "additionalProperties": false,
+         "properties": {
+          "known": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 255
+          },
+          "bits": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 255
+          }
+         }
+        }
+       }
+      }
+     },
+     "patches": {
+      "description": "writes into bytes that also executed in the run",
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "addr",
+        "values",
+        "sites"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "addr": {
+         "type": "string",
+         "pattern": "^\\$[0-9A-F]{4}$"
+        },
+        "values": {
+         "description": "a value set: up to 8 values, else the bits every value agreed on (known: the mask, bits: their values)",
+         "type": [
+          "array",
+          "object"
+         ],
+         "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+         },
+         "required": [
+          "known",
+          "bits"
+         ],
+         "additionalProperties": false,
+         "properties": {
+          "known": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 255
+          },
+          "bits": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 255
+          }
+         }
+        },
+        "sites": {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "pattern": "^\\$[0-9A-F]{4}$"
+         }
+        }
+       }
+      }
+     },
+     "config": {
+      "description": "frames (inclusive [first, last] runs) in which a tracked configuration cell was written with a value",
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "cell",
+        "value",
+        "frames"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "cell": {
+         "type": "string",
+         "pattern": "^\\$[0-9A-F]{4}$"
+        },
+        "value": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 255
+        },
+        "frames": {
+         "type": "array",
+         "items": {
+          "type": "array",
+          "items": {
+           "type": "integer",
+           "minimum": 0
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

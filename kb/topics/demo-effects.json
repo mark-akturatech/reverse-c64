@@ -1,0 +1,397 @@
+{
+ "id": "demo-effects",
+ "title": "Demo effects",
+ "group": "techniques",
+ "keywords": [
+  "plasma",
+  "8x8 plasma",
+  "4x4 plasma",
+  "fire",
+  "starfield",
+  "logo swing",
+  "distorter",
+  "wobbler",
+  "twister",
+  "fpp",
+  "sprite scroller",
+  "sprite crunch",
+  "vector",
+  "filled vector",
+  "dot scroller",
+  "junk modes",
+  "interlace",
+  "spectrometer",
+  "sine table",
+  "speedcode",
+  "tech-tech",
+  "char zoom",
+  "x-cube",
+  "chessboard",
+  "hypercube",
+  "polygon fill",
+  "double buffer",
+  "petscii slideshow",
+  "sine sprites"
+ ],
+ "summary": "Catalogue of classic C64 demo effects (plasmas, starfields, scrollers, logo swings, twisters, vectors, sprite tricks) with how they are built, their tables and code fingerprints.",
+ "how_it_works": [
+  "Most effects = per-frame sine-table lookups (counters advanced by small speeds) feeding unrolled speedcode or per-rasterline register tables replayed by an IRQ.",
+  "Cheap 'junk modes' avoid FLD/FLI: 8x8 char (256-step pattern charset), 8x8 checker bitmap, 4x4 char (80x50, 4 colours), 8x4/4x8 bitmap.",
+  "Effects are often data-driven: fixed-size parameter records (spreads, speeds, starts, colours, duration) copied into a work area to switch effects.",
+  "Per-line effects (FPP, distorters, twisters) keep a table of $D011/$D016/$D018 values per rasterline, rewritten each frame by sine routines."
+ ],
+ "steps": [
+  "Build page-aligned sine tables ($100/$200 bytes, e.g. 32+32*sin, 64+64*sin) and colour/pattern tables at init.",
+  "Generate unrolled speedcode from a template, patching operand addresses/immediates once at startup.",
+  "Raster IRQ syncs the frame; main loop or IRQ advances counters by speed values and runs the speedcode.",
+  "When switching effect: blank screen via $D011, copy new parameter block, regenerate speedcode/colour table, unblank."
+ ],
+ "variants": [
+  "8x8 plasma: bitmap filled $55/$AA, $D011=$3B, $D018=$18; only screen RAM colour bytes (fg/bg nibbles) change, 1000 STAs/frame.",
+  "Plasma cell value = sine64[sine128[x+row]+sine64[y+row]+col*3] + add, then colorTable lookup; row bases step +4/+7.",
+  "Plasma behind text drawn in a hires bitmap: ((sin[x]+sin[y]+ctr1+ctr2) AND $7F)>>1 into a 64-entry ink/paper colour table written to the bitmap colour matrix (screen RAM).",
+  "4x4 plasma: half-FLI forcing a badline every 4th line with two screen RAMs gives 80x50 colour cells.",
+  "Colour-cycle plasma (Cruzer): 15 precalculated MC sprite cycle frames of 96x63; sprite pointers switched per line via $D018/$DD00 'shower' code.",
+  "4x4 charset fire: 13-step gradient chars $00..$CC step $11; propagate up via LUT decrementing both nybbles; sine-moved hot spots on bottom row.",
+  "ROL starfield (Hyper Duel): screen filled once with ABCD char pattern shifted per line; ROL char rows 1-3 times for parallax, 32 bytes per update.",
+  "Uridium-style static starfield: one blank char whose single set bit is chosen from $80..$01 by the X soft-scroll so the star stays still.",
+  "Sprite starfields: 8 sprites with per-star speed and 8-bit wrap, or one sprite reused per star (stars >=21 lines apart, repositioned on $D012).",
+  "Logo swing: MC char logo matrix (64 bytes/row); sine/8 picks start column copied to screen, sine AND 7 OR $D0 into $D016 in IRQ.",
+  "Distorter/wobbler (Cruzer): sine picks pre-generated animation frame per rasterline; lines same as last frame skipped; fade via ECM bit 6 in line table.",
+  "FPP scroller (Payday): per-line $D018 chartab replayed by AFLI IRQ; scrolltext bytes $41-$5F pick effect, $60-$68 speed, $80+ logo.",
+  "Twister: 2nd-line FLI switches screen+charset via $D018; 32 prerendered prism substeps as charset chunks, Bresenham picks chunk per line.",
+  "Rotating X-cube: face rasterised as 32 lines 128->64 px; change $D021-$D023 at face boundary for per-face colour.",
+  "Waving chessboard: $D021/$D022 updated every 2nd line, chunk per line from a z-table (nearer overwrites farther).",
+  "Sprite scrollers: ROL 3 bytes per row across 5 sprites (carry chained), or 8 sprites 43 px apart moving 4 px and shifting pointers.",
+  "Sprite FPP: $D017-stretched sprites using one data line each, 8 side by side, all pointers rewritten per line: 192 px wide layer.",
+  "Sprite crunch: clear $D017 at an exact cycle so MC changes by other than +3; used to shrink (Crest 21->17 lines) or repeat (Rutig Banan) sprites.",
+  "Sprite-edge vectors (Glance): sprites with per-line X form polygon edges, priority stacks them; cube needs ~4 edge sprites, ~160x160 max.",
+  "Char-based filled vectors: screen doubles as char allocation map (0 = free); fill inner 8x8 blocks with solid chars, edges per char.",
+  "3D dot scroller: font bits ROLed through zero page, unrolled code EORs 1024 bitmap plots along precomputed 3D path.",
+  "Charset dissolve: shuffled 0-63 bit index list, each step ORs one bit position into every char of the new set.",
+  "Char zoom 8x: shift font bits, write space/$A0 cells forming an enlarged glyph.",
+  "Spectrometer: voice freq -> band via 4-step binary search of a 12/octave table; height = sustain nibble+6 clamped 21; bars decay via sine.",
+  "Video playback (Reanim8ed): 80x50 4x4 text frames, frame-delta packed with two control bytes (run, skip-same) and end-of-frame mark.",
+  "Polygon object: list of count-prefixed 3D points (count 0 ends); edges drawn as the triangle then a fan from vertex 0; hidden faces skipped by flag.",
+  "4D hypercube: X-Y, Y-Z, X-Z rotations plus one W-X rotation; at 90/180 degrees W and X swap/negate, turning the cube inside out.",
+  "Char-matrix double buffer: two 2K charsets at $2000/$2800 used as bitmaps; EOR #$02 on $D018 swaps the shown one, the other is cleared and drawn.",
+  "PETSCII slideshow: 1K screen + 1K colour per picture at 2K spacing; add/subtract $08 to the pointer high byte to step pictures.",
+  "Sine-moving sprites: two $100-byte X/Y tables, per-sprite index offsets advanced each frame, written to $D000/$D001...",
+  "Text scroller: $D016 fine X from 7 down each frame, set in an IRQ before the scroll line; on wrap shift the row left one char and add a new one.",
+  "512-byte 3D game: single turn angle (0-63 = full circle) via INC/DEC + table; tetrahedron objects (4 vertices, 12 bytes, all edges implied)."
+ ],
+ "gotchas": [
+  "Plasma speedcode often omits CLC between cells ('lda / adc add'), so carry leaks; only safe if sums never overflow.",
+  "Colour table offsets in unrolled plasma wrap mod $40; code assumes the table is replicated/page-safe for Y+offset.",
+  "Wiki sources contain bugs: 'adc #label' on memory labels, 'adc SINLEAP' missing #, logo-swing sync flag never set, 17-iteration loop on 16 bands.",
+  "Small 3D faces make 8-bit backface area imprecise; make the filler stop when x1 > x2 on a line.",
+  "Interlace fakes flicker: choose colours of equal luminance."
+ ],
+ "tips": [
+  "Backface cull: sign of (v1.y-v0.y)*(v2.x-v1.x)-(v1.x-v0.x)*(v2.y-v1.y) on first 3 projected vertices; positive = draw.",
+  "Perspective: Z indexes a factor table; x*f via square tables with pointer pages z1 and ~z1. Fake zoom by shifting the factor index.",
+  "Line drawer can plot straight into filler immediates (eor #$xx / ldx,ldy operands) using per-slope y tables; ~25% faster.",
+  "Precompute plasma x pointers once per frame; sum of four sine lookups per pixel.",
+  "Plasma palette as triangle-wave index (x*8 folded via EOR #$FF) loops smoothly; mask 'add' with $3F.",
+  "Interlace (junk modes): fake res-interlace flips the scroll register by half a junk-mode pixel (e.g. 2 hardware pixels in 4x4) per frame; colour interlace alternates two video RAMs.",
+  "Cheap polish: scanline overlay, checkerboard overlay, bassdrum background flash, sprite borders, MC picture overlay.",
+  "Make 256-step char animations loop so INC on screen bytes wraps $FF->$00 cleanly; ECM gives 4 colours with hires chars.",
+  "Plotter: 16x16 char area with column-sequential char codes gives linear Y 0-127 in one charset.",
+  "2nd-line FLI leaves a full normal line per line pair for sprite/colour writes; 4x4 sprite crunch toggles $D017 twice per 4 lines.",
+  "Mirror FPP effects by copying the first chartab half reversed into the second.",
+  "Update slow layers (starfields) every Nth frame from the raster IRQ (e.g. counter, IRQ at line $FC).",
+  "EOR-buffer fill: draw outlines with EOR, one pixel per vertical run, then a running EOR down each column gives the span; EOR it to screen and clear the buffer.",
+  "Rotation matrix from sum/difference angle identities (sin/cos of sy-sz, sy+sz, ...) halved: table lookups, no multiplies.",
+  "Perspective via 128-entry ZDIV[z] = d/(z+z0); zoom $40 = 1.0, second multiply only when zoom is not $40.",
+  "4D->3D->2D is the same perspective divide applied twice; pushing an object along W shrinks it, so one routine draws both.",
+  "Draw one 3D object and get the others by reflecting through X=0 and Y=0; a dotted-line mode in the line routine makes nested objects readable.",
+  "Grow an object by ramping coordinates from zero axis by axis (X, then Y, Z, W): it gains a dimension per step.",
+  "Run the rotation with SEI and allow IRQs only around GETIN so the keyboard scan still runs.",
+  "Flicker colour mixing: alternate two bitplanes per frame with checkerboard dither; pair colours of equal luma: 1; 7,D; 3,F; 5,A; C,E; 4,8; 2,B; 6,9; 0."
+ ],
+ "timing": [
+  "Payday AFLI loop uses 'cmp ($00,x)' as a 6-cycle delay between $D011/$D018 writes.",
+  "Cruzer's tech-tech shower only needs to update every 4th line; remaining cycles are NOPs.",
+  "Plot cost: ~70 cycles table-driven on a char grid (under 60 possible), ~35 claimed on a full bitmap from X,Y, 26 on a custom char grid."
+ ],
+ "re_signals": [
+  "Long runs of 'lda tbl+n,x / adc zp / tay / lda tbl2+m,y / sta $07xx' with n+=3, m+=1: generated plasma speedcode.",
+  "Bitmap filled with $55/$AA plus heavy screen RAM writes: 8x8 checker plasma.",
+  "ROL chains over 8 consecutive charset bytes: char-rotation starfield or scroller; ROL across sprite bytes: sprite scroller.",
+  "Unrolled sta $D011 / lda tab+m / sta $D018 sequences: FLI/FPP replay of a per-line table.",
+  "Generator loops copying a code template and patching operands at init: speedcode builder.",
+  "Multiplexers: search for bytes $01 $D0 (STA $D001) and look near the IRQ vector target.",
+  "Music usually at $1000, often under $1000 bytes long."
+ ],
+ "addresses": [
+  {
+   "addr": "$D011",
+   "role": "bitmap mode $3B for plasmas; blank via bit 4 during regeneration; ECM bit 6 in line tables to fade"
+  },
+  {
+   "addr": "$D016",
+   "role": "fine X for logo swing (sine AND 7 OR $D0) and FLI tricks"
+  },
+  {
+   "addr": "$D018",
+   "role": "per-line screen/charset select for FPP, twister, sprite pointer screens"
+  },
+  {
+   "addr": "$D017",
+   "role": "sprite Y-stretch for sprite FPP and crunching"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster sync and sprite-reuse starfields"
+  },
+  {
+   "addr": "$DD00",
+   "role": "bank switching in shower/twister code"
+  },
+  {
+   "addr": "$D021",
+   "role": "per-line background/multicolour changes ($D021-$D023) for x-cube and chessboard"
+  },
+  {
+   "addr": "$0400",
+   "role": "screen RAM: plasma colour bytes in bitmap mode"
+  },
+  {
+   "addr": "$D010",
+   "role": "sprite X MSB via ASL/ROR for sprite scrollers and starfields"
+  }
+ ],
+ "related_topics": [
+  "speedcode",
+  "fli",
+  "4x4-mode",
+  "sprites",
+  "self-modifying-code",
+  "raster-irq",
+  "tech-tech",
+  "screen-modes",
+  "charsets",
+  "maths",
+  "illegal-opcodes",
+  "dysp",
+  "bitmap-graphics"
+ ],
+ "model_notes": [
+  "ANC #$3F also clears carry (bit 7 of result is 0), so it masks and prepares a following ADC in one opcode.",
+  "Prefer AND #$3F when emulator/chip compatibility matters; ANC is an illegal opcode."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D011",
+    "$D016",
+    "$D018"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "generated_region",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "irq_chain",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "speedcode/unrolled-dot-plot-template-with-patched-operand-addresses"
+  },
+  {
+   "ref": "plasma-effect/folding-a-palette-into-a-512-byte-colour-ramp"
+  },
+  {
+   "ref": "plasma-effect/plasma-frame-loop-with-phase-counters"
+  },
+  {
+   "id": "timed-effect-switching-with-a-parameter-table",
+   "title": "Timed effect switching with a parameter table",
+   "shows": "A frame counter triggers a switch: blank the screen via $D011, advance an effect index, copy that effect's parameter block into the working area, regenerate tables, then re-enable the display after a raster wait.",
+   "code": "fxControl:\n\t//count down to next effect\n\tinc fxTimer\n\tlda fxTimer\n\tcmp #$70\n\tbeq !next+\n\trts\n!next:\n\tlda #$2b\t//turn off screen while initing effect\n\tsta $d011\n\tlda #$00\n\tsta fxTimer\n\tldx effect\n\tinx\n\tcpx #numFx\n\tbne !+\n\tldx #0\n!:\tstx effect \n\t\n\tjsr fetchParams\n\tjsr generateSpeedcode\n\tjsr generateColorTable\n\n\tlda #$42\n!:\tcmp $d012\n\tbne !-\n\tlda #$3b\t//screen on again\n\tsta $d011\n\n    ...\nfetchParams:\n\tldx effect\n\tldy mulParamLen,x\n\tldx #0\n!:\tlda paramList,y\n\tsta plasmaParams,x\n\tiny\n\tinx\n\tcpx #paramLen\n\tbne !-\n\trts",
+   "addresses": [
+    "$D011",
+    "$D012"
+   ],
+   "notes": "Effect blocks are fixed-size records indexed by a precomputed multiples table.",
+   "also": [
+    "plasma-effect",
+    "state-machines"
+   ]
+  },
+  {
+   "ref": "plasma-effect/looped-plasma-row-renderer-with-patched-table-bases"
+  },
+  {
+   "id": "extended-colour-mode-colour-flashing-from-an-irq",
+   "title": "Extended colour mode colour flashing from an IRQ",
+   "shows": "Installs a $0314 IRQ, turns on extended background colour mode by setting bit 6 of $D011, and each frame writes three background colour registers from tables to animate colour cycling.",
+   "code": "           sei\n           lda #$00\n           sta flashpt\n           sta $d020\n           sta $d021\n           lda #<irq\n           ldx #>irq\n           sta $314\n           stx $315\n           lda #$7f\n           sta $dc0d\n           lda #$5b\n           sta $d011 ;Swich on EBC mode\n           lda #$01\n           sta $d01a\n           cli\n           rts ;Just end here for now\nirq        inc $d019\n           jsr flash\n           jmp $ea31\n\nflash      inc flashpt\n           lda colour1,x\n           sta $d022 ;EBC Multicolour 1\n           lda colour2,x\n           sta $d023 ;EBC Multicolour 2\n           lda colour3,x\n           sta $d024 ;EBC Multicolour 3\n           inx\n           cpx #$28\n           beq resetf\n           inc flashpt\n           rts\nresetf     ldx #$00\n           stx flashpt\n           rts",
+   "addresses": [
+    "$D011",
+    "$D020",
+    "$D021",
+    "$D022",
+    "$D023",
+    "$D024",
+    "$D01A",
+    "$DC0D",
+    "$0314",
+    "$0315",
+    "$EA31"
+   ],
+   "notes": "The index register is not set before the first interrupt and flashpt is incremented twice per frame, so this is rough; it is the pattern that matters.",
+   "also": [
+    "irq-handling",
+    "vic"
+   ]
+  },
+  {
+   "ref": "fli/fli-per-line-d018-d011-rewrite-sequence"
+  },
+  {
+   "id": "logo-swing-using-a-sine-table-and-hardware-scroll",
+   "title": "Logo swing using a sine table and hardware scroll",
+   "shows": "A sine value coarse-shifted selects a column offset when copying matrix rows to the screen while its low three bits become the $D016 fine scroll for the next frame.",
+   "code": "swinglogo\tlda #$ff\n\t\t\tsec\n\t\t\tldx swingpointer\n\t\t\tsbc $3800,x ;Value of sinus (Which I made in Bonzai's sinus calculator)\n\t\t\tlsr\n\t\t\tlsr\n\t\t\tlsr\n\t\t\ttax\n\t\t\tldy #$00\nscreen\t\t        lda $3000+0 ;Matrix to read from\n\t\t\tsta $0400,y ;Screen loc. to write to\n\t\t\tlda $3000+64,x\n\t\t\tsta $0400+40,y\n\t\t\tlda $3000+64*2,x\n\t\t\tsta $0400+80,y\n\t\t\tlda $3000+64*3,x\n\t\t\tsta $0400+120,y\n\t\t\tlda $3000+64*4,x\n\t\t\tsta $0400+160,y\n\t\t\tlda $3000+64*5,x\n\t\t\tsta $0400+200,y\n\t\t\tlda $3000+64*6,x\n\t\t\tsta $0400+240,y\n\t\t\tinx           ;Read X 256 times\n\t\t\tiny\n\t\t\tcpy #$27      ;Read y 39 times\n\t\t\tbne screen\n\t\t\tldx swingpointer \n\t\t\tlda $3800,x\n\t\t\tand #$07\n\t\t\tora #$d0 ;Kill this if your logo is not multicolour\n\t\t\tsta swingstore ;The value to put into $D016\n\t\t\tinc swingpointer ;Add 1 to the swing pointer\n\t\t\trts",
+   "addresses": [
+    "$D016",
+    "$0400"
+   ],
+   "notes": "The ora #$d0 keeps multicolour on; the fine scroll is applied in the IRQ.",
+   "also": [
+    "smooth-scrolling",
+    "charsets"
+   ]
+  },
+  {
+   "ref": "raster-bars/scrolling-colour-table-with-overlay-of-non-black-entries"
+  },
+  {
+   "ref": "plasma-effect/plasma-inner-loop-sum-two-sine-tables-into-a-colour-lookup"
+  },
+  {
+   "id": "magnify-one-character-8x-onto-the-text-screen",
+   "title": "Magnify one character 8x onto the text screen",
+   "shows": "Walks the 8 bytes of a glyph, shifting each bit out with LSR and storing a space or reverse-space screen code, one text row per glyph row.",
+   "code": "_begin\tldy fontlineoffs\n\tLDA (font_addr_lo),y ;linia znaku\n\t\n\tLDY #7\n\t\n_shift\tLSR\t\t\t; shift one bit and see if it is 1 or 0\n\ttax\n\tBCS _c_1\t\t\n\t\n_c_0\tLDA #32\t\t\t; 0\n\tSTA (screen_pos_lo),y\n\tjmp __1\n\t\n_c_1\tLDA #160\t\t; 1\n\tSTA (screen_pos_lo),y\n__1\t\n\ttxa\n\tDEY\n\tBPL _shift\t\t; did we shift every bit already?\n\n\tlda screen_pos_lo\t; add 40 (go down one pixel)\n\tclc\n\tadc #40\n\tsta screen_pos_lo\n\tbcc __2\n\tinc screen_pos_hi\n__2\tinc fontlineoffs\n\tlda fontlineoffs\n\tcmp #8\t\t\t; DID WE PUT EVERY LINE OF CHAR?\n\tbmi _begin\n\n\tRTS",
+   "addresses": [
+    "$0400"
+   ],
+   "notes": "Screen pointer advances by 40 per glyph row; the font address is set up in zero page.",
+   "also": [
+    "charsets",
+    "text-output"
+   ]
+  },
+  {
+   "id": "starfield-by-rotating-character-bytes",
+   "title": "Starfield by rotating character bytes",
+   "shows": "Every few frames the character definition rows are rotated left with ROL at different multiples to give stars parallax speeds.",
+   "code": ".starfield      inc .starcontrol\n         lda .starcontrol\n         cmp #$03\n         beq .doscroll\n         rts\n.doscroll      lda #0\n         sta .starcontrol\n         \n         ldx #0\n         jsr .starscroll\n         jsr .starscroll\n         ldx #1\n         jsr .starscroll\n         ldx #2\n         jsr .starscroll\n         jsr .starscroll\n         jsr .starscroll\n         ldx #3\n         jsr .starscroll\n         ldx #4\n         jsr .starscroll\n         jsr .starscroll\n         jsr .starscroll\n         ldx #5\n         jsr .starscroll\n         jsr .starscroll\n         ldx #6\n         jsr .starscroll\n         ldx #7\n         jsr .starscroll\n         jsr .starscroll\n         rts\n         \n.starscroll      lda $3220,x\n         rol $3208,x\n         rol $3210,x\n         rol $3218,x\n         rol $3220,x\n         sta $3208,x\n         rts",
+   "addresses": [
+    "$3208",
+    "$3210",
+    "$3218",
+    "$3220"
+   ],
+   "notes": "Charset at $3000; the screen is filled with 4 star characters in a repeating pattern.",
+   "also": [
+    "charsets"
+   ]
+  },
+  {
+   "ref": "sprites/sprite-text-scroller-bit-shift"
+  },
+  {
+   "ref": "sprites/single-sprite-reused-down-the-screen-as-starfield"
+  },
+  {
+   "ref": "smooth-scrolling/fine-x-scroll-register-plus-a-shifting-char-bit"
+  },
+  {
+   "ref": "fli/per-line-d011-d018-rewrite-loop"
+  },
+  {
+   "ref": "sprites/placing-eight-sprites-in-a-row-with-the-x-msb"
+  },
+  {
+   "id": "sine-table-walk-setting-sprite-y-coordinates",
+   "title": "Sine table walk setting sprite Y coordinates",
+   "shows": "A self-modified table index is advanced by a fixed step per sprite so the sprites follow different phases of one sine table, and the base index increments each frame to make the wave move; the IRQ ends by jumping into the KERNAL IRQ tail.",
+   "code": "sinreset:\n\tldx #$00\t\t\t// sine wave counter\n\tstx sinwave+1\t\t\t// store in sine wave pointer\n\tinc sinreset+1\n\tldy #$00\nsinwave:\n\tlda sindata\t\t\t// read sine wave data\n\tsta $d001,y\t\t\t// store in Y-coords sprites\n\tlda sinwave+1\n\tclc\n\tadc #SINLEAP\t\t\t// to make wave more interesting\n\tsta sinwave+1\t\t\t// increase sine wave pointer by SINLEAP\n\tiny\n\tiny\n\tcpy #$10\t\t\t// next sprites\n\tbne sinwave\t\n\tjmp $ea31\t\t\t// end of IRQ1",
+   "addresses": [
+    "$D001",
+    "$EA31"
+   ],
+   "notes": "The sine table is page aligned and the step is added with wraparound inside the 256 byte table. The routine jumps to $EA31 so the KERNAL keyboard scan still runs.",
+   "also": [
+    "sprites",
+    "raster-irq"
+   ]
+  },
+  {
+   "id": "moving-the-bad-line-with-per-line-d011-writes",
+   "title": "Moving the bad line with per-line $D011 writes",
+   "shows": "A raster IRQ loops, rewriting the low three bits of $D011 each line to the current raster minus one so no bad line happens where expected, shifting the whole screen vertically by a variable amount.",
+   "code": "INIT\tLDA #0\n      STA DIR     ; Direction\n      LDA #$FF    ; Set garbage\n      STA $3FFF\n      LDA #FROM\n      STA OFSET   ; Set ofset\n      SEI         ; Disable interrupt\n      LDA #$7F    ; Disable timer interrupt\n      STA $DC0D\n      LDA #1      ; Enable raster interrupt\n      STA $D01A\n      LDA #<IRQ   ; Set irq vector\n      STA $0314\n      LDA #>IRQ\n      STA $0315\n      LDA #0      ; To evoke our irq routine on 0th line\n      STA $D012\n      CLI         ; Enable interrupt\n    ...\nIRQ \tLDX OFSET\nL2    LDY $D012   ; Moving 1st bad line\nL1    CPY $D012\n      BEQ L1      ; Wait for begin of next line\n      DEY         ; IY - bad line\n      TYA\n      AND #$07    ; Clear higher 5 bits\n      ORA #$10    ; Set text mode\n      STA $D011\n      DEX\n      BNE L2\n      INC $D019   ; Acknowledge the raster interrupt\n      JSR CHOFS\n      JMP $EA31   ; Do standard irq routine",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$D019",
+    "$D01A",
+    "$DC0D",
+    "$0314",
+    "$0315",
+    "$EA31"
+   ],
+   "notes": "Busy-waits on $D012 inside the IRQ; the offset is bounced between two limits each frame.",
+   "also": [
+    "raster-irq",
+    "fld"
+   ]
+  },
+  {
+   "ref": "vic-memory-pointers/double-buffering-by-toggling-d018-and-the-draw-buffer-high-b"
+  },
+  {
+   "ref": "fld/fld-bounce-rewrite-d011-each-line-to-postpone-badlines"
+  },
+  {
+   "ref": "irq-handling/autostart-through-028f-installs-a-0314-raster-irq-doing-a-d0"
+  },
+  {
+   "ref": "screen-modes/interlace-flip-loop-on-frame-sync"
+  },
+  {
+   "ref": "fld/basic-fld-increment-yscroll-on-each-line-to-delay-the-bad-li"
+  },
+  {
+   "ref": "raster-bars/overlapping-raster-bars-rotate-a-colour-table-and-merge-it-o"
+  },
+  {
+   "id": "wave-effect-by-writing-d016-offsets-per-raster-line",
+   "title": "Wave effect by writing $D016 offsets per raster line",
+   "shows": "A tight loop reads a 32-byte offset table into $D016, advances the index, waits for the raster line to change via $D012, and chains to the system IRQ.",
+   "code": "wedge =*\t\t;our short and dirty little effect :)\n\n\tlda $02\t;a free ZP-address, used as offset-storage\n\nloop\tldy xoffset,x\t;the first pass is always a random one for X isn't set\n\tsty $d016\t;change the VICs horizontal pixel-offset\n\n\tadc #$01\t;INC offset\n\tand #$1f\t;cycle through our 32 byte table\n\ttax\t;use as index\n\n\tldy $d012\t;a little timing: get raster#\nsync\tcpy $d012\t;and wait until it is over\n\tbeq sync\n\n\tcpy #$f8\t;loop until we reach end of visible screen, this\n\tbcc loop\t;clears the carry for the ADC #1 above :)\n\n\tinc $02\t;increase starting offset for the next frame\n\n\tinc $d019\t;acknowledge irq\n\tjmp $ea31\t;the standard irq-routine",
+   "addresses": [
+    "$D016",
+    "$D012",
+    "$D019",
+    "$EA31"
+   ],
+   "notes": "The table is indexed by an offset kept in zero page and bumped each frame so the wave moves.",
+   "also": [
+    "raster-irq"
+   ]
+  }
+ ]
+}

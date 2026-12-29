@@ -1,0 +1,282 @@
+{
+ "id": "ram-under-rom",
+ "title": "RAM under ROM and I/O",
+ "group": "memory",
+ "keywords": [
+  "RAM under ROM",
+  "$01",
+  "banking",
+  "LORAM",
+  "HIRAM",
+  "$34",
+  "$35",
+  "$30",
+  "ghost registers",
+  "under KERNAL",
+  "under BASIC",
+  "under I/O",
+  "code under I/O",
+  "RTS in I/O register",
+  "resident loader",
+  "$D000-$DFFF RAM"
+ ],
+ "summary": "Stores to ROM addresses always hit the RAM beneath (I/O writes go to the chips while I/O is visible); reads see ROM/I/O until $01 banks it out. Used for copying ROM, hiding code/data, and music players.",
+ "how_it_works": [
+  "Writes to $A000-$BFFF and $E000-$FFFF always land in the underlying RAM, as do writes to $D000-$DFFF when I/O is not mapped in (char ROM visible or all-RAM); reads return ROM/I/O until banked out.",
+  "So 'read ROM, write same address' copies ROM into RAM without banking; then clear LORAM/HIRAM to use the copy (patched BASIC/KERNAL).",
+  "8K under KERNAL is usable with IRQs off; VIC can read it too in the top 16K bank.",
+  "RAM under I/O needs LORAM and HIRAM both clear ($34 or $30); $35 keeps I/O visible with ROMs off.",
+  "Writes to $FFFA-$FFFF go to RAM even with KERNAL mapped; reads need $01 all-RAM.",
+  "Exception: in Ultimax mode writes go to cartridge space.",
+  "VIC always reads RAM at $A000-$BFFF and $E000-$FFFF, never the ROMs, so bitmaps and screens there need banking only for CPU reads.",
+  "Writes to cartridge ROM windows also land in RAM beneath (not in Ultimax), so a cart can bank in, copy data out, bank out and run as a RAM program."
+ ],
+ "gotchas": [
+  "With $01=$30/$34, SID/VIC/CIA writes go to RAM; a raster IRQ with I/O off crashes unless the vectors at $FFFE are set.",
+  "Char ROM read needs CHAREN=0 ($01=$33) and IRQs off.",
+  "RMW on an address under ROM: read from ROM, dummy and real write both go to RAM one cycle apart; with VIC in bank 2/3 a ghostbyte gets two quick writes.",
+  "RAM test starts at page $04 and stops at the first non-RAM, so default config reports $A000 as top.",
+  "Hessian sprite cache under I/O: only the depacker changes $01; raster IRQs must switch I/O back on.",
+  "KERNAL VECTOR ($FD1A) with C=0 writes each byte back to its source: called with the ROM table $FD30 it also fills RAM under the KERNAL there.",
+  "RTS-in-CIA-SP exit: stop Timer A if CNT is clocked externally; CIA1 Timer A is the KERNAL IRQ source and CIA2 Timer A cannot be stopped while RS-232 runs."
+ ],
+ "tips": [
+  "Music under ROM from IRQ: $01=$35 only around the player call, restore $37, exit via $EA31.",
+  "MIDI engine: $01=$35 and handler address written to $FFFE/$FFFF directly instead of $0314.",
+  "Keep $01 windows short (sei/dec $01/.../inc $01/cli) to keep raster IRQs fine.",
+  "Copy char ROM: SEI, $01=$33, copy $D000-$D7FF onto itself, $01=$37, CLI.",
+  "Ghost registers: run player with $01=$30 writing SID to a RAM mirror (e.g. $4000-$4018), restore $01, copy 25 bytes to $D400-$D418.",
+  "$34 all RAM is the common working state for decrunchers and bytesmashers, $37 for KERNAL calls; MDG copies $FD30 (32 bytes) to $0314 to restore vectors.",
+  "Code under I/O: a visible stub pushes $01, switches $D000 to RAM, JMPs in; I/O-touching routines are swapped out to visible RAM (e.g. $C000) and back.",
+  "Exit from code under I/O: put $60/$40 in an I/O register just past the final PLA/STA $01; once I/O maps back, the next opcode fetch reads that RTS/RTI.",
+  "Cells that can hold the $60: a read/write register such as VIC sprite 7 X ($D00E, may disturb the screen), CIA SP ($DC0C/$DD0C) or CIA ToD seconds."
+ ],
+ "scene": [
+  "Dot scroller runs with $01=$38 (ROM and I/O hidden) with speedcode under ROM, flips to $35 only to touch VIC/CIA.",
+  "FLI/wobbler code toggles $34/$37 or $36 to reach data under $E000-$FFFF then re-enable VIC writes.",
+  "Scroll via KERNAL line-move code: copy KERNAL to RAM, patch RTS at $E777/$E81F, $01=$35, JSR $E762/$E80A per row.",
+  "Method 6 $01-trap: file under $E000-$FFFF with vectors at $FFFA-$FFFF; $AE/$AF wraps to $0000 and writes $01=1, mapping KERNAL out, zeroed RAM BRKs into the code.",
+  "Loaders save RAM under ROM by SEI and toggling $01 around each LDA (zp),Y; Wildload buffer ends at $FFFF.",
+  "Resident fastloaders hide in RAM under I/O (e.g. $DD64-$DDEE) with a re-entry stub in the stack page ($012C, SYS 300) that survives RESET.",
+  "GEOS runs with $01=$30 nearly all the time; most of its code sits under ROM and I/O, with VIC bank 2 bitmap at $A000.",
+  "Tape loaders set $01=$05 (KERNAL off, I/O on) and write their own IRQ/NMI vectors straight to $FFFA-$FFFF."
+ ],
+ "re_signals": [
+  "Store to $01 of $34/$35/$36/$30 inside a short sei/cli window: access to hidden RAM.",
+  "Self-read/write loop over $A000/$D000/$E000: ROM-to-RAM copy.",
+  "LDA $D0xx,X from SID after STA $01 $30: ghost register copy.",
+  "PLA / STA $01 as the last bytes before a $Dxxx boundary that is an I/O register: return from code under I/O through an RTS stored in that register.",
+  "Hires plot doing SEI, $01=$34, EOR/AND/ORA (ptr),Y with a bit table, $01=$37, CLI: bitmap kept at $E000 under the KERNAL.",
+  "Stores of $60 into $D00E, $DC0C/$DD0C or ToD seconds ($DC09/$DD09): an RTS planted in I/O for a hidden-code exit."
+ ],
+ "addresses": [
+  {
+   "addr": "$0001",
+   "role": "banking register"
+  },
+  {
+   "addr": "$A000",
+   "role": "BASIC ROM / RAM beneath"
+  },
+  {
+   "addr": "$D000",
+   "role": "I/O or char ROM / RAM beneath"
+  },
+  {
+   "addr": "$E000",
+   "role": "KERNAL ROM / RAM beneath"
+  },
+  {
+   "addr": "$FFFE",
+   "role": "IRQ vector in RAM when KERNAL off"
+  },
+  {
+   "addr": "$EA31",
+   "role": "IRQ exit"
+  }
+ ],
+ "related_topics": [
+  "banking-01",
+  "sid-music-players",
+  "vic-banks",
+  "speedcode",
+  "smooth-scrolling",
+  "fastloaders"
+ ],
+ "model_notes": [
+  "Dropped claim 'first 4 bits zero' for RAM under I/O: only bits 0-1 matter ($34 works)."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$0001"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFFE-$FFFF"
+   ],
+   "access": "write",
+   "strength": "strong"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "banking-01/copy-character-rom-to-ram-by-banking-it-in"
+  },
+  {
+   "id": "copy-a-rom-character-shape-through-a-01-switch",
+   "title": "Copy a ROM character shape through a $01 switch",
+   "shows": "Saves the status register and the current $01, disables interrupts, sets $01=$33 so the character ROM appears at $D000, copies 8 bytes of one glyph, then restores $01 and the interrupt flag.",
+   "code": "      LDY #$07\n      SEI\n      LDA $01\n      PHA      ;SAVE $01\n      LDA #$33 ;HERE IS USED CHARGEN FROM C64 ROM\n      STA $01  ;YOU CAN USED SOMETHING OWN\n      -\n      LDA (VECTR1),Y\n      STA CSET2,Y\n      DEY\n      BPL -\n            \n      PLA     ;RECALL $01\n      STA $01\n      PLP     ;RECALL STATUS REGISTER FOR \"I\" (INTERRUPTS WAS BLOCKED?)\n      INC POSSCROLL\n      RTS",
+   "addresses": [
+    "$01",
+    "$D000"
+   ],
+   "notes": "Interrupts must be off while I/O is banked out. The glyph address is char*8 + $D000 (the preceding code builds the pointer from the screen code).",
+   "also": [
+    "banking-01",
+    "charsets"
+   ]
+  },
+  {
+   "ref": "irq-handling/install-a-raster-irq-and-an-nmi-through-the-hardware-vectors"
+  },
+  {
+   "ref": "cartridge-exrom-game/copy-multiple-cartridge-banks-into-ram-by-switching-bank-reg"
+  },
+  {
+   "ref": "banking-01/store-loaded-bytes-under-rom-via-01-switching"
+  },
+  {
+   "ref": "banking-01/bank-roms-in-and-out-via-01-bit-helpers"
+  },
+  {
+   "id": "clear-all-ram-up-to-ffff-with-roms-banked-out",
+   "title": "Clear all RAM up to $FFFF with ROMs banked out",
+   "shows": "Writes $34 to the processor port so the whole address space is RAM, then zero-fills page by page with a stored-index loop until the high byte wraps to zero, and restores $37.",
+   "code": "CLEARMEMORY\tSUBROUTINE\n\tLDA #<CLEARSTART\n\tSTA DESTLO\n\tLDA #>CLEARSTART\n\tSTA DESTHI\n\n\tLDA #$34\n\tSTA $01\n\t\n.1\tLDY #$00\n\tTYA\n.2\tSTA (DESTLO),Y\n\tINY\n\tBNE .2\n\n\tINC DESTHI\n\tLDA DESTHI\n\tBNE .1\n\n\tLDA #$FF\n\tSTA TESTMEM\n\tLDA #$37\n\tSTA $01\n\tRTS",
+   "addresses": [
+    "$01"
+   ],
+   "notes": "With $01=$34 even the I/O area and ROMs are replaced by RAM, so $D000-$FFFF is writable. Interrupts must be off or the vectors at $FFFE would be gone.",
+   "also": [
+    "banking-01",
+    "zeropage-usage"
+   ]
+  },
+  {
+   "ref": "charsets/copy-the-character-rom-into-ram"
+  },
+  {
+   "ref": "kernal-io/save-a-ram-block-to-disk-byte-by-byte"
+  },
+  {
+   "ref": "banking-01/copy-character-rom-into-ram-by-clearing-the-charen-bit"
+  },
+  {
+   "ref": "banking-01/calling-a-music-player-in-ram-under-the-kernal"
+  },
+  {
+   "ref": "reu/trigger-a-delayed-reu-dma-over-all-of-ram"
+  },
+  {
+   "ref": "sid-music-players/play-tune-then-mirror-sid-registers-to-shadow-copy"
+  },
+  {
+   "id": "store-loaded-byte-under-i-o-via-01-decrement",
+   "title": "Store loaded byte under I/O via $01 decrement",
+   "shows": "Decrements $01 just around the store so the byte lands in RAM under I/O, then increments it back, with a running EOR checksum.",
+   "code": "  jsr\tget_byte\t\nload1\n  dec $01   ;to load below i/o area!\n  sta\t(zp3),y\t\n#ifdef CHKSUM\n  eor chkbyte\n  sta chkbyte\n#endif\n  inc $01\n  iny\t\n  bne\tnext\t\n  inc\tzp4\t\nnext\n  cpy\tzp1\n  lda\tzp4\t\n  sbc\tzp2\t\n  bcc\tload\t",
+   "addresses": [
+    "$01"
+   ],
+   "notes": "Assumes $01 is $37 or similar so DEC exposes RAM at $D000.",
+   "also": [
+    "tape",
+    "banking-01"
+   ]
+  },
+  {
+   "id": "copy-data-into-ram-under-the-rom-and-i-o-area",
+   "title": "Copy data into RAM under the ROM and I/O area",
+   "shows": "Sets $01 to $34 to see all RAM, copies 16K in pages with self-modified source and destination high bytes, then restores $01.",
+   "code": "         ;copy 2nd bank\n         lda #$34\n         sta $01\n         ldx #$3f\n         ldy #$00\n-\nsrc      lda $8000,y\ndst      sta $c000,y\n         dey\n         bne -\n         inc src+2\n         inc dst+2\n         dex\n         bne -\n         inc $01",
+   "addresses": [
+    "$01"
+   ],
+   "notes": "Copies to a second VIC bank at $C000.",
+   "also": [
+    "banking-01",
+    "vic-banks"
+   ]
+  },
+  {
+   "ref": "tape/turbo-tape-load-loop-with-checksum"
+  },
+  {
+   "id": "read-byte-from-ram-under-rom-then-restore-the-map",
+   "title": "Read byte from RAM under ROM then restore the map",
+   "shows": "Interrupts are disabled, $01 is set to $35 to expose RAM, a byte is fetched through a pointer and held on the stack, then $01 is restored to $37 and the byte is sent to CHROUT.",
+   "code": "0B6D 78        SEI         ; disable Interrupts\n0B6E A9 35     LDA #$35\n0B70 85 01     STA $01     ; enable RAM: $8000-$BFFF,$E000-$FFFF\n0B72 B1 AC     LDA ($AC),Y ; get next byte (from RAM now!)\n0B74 48        PHA         ; push to CPU stack\n0B75 A9 37     LDA #$37\n0B77 85 01     STA $01     ; enable ROM again (default=$37)\n0B79 58        CLI         ; enable Interrupts again\n0B7A 68        PLA         ; pull from CPU stack\n0B7B 20 D2 FF  JSR $FFD2   ; CHROUT: next byte\n0B7E 20 DB FC  JSR $FCDB   ; Bump Read / Write Pointer\n0B81 D0 E5     BNE $0B68",
+   "addresses": [
+    "$01",
+    "$FFD2"
+   ],
+   "notes": "The byte is stashed on the stack because KERNAL must be mapped before calling CHROUT.",
+   "also": [
+    "banking-01"
+   ]
+  },
+  {
+   "ref": "decrunching/self-relocating-decruncher-start"
+  },
+  {
+   "ref": "banking-01/copy-character-rom-to-ram-and-point-the-vic-at-it"
+  },
+  {
+   "ref": "banking-01/leave-code-that-runs-with-i-o-visible-by-returning-through-a"
+  },
+  {
+   "ref": "reu/fire-a-delayed-reu-transfer-by-writing-to-ff00-with-ram-bank"
+  },
+  {
+   "id": "plot-a-pixel-in-ram-under-kernal",
+   "title": "Plot a pixel in RAM under KERNAL",
+   "shows": "Disables IRQs, writes $34 to $01 to expose RAM at $E000, merges a bit mask into the byte with the EOR/AND/EOR trick, then restores $37 and re-enables IRQs.",
+   "code": "         SEI              ;Get underneath ROM\n         LDA #$34\n         STA $01\n         LDA (POINT),Y\n         EOR BITMASK\n         AND BITTAB,X\n         EOR (POINT),Y\n         STA (POINT),Y\n         LDA #$37\n         STA $01\n         CLI",
+   "addresses": [
+    "$01"
+   ],
+   "notes": "Interrupts must stay off while the KERNAL ROM is out.",
+   "also": [
+    "banking-01",
+    "bitmap-graphics"
+   ]
+  },
+  {
+   "ref": "chip-revisions/detect-a-c64-game-system-by-comparing-kernal-rom-text"
+  },
+  {
+   "id": "copy-character-rom-onto-the-ram-beneath-it",
+   "title": "Copy character ROM onto the RAM beneath it",
+   "shows": "Switches $01 to $33 so the CPU sees the character ROM at $D000, copies 2K in place using a pointer, then returns $01 to $37.",
+   "code": "        sei         ; disable interrupts while we copy \n        ldx #$08    ; we loop 8 times (8x255 = 2Kb)\n        lda #$33    ; make the CPU see the Character Generator ROM...\n        sta $01     ; ...at $D000 by storing %00110011 into location $01\n        lda #$d0    ; load high byte of $D000\n        sta $fc     ; store it in a free location we use as vector\n        ldy #$00    ; init counter with 0\n        sty $fb     ; store it as low byte in the $FB/$FC vector\n\nloop    lda ($fb),y ; read byte from vector stored in $fb/$fc\n        sta ($fb),y ; write to the RAM under ROM at same position\n        iny         ; do this 255 times...\n        bne loop    ; ..for low byte $00 to $FF\n        inc $fc     ; when we passed $FF increase high byte...\n        dex         ; ... and decrease X by one before restart\n        bne loop    ; We repeat this until X becomes Zero\n        lda #$37    ; switch in I/O mapped registers again...\n        sta $01     ; ... with %00110111 so CPU can see them\n        cli         ; turn off interrupt disable flag\n        rts         ; return from subroutine",
+   "addresses": [
+    "$01",
+    "$FB",
+    "$FC",
+    "$D000"
+   ],
+   "notes": "The read comes from ROM, the write goes to RAM underneath.",
+   "also": [
+    "banking-01",
+    "charsets"
+   ]
+  }
+ ]
+}

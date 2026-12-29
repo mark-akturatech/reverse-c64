@@ -1,0 +1,11 @@
+// banking: a call to $FFD2 under an unknown $01 may reach the KERNAL or RAM: maybe_CHROUT
+BasicUpstart2(start)
+start:  lda $dc01
+        and #$07
+        ora #$30
+        sta $01
+        lda #'A'
+        jsr $ffd2
+        lda #$37
+        sta $01
+        rts

@@ -1,0 +1,26 @@
+trace_dispatch.prg: 107 bytes owned
+  code (proven)                    86 bytes   80.4%
+  data: basic_stub                 12 bytes   11.2%
+  data: address_table               8 bytes    7.5%
+  unknown                           1 bytes    0.9%
+routines 6, blocks 11, data objects 3
+unresolved indirect sites 0, islands 0 (unreferenced 0), open questions 1, parked 0
+authority: observed 22, derived 339, inferred 37
+layouts: 2 of 3 data objects described (8 bytes)
+previews: 0 of 0 graphics objects
+runs: 2 (observed 1, simulated 1)
+executed in a run: 86.0% of 86 code bytes (observed 11 bytes 12.8%, simulated only 63 bytes 73.3%)
+per phase: play 52.3%, run 12.8%, title 79.1%
+trace conflicts 0, contradictions 0
+unreached code: 12 bytes in 2 regions; the largest 2:
+  $084D-$0852      6 bytes  sub_084d
+  $0853-$0858      6 bytes  sub_0853
+analysis: 4 rounds, converged
+ledger: 0/10 complete; open: named 9, documented 10, reviewed 10, reproduces 0
+verify: PASS 046438ff83db1440acdee13b9963855c9128277179332201dfaa3f37faaea52f
+quality (behind a passing gate):
+  automatic labels left 12 of 13 (92.3%): dat 3, lbl 3, sub 5, u 1
+  magic numbers 3 of 8 immediates (bare numbers other than 0, 1, 255)
+  comment-linter failures 0 of 4 comments
+  comment density 4 of 39 instructions (10.3%); routine headers 0 of 6
+  house style: naming 0; terminology 0; headers 0; comments 0

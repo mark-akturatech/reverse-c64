@@ -1,0 +1,14 @@
+# kbctx_cia_mask / scan_indirect
+
+==== r:$080E
+selection: c64:D016 card, c64:DD0D card
+
+## Registers
+
+[c64:D016 card] SCROLX - VIC control register 2 (horizontal fine scroll, 38/40 columns, multicolor)
+VIC-II control 2: XSCROLL fine horizontal scroll (bits 0-2), 38/40-column select (bit 3), multicolor enable (bit 4).
+more: rc64 kb addr D016
+
+[c64:DD0D card] CI2ICR - CIA 2 interrupt control register
+CIA2 interrupt flags (read, clears on read) and enable mask (write); its output drives the 6510 /NMI line, not IRQ.
+more: rc64 kb addr DD0D

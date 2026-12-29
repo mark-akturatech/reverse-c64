@@ -1,0 +1,153 @@
+{
+ "id": "vic",
+ "title": "VIC-II video chip",
+ "group": "vic",
+ "keywords": [
+  "vic-ii",
+  "6567",
+  "6569",
+  "video chip",
+  "$d000",
+  "bad lines",
+  "sprite stretching",
+  "$d017",
+  "raster loop",
+  "border opening",
+  "colour bars",
+  "sprite dma"
+ ],
+ "summary": "The VIC-II at $D000-$D02E generates video and steals CPU cycles on bad lines and for sprite DMA; demos rewrite its registers per raster line for effects it was not designed for.",
+ "how_it_works": [
+  "Dot clock is 8x the CPU clock, so VIC gets one byte per CPU cycle on its own phase: enough for pixel data, not for character codes and colours too.",
+  "On bad lines (every 8th line, set by YSCROLL in $D011) VIC halts the CPU to fetch the 40 screen codes and colours; sprite DMA steals more cycles.",
+  "Changing YSCROLL each line moves where bad lines fall, so they can be pushed down with an effect area (basis of FLD-style tricks).",
+  "Each sprite has a Y-expand flip-flop gating the +3 to its data counter. Clearing the $D017 bit sets it at once; at line end (cycle 55) it is inverted only if the bit is 1.",
+  "So clearing then setting a $D017 bit within one raster line makes VIC repeat that sprite data line; doing it every line stretches the sprite arbitrarily."
+ ],
+ "steps": [
+  "Per-line demo loop, one iteration per raster line: STA $D011 from a YSCROLL table (ORA #$10 keeps the screen on).",
+  "LDA colour table / DEC $D016 / STA $D021 / STY $D016 (Y=8): background colour bar plus side border opened.",
+  "LDA stretch table / STA $D017 / EOR #$FF / STA $D017: a 0 bit repeats that sprite's line, a 1 bit advances it.",
+  "Acknowledge the raster IRQ with LDA #1 / STA $D019; trigger it one line above the sprites."
+ ],
+ "gotchas": [
+  "Clearing a $D017 bit exactly in the cycle VIC adds 3 to the sprite data counter makes it add 2; the $3F end value is missed and the sprite repeats after 21 lines.",
+  "A stretch table needs 20 one-bits per sprite across its 21 lines; the last line keeps repeating until stretching stops.",
+  "NTSC lines are 64/65 cycles versus 63 PAL; a 63-cycle PAL loop needs extra NOPs on NTSC, and not all 8 sprites can be stretched individually there."
+ ],
+ "tips": [
+  "Build stretch tables by clearing them and ORing a sprite mask at Y += per-line height (fixed point), not by computing each byte.",
+  "Sprite pointer $0D with data copied to $0340 (cassette buffer) gives a free sprite slot in bank 0.",
+  "Unroll table-clearing loops: STA abs is 4 cycles, STA abs,X 5."
+ ],
+ "timing": [
+  "The classic stretch loop: 46 CPU cycles + 17 cycles of 8-sprite DMA = 63, exactly one PAL raster line.",
+  "DEC $D016 from 8 to 7 (38 columns) at the right cycle, then STY $D016 back to 8, opens the side borders on each line."
+ ],
+ "re_signals": [
+  "Two STA $D017 per raster line with a value and its EOR #$FF, from a table: sprite stretching beyond 2x, not plain expansion.",
+  "A tight loop writing $D011 (values ORA #$10, AND 7), $D021 and $D016 from X-indexed tables: per-line raster effect, cycle-counted.",
+  "DEC $D016 followed by a store of 8 to $D016 in the same line: side-border opening."
+ ],
+ "addresses": [
+  {
+   "addr": "$D011",
+   "role": "YSCROLL per line moves bad lines; bit 4 screen on"
+  },
+  {
+   "addr": "$D016",
+   "role": "38/40 column toggle for side-border opening"
+  },
+  {
+   "addr": "$D017",
+   "role": "sprite Y-expand; toggled per line for stretching"
+  },
+  {
+   "addr": "$D019",
+   "role": "interrupt latch, write 1 to acknowledge raster IRQ"
+  },
+  {
+   "addr": "$D021",
+   "role": "background colour, per-line colour bars"
+  },
+  {
+   "addr": "$07F8",
+   "role": "sprite pointers for screen at $0400"
+  }
+ ],
+ "related_topics": [
+  "vic-banks",
+  "vic-memory-pointers",
+  "sprites",
+  "raster-irq",
+  "raster-timing",
+  "stable-raster",
+  "open-borders",
+  "fld",
+  "raster-bars",
+  "sprite-stretching",
+  "demo-effects"
+ ],
+ "model_notes": [
+  "A full 8-sprite DMA costs about 17-19 cycles per line depending on chip and which sprites are active."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D011"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D016"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "demo-effects/extended-colour-mode-colour-flashing-from-an-irq"
+  },
+  {
+   "ref": "pal-ntsc/reliable-pal-ntsc-detection-via-raster-latch"
+  },
+  {
+   "ref": "chip-revisions/old-vs-new-vic-detection-with-ecm-glitch-and-sprite-collisio"
+  },
+  {
+   "ref": "fld/basic-fld-loop-with-polled-raster-lines"
+  },
+  {
+   "ref": "raster-irq/chained-raster-irq-with-ram-vector-at-fffe"
+  },
+  {
+   "ref": "tape/screen-off-and-tape-motor-on-then-restore"
+  },
+  {
+   "ref": "linecrunch/linecrunch-loop-rewriting-d011-each-line"
+  },
+  {
+   "ref": "sprites/set-all-eight-sprites-with-x-msb-via-cmp-and-rol"
+  },
+  {
+   "ref": "sprites/building-the-sprite-x-msb-register-with-asl-and-ora"
+  },
+  {
+   "ref": "open-borders/remove-top-and-bottom-border-with-d011-flip"
+  },
+  {
+   "ref": "open-borders/open-upper-and-lower-border-by-toggling-24-25-rows"
+  },
+  {
+   "ref": "raster-timing/wait-for-any-raster-line-0-311"
+  },
+  {
+   "ref": "sprite-collisions/sprite-collision-interrupt-via-d01a-and-d019"
+  }
+ ]
+}

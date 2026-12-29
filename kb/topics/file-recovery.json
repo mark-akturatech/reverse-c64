@@ -1,0 +1,62 @@
+{
+ "id": "file-recovery",
+ "title": "Disk file recovery",
+ "group": "disk",
+ "keywords": [
+  "unscratch",
+  "undelete",
+  "validate",
+  "splat file",
+  "unclosed file",
+  "hard error",
+  "soft error",
+  "short new",
+  "directory chain",
+  "bam repair",
+  "read error 20 21 22 23 27 29"
+ ],
+ "summary": "Recovering scratched, unclosed or damaged 1541 files and directories by editing directory entries, sector links and the BAM.",
+ "how_it_works": [
+  "SCRATCH only zeroes the entry's file-type byte and frees the BAM bits; sector chains stay intact until overwritten.",
+  "Directory is on track 18, chained 18/1 -> 18/4 -> 18/7 ... (interleave 3); 8 entries per sector at offsets $00,$20..$E0.",
+  "Errors 20 (header block not found) and 21 (no sync) mean the sector cannot be found at all; headers are written only by format, so these are unrecoverable. 22 (data block not found) and 23 (data checksum) are data-block errors; 27 (header checksum) and 29 (disk ID mismatch) come from the header, and the data block itself may still be intact.",
+  "DOS allocates outward from track 18, so files near the directory are written first; format runs from track 1 to 35."
+ ],
+ "steps": [
+  "Unscratch: restore the type byte (DEL $80, SEQ $81, PRG $82, USR $83, REL $84), then VALIDATE to re-mark the chain's blocks in the BAM.",
+  "Sever a chain at a hard error: set the last good sector's link to $00,$FF (or the real last-byte index); for BASIC PRG also zero the final line link.",
+  "Recover after a short NEW (no ID, which rewrites only BAM and directory): set track 18 sector 1 link from $00,$FF back to $12,$04; the first 8 entries are lost; do not VALIDATE.",
+  "Read an unclosed (splat '*') file by opening it with mode M (',P,M' / ',S,M')."
+ ],
+ "gotchas": [
+  "Unclosed files return no EOI and the last sector link is bogus: stop reading by inspecting the data.",
+  "Scratching an unclosed file corrupts the BAM; VALIDATE afterwards.",
+  "Opening the drive door during a full NEW (with ID): format writes tracks 1 to 35 in order, so track 18 is untouched if it is stopped before reaching it.",
+  "VALIDATE after a partial directory rebuild frees blocks of files whose entries are lost."
+ ],
+ "re_signals": [
+  "U1/B-R of track 18 then patching a byte at offset 2+n*$20 and U2/B-W: unscratch tool.",
+  "Open strings ending ',M': reading unclosed files."
+ ],
+ "addresses": [
+  {
+   "addr": "18/0",
+   "role": "BAM and disk header (track 18 sector 0)"
+  },
+  {
+   "addr": "18/1",
+   "role": "first directory sector"
+  }
+ ],
+ "related_topics": [
+  "disk-format",
+  "1541-dos",
+  "backup-copy"
+ ],
+ "pull_only": true,
+ "snippets": [
+  {
+   "ref": "1541-internals/drive-raw-gcr-read-with-sync-detection"
+  }
+ ]
+}

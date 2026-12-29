@@ -1,0 +1,19 @@
+# bank_out_copy / scan_data
+
+==== r:$080E
+selection: c64:0001 card, c64-ram:E000-FFF9 card
+
+## Registers
+
+[c64:0001 card] R6510 - 6510 on-chip I/O port (memory banking and cassette lines)
+6510 port data register: bits 0-2 select BASIC/KERNAL ROM, I/O or char ROM; bits 3-5 drive the Datassette; direction set by $00.
+more: rc64 kb addr 0001
+
+## Other addresses
+
+[c64-ram:E000-FFF9 card] RAM under KERNAL ROM (inferred)
+8 KB of RAM behind KERNAL ROM; the CPU reads it when $01 HIRAM is 0, writes always land in it.
+more: rc64 kb addr c64-ram:E000-FFF9
+
+==== r:$E000
+selection: -

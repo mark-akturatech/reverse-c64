@@ -1,0 +1,224 @@
+{
+ "id": "raster-timing",
+ "title": "Raster timing and cycle budget",
+ "group": "vic",
+ "keywords": [
+  "cycles per line",
+  "63 cycles",
+  "65 cycles",
+  "312 lines",
+  "263 lines",
+  "19656",
+  "17095",
+  "bad line",
+  "badline",
+  "BA",
+  "AEC",
+  "cycle stealing",
+  "sprite DMA",
+  "raster time",
+  "frame sync",
+  "vblank",
+  "rastertime meter",
+  "border colour meter",
+  "PAL/NTSC detect",
+  "6569",
+  "6567R8",
+  "6567R56A",
+  "6572"
+ ],
+ "summary": "How many CPU cycles each raster line and frame give on each VIC-II variant, where the VIC steals them (bad lines, sprite DMA), and how code syncs to and measures raster position.",
+ "how_it_works": [
+  "One CPU cycle = 8 dot-clock pixels (one char width). Dot clock = 8x CPU: PAL 7.882 MHz / 985248 Hz, NTSC 8.182 MHz / 1022727 Hz.",
+  "Clocks: PAL crystal 17734472 Hz /18; NTSC 14318181 Hz /14. Line rate PAL ~15.6 kHz; frame ~50.12 Hz PAL, ~59.83 Hz NTSC R8 (neither exactly 50/60).",
+  "Each cycle: VIC owns phase 1 (phi2 low) for g/p/s-accesses, 5 DRAM refreshes per line and idle reads; CPU owns phase 2. Normal VIC fetches are invisible to the CPU.",
+  "Fixed per-line access sequence independent of mode: c (matrix+colour, 12 bit), g (char/bitmap), p (sprite pointer), s (sprite data), r (refresh), i (idle).",
+  "VIC takes phase 2 too for c-accesses and sprite s-accesses: BA drops 3 cycles early (6510 ignores RDY on writes, up to 3 in a row), then AEC low tri-states the CPU.",
+  "Bad line: first pixel line of each text row. BA low from cycle 12, c-accesses cycles 15-54 (40 cycles); CPU stunned 40-43 cycles, keeps ~20-23 of 63 on PAL.",
+  "Bad Line Condition: RASTER in $30-$F7, RASTER&7 == YSCROLL ($D011 bits 0-2), and DEN was set at any cycle of line $30. Checked every cycle.",
+  "Normal 25-row screen has 25 bad lines (every 8th line). With DEN clear during line $30 there are no bad lines all frame.",
+  "Sprite DMA per displayed sprite line: 1 p-access (phase 1) + 3 s-accesses (phase 2, phase 1, phase 2) over 2 cycles, plus a 3-cycle BA lead before the first s-access.",
+  "Raster line is 9 bits: $D012 low 8 + $D011 bit 7. RASTER increments and the compare IRQ fires at line start; line 0 does both one cycle later.",
+  "VC/RC: cycle 14 VC=VCBASE, VMLI=0 (RC=0 on bad line); cycle 58 if RC=7 go idle and VCBASE=VC, otherwise RC++ in display state.",
+  "Horizontal X counter runs to $1FF ($1F7 on 6569); the line starts at the raster IRQ point (X $19C on 6567, $194 on 6569), so first visible X is numerically after the last.",
+  "Expansion-port DMA pulls RDY and AEC low just like BA, so REU transfers halt the CPU the same way the VIC does."
+ ],
+ "steps": [
+  "Frame sync: BIT $D011 / BPL *-3 (wait for line >=256), then BIT $D011 / BMI *-3 (wait for wrap to line 0).",
+  "Line wait (low byte only): LDA #line / CMP $D012 / BNE *-3. Fine for lines that occur once per frame (<$38 on PAL appear twice: n and n+256).",
+  "Generic 0-311 wait (A=low, X=bit 8): poll $D011 bit 7 to the needed half, then CMP $D012 / BNE; must handle current-vs-target above/below 256 cases.",
+  "Line-edge sync: LDY $D012 / CPY $D012 / BEQ *-3 spins until the line changes, giving a start near the beginning of a line.",
+  "For cycle-exact work, follow the coarse wait with a stabiliser (double IRQ or repeated $D012 re-poll with padding) to remove jitter."
+ ],
+ "gotchas": [
+  "Busy-waiting on $D012 alone matches twice per frame for lines 0-55 on PAL (n and n+256); bit 8 must also be checked.",
+  "Waiting for a line lower than the current one waits through the rest of the frame; an overrun routine misses its line and halves the frame rate (25/30 fps).",
+  "Polling loop CMP $D012/BNE is 7 cycles, so exit jitters up to 7 cycles; interrupts (e.g. CIA IRQ) during the poll can make it miss the line entirely.",
+  "Raster IRQ entry jitter is ~7 cycles (current opcode must finish + 7-cycle entry); only 1 cycle if the interrupted code is all 2-cycle NOPs.",
+  "Bad lines and sprites shorten some lines: a 63-cycle loop drifts on bad lines and sprite lines unless those lines get their own shorter path.",
+  "Worst case PAL line: bad line plus 8 sprites leaves at most 7 CPU cycles (11-14, 55-57), and 6 of those are BA-low so only pending writes run; read-wise only cycle 11 is free.",
+  "Writing YSCROLL mid-frame can create or cancel bad lines; changing $D011 can force an unscheduled BA/stun (basis of FLD, FLI, linecrunch, VSP).",
+  "Page-crossing indexed reads (+1) and taken branches (+1, +2 across a page) break cycle counts; align tables and loops to pages.",
+  "Sprite DMA slot positions differ slightly between VIC variants because line lengths differ; on the 6569 sprites 0-2 are fetched at the end of the previous line.",
+  "Cycle measurements are skewed by stealing: blank screen ($D011=0) and turn sprites off ($D015=0) with SEI while measuring.",
+  "Bit-banged serial/tape timing breaks with bad lines: the 1541 runs at steady 1 MHz, so the C64 side drifts unless transfers avoid bad lines or the screen is blanked.",
+  "A gap of one disabled sprite between enabled ones frees no cycles (BA stays low into the next fetch); time-critical code uses contiguous sprite numbers.",
+  "Clearing DEN does not stop badlines in the frame already running (DEN is sampled on line $30); wait for a new frame before timing anything.",
+  "LDA #$1E / CMP $D012 meant for line $11E waits for line $1E; NTSC never reaches $11E at all, so 9-bit targets need the $D011 bit 7 test.",
+  "SuperCPU: cycle-counted code and spin delays run ~20x too fast and the VIC steals no cycles; only raster/IRQ-driven timing stays correct.",
+  "Frame-locked music/game speed runs 20% faster on NTSC; NTSC-tuned frequency tables also sound ~4% flat on PAL because SID pitch scales with the CPU clock.",
+  "Opening side borders with 8 sprites fails on badlines: skip those lines, use at most 6 sprites there (PAL), or keep badlines out by scrolling."
+ ],
+ "tips": [
+  "Display on costs about 5% CPU from bad lines alone (25 x 40-43 of 19656 PAL cycles), more with sprite DMA; clearing DEN ($D011 bit 4) restores full speed. Used by tape I/O, loaders, digi players.",
+  "Bad-line avoidance before a timed transfer: loop while ((($D011 - $D012 - 1) & 7) == 0), or restrict transfers to rasters < $32 / border lines.",
+  "Rastertime meter: INC/DEC $D020 (or STA colour) around a routine; the band height is its cost in lines. Crossing the wait line means frame overrun.",
+  "Measure player time numerically: store $D012 at IRQ entry, run player, subtract, print line count.",
+  "Cycle-exact measuring: CIA1 timer B one-shot ($DC0F=$19) from $FFFF after syncing to a raster; elapsed = $FFFF - overhead(19) - timer. Range ~65500.",
+  "Burn 1 odd cycle with a 3-cycle zp op (LDX zp, BIT $EA) instead of a 2-cycle immediate; JSR/RTS pairs burn 12 cycles in compact padding.",
+  "Variable delay: LSR A / BCC (odd/even fix), patch the operand of a BCC into a NOP slide; delays 84-A cycles for A 0-65.",
+  "Delay loop LDX #$0B / DEX / BNE + NOP, nested with DEY/BNE, burns ~63 cycles (one PAL line) per outer pass.",
+  "To find when a write lands in a line, change a graphics byte and see which char first shows it: the write hit the phase before that g-access.",
+  "VICE monitor shows LIN and CYC (current raster line and cycle) in the register line: quickest way to check raster code timing.",
+  "Raster line changes make a CPU-clock-independent time base (works on SuperCPU), e.g. for TOD 50/60 Hz calibration.",
+  "PAL to NTSC port of raster loops: add 2 cycles per normal-line loop and 2 on the badline path; with sprites or border sync only 1 may be needed, so test both.",
+  "Two-byte delay ladder for retiming in place: CMP #$EA 2, BIT $EA 3, NOP NOP 4, INC $EA 5, CMP ($EA,X) 6 cycles (mind flags and the INC side effect).",
+  "Side-border loop per VIC: 6569 needs a NOP after the STX, 6567R56A one more cycle, 6567R8 two more; keep the loop page-aligned so branches stay 3 cycles.",
+  "Play PAL music from a 60 Hz NTSC IRQ by skipping the play call every 6th frame (DEC counter / BEQ skip: reload with 6; reloading 5 skips every 5th frame, 48 Hz).",
+  "CIA timer latch $4CC7 (PAL) or $42C6 (NTSC) gives one IRQ per video frame (19656 / 17095 cycles); a border-colour band that stays put confirms the match.",
+  "Ball Blazer style IRQ: pick one of several code variants by where the IRQ landed relative to the badline, and handle 63/64/65-cycle lines.",
+  "Precompute per-line register values into tables so badline code is just LDA table,X / STA; there is no time to compute on a badline.",
+  "Patch a JSR opcode to $2C (BIT abs) to disable a call without moving code, to find which routine eats the raster time.",
+  "Move sprites or change graphics while the beam is outside the affected area (border or vblank); doing it mid-scan makes shapes waver or tear."
+ ],
+ "variants": [
+  "6569 PAL-B (also 8565/8566): 63 cycles x 312 lines = 19656 cycles/frame, ~50.12 Hz, 504 px per line, max raster $137 (311).",
+  "6567R8 NTSC (also 8562, 8564, 6573 PAL-M): 65 x 263 = 17095 cycles/frame, ~59.83 Hz, 520 px per line, max raster $106 (262).",
+  "6567R56A early NTSC: 64 x 262 = 16768 cycles/frame, ~60.99 Hz, 512 px per line, max raster $105 (261).",
+  "PAL-N 6572/8569: 65 cycles x 312 lines, CPU 1023440 Hz; matches neither PAL-B nor NTSC.",
+  "Visible lines: 284 (6569), 235 (R8), 234 (R56A). Visible pixels per line: 403 (6569), 418 (R8), 411 (R56A).",
+  "First/last visible X: 6569 $1E0/$17C, R8 $1E9/$18C, R56A $1E8/$184.",
+  "Pixel aspect X/Y: PAL 0.9365, PAL-N 0.9077, NTSC 0.75, old NTSC 0.7617."
+ ],
+ "timing": [
+  "PAL/NTSC CPU ratio 985248/1022727 = 0.963353857; PAL gives ~15% more cycles per frame (19656 vs 17095) but fewer per second.",
+  "Display window: rows $33-$FA (RSEL=1, 200 lines) or $37-$F6 (RSEL=0, 192); X $18-$157 (CSEL=1) or $1F-$14E (CSEL=0).",
+  "Vertical blank: PAL lines 300-311 and 0-15; NTSC lines 13-40.",
+  "Free cycles per frame without sprites: PAL ~18656 (112 border/vblank lines), NTSC R8 ~16095 (63 such lines).",
+  "PAL bad line: cycles 1-11 normal (1-10 used by sprites 3-7 if on), 12-14 BA low (CPU may finish writes), 15-54 VIC owns both phases, 55-63 sprite fetches/idle.",
+  "Idle to display state on a Bad Line Condition; display to idle at cycle 58 when RC=7 and no bad line.",
+  "Sprite: s-accesses follow its p-access; MCBASE updated in cycles 15/16; DMA ends when MCBASE reaches 63.",
+  "Refresh counter: 8 bit, reset to $FF in line 0, decremented per access; refresh reads $3FFF-$3FFB in line 0, $3FFA-$3FF6 in line 1.",
+  "SID players typically cost 3000-8000 cycles per frame (about 50-130 PAL lines).",
+  "Maximised PAL FLI loop is 23 cycles; longer loops let the VIC steal fewer chars, narrowing the FLI area below 40 columns.",
+  "FPP with all 8 sprites leaves ~44 cycles per line; needs unrolled code and no bad lines (idle mode, e.g. $D011=8 after an open-border trick).",
+  "Side-border loop: 63-cycle body with DEC $D016 (6) + STY $D016 (4) + padding; first write must land at the start of the last char before the border.",
+  "PAL sprite fetch slots: spr3 1-2, spr4 3-4, spr5 5-6, spr6 7-8, spr7 9-10, spr0 58-59, spr1 60-61, spr2 62-63; with sprite 0 on, BA drops at 55 (CPU may still write).",
+  "Border flags: main off at cycle 17 (CSEL=1) / 18 (CSEL=0), on at 56 (38 col) / 57 (40 col); vertical flag latched there: top $33/$37, bottom $FB/$F7.",
+  "Badline with sprites, rough budget: 23 - (3 + 2 x sprites) cycles; 4 sprites leave ~12, ~10 usable in practice. Real badline budget is 20-22, not the often quoted 23.",
+  "8 sprites cost ~17-19 cycles per line, leaving ~44-46: e.g. a 46-cycle stretch loop + 17 sprite DMA = exactly one PAL line."
+ ],
+ "re_signals": [
+  "BIT/LDA $D011 then BPL/BMI *-3 back-to-back: frame sync to line 256 or line 0.",
+  "LDA #n / CMP $D012 / BNE *-3 in a main loop with no IRQ: per-frame game/demo loop timing; n is often $FB, $FF, $80 or $44.",
+  "INC $D020 ... DEC $D020 around JSR $1003 (or similar): developer rastertime meter left in the code.",
+  "Loop tracking the highest $D012 + $D011 bit 7 value, or waiting for $D012=$20 with bit 8 set (line 288): PAL/NTSC detection.",
+  "Fixed ~2500-cycle delay after a line sync then reading $D012&3: Krill-style VIC type detection (0 PAL, 1 old NTSC, 2 PAL-N, 3 NTSC; bit1 = 65 cycles).",
+  "Reading $02A6: program uses the KERNAL's PAL/NTSC flag (1=PAL) to pick music speed, delays or CIA timer values.",
+  "SBC #$31 / AND #$07 / CMP on $D012, or $D012 compared with $32: bad-line avoidance in fastloader or serial code.",
+  "SEI, $D011 bit 4 cleared ($00, $0B) and $D015=0 before a timed section: tape/loader/measurement code removing VIC stealing.",
+  "Branch on a value that grows with active sprites, or $D012 used as a random condition: sprite-cycle compensation (DYSP) or a pseudo-random trigger (e.g. virus payload).",
+  "Code padded with NOP runs, BIT $EA, page-aligned tables and JSR-to-RTS stubs: cycle-counted raster code.",
+  "BIT $D012 / BMI *-3: waits for $D012 bit 7 clear, i.e. the low byte wrapping to 0 at line 256 (or line 0); coarse once-per-frame sync.",
+  "Wait $D012=0, wait $D011 bit 7 set, wait $D012=$37, then ROL/ROL/AND #$01 on $D011: PAL/NTSC detect (line 311 exists only on PAL)."
+ ],
+ "addresses": [
+  {
+   "addr": "$D012",
+   "role": "raster line low 8 bits (read); raster compare low byte (write)"
+  },
+  {
+   "addr": "$D011",
+   "role": "bit 7 raster bit 8; YSCROLL bits 0-2 and DEN bit 4 control bad lines"
+  },
+  {
+   "addr": "$D019",
+   "role": "IRQ latch; bit 0 set on raster compare match"
+  },
+  {
+   "addr": "$D015",
+   "role": "sprite enable; each enabled sprite costs DMA cycles on its lines"
+  },
+  {
+   "addr": "$D020",
+   "role": "border colour, used as a rastertime meter"
+  },
+  {
+   "addr": "$D016",
+   "role": "XSCROLL/CSEL; side-border loops write it at fixed cycles"
+  },
+  {
+   "addr": "$D013",
+   "role": "light pen X; LP trigger used to measure X position of line start"
+  },
+  {
+   "addr": "$02A6",
+   "role": "KERNAL PAL/NTSC flag (0 NTSC, 1 PAL)"
+  },
+  {
+   "addr": "$DC06",
+   "role": "CIA1 timer B, used for cycle-exact measurement"
+  },
+  {
+   "addr": "$DE00",
+   "role": "open I/O area; reads return last VIC bus data, used to probe VIC timing"
+  }
+ ],
+ "related_topics": [
+  "raster-irq",
+  "stable-raster",
+  "pal-ntsc",
+  "chip-revisions",
+  "sprites",
+  "fld",
+  "fli",
+  "vsp-dma-delay",
+  "open-borders",
+  "cia-timers",
+  "sid-music-players",
+  "digi-samples",
+  "fastloaders",
+  "tape",
+  "raster-bars",
+  "lightpen"
+ ],
+ "model_notes": [
+  "KERNAL PAL/NTSC detect at reset sets raster compare to 311 and checks $D019; only PAL reaches line 311, giving $02A6=1.",
+  "Isolated sprite costs ~5 cycles (2 fetch + 3 BA lead); adjacent enabled sprites share the lead, so 8 sprites cost ~19 (16 + 3).",
+  "Exact stolen cycles on a bad line (40-43) depend on how many write cycles the current instruction has left when BA drops.",
+  "Open I/O ($DE00) and the VIC bus echo let software observe VIC fetches; code can even run from $DE00 or Colour RAM when the shown data forms valid opcodes."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D012"
+   ],
+   "access": "read",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "irq_cells",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D011"
+   ],
+   "access": "read",
+   "strength": "weak"
+  }
+ ]
+}

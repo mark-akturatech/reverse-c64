@@ -1,0 +1,182 @@
+{
+ "about": "test player layouts for programs under tests/data/programs (our own player)",
+ "roles": [],
+ "players": {
+  "Music_Test": {
+   "source": "tests/data/programs/music_known.asm",
+   "init": {
+    "A": 0
+   },
+   "structures": [
+    {
+     "name": "songs_lo",
+     "role": "song_table",
+     "anchor": {
+      "at": 7,
+      "operand": true
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "lo"
+     }
+    },
+    {
+     "name": "songs_hi",
+     "role": "song_table",
+     "anchor": {
+      "at": 12,
+      "operand": true
+     },
+     "size": {
+      "rule": "same",
+      "as": "songs_lo"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "hi"
+     }
+    },
+    {
+     "name": "orders",
+     "role": "order_list",
+     "anchor": {
+      "targets": {
+       "lo": "songs_lo",
+       "hi": "songs_hi"
+      }
+     },
+     "size": {
+      "rule": "terminator",
+      "byte": "$FF"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex"
+     }
+    },
+    {
+     "name": "patt_lo",
+     "role": "pattern_table",
+     "anchor": {
+      "find": "AA BD ?? ?? 85 FD",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "lo"
+     }
+    },
+    {
+     "name": "patt_hi",
+     "role": "pattern_table",
+     "anchor": {
+      "find": "BD ?? ?? 85 FE AC",
+      "operand": 0
+     },
+     "size": {
+      "rule": "same",
+      "as": "patt_lo"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "address",
+      "part": "hi"
+     }
+    },
+    {
+     "name": "patterns",
+     "role": "pattern",
+     "anchor": {
+      "targets": {
+       "lo": "patt_lo",
+       "hi": "patt_hi"
+      }
+     },
+     "size": {
+      "rule": "terminator",
+      "byte": "$00",
+      "step": 2
+     },
+     "row": {
+      "bytes": 2,
+      "format": "hex",
+      "comment": "note, instrument"
+     }
+    },
+    {
+     "name": "freq_lo",
+     "role": "freq_table",
+     "anchor": {
+      "find": "BD ?? ?? 8D 00 D4",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex"
+     }
+    },
+    {
+     "name": "freq_hi",
+     "role": "freq_table",
+     "anchor": {
+      "find": "BD ?? ?? 8D 01 D4",
+      "operand": 0
+     },
+     "size": {
+      "rule": "same",
+      "as": "freq_lo"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex"
+     }
+    },
+    {
+     "name": "ins_ad",
+     "role": "instrument",
+     "anchor": {
+      "find": "BD ?? ?? 8D 05 D4",
+      "operand": 0
+     },
+     "size": {
+      "rule": "until_next"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "attack/decay"
+     }
+    },
+    {
+     "name": "ins_sr",
+     "role": "instrument",
+     "anchor": {
+      "find": "BD ?? ?? 8D 06 D4",
+      "operand": 0
+     },
+     "size": {
+      "rule": "same",
+      "as": "ins_ad"
+     },
+     "row": {
+      "bytes": 1,
+      "format": "hex",
+      "comment": "sustain/release"
+     }
+    }
+   ]
+  }
+ }
+}

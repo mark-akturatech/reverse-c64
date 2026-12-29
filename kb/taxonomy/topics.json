@@ -1,0 +1,541 @@
+{
+ "note": "Topic list. Every slug has a record in kb/topics/. Extraction agents file topic notes under these slugs; new slugs go to notes/_proposed_topics and are folded in here by the build.",
+ "groups": {
+  "memory": [
+   {
+    "slug": "banking-01",
+    "about": "CPU port $00/$01: LORAM, HIRAM, CHAREN and the resulting configurations"
+   },
+   {
+    "slug": "cartridge-exrom-game",
+    "about": "EXROM/GAME lines, cartridge modes, ultimax"
+   },
+   {
+    "slug": "flash-rom-programming",
+    "about": "Programming the AMD 29F010 flash on Retro Replay from C64 code: unlock cycles via bank-switched writes, program/erase/autoselect commands."
+   },
+   {
+    "slug": "memory-map",
+    "about": "overall C64 memory layout and what lives where"
+   },
+   {
+    "slug": "ram-under-rom",
+    "about": "using the RAM beneath BASIC, KERNAL, I/O and character ROM"
+   },
+   {
+    "slug": "relocation",
+    "about": "code that copies or relocates itself, .pseudopc style layouts"
+   },
+   {
+    "slug": "retro-replay",
+    "about": "Action Replay-compatible freezer cart: 128K flash (29F010), 32K RAM in 8K banks, REU-compatible map and an Amiga clock-port accessory port ("
+   },
+   {
+    "slug": "vectors",
+    "about": "RAM vectors at $0300-$0333 and hardware vectors at $FFFA-$FFFF"
+   },
+   {
+    "slug": "video-connector",
+    "about": "The C64's round A/V DIN socket carries luma, composite video, audio out and audio in; pin layout differs between the 5-pin C64 and the 8-pin"
+   },
+   {
+    "slug": "zeropage-usage",
+    "about": "which zero page locations are free, used by BASIC or KERNAL"
+   }
+  ],
+  "vic": [
+   {
+    "slug": "3d-graphics",
+    "about": "Real-time 3D on the 6502: signed 8-bit vertices, 3x3 rotation matrices scaled by 64, table multiplies, d/z projection tables, convex polygon"
+   },
+   {
+    "slug": "4x4-mode",
+    "about": "Low-res chunky graphics in 4x4-pixel blocks: each screen byte's two nybbles drive the left and right 4-pixel halves of a cell; the demo form"
+   },
+   {
+    "slug": "bitmap-graphics",
+    "about": "bitmap layout, plotting, colour handling in bitmap modes"
+   },
+   {
+    "slug": "charsets",
+    "about": "custom character sets, ROM charset, copying charsets"
+   },
+   {
+    "slug": "colour-ram",
+    "about": "colour RAM nybbles and colour handling"
+   },
+   {
+    "slug": "dithering",
+    "about": "Error-diffusion dithering (Floyd-Steinberg) maps images to the 16-colour palette or a few grays, as used by C64 JPEG viewers."
+   },
+   {
+    "slug": "dycp",
+    "about": "different Y character position effects"
+   },
+   {
+    "slug": "dysp",
+    "about": "Sprites moving freely in Y inside an opened side border"
+   },
+   {
+    "slug": "fld",
+    "about": "flexible line distance"
+   },
+   {
+    "slug": "fli",
+    "about": "flexible line interpretation and its variants (AFLI, IFLI)"
+   },
+   {
+    "slug": "lightpen",
+    "about": "light pen registers"
+   },
+   {
+    "slug": "line-drawing",
+    "about": "Fast Bresenham lines on a 128x128 character-mapped bitmap: table-driven plot via (zp),Y, cheap off-screen clipping, self-modified step opcod"
+   },
+   {
+    "slug": "linecrunch",
+    "about": "Linecrunch used to build a colour RAM double buffer: even and odd rows in separate buffers, shown as doubled 8x16 text rows."
+   },
+   {
+    "slug": "open-borders",
+    "about": "removing the top/bottom and side borders"
+   },
+   {
+    "slug": "polygon-fill",
+    "about": "Fill convex polygons on a hires bitmap one scanline at a time: track left and right edge x by inverse slope DX/DY and blast the span with se"
+   },
+   {
+    "slug": "raster-bars",
+    "about": "colour changes per raster line"
+   },
+   {
+    "slug": "raster-irq",
+    "about": "raster interrupts and their setup"
+   },
+   {
+    "slug": "raster-timing",
+    "about": "raster lines, cycles per line, badlines, PAL/NTSC timing"
+   },
+   {
+    "slug": "screen-modes",
+    "about": "text, multicolour text, ECM, hires and multicolour bitmap modes"
+   },
+   {
+    "slug": "smooth-scrolling",
+    "about": "fine scroll registers and coarse scroll techniques"
+   },
+   {
+    "slug": "sprite-collisions",
+    "about": "sprite-sprite and sprite-background collision registers"
+   },
+   {
+    "slug": "sprite-crunch",
+    "about": "Clearing a sprite's Y-expand bit on cycle 15 while its expand latch is set makes the VIC load MCBASE with a garbled value, jumping the sprit"
+   },
+   {
+    "slug": "sprite-multiplexing",
+    "about": "reusing hardware sprites down the screen"
+   },
+   {
+    "slug": "sprite-stretching",
+    "about": "Repeat individual sprite data lines by clearing then setting the $D017 Y-expand bit within a raster line, per sprite and per line, for sine "
+   },
+   {
+    "slug": "sprites",
+    "about": "sprite registers, pointers, shapes, expansion, priority"
+   },
+   {
+    "slug": "stable-raster",
+    "about": "removing raster jitter for cycle-exact effects"
+   },
+   {
+    "slug": "tech-tech",
+    "about": "horizontal raster distortion effects"
+   },
+   {
+    "slug": "vic",
+    "about": "The VIC-II at $D000-$D02E generates video and steals CPU cycles on bad lines and for sprite DMA; demos rewrite its registers per raster line"
+   },
+   {
+    "slug": "vic-banks",
+    "about": "VIC 16K bank selection through CIA2 $DD00"
+   },
+   {
+    "slug": "vic-memory-pointers",
+    "about": "$D018 screen, charset and bitmap base selection"
+   },
+   {
+    "slug": "vsp-dma-delay",
+    "about": "variable screen position / DMA delay and linecrunch"
+   }
+  ],
+  "sid": [
+   {
+    "slug": "digi-samples",
+    "about": "playing samples (volume register, other methods)"
+   },
+   {
+    "slug": "note-frequency-tables",
+    "about": "PAL/NTSC note frequency tables and their layouts"
+   },
+   {
+    "slug": "paddles-pots",
+    "about": "POTX/POTY reading"
+   },
+   {
+    "slug": "sid",
+    "about": "The 6581/8580 SID at $D400-$D41C: three voices (7 registers each at $D400/$D407/$D40E), filter and volume at $D415-$D418, read-only paddles "
+   },
+   {
+    "slug": "sid-filters",
+    "about": "filter settings and 6581/8580 differences"
+   },
+   {
+    "slug": "sid-hard-restart",
+    "about": "hard restart and ADSR bug workarounds"
+   },
+   {
+    "slug": "sid-music-player",
+    "about": "Anatomy of an early Rob Hubbard player: init/play/stop jump table, 3 tracks of pattern numbers, 3-byte packed notes, 8-byte instruments, per"
+   },
+   {
+    "slug": "sid-music-players",
+    "about": "music player routines, init/play calling conventions, drivers"
+   },
+   {
+    "slug": "sid-random",
+    "about": "using voice 3 oscillator/noise for random numbers"
+   },
+   {
+    "slug": "sid-registers",
+    "about": "SID voice, filter and volume registers"
+   },
+   {
+    "slug": "sid-sound-effects",
+    "about": "sound effect routines"
+   }
+  ],
+  "cia": [
+   {
+    "slug": "cia-serial-port",
+    "about": "CIA serial shift register"
+   },
+   {
+    "slug": "cia-timers",
+    "about": "CIA timers and timer interrupts"
+   },
+   {
+    "slug": "cia-tod",
+    "about": "time of day clock"
+   },
+   {
+    "slug": "irq-handling",
+    "about": "IRQ entry, acknowledging, KERNAL IRQ path, chaining handlers"
+   },
+   {
+    "slug": "joystick",
+    "about": "joystick reading"
+   },
+   {
+    "slug": "keyboard-matrix",
+    "about": "keyboard scanning through CIA1"
+   },
+   {
+    "slug": "midi",
+    "about": "C64 MIDI cartridges put a 6850 ACIA in I/O1 ($DExx); register layout and clock divide differ per vendor"
+   },
+   {
+    "slug": "nmi",
+    "about": "NMI sources (CIA2, RESTORE) and handling"
+   },
+   {
+    "slug": "ramlink-double-dma",
+    "about": "Fast RAMLink transfers using an REU: map a RAMLink page into the $DE00 window and move it with two REU DMAs through a temporary REU page, ab"
+   },
+   {
+    "slug": "reu",
+    "about": "REC 8726 DMA controller in 1700/1764/1750 REUs; 11 registers at $DF00-$DF0A; transfers stash, fetch, swap, verify."
+   },
+   {
+    "slug": "reu-programming",
+    "about": "REU is DMA-only; REC registers at $DF00-$DF0A (IO2); code cannot run from REU directly."
+   },
+   {
+    "slug": "rr-net",
+    "about": "10 Mbit Ethernet cart on the Retro Replay port, CS8900A in 8-bit mode at $DE02-$DE0F."
+   },
+   {
+    "slug": "rs232-acia",
+    "about": "Driving a 6551 ACIA cartridge (SwiftLink) directly at $DE00-$DE03 with an NMI-driven receive ring buffer, bypassing the KERNAL RS-232 code."
+   },
+   {
+    "slug": "rs232-carts",
+    "about": "Constants and quirks of the SilverSurfer 16C550 UART driver."
+   },
+   {
+    "slug": "rs232-swiftlink",
+    "about": "SwiftLink 6551 ACIA RS-232 cartridge; a crystal change trades the 38400 bps rate for 115200 bps."
+   },
+   {
+    "slug": "swiftlink-6551",
+    "about": "A 6551 ACIA cartridge at $DE00-$DE03 (I/O1) for fast RS-232; it interrupts via NMI, and drivers run interrupt-driven ring buffers for receiv"
+   },
+   {
+    "slug": "uart-16550",
+    "about": "Silversurfer 16C550 at $DE08-$DE0F on Retro Replay, enabled by writing $01 to $DE01; IRQ goes to NMI."
+   }
+  ],
+  "kernal-basic": [
+   {
+    "slug": "basic-internals",
+    "about": "BASIC interpreter internals, tokens, pointers"
+   },
+   {
+    "slug": "basic-stub",
+    "about": "BASIC SYS stubs for machine language programs"
+   },
+   {
+    "slug": "basic-variables",
+    "about": "BASIC V2 stores simple variables as 7-byte entries from VARTAB ($2D/$2E) to ARYTAB ($2F/$30), then arrays up to STREND ($31/$32); type is co"
+   },
+   {
+    "slug": "basic-vectors",
+    "about": "RAM vectors at $0300 and the RAM-resident CHRGET let machine code hook BASIC errors, statement dispatch and token fetch; SYS passes A/X/Y/P "
+   },
+   {
+    "slug": "basic-wedge",
+    "about": "Extend BASIC with new commands by pointing IGONE ($0308/$0309) at a routine that peeks the statement and handles a prefix such as '!'."
+   },
+   {
+    "slug": "floating-point",
+    "about": "BASIC floating point routines used from machine code"
+   },
+   {
+    "slug": "kernal-api",
+    "about": "KERNAL jump table routines and calling conventions"
+   },
+   {
+    "slug": "kernal-io",
+    "about": "OPEN/CLOSE/CHKIN/CHKOUT/CHRIN/CHROUT and file I/O"
+   },
+   {
+    "slug": "petscii-screencodes",
+    "about": "PETSCII and screen codes, conversion"
+   },
+   {
+    "slug": "rnd",
+    "about": "RND keeps a 5-byte float seed at $8B-$8F; RND(neg) reseeds, RND(pos) steps it, RND(0) builds a value from CIA1 timer A and TOD."
+   },
+   {
+    "slug": "rs232",
+    "about": "KERNAL RS-232 is software emulating a 6551 ACIA in RAM $0293-$02A1, timed by CIA2 NMIs; limited to 2400 baud."
+   },
+   {
+    "slug": "screen-editor",
+    "about": "KERNAL screen editor, cursor, line link table"
+   }
+  ],
+  "storage": [
+   {
+    "slug": "1541-dos",
+    "about": "1541 DOS commands and channels"
+   },
+   {
+    "slug": "1541-internals",
+    "about": "1541 hardware, memory map, job queue, VIAs"
+   },
+   {
+    "slug": "copy-protection",
+    "about": "protection schemes on disk and tape"
+   },
+   {
+    "slug": "disk-format",
+    "about": "D64 layout, GCR, sectors, directory"
+   },
+   {
+    "slug": "fastloaders",
+    "about": "fast loaders and drive code"
+   },
+   {
+    "slug": "file-formats",
+    "about": "PRG, D64, T64, CRT, SID and other container formats"
+   },
+   {
+    "slug": "iec-bus",
+    "about": "serial bus protocol"
+   },
+   {
+    "slug": "irq-loaders",
+    "about": "loaders that run while the program keeps running"
+   },
+   {
+    "slug": "tape",
+    "about": "datassette encoding and tape loaders"
+   }
+  ],
+  "code": [
+   {
+    "slug": "6502-instructions",
+    "about": "documented instructions, timing, flags"
+   },
+   {
+    "slug": "65816",
+    "about": "16-bit successor to the 6502 used in C64 accelerators (SuperCPU): variable-width A/X/Y, movable direct page, 24-bit addressing via bank regi"
+   },
+   {
+    "slug": "ace-os",
+    "about": "Unix-like OS for C64/C128: apps load at aceAppAddress, call the OS by JSR with registers and zero-page pointers, and never touch I/O or bank"
+   },
+   {
+    "slug": "arithmetic",
+    "about": "ADC/SBC with carry on the 6502; multi-byte chains and shifts."
+   },
+   {
+    "slug": "backup-copy",
+    "about": "Sector-image disk copy driven from the C64: drive reads sectors with job $80, the C64 pulls them via M-R, then writes them back to the targe"
+   },
+   {
+    "slug": "decrunching",
+    "about": "packers and decrunchers, recognising them"
+   },
+   {
+    "slug": "dispatch-tables",
+    "about": "jump tables, RTS dispatch, indirect jumps"
+   },
+   {
+    "slug": "dungeon-3d-char-engine",
+    "about": "First-person dungeon view drawn in a fixed 12x12 block of 144 custom characters; only the char dot data changes, screen RAM codes stay put."
+   },
+   {
+    "slug": "file-copy",
+    "about": "Copy a file with one drive by buffering it in C64 RAM through KERNAL channel I/O, swapping disks, and writing it back."
+   },
+   {
+    "slug": "file-recovery",
+    "about": "Recovering scratched, unclosed or damaged 1541 files and directories by editing directory entries, sector links and the BAM."
+   },
+   {
+    "slug": "game-design",
+    "about": "Design conventions for C64 arcade games: char-based playfields, sprite actors, hardware collisions, score and enemy behaviour."
+   },
+   {
+    "slug": "game-engines",
+    "about": "actors, collision, level data, tile maps"
+   },
+   {
+    "slug": "game-loop",
+    "about": "main loops, frame timing"
+   },
+   {
+    "slug": "geos",
+    "about": "Disk-booted, event-driven GUI OS that takes over the whole machine (all-RAM map, bitmap in VIC bank 2) and exposes ~150 routines through a J"
+   },
+   {
+    "slug": "illegal-opcodes",
+    "about": "undocumented opcodes, stability, magic constants"
+   },
+   {
+    "slug": "input-handling",
+    "about": "reading keyboard and joystick in games"
+   },
+   {
+    "slug": "jpeg-decoding",
+    "about": "Baseline JPEG decoding on a 6502: segment parsing, compact Huffman trees, table-based dequantisation and a separable fast IDCT, output to gr"
+   },
+   {
+    "slug": "keyboard",
+    "about": "KERNAL keyboard queue ($0277, count $C6) and screen-editor flags: how keys are queued, injected and intercepted."
+   },
+   {
+    "slug": "maths",
+    "about": "multiplication, division, square roots, trig tables"
+   },
+   {
+    "slug": "memory-read-write",
+    "about": "Reading and writing 1541 drive RAM from the C64 with the M-R and M-W DOS commands on channel 15."
+   },
+   {
+    "slug": "nmi-handling",
+    "about": "NMI is edge-triggered: one CIA2 NMI left unacknowledged holds the line low, so RESTORE and later NMIs are ignored until $DD0D is read."
+   },
+   {
+    "slug": "optimisation",
+    "about": "size and speed tricks"
+   },
+   {
+    "slug": "random-numbers",
+    "about": "PRNG routines"
+   },
+   {
+    "slug": "reverse-patching",
+    "about": "Practical workflow for patching a binary: locate the relevant code, find free memory for new code, hook in and test every mode."
+   },
+   {
+    "slug": "self-modifying-code",
+    "about": "SMC patterns"
+   },
+   {
+    "slug": "size-optimization",
+    "about": "Techniques for saving bytes in size-coded programs: branches instead of jumps when flags are known, reusing KERNAL register/flag state, ille"
+   },
+   {
+    "slug": "sorting",
+    "about": "Common 6502 in-memory sorts: selection sort over 8-bit or split lo/hi 16-bit arrays, and a recursive 16-bit quicksort that keeps its bounds "
+   },
+   {
+    "slug": "speedcode",
+    "about": "unrolled and generated code for speed"
+   },
+   {
+    "slug": "state-machines",
+    "about": "game and program state machines"
+   },
+   {
+    "slug": "supercpu",
+    "about": "SuperCPU runs a 65816: 6510-compatible in emulation mode, plus 16-bit A/X/Y, 24-bit long addressing, block moves and stack-relative modes"
+   },
+   {
+    "slug": "supercpu-65816",
+    "about": "The SuperCPU's 65816 adds 16-bit registers, a native mode and extra opcodes; on a stock C64 these bytes decode as NMOS illegals, so they loo"
+   },
+   {
+    "slug": "text-output",
+    "about": "printing text from machine code"
+   }
+  ],
+  "tools-and-scene": [
+   {
+    "slug": "chip-revisions",
+    "about": "6581/8580, old/new CIA, VIC revisions and their quirks"
+   },
+   {
+    "slug": "compression-packers",
+    "about": "C64 executable compression: RLE packers, then LZ77-style sequence crunchers, often chained; output is a self-starting file with a small depa"
+   },
+   {
+    "slug": "demo-effects",
+    "about": "common demo effects not covered above"
+   },
+   {
+    "slug": "emulators",
+    "about": "Emulators, even VICE, may not reproduce some VIC quirks."
+   },
+   {
+    "slug": "glossary",
+    "about": "scene and hardware terms"
+   },
+   {
+    "slug": "kickassembler",
+    "about": "KickAssembler syntax needed to write the output"
+   },
+   {
+    "slug": "pal-ntsc",
+    "about": "PAL and NTSC differences and detection"
+   },
+   {
+    "slug": "plasma-effect",
+    "about": "Full-screen plasma: sums of sine lookups per cell index a colour table; fully unrolled for 1000 cells."
+   }
+  ]
+ }
+}

@@ -1,0 +1,325 @@
+{
+ "id": "geos",
+ "title": "GEOS",
+ "group": "software",
+ "keywords": [
+  "geos",
+  "berkeley softworks",
+  "pseudoregisters",
+  "r0-r15",
+  "jump table $c100",
+  "vlir",
+  "bitmapup",
+  "graphicsstring",
+  "putstring",
+  "domenu",
+  "doicons",
+  "dodlgbox",
+  "initforio",
+  "input driver $fe80",
+  "deskTop",
+  "main loop",
+  "i_ inline routines"
+ ],
+ "summary": "Disk-booted, event-driven GUI OS that takes over the whole machine (all-RAM map, bitmap in VIC bank 2) and exposes ~150 routines through a JMP table at $C100 using zero-page pseudoregisters.",
+ "how_it_works": [
+  "Memory: $01=$30 (all RAM) normally; GEOS code fills $C000-$FE7F, under I/O and ROM; input driver at $FE80-$FFF9.",
+  "Display: VIC bank 2 ($8000-$BFFF); foreground hires bitmap $A000-$BF3F, colour matrix $8C00-$8FE7, sprite data $8A00-$8BFF (pointers $8FF8-$8FFF).",
+  "Background (recovery) bitmap $6000-$7F3F copies the screen so menus/dialogs can be erased; $7F40-$7FFF free for apps; printer drivers load at $7900.",
+  "OS variables $8000-$89FF: diskBlkBuf $8000, fileHeader $8100, curDirHead $8200, fileTrScTab $8300, dirEntryBuf $8400, then drive state and vectors from $8489.",
+  "Zero page: r0-r15 at $02-$21 (16-bit, rNL/rNH); $22 currentPattern, $2E currentMode, $2F displayBufferOn, $30 mouseOn, $39 pressFlag, $3A/$3C mouse X/Y; $FB-$FE (a0, a1) free for apps.",
+  "Event model: Main Loop calls applicationMain ($849B) and dispatches mouse/key/icon/menu vectors; a raster IRQ (interruptTopVector $849D -> InterruptMain $C100) scans keys, polls the input driver, runs process timers, moves the pointer.",
+  "App load: init code (or JMP to it) at $0400, called once; it must call DoMenu or DoIcons, then RTS to the Main Loop.",
+  "Jump table $C100-$C2D4, 3-byte JMP entries like the KERNAL table; $C000 BootGEOS, $C003 ResetHandle.",
+  "Input driver: 9-byte jump table at $FE80 InitMouse, $FE83 SlowMouse, $FE86 UpdateMouse; UpdateMouse runs every interrupt and sets $3A, $3C, $8505, $39, $8506."
+ ],
+ "steps": [
+  "Write app code at $0400 init; set up menus (DoMenu $C151) and/or icons (DoIcons $C15A); RTS.",
+  "Before touching VIC/SID/CIA or KERNAL ROM: JSR InitForIO ($C25C); afterwards DoneWithIO ($C25F).",
+  "Quit with JMP EnterDeskTop ($C22C), or ToBasic ($C241) to leave GEOS.",
+  "Create a VLIR file: SaveFile with end = start-1 (data file start 0, end -1), OpenRecordFile, AppendRecord..., CloseRecordFile."
+ ],
+ "gotchas": [
+  "Use jump table entries, never routine bodies: addresses differ between GEOS versions.",
+  "A MENU_ACTION handler must call GotoFirstMenu, DoPreviousMenu or ReDoMenu itself, else the menu stays up.",
+  "WriteRecord changes only the record; the VLIR index is written by UpdateRecordFile/CloseRecordFile. Only one VLIR file open at a time.",
+  "PosSprite takes screen coordinates, not VIC sprite coordinates. Sprite 0 is the mouse pointer, sprite 1 the text cursor.",
+  "interruptBottomVector and applicationMain routines end with RTS, not RTI; zero vector = skipped.",
+  "Non-GEOS programs loaded from GEOS must stay below $8000 and usually trash GEOS RAM: return means rebooting.",
+  "fileTrScTab limits normal files to 32,258 bytes; VLIR records also max ~32K each and load whole.",
+  "BootGEOS at $C000 works only while $C000-$C02F is intact."
+ ],
+ "tips": [
+  "Hook input before GEOS: save interruptTopVector, install yours, end with JMP to the saved address.",
+  "i_ routines (i_PutString $C1AE, i_MoveData $C1B7, i_FillRam, i_Rectangle, i_GraphicsString, i_BitmapUp) take args inline after the JSR; returnAddress $3D/$3E skips them.",
+  "Sleep ($C199): returns from the caller now and resumes after the JSR when r0 jiffies have elapsed.",
+  "Processes: InitProcesses ($C103, count in A, table in r0) with 4-byte entries (routine, interval lo/hi; 60 = 1/s); start frozen and blocked. Restart $C106, Enable $C109, Block $C10C, Unblock $C10F, Freeze $C112, Unfreeze $C115 (X = process).",
+  "Math routines (DShiftLeft $C15D, DSdiv $C16C, BBMult, DMult, Ddiv, Dabs, Dnegate...) take zero-page register addresses in X and Y; DSdiv remainder in r8.",
+  "MoveData $C17E (r0->r1, r2 bytes, overlap safe), ClearRam $C178, FillRam $C17B (r2L), InitRam $C181 (addr, count, data... ; addr 0 ends).",
+  "GetRandom $C187: random ($850A) = (random+1)*2 mod 65521; random also increments each interrupt.",
+  "Icon data under 92 bytes can be stored raw as count byte 128+len. 'No icons' = one icon with a single zero data byte and handler at an RTS.",
+  "Identify files by permanent name in the header, not the user-editable filename. A plain PRG gets an icon by adding a header block and setting directory bytes.",
+  "Drive turbo: EnterTurbo $C214 uploads/starts drive code, ExitTurbo $C232 returns to ROM but keeps it in drive RAM, PurgeTurbo $C235 discards it."
+ ],
+ "variants": [
+  "Lines: HorizontalLine $C118, InvertLine $C11B, RecoverLine $C11E, VerticalLine $C121, DrawLine $C130, DrawPoint $C133, TestPoint $C13F (pixel in C).",
+  "Areas: Rectangle $C124, FrameRectangle $C127, InvertRectangle $C12A, RecoverRectangle $C12D, GraphicsString $C136, SetPattern $C139 (0-33), BitmapUp $C142.",
+  "DrawLine/DrawPoint: N set = copy background to foreground (recover); else C set draws 1 bits, C clear 0 bits.",
+  "Text: PutChar $C145 (A at r11, r1H), PutString $C148 (r0, zero-terminated); codes 8 BS, 9 FWD, 10 LF, 11 HOME, 12 UPLINE, 13 CR, 14/15 underline, 18/19 reverse, 20 GOTOX, 21 GOTOY, 22 GOTOXY, 23 NEWCARDSET, 24 BOLDON, 25 ITALICON.",
+  "currentMode $2E: bit 7 underline, bit 6 bold, bit 5 reverse, bit 4 italic, bit 3 outline, bit 2 superscript, bit 1 subscript. GetRealSize $C1B1: char A, style X -> width Y, height X, baseline A.",
+  "BitmapUp (r0 data, r1L byte column 0-39, r1H line, r2L width bytes, r2H height); data row-major like sprites. BitmapClip $C2AA adds r11L/r11H/r12 skips; BitOtherClip pulls data via r13/r14 into a 134-byte buffer.",
+  "Bitmap compaction: 0-127 = repeat next byte N times; 128-220 = N-128 literal bytes; 221-255 = next byte is repeat count, then N-220 pattern bytes repeated.",
+  "Menus (DoMenu r0, A = item): 7-byte header top, bottom, left word, right word, flags (bit 7 vertical, bit 6 constrain | count); 5-byte items: text ptr, type ($80 SUB_MENU, $40 DYNAMIC_SUB_MENU, $00 MENU_ACTION), action word.",
+  "Icons (DoIcons): header count, mouse X word, Y byte; 8-byte entries image ptr, X bytes, Y pixels, width bytes, height pixels, handler.",
+  "Dialogs (DoDlgBox $C256, table r0): $80 default position or 0 + top, bottom (bytes), left, right (words); shadow pattern; blocks; 0 ends. Result r0L; RstrFrmDialog $C2BF exits.",
+  "Dialog icons 1 OK, 2 CANCEL, 3 YES, 4 NO, 5 OPEN, 6 DISK (x bytes, y pixels). Commands 11 DBTXTSTR, 12 DBVARSTR, 13 DBGETSTRING, 14 DBSYSOPV, 15 DBGRPHSTR, 16 DBGETFILES, 17 DBOPVEC, 18 DBUSRICON, 19 DB_USR_ROUT.",
+  "DBGETFILES: r7L file type, r5 name buffer (15 names max), r10 permanent-name filter (0 = all).",
+  "Files: GetFile $C208 (name r6), FindFile $C20B, LdFile $C211, LdDeskAcc $C217, LdApplic $C21D, SaveFile $C1ED (header r9), GetBlock $C1E4, PutBlock $C1E7, NewDisk $C1E1, ChkDkGEOS $C1DE, OpenDisk $C2A1, SetDevice $C2B0.",
+  "VLIR API from $C274: OpenRecordFile, CloseRecordFile, NextRecord, PreviousRecord, PointRecord, DeleteRecord, InsertRecord, AppendRecord, ReadRecord (r2 bytes to r7), WriteRecord, UpdateRecordFile $C295.",
+  "Input/sprites: StartMouseMode $C14E, GetString $C1BA, InitTextPrompt $C1C0, DrawSprite $C1C6, PosSprite $C1CF, GetNextChar $C2A7, IsMseInRegion $C2B3.",
+  "Misc: CallRoutine $C1D8 (A lo, X hi), Panic $C2C2; REU StashRAM $C2C8, FetchRAM $C2CB, SwapRAM $C2CE, VerifyRAM $C2D1, DoRAMOp $C2D4.",
+  "Directory entry reuse: bytes 19-20 header block track/sector, 21 structure (0 SEQ, 1 VLIR), 22 GEOS type, 23-27 year-1900, month, day, hour, minute.",
+  "GEOS types: 0 NOT_GEOS, 1 BASIC, 2 ASSEMBLY, 3 DATA, 4 SYSTEM, 5 DESK_ACC, 6 APPLICATION, 7 APPL_DATA, 8 FONT, 9 PRINTER, 10 INPUT_DEVICE, 11 DISK_DEVICE.",
+  "Header block: link $00,$FF; icon 3 bytes x 21 lines ($BF) + 63 sprite-style bytes; CBM type; GEOS type; structure; start/end/init words; 20-byte permanent name, author, parent.",
+  "VLIR: index block of up to 127 track/sector pairs, each a sector chain (record up to 32K, loaded whole); used for overlays and fonts."
+ ],
+ "re_signals": [
+  "Program loaded at $0400 whose code fills $02-$21 then JSRs $C1xx/$C2xx: GEOS application, not KERNAL code.",
+  "Data bytes directly after JSR $C1AE/$C1B7 etc.: inline i_ arguments; do not disassemble them as code.",
+  "JSR $C25C ... JSR $C25F bracketing $D0xx/$DCxx access or KERNAL calls: GEOS InitForIO/DoneWithIO.",
+  "Code assembled at $FE80 with three JMPs: GEOS input driver. Code at $7900 with six JMPs: printer driver.",
+  "Directory entry with nonzero bytes 21-22 and header track/sector in bytes 19-20: GEOS file."
+ ],
+ "addresses": [
+  {
+   "addr": "$0002-$0021",
+   "role": "pseudoregisters r0-r15"
+  },
+  {
+   "addr": "$002F",
+   "role": "displayBufferOn: bit 7 foreground $A000, bit 6 background $6000"
+  },
+  {
+   "addr": "$0030",
+   "role": "mouseOn: bit 7 pointer, bit 6 menus, bit 5 icons"
+  },
+  {
+   "addr": "$0039",
+   "role": "pressFlag: bit 7 new key, bit 6 input-device data changed, bit 5 mouse button"
+  },
+  {
+   "addr": "$003A",
+   "role": "mouseXPosition word 0-319"
+  },
+  {
+   "addr": "$003C",
+   "role": "mouseYPosition 0-199"
+  },
+  {
+   "addr": "$003D",
+   "role": "returnAddress for i_ routines"
+  },
+  {
+   "addr": "$0400",
+   "role": "application init entry"
+  },
+  {
+   "addr": "$6000-$7F3F",
+   "role": "background screen buffer"
+  },
+  {
+   "addr": "$7900",
+   "role": "printer driver jump table"
+  },
+  {
+   "addr": "$8000",
+   "role": "diskBlkBuf"
+  },
+  {
+   "addr": "$8100",
+   "role": "fileHeader"
+  },
+  {
+   "addr": "$8200",
+   "role": "curDirHead"
+  },
+  {
+   "addr": "$8300",
+   "role": "fileTrScTab"
+  },
+  {
+   "addr": "$8400",
+   "role": "dirEntryBuf"
+  },
+  {
+   "addr": "$8489",
+   "role": "curDrive 8-11"
+  },
+  {
+   "addr": "$848C",
+   "role": "interleave (8)"
+  },
+  {
+   "addr": "$8496-$849A",
+   "role": "VLIR state: curRecord, usedRecords, fileWritten, fileSize"
+  },
+  {
+   "addr": "$849B",
+   "role": "applicationMain vector"
+  },
+  {
+   "addr": "$849D",
+   "role": "interruptTopVector"
+  },
+  {
+   "addr": "$849F",
+   "role": "interruptBottomVector"
+  },
+  {
+   "addr": "$84A1",
+   "role": "mouseVector"
+  },
+  {
+   "addr": "$84A3",
+   "role": "keyVector (key in $8504)"
+  },
+  {
+   "addr": "$84A5",
+   "role": "inputVector"
+  },
+  {
+   "addr": "$84A7",
+   "role": "mouseFaultVector"
+  },
+  {
+   "addr": "$84A9",
+   "role": "otherPressVector"
+  },
+  {
+   "addr": "$84AB",
+   "role": "stringFaultVector"
+  },
+  {
+   "addr": "$84AD",
+   "role": "alarmTmtVector"
+  },
+  {
+   "addr": "$84AF",
+   "role": "BRKVector (Panic)"
+  },
+  {
+   "addr": "$84B1",
+   "role": "RecoverVector"
+  },
+  {
+   "addr": "$84B5",
+   "role": "iconSelFlag: bit 7 invert, bit 6 flash"
+  },
+  {
+   "addr": "$84B8-$84BD",
+   "role": "mouse limits"
+  },
+  {
+   "addr": "$84C1-$8500",
+   "role": "mousePicData"
+  },
+  {
+   "addr": "$8504",
+   "role": "keyData"
+  },
+  {
+   "addr": "$8505",
+   "role": "mouseData: negative = button down"
+  },
+  {
+   "addr": "$8506-$8509",
+   "role": "inputData"
+  },
+  {
+   "addr": "$850A",
+   "role": "random word"
+  },
+  {
+   "addr": "$8515",
+   "role": "dblClickCount"
+  },
+  {
+   "addr": "$8516-$851B",
+   "role": "clock: year, month, day, hour, min, sec"
+  },
+  {
+   "addr": "$851F-$86BF",
+   "role": "dlgBoxRamBuf"
+  },
+  {
+   "addr": "$8A00-$8BFF",
+   "role": "sprite images"
+  },
+  {
+   "addr": "$8C00-$8FE7",
+   "role": "colour matrix"
+  },
+  {
+   "addr": "$A000-$BF3F",
+   "role": "foreground bitmap"
+  },
+  {
+   "addr": "$C000",
+   "role": "BootGEOS"
+  },
+  {
+   "addr": "$C100",
+   "role": "jump table start / InterruptMain"
+  },
+  {
+   "addr": "$FE80",
+   "role": "input driver InitMouse"
+  },
+  {
+   "addr": "$DD00",
+   "role": "VIC bank 2"
+  },
+  {
+   "addr": "$0001",
+   "role": "$30 all RAM"
+  }
+ ],
+ "related_topics": [
+  "ram-under-rom",
+  "vic-banks",
+  "bitmap-graphics",
+  "file-formats",
+  "disk-format",
+  "reu",
+  "raster-irq",
+  "fastloaders"
+ ],
+ "model_notes": [
+  "With bitmap at $A000 and colour matrix at $8C00 in bank 2, $D018 must be $38; $84 would select screen $A000 and char ROM at $9000 (a text layout).",
+  "PutString style codes: 24 BOLDON, 25 ITALICON, 26 OUTLINEON, 27 PLAINTEXT; 16 ESC_GRAPHICS, 17 ESC_RULER.",
+  "Interrupt rate is the frame rate: 60 Hz NTSC, 50 Hz PAL, so process intervals and Sleep counts are frames, not fixed 1/60 s."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$C100-$C2FF"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "inline_arg_bytes",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$0002-$0021"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ]
+}

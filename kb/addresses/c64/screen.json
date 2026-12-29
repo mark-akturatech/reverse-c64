@@ -1,0 +1,819 @@
+{
+ "space": "c64",
+ "region": "screen",
+ "records": [
+  {
+   "key": "0400",
+   "space": "c64",
+   "addr": "$0400",
+   "end": "$07E7",
+   "symbol": "SCREEN",
+   "name": "Default screen RAM (video matrix)",
+   "group": "memory",
+   "subgroup": "screen",
+   "keywords": [
+    "screen ram",
+    "video matrix",
+    "1024",
+    "screen code",
+    "40x25",
+    "1000 cells",
+    "text screen",
+    "per-cell colour bitmap",
+    "screen base"
+   ],
+   "summary": "Default 1000-byte 40x25 video matrix: screen codes in text modes, fg/bg colour nibbles in bitmap modes.",
+   "access": {
+    "read": "plain RAM",
+    "write": "plain RAM; change shows next raster pass, no side effects"
+   },
+   "values": [
+    {
+     "value": "$0400 + row*40 + col",
+     "meaning": "cell address; cell n pairs 1:1 with colour RAM $D800+n"
+    },
+    {
+     "value": "$07E8-$07F7",
+     "meaning": "16 bytes after the matrix, unused by VIC"
+    },
+    {
+     "value": "$07F8-$07FF",
+     "meaning": "sprite data pointers for sprites 0-7 (shared with last bytes of the 1KB screen)"
+    }
+   ],
+   "default": {
+    "power_on": "RAMTAS sets screen base to $0400 (also cleared/filled by KERNAL)",
+    "kernal": "$D018 high nibble = 1 selects $0400 in the VIC bank"
+   },
+   "mirrors": "Same 1KB block can be moved via $D018 bits 4-7 and VIC bank ($DD00); sprite pointers move with it.",
+   "usage": [
+    "Text modes: each byte is a screen code (not PETSCII): @=$00, A=$01; reverse video = code+$80 (EOR #$80).",
+    "Hires bitmap: byte colours its 8x8 cell, high nibble = set-bit (fg) colour, low nibble = clear-bit (bg) colour.",
+    "Multicolour bitmap: high nibble = colour of %01, low nibble = %10, colour RAM nibble = %11, $D021 = %00.",
+    "Extended colour mode: bits 6-7 of each screen code pick background $D021-$D024, leaving 64 usable characters.",
+    "Writing a char needs a matching colour RAM write at $D800+n, as screen RAM alone does not set the colour.",
+    "Row address table (lo/hi of $0400+row*40) is the usual way to avoid multiplying by 40.",
+    "GEOS applications: init code (or a JMP to it) must sit at $0400; called once after load, then the Main Loop runs. It should call DoMenu or DoIcons (at least one icon, even null).",
+    "A LDA zp,X / STA $0400,X loop copies one 256-byte page to the screen for display, e.g. to inspect memory.",
+    "Stored picture: 1KB screen data then 1KB colour data; after the four screen pages, four more page copies ($D800-$DBFF) load colour RAM in one pass."
+   ],
+   "gotchas": [
+    {
+     "text": "POKEd characters may be invisible if colour RAM equals background; set $D800 explicitly (the KERNAL clear screen $E544 fills colour RAM with the current text colour from $0286, not the background).",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Copying a full 4 pages to $0400-$07FF also overwrites the sprite pointers at $07F8-$07FF; harmless only if sprites are off.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Last page copy chunk is usually at offset $06E8 (overlapping) so the 1000-byte matrix is covered with 4 loops.",
+     "when": [
+      "indexed"
+     ]
+    },
+    {
+     "text": "CHROUT takes PETSCII ($58 = X) but screen RAM wants screen codes ($18 = X); mixing them gives wrong glyphs. Screen code 0 shows '@', not blank.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Double buffering: visible screen at $0400, hidden one at $0C00; swap via $D018 when XSCROLL wraps.",
+    "Colour-only effects: fill bitmap $2000 with $55/$AA checker once, then just rewrite screen RAM per frame.",
+    "Screen RAM is handy scratch: e.g. 256-byte decruncher ring buffer or raster-cost readout (blank screen during use).",
+    "SAX/STA pairs write ascending constants quickly (e.g. sprite pointer setup).",
+    "Screen RAM can hold game variables: score digits as screen chars changed with INC/DEC, win tested by comparing a cell to '4', end-of-game by a title line scrolling into a polled cell.",
+    "Clear 1000 bytes without touching $07F8 pointers: four STAs per pass at $0400-1,X, +249, +499, +749 with X 250 down to 1.",
+    "Current screen start is PEEK($0288)*256 even when relocated; to find a char's screen code, print it at HOME and read the first screen byte.",
+    "Prefer CHROUT over direct stores: it uses the cursor, scrolls, sets colour RAM and follows screen relocation.",
+    "Screen/colour dump: copy $0400-$07E7 and $D800-$DBE7 (1000 bytes each); a real picture ends at $xxE7, not the page end.",
+    "Bitmap in the VIC bank at $0000-$3FFF (bank 0, $DD00 bits 0-1 = %11): put it at $2000, screen at $0C00 (not $0000-$03FF zero page/stack, not $0400 text screen, not $0800 BASIC start) leaving the $0800 area free for a viewer.",
+    "Maze/playfield use: odd-sized field in screen cells bordered by non-field chars; direction markers left in cells let a walk backtrack. 40-col offsets 2,-80,-2,80."
+   ],
+   "scene": [
+    "8x8 plasma: $D011=$3B, $D018=$18 (screen $0400, bitmap $2000); unrolled speedcode of lda sine,x / adc / tay / lda colortab,y / sta $0400+n per cell.",
+    "Plasma speedcode is about 15 bytes per cell, ~15KB for 1000 cells; one STA per cell per frame.",
+    "Soft scroll: IRQ before the scroll line sets $D016 from a variable stepped 7 down to 0 per frame; on wrap hard-move the row left one char (39 columns) and add a new char at the right.",
+    "Exomizer-style splash: copy PETSCII screen+colour data to $0400/$D800 from the decruncher hook.",
+    "Self-extracting stub: set colours, clear screen, copy a message to $0400, copy the decruncher to low RAM (e.g. $0858 to $04FF), copy packed data high, jump to it.",
+    "Bank 0 bitmap test: with default screen $0400 and bitmap at $0000, bitmap mode shows zero page/stack/screen RAM in the top half and char ROM image ($1000-$1FFF) below; the old text screen becomes colour data ($20 = red on black)."
+   ],
+   "re_signals": [
+    "STA $0400,X / $0500,X / $0600,X / $06E8,X in one loop = full screen fill or copy.",
+    "Absolute STA $07xx in long unrolled run = plasma/colour speedcode over bottom rows.",
+    "Store of 0..7 + $07F8 area after setup = sprite pointer init.",
+    "JSR $E544 before installing custom screens = clear and home before using $0400/$0C00 buffers."
+   ],
+   "related": [
+    {
+     "addr": "$D800",
+     "why": "colour RAM, one nibble per cell, fixed location"
+    },
+    {
+     "addr": "$D018",
+     "why": "selects screen base and bitmap/charset location"
+    },
+    {
+     "addr": "$D011",
+     "why": "bitmap/ECM mode bits"
+    },
+    {
+     "addr": "$D016",
+     "why": "X scroll and multicolour"
+    },
+    {
+     "addr": "$07F8",
+     "why": "sprite pointers at end of screen"
+    },
+    {
+     "addr": "$D021",
+     "why": "background colour used by multicolour bitmap and ECM"
+    },
+    {
+     "addr": "$0288",
+     "why": "high byte of current screen page (default $04)"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$E544",
+     "how": "clears screen and homes cursor"
+    },
+    {
+     "addr": "$FF87",
+     "how": "RAMTAS sets screen base to $0400"
+    }
+   ],
+   "topics": [
+    "screen-modes",
+    "bitmap-graphics",
+    "colour-ram",
+    "petscii-screencodes",
+    "smooth-scrolling",
+    "plasma-effect",
+    "optimisation",
+    "geos",
+    "decrunching",
+    "text-output",
+    "screen-editor",
+    "vic-banks",
+    "memory-map",
+    "game-engines"
+   ],
+   "model_notes": [
+    "Power-on RAM test starts non-destructive from $0300 up; bottom of memory is $0800."
+   ],
+   "part_of": "0400-04FF",
+   "snippets": [
+    "demo-effects/logo-swing-using-a-sine-table-and-hardware-scroll",
+    "demo-effects/magnify-one-character-8x-onto-the-text-screen",
+    "illegal-opcodes/decrement-both-bcd-style-nibbles-with-sbx",
+    "optimisation/clear-the-1000-screen-bytes-with-four-stores-per-pass",
+    "plasma-effect/plasma-speedcode-sine-tables-chosen-per-cell",
+    "plasma-effect/unrolled-plasma-with-sine-tables",
+    "smooth-scrolling/hard-scroll-text-one-character-left",
+    "smooth-scrolling/hardware-fine-scroller-with-character-shift-and-message-read",
+    "smooth-scrolling/unrolled-map-to-screen-copy-with-patched-row-source-addresse",
+    "speedcode/generating-per-character-plasma-speedcode",
+    "sprite-collisions/software-bullet-in-box-collision-test",
+    "text-output/four-page-unrolled-screen-clear"
+   ]
+  },
+  {
+   "key": "0400-04FF",
+   "space": "c64",
+   "addr": "$0400",
+   "end": "$04FF",
+   "name": "Screen RAM first page used as relocation target",
+   "group": "screen",
+   "keywords": [
+    "cartridge launcher",
+    "relocation",
+    "copy loop",
+    "$080B"
+   ],
+   "summary": "First 256 bytes of default screen RAM, used by cartridge launchers as a scratch run area.",
+   "usage": [
+    "Cart launcher copies itself to $0400 (256 bytes) and runs there, then page-copies the embedded program from ROM to $0801 until source high byte reaches $C0, then JMP $080B (after BASIC stub)."
+   ],
+   "re_signals": [
+    "Code copying a page to $0400 then JMP $0400 is a cartridge boot relocator that writes over the visible screen."
+   ],
+   "related": [
+    {
+     "addr": "$0801",
+     "why": "BASIC program start (copy destination)"
+    },
+    {
+     "addr": "$080B",
+     "why": "entry after BASIC stub"
+    },
+    {
+     "addr": "$0400-07E7",
+     "why": "the screen matrix itself"
+    }
+   ],
+   "topics": [
+    "relocation",
+    "cartridge-exrom-game"
+   ],
+   "members": [
+    "0400"
+   ],
+   "part_of": "0400-07E7",
+   "snippets": [
+    "plasma-effect/plasma-speedcode-sine-tables-chosen-per-cell",
+    "smooth-scrolling/1x1-horizontal-text-scroller-shift-and-fetch"
+   ]
+  },
+  {
+   "key": "0400-07E7",
+   "space": "c64",
+   "addr": "$0400",
+   "end": "$07E7",
+   "name": "Video matrix: 25 lines by 40 columns",
+   "group": "screen",
+   "subgroup": "video-matrix",
+   "keywords": [
+    "screen RAM",
+    "video matrix",
+    "screen codes",
+    "1000 bytes",
+    "1024",
+    "text screen"
+   ],
+   "summary": "Default text screen: 1000 screen codes, top-left first, left to right, top to bottom.",
+   "usage": [
+    "Holds screen codes, not PETSCII ($00-$7F plus $80 reverse variants).",
+    "In hires bitmap mode each byte is colour for its 8x8 cell: high nybble = 1-bit colour, low nybble = 0-bit colour.",
+    "Colour RAM cell for screen byte at $0400+n is $D800+n.",
+    "Direct stores need screen codes (e.g. X=$18) and a matching colour RAM write, unlike CHROUT.",
+    "Screen matrix must sit on a 1KB boundary within the VIC bank ($0460 impossible); move to $0800, $0C00 etc. In bitmap mode leftover text shows as blocks; $20 gives red on black."
+   ],
+   "gotchas": [
+    {
+     "text": "A poked character is invisible if its colour RAM equals the background colour; the KERNAL screen clear fills colour RAM with the current text colour ($0286), not the background colour.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Text poked near the top may scroll away on return to BASIC, and colour RAM may leave it white on white.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Set the text colour (POKE 646,colour or a colour key) before clearing with CHR$(147), so colour RAM is filled with it.",
+    "PETSCII to screen code: $40-$5F minus $40, $60-$7F minus $20, $A0-$BF minus $40, $C0-$DF minus $80; $20-$3F unchanged.",
+    "Picture switch: four page copies LDA (ptr),Y / STA $0400..$0700,Y / INY / BNE with INC ptr+1 between; the last page runs past $07E7 into the sprite pointers."
+   ],
+   "re_signals": [
+    "Absolute stores to $0400-$07E7 are direct text/plot writes; $07F8-$07FF are sprite pointers, not screen cells."
+   ],
+   "related": [
+    {
+     "addr": "$0400-07FF",
+     "why": "whole 1K screen area incl. sprite pointers"
+    },
+    {
+     "addr": "$D018",
+     "why": "relocates screen"
+    },
+    {
+     "addr": "$D800",
+     "why": "colour RAM"
+    },
+    {
+     "addr": "$D021",
+     "why": "background colour"
+    },
+    {
+     "addr": "$D011",
+     "why": "bitmap mode"
+    }
+   ],
+   "topics": [
+    "screen-modes",
+    "bitmap-graphics",
+    "colour-ram",
+    "petscii-screencodes"
+   ],
+   "model_notes": [
+    "Last 8 bytes of the 1K ($07F8-$07FF) are sprite pointers."
+   ],
+   "members": [
+    "0400-04FF",
+    "0700-07E7"
+   ],
+   "part_of": "0400-07FF",
+   "snippets": [
+    "optimisation/custom-screen-and-colour-ram-clear",
+    "text-output/clear-screen-and-print-a-coloured-message-during-decrunch"
+   ]
+  },
+  {
+   "key": "0400-07FF",
+   "space": "c64",
+   "addr": "$0400",
+   "end": "$07FF",
+   "symbol": "VICSCN",
+   "name": "Video screen memory area",
+   "group": "screen",
+   "keywords": [
+    "screen RAM",
+    "VICSCN",
+    "1K",
+    "bullets",
+    "screen codes"
+   ],
+   "summary": "Default 1K screen RAM; 1000 visible bytes plus sprite pointers at the end.",
+   "usage": [
+    "Screen codes go here, not PETSCII; space is $20, $01 is 'A'.",
+    "Relocatable to any 1K boundary in the VIC bank via $D018 and CIA2 $DD00 bank bits.",
+    "Clear idiom: X wrapping down, STA $0400,X to $0700,X with $20 covers all 4 pages, the last 24 bytes and sprite pointers included.",
+    "Hires bitmap mode: each byte holds the two colours of its 8x8 cell, one per nybble."
+   ],
+   "scene": [
+    "Bullets as char 255 poked straight into screen RAM: save the char underneath, restore next frame; count is unlimited. Erase in reverse draw order so overlaps restore correctly."
+   ],
+   "related": [
+    {
+     "addr": "$0400-07E7",
+     "why": "visible 1000 bytes"
+    },
+    {
+     "addr": "$D018",
+     "why": "screen pointer"
+    },
+    {
+     "addr": "$DD00",
+     "why": "VIC bank"
+    },
+    {
+     "addr": "$D800",
+     "why": "colour RAM"
+    }
+   ],
+   "topics": [
+    "screen-modes",
+    "vic-memory-pointers",
+    "game-engines",
+    "charsets",
+    "bitmap-graphics",
+    "text-output",
+    "petscii-screencodes"
+   ],
+   "members": [
+    "0400-07E7",
+    "07E8-07F7",
+    "07F8-07FF"
+   ]
+  },
+  {
+   "key": "0700-07E7",
+   "space": "c64",
+   "addr": "$0700",
+   "end": "$07E7",
+   "name": "Last screen rows (plasma speedcode target)",
+   "group": "screen",
+   "keywords": [
+    "plasma",
+    "speedcode",
+    "unrolled",
+    "sta $07c0"
+   ],
+   "summary": "Final rows of the $0400 screen; plasma speedcode writes colour/char values here with absolute STA.",
+   "scene": [
+    "Plasma speedcode computes each cell via sine-table sums and a colour-table lookup, then STA $07xx per consecutive cell, 40 per row; unrolled, no loop."
+   ],
+   "re_signals": [
+    "Long runs of lda table,y / sta $07xx with incrementing offsets mean an unrolled plasma or similar per-cell effect."
+   ],
+   "related": [
+    {
+     "addr": "$0400",
+     "why": "screen base"
+    }
+   ],
+   "topics": [
+    "speedcode",
+    "demo-effects"
+   ],
+   "members": [
+    "07C0",
+    "07E7"
+   ],
+   "part_of": "0400-07E7",
+   "snippets": [
+    "optimisation/custom-screen-and-colour-ram-clear",
+    "text-output/decimal-score-held-as-screen-characters"
+   ]
+  },
+  {
+   "key": "07C0",
+   "space": "c64",
+   "addr": "$07C0",
+   "end": "$07E7",
+   "name": "Bottom screen row (default screen)",
+   "group": "screen",
+   "subgroup": "screen-ram",
+   "keywords": [
+    "last text row",
+    "scroller",
+    "1984",
+    "row 24"
+   ],
+   "summary": "Start of row 24 (40 cells) of the default screen at $0400.",
+   "usage": [
+    "Scroller idiom: copy $07C1.. to $07C0.. for 40 bytes to shift one char left, store the next char at $07E7.",
+    "Fine scroll via $D016 values $C7 down to $C0 (bit 3 clear = 38 columns), then coarse shift of this row.",
+    "Speedcode plasma writes one colour/char per cell with unrolled STA $07C0, $07C1 ... $07E7."
+   ],
+   "re_signals": [
+    "LDA $07C1,X / STA $07C0,X loop of $28 iterations is a one-row left scroll.",
+    "STA $07E7 after the loop feeds the new text byte."
+   ],
+   "related": [
+    {
+     "addr": "$07E7",
+     "why": "rightmost cell of the row"
+    },
+    {
+     "addr": "$D016",
+     "why": "fine X scroll"
+    }
+   ],
+   "topics": [
+    "smooth-scrolling",
+    "speedcode"
+   ],
+   "part_of": "0700-07E7",
+   "snippets": [
+    "smooth-scrolling/simple-1x1-text-scroller-with-d016-fine-scroll"
+   ]
+  },
+  {
+   "key": "07E7",
+   "space": "c64",
+   "addr": "$07E7",
+   "name": "Last screen cell (row 24, col 39)",
+   "group": "screen",
+   "subgroup": "screen-ram",
+   "keywords": [
+    "rightmost cell",
+    "scroller entry",
+    "2023",
+    "bottom right"
+   ],
+   "summary": "Rightmost cell of the bottom text row of the default screen at $0400.",
+   "usage": [
+    "A scroller stores the next text byte here after each coarse left shift of row 24.",
+    "Last cell written by unrolled plasma code covering the row from $07C0."
+   ],
+   "re_signals": [
+    "STA $07E7 at the end of a $07C1->$07C0 copy loop is the scroller's new-character store."
+   ],
+   "related": [
+    {
+     "addr": "$07C0",
+     "why": "start of the same row"
+    }
+   ],
+   "topics": [
+    "smooth-scrolling",
+    "speedcode"
+   ],
+   "part_of": "0700-07E7",
+   "snippets": [
+    "smooth-scrolling/simple-1x1-text-scroller-with-d016-fine-scroll"
+   ]
+  },
+  {
+   "key": "07E8-07F7",
+   "space": "c64",
+   "addr": "$07E8",
+   "end": "$07F7",
+   "name": "Unused bytes after screen RAM",
+   "group": "memory",
+   "subgroup": "free-ram",
+   "keywords": [
+    "free ram",
+    "2024",
+    "after screen"
+   ],
+   "summary": "16 free bytes just past the default screen ($0400-$07E7), before the sprite pointers at $07F8.",
+   "usage": [
+    "Free for user data; sprite pointers start at $07F8."
+   ],
+   "related": [
+    {
+     "addr": "$07F8",
+     "why": "sprite pointers"
+    }
+   ],
+   "model_notes": [
+    "Applies to the default screen at $0400; other screen locations move the sprite pointers."
+   ],
+   "part_of": "0400-07FF"
+  },
+  {
+   "key": "07F8",
+   "space": "c64",
+   "addr": "$07F8",
+   "end": "$07FF",
+   "name": "Sprite pointers (screen at $0400)",
+   "group": "sprite",
+   "subgroup": "pointers",
+   "keywords": [
+    "sprite pointer",
+    "2040",
+    "shape pointer",
+    "multiplexer",
+    "sprite data block",
+    "SAX",
+    "sprite scroller"
+   ],
+   "summary": "Eight sprite shape pointers in the last 8 bytes of screen RAM; pointer N selects sprite data at N*$40 in the VIC bank.",
+   "usage": [
+    "Pointers sit at screen base+$3F8..$3FF in every VIC bank; 256 shapes max. Sprite n uses $07F8+n.",
+    "Data address = pointer*64 within the VIC bank: $80 -> $2000, $C0 -> $3000, 13 -> $0340 (tape buffer), $28 -> $0A00, 224 -> $3800; shape at $1600 -> $58.",
+    "Animate by cycling values (e.g. $80-$87, 192-194); typical setup also sets $D015 enable, $D027+n colour, X in $D000+2n with $D010 MSB, Y in $D001+2n.",
+    "Per-frame sprite update loops commonly write pointers, positions and colours together.",
+    "Shape is 63 bytes (3 per row, 21 rows; standard 24x21, multicolour 12x21), padded to a 64-byte block, so block number x 64 is the address.",
+    "SHIFLI: pointers sit at the end of each of the 8 video RAMs ($43F8,$47F8,...,$5FF8 for video RAMs at $4000-$5FFF), so $D018 switching picks all 64 images."
+   ],
+   "gotchas": [
+    {
+     "text": "Pointers $07F8 apply only while the screen is at $0400; moving the screen with $D018/$DD00 moves the pointers too.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "A pointer loop ending at CPX #7 sets only sprites 0-6 (off-by-one seen in a source); sprite 7 is missed.",
+     "when": [
+      "indexed"
+     ]
+    },
+    {
+     "text": "Data blocks that fall on the char ROM image ($1000-$1FFF bank 0) are not seen by the VIC.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "Writing all 8 pointers: LDX/STX/INX takes 42 cycles first to last; interleaving illegal SAX (stores X&A) with STX cuts it to 34.",
+    "SAX/STA pairs: with A=%00000001, X=%11111110, SAX stores $00 while STA stores $01, so one pair sets two pointers from two loads; swapping A/X roles saves 3 bytes.",
+    "Keep animation frames on adjacent 64-byte blocks so stepping the pointer by one cycles them."
+   ],
+   "scene": [
+    "Multiplexer: rewrite pointer (and Y, optionally $D026 colour) mid-frame from raster waits at fixed lines (e.g. 78,100,122,144) to reuse sprite 0 several times, alternating e.g. $28/$29.",
+    "Sprite scroller: 8 sprites 43 px apart moving left 4 px per frame; when sprite 1 reaches X<=0, reset positions, shift pointers down one place and put the new letter pointer in $07FF. Font at $2000 in screencode order gives pointer = screencode + $80.",
+    "Sprite clock: pointers $07F8-$07FA = 13,14,15 (blocks $0340,$0380,$03C0) with $D017/$D01D expansion.",
+    "Sprite stretcher (FPP): DEC/INC $D017 per line with pointer writes in between.",
+    "5-sprite scroller using pointers 224-228 (data $3800-$3940); starfield of single-pixel sprites all pointing at a mostly empty $2000 block.",
+    "SHIFLI/FLI: each video RAM has its own pointer set, so sprite patterns change per line with no pointer writes (21-line sprite vs 8-line cycle repeats every 168 lines)."
+   ],
+   "timing": [
+    {
+     "text": "Full 8-pointer write: 42 cycles (STX loop) or 34 cycles with SAX.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "STA $07F8,x/$07F8+n inside a raster IRQ with a Y write to $D001 is a sprite multiplexer.",
+    "Stores of N to $07F8+n followed by $D015 write is basic sprite init; value*64 gives the data address.",
+    "Pointer stores to both $63F8+n/$67F8+n or similar indicate non-default screen addresses."
+   ],
+   "related": [
+    {
+     "addr": "$07F8-07FF",
+     "why": "same range key"
+    },
+    {
+     "addr": "$D015",
+     "why": "sprite enable"
+    },
+    {
+     "addr": "$D027",
+     "why": "sprite colours"
+    },
+    {
+     "addr": "$D000",
+     "why": "sprite X"
+    },
+    {
+     "addr": "$D010",
+     "why": "X MSB"
+    },
+    {
+     "addr": "$D017",
+     "why": "Y expand"
+    },
+    {
+     "addr": "$D026",
+     "why": "multicolour 1"
+    },
+    {
+     "addr": "$2000",
+     "why": "pointer $80 data"
+    },
+    {
+     "addr": "$63F8",
+     "why": "pointers for screen at $6000"
+    }
+   ],
+   "topics": [
+    "sprites",
+    "sprite-multiplexing",
+    "vic-memory-pointers",
+    "illegal-opcodes",
+    "fli"
+   ],
+   "part_of": "07F8-07FF",
+   "snippets": [
+    "sprite-multiplexing/reuse-one-sprite-via-raster-waits",
+    "sprite-stretching/per-line-sprite-pointer-change-with-d017-stretch-toggle",
+    "sprites/enable-one-sprite-and-set-its-pointer",
+    "sprites/set-all-eight-sprites-with-x-msb-via-cmp-and-rol"
+   ]
+  },
+  {
+   "key": "07F8-07FF",
+   "space": "c64",
+   "addr": "$07F8",
+   "end": "$07FF",
+   "symbol": null,
+   "name": "Sprite shape data pointers",
+   "group": "screen",
+   "subgroup": "sprites",
+   "keywords": [
+    "sprite pointer",
+    "sprite frame",
+    "2040",
+    "shape pointer",
+    "screen+$3f8",
+    "animation",
+    "multiplexer",
+    "sax"
+   ],
+   "summary": "Last 8 bytes of the default 1K screen matrix; byte n selects the 64-byte block holding sprite n's shape.",
+   "access": {
+    "read": "plain RAM",
+    "write": "VIC re-reads it each line the sprite is fetched, so changes take effect immediately"
+   },
+   "values": [
+    {
+     "value": "p",
+     "meaning": "shape at VIC bank base + p*64; 256 slots per 16K bank"
+    },
+    {
+     "value": "13/14/15",
+     "meaning": "$0340/$0380/$03C0 (cassette buffer)"
+    },
+    {
+     "value": "$80/$C0",
+     "meaning": "$2000/$3000 within bank",
+     "bytes": [
+      "$80",
+      "$C0"
+     ]
+    },
+    {
+     "value": "11",
+     "meaning": "$02C0"
+    }
+   ],
+   "default": {
+    "kernal": "not initialised; screen at $0400 puts pointers at $07F8-$07FF"
+   },
+   "usage": [
+    "Pointer address is screen base + $3F8+n, so it moves with the screen (e.g. $C3F8-$C3FF for screen at $C000); in banks with the screen elsewhere $07F8 is not it.",
+    "Shape = 63 bytes (21 rows x 3), padded to 64; byte 0 bit 7 is the leftmost pixel; 64th byte unused.",
+    "Several sprites can share one shape with the same pointer; per-sprite colour in $D027+n differentiates them.",
+    "Animation: step the pointer through consecutive 64-byte frames each frame (e.g. $58,$59,$5A or 192-194), usually base frame by facing plus animation frame.",
+    "Typical setup: pointer, data, $D015 bit, $D027+n colour, X $D000+2n with $D010 bit, Y $D001+2n.",
+    "$07E8-$07F7 are unused by the VIC.",
+    "Pointers are read at each line end; the 3-byte-per-line shape fetch starts when the raster matches the sprite's Y.",
+    "A frame set at $2000 is animated by cycling the pointer through $80-$87."
+   ],
+   "gotchas": [
+    {
+     "text": "In VIC banks 0 and 2 the character ROM image sits in part of the bank, so sprite data cannot go there; use banks 1 or 3 for more than 128 shapes.",
+     "when": []
+    },
+    {
+     "text": "Pointer for a non-page-aligned block must be (addr&$3FFF)/64; a macro masking with $3F00 mis-computes blocks like $0340 (pointer 13).",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Data must be 64-byte aligned within the VIC bank.",
+     "when": []
+    },
+    {
+     "text": "Loops writing 8 pointers ending with CPX #7 miss sprite 7 (a common bug).",
+     "when": [
+      "indexed"
+     ]
+    },
+    {
+     "text": "Moving the screen with $D018 or $DD00 moves the pointers; forgetting this leaves sprites showing garbage.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Pointers only reach shape data in the same VIC bank as the screen.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Fast setup: SAX/STA pairs (A=%00000001, X=%11111110 give $00 and $01) set all 8 pointers; swapping A/X roles saves 3 bytes.",
+    "Writing 8 pointers with LDX/STX/INX takes 42 cycles first-to-last; interleaved with illegal SAX (A=$FB) 34 cycles.",
+    "Sprite font at $2000 in screencode order gives pointer = screencode + $80."
+   ],
+   "scene": [
+    "Sprite scrollers: 8 sprites at 43 px spacing move left 4 px/frame; when sprite 1 reaches X<=0 all reset and pointers shift one place, new letter into $07FF.",
+    "Multiplexers: raster IRQ, then busy-wait on $D012 per target line, write a new Y to $D001 and a new pointer to $07F8, reusing sprite 0 (lines like 78,100,122,144); also change colour/multicolour per reuse.",
+    "DYSP sets all 8 pointers to $0340/64=13; sprite data in the tape buffer.",
+    "Double-buffered multiplexers write both $C3F8+x and $C7F8+x.",
+    "Tech-tech: moving the screen via $D018 moves all pointers at once (up to 16 shifted images per bank); only ~5 sprite X values change per line, so side-by-side sprites switch images by $D018 in 8 cycles.",
+    "FLI/SHIFLI: $D018 picks 8 video RAMs each with its own pointer set, so sprite images change per line without pointer writes (21-line sprite vs 8-line cycle repeats every 168 lines)."
+   ],
+   "timing": [
+    {
+     "text": "8 pointer writes cost 34-42 cycles, relevant inside raster IRQ budgets.",
+     "when": [
+      "in_irq"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Stores to $07F8+n (or screen+$3F8+n), especially an incrementing/wrapping value, are sprite frame selection or animation.",
+    "Pointer writes between raster waits with $D001 writes mean a sprite multiplexer."
+   ],
+   "related": [
+    {
+     "addr": "$D015",
+     "why": "sprite enable"
+    },
+    {
+     "addr": "$D000",
+     "why": "sprite X/Y registers"
+    },
+    {
+     "addr": "$D018",
+     "why": "screen base, which moves these pointers"
+    },
+    {
+     "addr": "$DD00",
+     "why": "selects VIC bank"
+    },
+    {
+     "addr": "$0400",
+     "why": "default screen matrix these end"
+    },
+    {
+     "addr": "$D027",
+     "why": "sprite colours"
+    }
+   ],
+   "depends_on": [
+    "VIC bank in $DD00 bits 0-1",
+    "screen base in $D018"
+   ],
+   "topics": [
+    "sprites",
+    "sprite-multiplexing",
+    "vic-memory-pointers",
+    "illegal-opcodes",
+    "tech-tech",
+    "fli",
+    "vic-banks"
+   ],
+   "model_notes": [
+    "Pointers are re-fetched every sprite fetch line, which is why mid-frame pointer writes re-use a sprite."
+   ],
+   "members": [
+    "07F8"
+   ],
+   "part_of": "0400-07FF",
+   "snippets": [
+    "sprite-stretching/per-line-sprite-pointer-change-with-d017-stretch-toggle"
+   ]
+  }
+ ]
+}

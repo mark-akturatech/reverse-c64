@@ -1,0 +1,496 @@
+{
+ "id": "kernal-api",
+ "title": "KERNAL API (jump table at $FF81)",
+ "group": "kernal",
+ "keywords": [
+  "kernal",
+  "jump table",
+  "jsr $ffd2",
+  "chrout",
+  "setlfs",
+  "setnam",
+  "open",
+  "load",
+  "save",
+  "readst",
+  "getin",
+  "plot",
+  "ioinit",
+  "ramtas",
+  "restor",
+  "cint",
+  "ram vectors",
+  "$0314",
+  "error codes",
+  "carry flag error",
+  "jiffy clock",
+  "serial bus"
+ ],
+ "summary": "39 three-byte JMP entries $FF81-$FFF3 into the ROM routines; I/O entries are also vectored through RAM $031A-$0333. Carry set on return = error, A = error code.",
+ "how_it_works": [
+  "Each table entry is JMP <rom routine>; ROM targets moved between revisions, entries did not. The 15 entries $FFC0-$FFEA keep the same addresses on the VIC-20, C128 and Plus/4; the PET shares them except $FFDB/$FFDE (VERIFY/SYS there, not SETTIM/RDTIM).",
+  "OPEN, CLOSE, CHKIN, CHKOUT, CLRCHN, CHRIN, CHROUT, STOP, GETIN, CLALL jump via RAM vectors $031A-$032C; LOAD/SAVE run a ROM stub first, then JMP ($0330)/($0332).",
+  "Current file state: LA $B8, SA $B9, FA (device) $BA, FNLEN $B7, FNADR $BB/$BC; status ST at $90 (RS-232 status $0297); message flag $9D.",
+  "Device numbers: 0 keyboard, 1 tape, 2 RS-232, 3 screen, 4-31 serial bus (4/5 printer, 8-11 disk). Default input 0, output 3.",
+  "Errors: C=1 and A = 0 STOP pressed, 1 too many files, 2 file open, 3 not open, 4 not found, 5 device not present, 6 not input, 7 not output, 8 missing name, 9 illegal device, 240 RS-232 buffer moved top of memory.",
+  "Init: CINT $FF81, IOINIT $FF84, RAMTAS $FF87, RESTOR $FF8A, VECTOR $FF8D. Messages/serial low level: SETMSG $FF90, SECOND $FF93, TKSA $FF96.",
+  "Memory: MEMTOP $FF99, MEMBOT $FF9C. Keyboard: SCNKEY $FF9F. SETTMO $FFA2. Serial: ACPTR $FFA5, CIOUT $FFA8, UNTLK $FFAB, UNLSN $FFAE, LISTEN $FFB1, TALK $FFB4.",
+  "Files: READST $FFB7, SETLFS $FFBA, SETNAM $FFBD, OPEN $FFC0, CLOSE $FFC3, CHKIN $FFC6, CHKOUT $FFC9, CLRCHN $FFCC, CHRIN $FFCF, CHROUT $FFD2, LOAD $FFD5, SAVE $FFD8.",
+  "Misc: SETTIM $FFDB, RDTIM $FFDE, STOP $FFE1, GETIN $FFE4, CLALL $FFE7, UDTIM $FFEA, SCREEN $FFED, PLOT $FFF0, IOBASE $FFF3.",
+  "Get/set by carry: MEMTOP, MEMBOT, PLOT, VECTOR read with C=1 and write with C=0.",
+  "Reset ($FCE2): LDX #$FF, SEI, TXS, CLD, CBM80 check at $8004 (JMP ($8000) if found), STX $D016, IOINIT, RAMTAS, RESTOR, CINT, CLI, JMP ($A000).",
+  "LOAD stub $F49E: X/Y to MEMUSS $C3/$C4, then ($0330) default $F4A5. SAVE stub $F5DD: X/Y to $AE/$AF, (A) to $C1/$C2, then ($0332) default $F5ED.",
+  "Serial LOAD: SA forced to $60, name sent, first two bytes = load address (overridden by $C3/$C4 if SA=0), loop to EOI; verify mismatch sets ST bit 4 ($10).",
+  "IEC secondary addresses: OPEN sends SA|$F0 plus name, data channel is SA|$60, CLOSE sends SA|$E0; LOAD uses $60, SAVE $61.",
+  "Error exits $F6FB-$F713 are LDA #n chained by $2C (BIT abs) bytes; common tail does CLRCHN, prints I/O ERROR #n if $9D bit 6 set, SEC, returns A=n.",
+  "Warm start (STOP+RESTORE, BRK): RESTOR, IOINIT, screen init $E518, JMP ($A002). JMP $FE66 enters this path directly."
+ ],
+ "steps": [
+  "File I/O: SETLFS (A=lfn, X=device, Y=SA or $FF none), SETNAM (A=len, X/Y=name ptr; A=0 no name), OPEN; check C.",
+  "LDX #lfn, JSR CHKIN (input) or CHKOUT (output); then loop CHRIN/GETIN or CHROUT; check READST after each byte (bit 6 = EOF).",
+  "JSR CLRCHN to return to keyboard/screen and release the bus; LDA #lfn, JSR CLOSE.",
+  "LOAD: SETLFS/SETNAM, A=0 load or 1 verify, X/Y = address (used only when SA=0), JSR $FFD5; returns end+1 in X/Y.",
+  "SAVE: SETLFS/SETNAM, store start in a zp pair, A = that zp offset, X/Y = end+1, JSR $FFD8.",
+  "Raw serial: LISTEN (A=dev), SECOND (A=SA OR $60, e.g. $6F = command channel 15), CIOUT bytes, UNLSN; or TALK, TKSA, ACPTR bytes, UNTLK."
+ ],
+ "gotchas": [
+  "Not every routine returns an error code in A; serial and many device failures show only in READST/ST.",
+  "PLOT: X = row, Y = column, 0,0 = top left, despite several docs saying otherwise. Carry clear sets and recomputes line pointers via $E56C.",
+  "RDTIM/SETTIM: A = low byte ($A2), X = mid ($A1), Y = high ($A0); some docs call A the MSB.",
+  "SETTIM ends with unconditional CLI, re-enabling IRQs even if they were off; RDTIM falls into SETTIM, so it does the same.",
+  "CIOUT holds one byte back; the final byte goes out with EOI only when UNLSN is sent.",
+  "SECOND only after LISTEN, TKSA only after TALK; serial secondary address is ORed with $60 by caller.",
+  "CHROUT goes to every serial device still listening; CLRCHN first if a previous channel was left open.",
+  "CHRIN from keyboard blocks: blinks cursor until RETURN, then returns the screen line (up to 80 chars) one char per call, CR last.",
+  "GETIN is non-blocking only for the keyboard and RS-232 (A=0 if buffer empty); for tape/serial/screen it behaves like CHRIN.",
+  "STOP returns Z=1 only when STOP alone is down ($91=$7F), and then also calls CLRCHN and empties the keyboard buffer. Not pressed: A = last row scan, not 0; test Z.",
+  "A custom IRQ that skips $EA31 must call UDTIM (and SCNKEY) itself, or TI and STOP/GETIN stop working.",
+  "LOAD/SAVE cannot use devices 0, 2 or 3; a name is optional only for tape.",
+  "VECTOR copies all 32 bytes $0314-$0333 (16 vectors); read to a buffer, patch, write back to change one safely.",
+  "RAMTAS clears $0002-$0101 and $0200-$03FF and runs a slow non-destructive RAM test; soft resets skip it.",
+  "IOINIT does not clear SID registers, only $D418 volume; neither does the stock reset, so a custom soft reset must zero $D400-$D417 itself.",
+  "Rev 3 clear screen fills colour RAM with cursor colour $0286 (patch at $E4DA); rev 2 used background colour $D021, hiding POKEd chars.",
+  "Calling KERNAL from timing-critical IRQ code causes glitches; use it in setup only.",
+  "CHRIN from a serial file returns $0D with C=0 once ST is nonzero, forever; a read loop must check READST or it never ends.",
+  "ST bit 6 (EOI) is normally set after a good LOAD or file read; mask it (AND #$BF) before treating ST as an error.",
+  "OPEN: logical file 0 gives error 6, an already-open number error 2, an 11th file error 1 (max 10 open).",
+  "CLALL only zeroes the file count $98; it sends no CLOSE to the drive, so write files left open there are not closed.",
+  "LOAD and SAVE poll STOP every byte; STOP aborts with C=1, A=0. VECTOR uses $C3/$C4 as its pointer and overwrites them."
+ ],
+ "tips": [
+  "Always JSR the $FFxx entry, not the ROM target, so code survives KERNAL revisions.",
+  "Skip CLRCHN to leave a listener active: e.g. disk TALK plus printer LISTEN copies a file without the CPU touching data.",
+  "Soft reset without RAM test: SEI/CLD, TXS $FF, IOINIT, clear SID, zero $02-$101/$200-$3FF by hand, JSR $FD8C (X=0,Y=$A0) for memory bounds, RESTOR, CINT.",
+  "Device probe: LISTEN dev, SECOND $FF (channel 15), test ST bit 7 ($90) for no device, UNLSN.",
+  "BASIC SYS loads A/X/Y/P from $030C-$030F and stores them back after RTS, so BASIC can drive PLOT/SCREEN. All zero after cold start; tiny intros exploit it. USR does not.",
+  "MEMTOP after RS-232 use: SEC, JSR MEMTOP, DEX, CLC, JSR MEMTOP style adjust to drop the buffer.",
+  "Autostart by stack overwrite: a file loaded over $0100-$01FF filled with $02 makes LOAD's final RTS land at $0203, where the file's code runs."
+ ],
+ "variants": [
+  "CINT in later KERNALs is a patch at $FF5B that calls the old $E518 init then sets PAL/NTSC.",
+  "Version byte at $FF80 identifies the KERNAL revision ($03 in rev 3).",
+  "Code reading $EBA9 and comparing with $2D fingerprints a country (e.g. Swedish) keyboard KERNAL.",
+  "$FF80 holds $64 on the PET 64 (4064), which checks it to change its startup logo.",
+  "GEOS has its own 3-byte JMP table from $C100 (InterruptMain); call through it, as with the KERNAL table."
+ ],
+ "re_signals": [
+  "JSR $FFBA, $FFBD, $FFC0 in sequence = file open; then $FFC6/$FFC9, a $FFCF/$FFD2 loop with $FFB7 checks, $FFCC and $FFC3.",
+  "JSR $FFBA/$FFBD/$FFD5 with A=0 = loader of the next part; $FFD8 = save routine (highscore save, editor).",
+  "LDA (ptr),Y / BEQ / JSR $FFD2 / INY = zero-terminated string print (same job as BASIC $AB1E).",
+  "JSR $FF9F then JSR $FFE4 loop comparing with $20 = 'press space' wait with IRQ keyboard scan disabled.",
+  "JSR $FF84, $FF87, $FF8A, $FF81 (or $FDA3, $FD50, $FD15, $FF5B) at an entry = cartridge cold start/system init.",
+  "STA $031A-$0333 or JSR $FF8D with C=0 = I/O hook (fastloader, custom device, wedge).",
+  "JSR $FFE1 / BEQ = STOP-key check; JSR $FFEA in a custom IRQ keeps the jiffy clock.",
+  "JSR to odd mid-routine ROM addresses ($E6FC, $F345, $FE1C...) in tiny intros = size-coding for side effects, not real I/O.",
+  "Direct JSR to ROM targets ($F1CA, $F49E) instead of $FFxx bypasses RAM vectors, often to dodge a loaded hook; it also ties code to one ROM revision.",
+  "LDA #0 / STA $9D (or JSR $FF90) before LOAD = silence SEARCHING/LOADING; STX $2D / STY $2E after LOAD = loaded BASIC program, then RUN.",
+  "JSR $FFE4 / BEQ back = wait for key; then CMP #$30/BCC, CMP #$3A/BCS, AND #$0F = digit entry; CMP #$85-$8C = function keys (F1 $85, F3 $86, F2 $89).",
+  "LDA #$93 / JSR $FFD2 = clear screen, typical first step of a small ML routine.",
+  "JSR $E10C/$E112/$E118/$E11E/$E124 = BASIC wrappers of CHROUT/CHRIN/CHKOUT/CHKIN/GETIN that raise a BASIC error on C=1.",
+  "JMP $FE66 at the end of a demo = exit to BASIC via the KERNAL warm start."
+ ],
+ "addresses": [
+  {
+   "addr": "$FF81",
+   "role": "start of jump table (CINT -> $FF5B)"
+  },
+  {
+   "addr": "$FFD2",
+   "role": "CHROUT -> $F1CA via ($0326): output A to current channel; A, X, Y preserved, C=1 on error"
+  },
+  {
+   "addr": "$FFCF",
+   "role": "CHRIN -> $F157 via ($0324)"
+  },
+  {
+   "addr": "$FFE4",
+   "role": "GETIN -> $F13E via ($032A): A=0 if keyboard buffer empty"
+  },
+  {
+   "addr": "$FFBA",
+   "role": "SETLFS -> $FE00: A=lfn, X=device, Y=SA"
+  },
+  {
+   "addr": "$FFBD",
+   "role": "SETNAM -> $FDF9: A=length, X/Y=name"
+  },
+  {
+   "addr": "$FFC0",
+   "role": "OPEN -> $F34A via ($031A)"
+  },
+  {
+   "addr": "$FFC3",
+   "role": "CLOSE -> $F291 via ($031C): A=lfn"
+  },
+  {
+   "addr": "$FFC6",
+   "role": "CHKIN -> $F20E via ($031E): X=lfn; errors 3,5,6"
+  },
+  {
+   "addr": "$FFC9",
+   "role": "CHKOUT -> $F250 via ($0320): X=lfn; errors 3,5,7"
+  },
+  {
+   "addr": "$FFCC",
+   "role": "CLRCHN -> $F333 via ($0322)"
+  },
+  {
+   "addr": "$FFD5",
+   "role": "LOAD -> $F49E (X/Y to $C3/$C4), then ($0330) default $F4A5: A=0/1 load/verify; flag in $93"
+  },
+  {
+   "addr": "$FFD8",
+   "role": "SAVE -> $F5DD (X/Y to $AE/$AF, start to $C1/$C2), then ($0332) default $F5ED"
+  },
+  {
+   "addr": "$FFB7",
+   "role": "READST -> $FE07: A=ST ($90), not cleared; RS-232 returns and clears $0297"
+  },
+  {
+   "addr": "$FFE1",
+   "role": "STOP -> $F6ED via ($0328): Z=1 if pressed"
+  },
+  {
+   "addr": "$FFE7",
+   "role": "CLALL -> $F32F via ($032C): zero $98 then CLRCHN"
+  },
+  {
+   "addr": "$FFDB",
+   "role": "SETTIM -> $F6E4"
+  },
+  {
+   "addr": "$FFDE",
+   "role": "RDTIM -> $F6DD"
+  },
+  {
+   "addr": "$FFEA",
+   "role": "UDTIM -> $F69B: tick $A0-$A2 (wraps at $4F1A01 = 24 h), scan STOP into $91"
+  },
+  {
+   "addr": "$FFED",
+   "role": "SCREEN -> $E505: X=40 cols, Y=25 rows"
+  },
+  {
+   "addr": "$FFF0",
+   "role": "PLOT -> $E50A: row $D6, column $D3"
+  },
+  {
+   "addr": "$FFF3",
+   "role": "IOBASE -> $E500: X=$00, Y=$DC"
+  },
+  {
+   "addr": "$FF84",
+   "role": "IOINIT -> $FDA3: CIAs, IRQ timer, SID volume"
+  },
+  {
+   "addr": "$FF87",
+   "role": "RAMTAS -> $FD50: clear pages 0/2/3, $B2/$B3=$033C, RAM test; $0282=$08, $0288=$04"
+  },
+  {
+   "addr": "$FF8A",
+   "role": "RESTOR -> $FD15: default vectors from $FD30"
+  },
+  {
+   "addr": "$FF8D",
+   "role": "VECTOR -> $FD1A"
+  },
+  {
+   "addr": "$FF90",
+   "role": "SETMSG -> $FE18: A to $9D, returns ST in A; $FE1C entry ORs A into ST"
+  },
+  {
+   "addr": "$FF99",
+   "role": "MEMTOP -> $FE25: $0283/$0284"
+  },
+  {
+   "addr": "$FF9C",
+   "role": "MEMBOT -> $FE34: $0281/$0282"
+  },
+  {
+   "addr": "$FF9F",
+   "role": "SCNKEY -> $EA87"
+  },
+  {
+   "addr": "$FFA2",
+   "role": "SETTMO -> $FE21: A to $0285"
+  },
+  {
+   "addr": "$FF93",
+   "role": "SECOND -> $EDB9"
+  },
+  {
+   "addr": "$FF96",
+   "role": "TKSA -> $EDC7"
+  },
+  {
+   "addr": "$FFA5",
+   "role": "ACPTR -> $EE13: byte from talker in A"
+  },
+  {
+   "addr": "$FFA8",
+   "role": "CIOUT -> $EDDD"
+  },
+  {
+   "addr": "$FFAB",
+   "role": "UNTLK -> $EDEF: sends $5F"
+  },
+  {
+   "addr": "$FFAE",
+   "role": "UNLSN -> $EDFE: sends $3F"
+  },
+  {
+   "addr": "$FFB1",
+   "role": "LISTEN -> $ED0C: device OR $20"
+  },
+  {
+   "addr": "$FFB4",
+   "role": "TALK -> $ED09: device OR $40"
+  },
+  {
+   "addr": "$0314",
+   "role": "RAM vector table $0314-$0333 (IRQ, BRK, NMI, then I/O)"
+  },
+  {
+   "addr": "$0090",
+   "role": "ST I/O status"
+  },
+  {
+   "addr": "$009D",
+   "role": "MSGFLG message control"
+  },
+  {
+   "addr": "$030C",
+   "role": "SYS register save area A/X/Y/P"
+  }
+ ],
+ "related_topics": [
+  "vectors",
+  "kernal-io",
+  "iec-bus",
+  "cartridge-exrom-game",
+  "basic-internals",
+  "text-output",
+  "optimisation"
+ ],
+ "model_notes": [
+  "SETMSG/MSGFLG: bit 7 = control messages (SEARCHING, LOADING), bit 6 = error messages (I/O ERROR #n); BASIC direct mode sets $80, monitors $C0.",
+  "On the C64 SETTMO only stores $0285; the serial routines ignore it (it served the IEEE-488 cartridge).",
+  "LOAD and SAVE end addresses are exclusive: LOAD returns last byte+1 in X/Y, SAVE takes end+1.",
+  "$FF80 revision bytes: $AA rev 1, $00 rev 2, $03 rev 3, $43 SX-64.",
+  "Size-coding ROM side effects (e.g. JSR $FE1C = ORA $90) are valid only for the stock ROM revision they were found on."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$FF81-$FFF3"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$031A-$0333"
+   ],
+   "access": "any",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "text-output/print-a-16-bit-value-as-four-hex-digits-via-chrout"
+  },
+  {
+   "ref": "text-output/inline-string-print-text-follows-the-jsr"
+  },
+  {
+   "ref": "kernal-io/flag-gated-kernal-load-of-the-next-part"
+  },
+  {
+   "ref": "cartridge-exrom-game/cbm80-autostart-cartridge-header-and-reset-sequence"
+  },
+  {
+   "ref": "irq-loaders/autostart-loader-that-lives-on-the-stack-page"
+  },
+  {
+   "ref": "banking-01/detect-the-c64-game-system-by-probing-kernal-rom-text"
+  },
+  {
+   "ref": "floating-point/integer-in-a-x-y-to-fac1-via-basic-rom-entries"
+  },
+  {
+   "id": "kernal-and-basic-reset-without-the-ram-test",
+   "title": "Kernal and BASIC reset without the RAM test",
+   "shows": "Calls IOINIT, clears SID, replaces the slow RAMTAS memory test with a page clear, then RESTOR, CINT and BASIC init routines to restart the system cleanly.",
+   "code": "    SEI\n    CLD\n    LDX #$FF\n    TXS\n    JSR $FF84    ; IOINIT - Initialize I/O\n\n    ; Initialize SID registers (not done by Kernal reset routine):\n\n    LDX #$17\n    LDA #$00\nlp1 STA $D400,X\n    DEX\n    BPL lp1\n    ...\n    LDA #$00\n    TAY\nlp2 STA $0002,Y\n    STA $0200,Y\n    STA $0300,Y\n    INY\n    BNE lp2\n\n    LDX #$00\n    LDY #$A0\n    JSR $FD8C\n\n    JSR $FF8A    ; RESTOR - Restore Kernal Vectors\n    JSR $FF81    ; CINT - Initialize screen editor\n    CLI\n\n    ; Basic initializations (optional):\n\n    JSR $E453    ; Initialize Vectors\n    JSR $E3BF    ; Initialize BASIC RAM\n    JSR $E422    ; Output Power-Up Message\n    LDX #$FB\n    TXS",
+   "addresses": [
+    "$FF84",
+    "$D400",
+    "$FD8C",
+    "$FF8A",
+    "$FF81",
+    "$E453",
+    "$E3BF",
+    "$E422"
+   ],
+   "notes": "Skipping the RAM test avoids a delay of a few seconds on startup.",
+   "also": [
+    "basic-internals",
+    "zeropage-usage"
+   ]
+  },
+  {
+   "ref": "kernal-io/load-a-file-to-the-address-stored-in-its-header"
+  },
+  {
+   "ref": "kernal-io/load-a-file-to-a-caller-chosen-address"
+  },
+  {
+   "ref": "floating-point/calling-basic-rom-floating-point-routines-from-assembly"
+  },
+  {
+   "ref": "kernal-io/read-a-file-byte-by-byte-with-kernal-calls"
+  },
+  {
+   "ref": "kernal-io/read-a-disk-directory-through-the-kernal"
+  },
+  {
+   "ref": "kernal-io/read-the-drive-error-channel-with-kernal-calls"
+  },
+  {
+   "ref": "iec-bus/read-the-error-channel-with-low-level-iec-kernal-calls"
+  },
+  {
+   "ref": "input-handling/filtered-line-input-with-getin-and-an-allowed-character-list"
+  },
+  {
+   "ref": "kernal-io/save-a-memory-range-with-kernal-save"
+  },
+  {
+   "ref": "kernal-io/copy-a-stream-between-two-logical-files"
+  },
+  {
+   "ref": "keyboard-matrix/keyboard-matrix-column-scan-with-debounce"
+  },
+  {
+   "ref": "irq-handling/stock-kernal-irq-with-cursor-blink"
+  },
+  {
+   "id": "jiffy-clock-increment-and-stop-key-test",
+   "title": "Jiffy clock increment and STOP key test",
+   "shows": "Increments the 24-bit jiffy clock, rolls it over at 24 hours by a three-byte compare, and reads the STOP key column with debounce while rejecting shift combinations.",
+   "code": "UDTIM   LDX #0\n        BNE UD30\n        INC $A1\n        BNE UD30\n        INC $A0\n        LDA $A2\n        SBC #$01\n        LDA $A1\n        SBC #$1A\n        LDA $A0\n        SBC #$4F\n        BCC UD60\n        STX $A0\n        STX $A1\n        STX $A2\n        CMP $DC01\n        BNE UD60\n        TAX\n        STX $DC00\n        CPX $DC01\n        BNE UD70\n        INX\nUD90    RTS",
+   "addresses": [
+    "$A0",
+    "$A1",
+    "$A2",
+    "$DC00",
+    "$DC01",
+    "$91"
+   ],
+   "notes": "Rollover constant is $4F1A01 jiffies.",
+   "also": [
+    "keyboard-matrix",
+    "irq-handling"
+   ]
+  },
+  {
+   "ref": "cartridge-exrom-game/fake-cbm80-cartridge-header-and-auto-run-keyboard-stuffing"
+  },
+  {
+   "ref": "basic-internals/fix-basic-pointers-and-start-a-program-from-machine-code"
+  },
+  {
+   "ref": "vectors/copy-the-ram-vector-table-to-or-from-a-user-buffer"
+  },
+  {
+   "id": "hardware-i-o-init-at-reset",
+   "title": "Hardware I/O init at reset",
+   "shows": "Masks CIA interrupts, stops timers, sets port directions for keyboard, serial and user port, mutes SID, and writes the processor port and its direction register.",
+   "code": "ioinit\tlda #$7f        ;kill interrupts\n\tsta d1icr\n\tsta d2icr\n\tsta d1pra       ;turn on stop key\n\tlda #%00001000  ;shut off timers\n\tsta d1cra\n\tsta d2cra\n\tsta d1crb\n\tsta d2crb\n; configure ports\n\tldx #$00        ;set up keyboard inputs\n\tstx d1ddrb      ;keyboard inputs\n\tstx d2ddrb      ;user port (no rs-232)\n\tstx sidreg+24   ;turn off sid\n\tdex\n\tstx d1ddra      ;keyboard outputs\n\tlda #%00000111  ;set serial/va14/15 (clkhi)\n\tsta d2pra\n\tlda #%00111111  ;set serial in/out, va14/15out\n\tsta d2ddra\n;\n; set up the 6510 lines\n;\n\tlda #%11100111  ;motor on, hiram lowram charen high\n\tsta r6510\n\tlda #%00101111  ;mtr out,sw in,wr out,control out\n\tsta d6510",
+   "addresses": [
+    "$DC0D",
+    "$DD0D",
+    "$DC00",
+    "$DC0E",
+    "$DD0E",
+    "$DC0F",
+    "$DD0F",
+    "$DC02",
+    "$DC03",
+    "$DD02",
+    "$DD03",
+    "$DD00",
+    "$D418",
+    "$01",
+    "$00"
+   ],
+   "notes": "Processor port value $E7 with direction $2F gives the default memory map with cassette motor off.",
+   "also": [
+    "cia-timers",
+    "banking-01"
+   ]
+  },
+  {
+   "ref": "memory-map/ram-test-and-top-of-memory-detection"
+  },
+  {
+   "ref": "vectors/copy-kernal-vector-table-to-or-from-ram"
+  },
+  {
+   "ref": "irq-handling/irq-entry-that-separates-brk-from-irq"
+  },
+  {
+   "id": "jiffy-clock-increment-with-midnight-wrap",
+   "title": "Jiffy clock increment with midnight wrap",
+   "shows": "Increments a 24-bit counter from the low byte upward and zeroes it by subtract-compare against the 24-hour jiffy count.",
+   "code": "udtim\tldx #0          ;pre-load for later\n;\n;here we proceed with an increment\n;of the time register.\n;\nud20\tinc time+2\n\tbne ud30\n\tinc time+1\n\tbne ud30\n\tinc time\n;\n;here we check for roll-over 23:59:59\n;and reset the clock to zero if true\n;\nud30\tsec\n\tlda time+2\n\tsbc #$01\n\tlda time+1\n\tsbc #$1a\n\tlda time\n\tsbc #$4f\n\tbcc ud60",
+   "addresses": [
+    "$A0",
+    "$A1",
+    "$A2"
+   ],
+   "notes": "The subtract-compare tests against $4F1A01 (5184001 jiffies), so the counter wraps after 24 hours.",
+   "also": [
+    "irq-handling",
+    "cia-timers"
+   ]
+  },
+  {
+   "id": "read-and-set-the-jiffy-clock",
+   "title": "Read and set the jiffy clock",
+   "shows": "Disables interrupts so the three-byte time cannot tick mid-access, then loads or stores A, X and Y as low, middle and high bytes.",
+   "code": "rdtim\tsei             ;keep time from rolling\n\tlda time+2      ;get lsd\n\tldx time+1      ;get next most sig.\n\tldy time        ;get msd\n\nsettim\tsei             ;keep time from changing\n\tsta time+2      ;store lsd\n\tstx time+1      ;next most significant\n\tsty time        ;store msd\n\tcli\n\trts",
+   "addresses": [
+    "$A0",
+    "$A1",
+    "$A2"
+   ],
+   "notes": "RDTIM falls through into SETTIM, so a read re-stores the same value.",
+   "also": [
+    "irq-handling"
+   ]
+  }
+ ]
+}

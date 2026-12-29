@@ -1,0 +1,51 @@
+{
+ "schema": 1,
+ "name": "publish",
+ "row": "A12",
+ "title": "the release's opening, controls and captions (/re-publish)",
+ "needs": [
+  "docs"
+ ],
+ "after": [
+  "sound",
+  "rewrite",
+  "deep",
+  "answers"
+ ],
+ "makes": [
+  "captions"
+ ],
+ "run": {
+  "session": "/re-publish {ws}\n\nThis is an unattended run (rc64 pipeline, run {run}); nobody will answer questions. Pass --run {run} to every command that takes it. Run every shell command as `uv run rc64 ...` from the repository with the workspace as an argument: other commands, `cd`, shell variables and pipes are denied. Do steps 2 and 3 only: packet, then on `ask` the release-editor at the packet's model and effort, record, at most one retry, write. Leave out steps 1 and 4: the run's last stage makes the release. If a usage limit stops you, stop at once: the next run resumes from the workspace's state. Never edit facts, sources or settings by hand. End with `rc64 ai publish show {ws}` and a short report.",
+  "probe": [
+   "ai",
+   "publish",
+   "packet",
+   "{ws}",
+   "--json"
+  ],
+  "skip": [],
+  "writes": "publish",
+  "hit": [
+   {
+    "argv": [
+     "ai",
+     "publish",
+     "write",
+     "{ws}",
+     "--run",
+     "{run}"
+    ]
+   }
+  ]
+ },
+ "estimate": {
+  "tasks": [
+   "publish"
+  ],
+  "per_unit": {
+   "calls": 1.2,
+   "output": 6000
+  }
+ }
+}

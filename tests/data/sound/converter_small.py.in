@@ -1,0 +1,36 @@
+"""A converter in the shape the sound-exporter writes (tests/data/programs/sound_small.asm):
+the program's player and data, and after them a wrapper whose init takes the song in A.
+Song 1 the tune; songs 2 and 3 the effects {FIRST} and {SECOND} over it."""
+
+import struct
+import sys
+from pathlib import Path
+
+img = Path(sys.argv[1]).read_bytes()
+START, END = {START}, {END}
+INIT, SFX, PLAY = {INIT}, {SFX}, {PLAY}
+WRAP = END
+MAP = WRAP + 18
+
+
+def word(a: int) -> bytes:
+    return bytes([a & 0xFF, a >> 8])
+
+
+# init: PHA / LDA #0 / JSR snd_init / PLA / BEQ done / TAX / LDA map-1,X / TAX / JSR sfx_start
+# done: RTS; map: the effect of songs 2 and 3; play: JMP snd_play
+wrap = bytes([0x48, 0xA9, 0x00, 0x20]) + word(INIT) + bytes([0x68, 0xF0, 0x08, 0xAA, 0xBD])
+wrap += word(MAP - 1) + bytes([0xAA, 0x20]) + word(SFX) + bytes([0x60])
+assert WRAP + len(wrap) == MAP
+wrap += bytes([{FIRST}, {SECOND}, 0x4C]) + word(PLAY)
+body = bytes(img[START:END]) + wrap
+
+
+def text(s: str) -> bytes:
+    return s.encode("latin-1")[:32].ljust(32, b"\0")
+
+
+head = struct.pack(">4sHHHHHHHI", b"PSID", 2, 0x7C, 0, WRAP, MAP + 2, 3, 1, 0)
+head += text("Sound Small") + text("rc64 tests") + text("2026")
+head += struct.pack(">HBBBB", 1 << 2 | 1 << 4, 0, 0, 0, 0)
+Path(sys.argv[2]).write_bytes(head + struct.pack("<H", START) + body)

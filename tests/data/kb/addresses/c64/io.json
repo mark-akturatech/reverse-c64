@@ -1,0 +1,79 @@
+{
+ "space": "c64",
+ "region": "io",
+ "records": [
+  {
+   "key": "D000-D02E",
+   "addr": "$D000",
+   "name": "VIC-II registers",
+   "summary": "VIC chip register block."
+  },
+  {
+   "key": "D012",
+   "addr": "$D012",
+   "name": "Raster counter",
+   "symbol": "RASTER",
+   "summary": "Raster line, low 8 bits.",
+   "gotchas": [
+    {
+     "text": "g1",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "g2",
+     "when": []
+    },
+    {
+     "text": "g3",
+     "when": []
+    },
+    {
+     "text": "g4",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "s1"
+   ],
+   "related": [
+    {
+     "addr": "$D011",
+     "why": "bit 8"
+    }
+   ],
+   "topics": [
+    "raster"
+   ],
+   "part_of": "D000-D02E",
+   "snippets": [
+    "raster/wait-line",
+    "raster/double-irq"
+   ],
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "test",
+    "on": "2026-11-23"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "RASTER",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "card": "RASTER: current raster line (read), raster compare (write)."
+  },
+  {
+   "key": "D052",
+   "alias_of": "D012"
+  }
+ ]
+}

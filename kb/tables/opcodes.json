@@ -1,0 +1,3743 @@
+{
+ "about": "All 256 NMOS 6510 opcodes. `kickass` is the spelling the pinned KickAssembler emits these exact bytes for (`name` plain, `suffix` forced mode), or null when it has none and the renderer must use .byte.",
+ "opcodes": [
+  {
+   "opcode": "$00",
+   "mnemonic": "brk",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 7,
+   "flags": "I",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "brk",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$01",
+   "mnemonic": "ora",
+   "mode": "izx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ora",
+    "suffix": ".izx"
+   }
+  },
+  {
+   "opcode": "$02",
+   "mnemonic": "jam",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 0,
+   "flags": "",
+   "documented": false,
+   "stable": false,
+   "jam": true,
+   "kickass": null
+  },
+  {
+   "opcode": "$03",
+   "mnemonic": "slo",
+   "mode": "izx",
+   "length": 2,
+   "cycles": 8,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "slo",
+    "suffix": ".izx"
+   }
+  },
+  {
+   "opcode": "$04",
+   "mnemonic": "nop",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "nop",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$05",
+   "mnemonic": "ora",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ora",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$06",
+   "mnemonic": "asl",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "asl",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$07",
+   "mnemonic": "slo",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "slo",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$08",
+   "mnemonic": "php",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 3,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "php",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$09",
+   "mnemonic": "ora",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ora",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$0A",
+   "mnemonic": "asl",
+   "mode": "acc",
+   "length": 1,
+   "cycles": 2,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "asl",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$0B",
+   "mnemonic": "anc",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "anc",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$0C",
+   "mnemonic": "nop",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 4,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "nop",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$0D",
+   "mnemonic": "ora",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ora",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$0E",
+   "mnemonic": "asl",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 6,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "asl",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$0F",
+   "mnemonic": "slo",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 6,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "slo",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$10",
+   "mnemonic": "bpl",
+   "mode": "rel",
+   "length": 2,
+   "cycles": 2,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "bpl",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$11",
+   "mnemonic": "ora",
+   "mode": "izy",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ora",
+    "suffix": ".izy"
+   }
+  },
+  {
+   "opcode": "$12",
+   "mnemonic": "jam",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 0,
+   "flags": "",
+   "documented": false,
+   "stable": false,
+   "jam": true,
+   "kickass": null
+  },
+  {
+   "opcode": "$13",
+   "mnemonic": "slo",
+   "mode": "izy",
+   "length": 2,
+   "cycles": 8,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "slo",
+    "suffix": ".izy"
+   }
+  },
+  {
+   "opcode": "$14",
+   "mnemonic": "nop",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 4,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "nop",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$15",
+   "mnemonic": "ora",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ora",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$16",
+   "mnemonic": "asl",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "asl",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$17",
+   "mnemonic": "slo",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "slo",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$18",
+   "mnemonic": "clc",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "C",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "clc",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$19",
+   "mnemonic": "ora",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ora",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$1A",
+   "mnemonic": "nop",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$1B",
+   "mnemonic": "slo",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 7,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "slo",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$1C",
+   "mnemonic": "nop",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 4,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "nop",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$1D",
+   "mnemonic": "ora",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ora",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$1E",
+   "mnemonic": "asl",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 7,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "asl",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$1F",
+   "mnemonic": "slo",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 7,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "slo",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$20",
+   "mnemonic": "jsr",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 6,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "jsr",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$21",
+   "mnemonic": "and",
+   "mode": "izx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "and",
+    "suffix": ".izx"
+   }
+  },
+  {
+   "opcode": "$22",
+   "mnemonic": "jam",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 0,
+   "flags": "",
+   "documented": false,
+   "stable": false,
+   "jam": true,
+   "kickass": null
+  },
+  {
+   "opcode": "$23",
+   "mnemonic": "rla",
+   "mode": "izx",
+   "length": 2,
+   "cycles": 8,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rla",
+    "suffix": ".izx"
+   }
+  },
+  {
+   "opcode": "$24",
+   "mnemonic": "bit",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "NVZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "bit",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$25",
+   "mnemonic": "and",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "and",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$26",
+   "mnemonic": "rol",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rol",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$27",
+   "mnemonic": "rla",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rla",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$28",
+   "mnemonic": "plp",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 4,
+   "flags": "NVDIZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "plp",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$29",
+   "mnemonic": "and",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "and",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$2A",
+   "mnemonic": "rol",
+   "mode": "acc",
+   "length": 1,
+   "cycles": 2,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rol",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$2B",
+   "mnemonic": "anc",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "anc2",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$2C",
+   "mnemonic": "bit",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NVZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "bit",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$2D",
+   "mnemonic": "and",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "and",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$2E",
+   "mnemonic": "rol",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 6,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rol",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$2F",
+   "mnemonic": "rla",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 6,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rla",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$30",
+   "mnemonic": "bmi",
+   "mode": "rel",
+   "length": 2,
+   "cycles": 2,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "bmi",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$31",
+   "mnemonic": "and",
+   "mode": "izy",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "and",
+    "suffix": ".izy"
+   }
+  },
+  {
+   "opcode": "$32",
+   "mnemonic": "jam",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 0,
+   "flags": "",
+   "documented": false,
+   "stable": false,
+   "jam": true,
+   "kickass": null
+  },
+  {
+   "opcode": "$33",
+   "mnemonic": "rla",
+   "mode": "izy",
+   "length": 2,
+   "cycles": 8,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rla",
+    "suffix": ".izy"
+   }
+  },
+  {
+   "opcode": "$34",
+   "mnemonic": "nop",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 4,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$35",
+   "mnemonic": "and",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "and",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$36",
+   "mnemonic": "rol",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rol",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$37",
+   "mnemonic": "rla",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rla",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$38",
+   "mnemonic": "sec",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "C",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sec",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$39",
+   "mnemonic": "and",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "and",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$3A",
+   "mnemonic": "nop",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$3B",
+   "mnemonic": "rla",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 7,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rla",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$3C",
+   "mnemonic": "nop",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 4,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$3D",
+   "mnemonic": "and",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "and",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$3E",
+   "mnemonic": "rol",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 7,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rol",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$3F",
+   "mnemonic": "rla",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 7,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rla",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$40",
+   "mnemonic": "rti",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 6,
+   "flags": "NVDIZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rti",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$41",
+   "mnemonic": "eor",
+   "mode": "izx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "eor",
+    "suffix": ".izx"
+   }
+  },
+  {
+   "opcode": "$42",
+   "mnemonic": "jam",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 0,
+   "flags": "",
+   "documented": false,
+   "stable": false,
+   "jam": true,
+   "kickass": null
+  },
+  {
+   "opcode": "$43",
+   "mnemonic": "sre",
+   "mode": "izx",
+   "length": 2,
+   "cycles": 8,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sre",
+    "suffix": ".izx"
+   }
+  },
+  {
+   "opcode": "$44",
+   "mnemonic": "nop",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$45",
+   "mnemonic": "eor",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "eor",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$46",
+   "mnemonic": "lsr",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lsr",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$47",
+   "mnemonic": "sre",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sre",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$48",
+   "mnemonic": "pha",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 3,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "pha",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$49",
+   "mnemonic": "eor",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "eor",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$4A",
+   "mnemonic": "lsr",
+   "mode": "acc",
+   "length": 1,
+   "cycles": 2,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lsr",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$4B",
+   "mnemonic": "alr",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "alr",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$4C",
+   "mnemonic": "jmp",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 3,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "jmp",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$4D",
+   "mnemonic": "eor",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "eor",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$4E",
+   "mnemonic": "lsr",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 6,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lsr",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$4F",
+   "mnemonic": "sre",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 6,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sre",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$50",
+   "mnemonic": "bvc",
+   "mode": "rel",
+   "length": 2,
+   "cycles": 2,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "bvc",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$51",
+   "mnemonic": "eor",
+   "mode": "izy",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "eor",
+    "suffix": ".izy"
+   }
+  },
+  {
+   "opcode": "$52",
+   "mnemonic": "jam",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 0,
+   "flags": "",
+   "documented": false,
+   "stable": false,
+   "jam": true,
+   "kickass": null
+  },
+  {
+   "opcode": "$53",
+   "mnemonic": "sre",
+   "mode": "izy",
+   "length": 2,
+   "cycles": 8,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sre",
+    "suffix": ".izy"
+   }
+  },
+  {
+   "opcode": "$54",
+   "mnemonic": "nop",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 4,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$55",
+   "mnemonic": "eor",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "eor",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$56",
+   "mnemonic": "lsr",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lsr",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$57",
+   "mnemonic": "sre",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sre",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$58",
+   "mnemonic": "cli",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "I",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "cli",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$59",
+   "mnemonic": "eor",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "eor",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$5A",
+   "mnemonic": "nop",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$5B",
+   "mnemonic": "sre",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 7,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sre",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$5C",
+   "mnemonic": "nop",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 4,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$5D",
+   "mnemonic": "eor",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "eor",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$5E",
+   "mnemonic": "lsr",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 7,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lsr",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$5F",
+   "mnemonic": "sre",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 7,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sre",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$60",
+   "mnemonic": "rts",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 6,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rts",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$61",
+   "mnemonic": "adc",
+   "mode": "izx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NVZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "adc",
+    "suffix": ".izx"
+   }
+  },
+  {
+   "opcode": "$62",
+   "mnemonic": "jam",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 0,
+   "flags": "",
+   "documented": false,
+   "stable": false,
+   "jam": true,
+   "kickass": null
+  },
+  {
+   "opcode": "$63",
+   "mnemonic": "rra",
+   "mode": "izx",
+   "length": 2,
+   "cycles": 8,
+   "flags": "NVZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rra",
+    "suffix": ".izx"
+   }
+  },
+  {
+   "opcode": "$64",
+   "mnemonic": "nop",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$65",
+   "mnemonic": "adc",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "NVZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "adc",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$66",
+   "mnemonic": "ror",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ror",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$67",
+   "mnemonic": "rra",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NVZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rra",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$68",
+   "mnemonic": "pla",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "pla",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$69",
+   "mnemonic": "adc",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NVZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "adc",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$6A",
+   "mnemonic": "ror",
+   "mode": "acc",
+   "length": 1,
+   "cycles": 2,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ror",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$6B",
+   "mnemonic": "arr",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NVZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "arr",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$6C",
+   "mnemonic": "jmp",
+   "mode": "ind",
+   "length": 3,
+   "cycles": 5,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "jmp",
+    "suffix": ".i"
+   }
+  },
+  {
+   "opcode": "$6D",
+   "mnemonic": "adc",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NVZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "adc",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$6E",
+   "mnemonic": "ror",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 6,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ror",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$6F",
+   "mnemonic": "rra",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 6,
+   "flags": "NVZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rra",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$70",
+   "mnemonic": "bvs",
+   "mode": "rel",
+   "length": 2,
+   "cycles": 2,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "bvs",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$71",
+   "mnemonic": "adc",
+   "mode": "izy",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NVZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "adc",
+    "suffix": ".izy"
+   }
+  },
+  {
+   "opcode": "$72",
+   "mnemonic": "jam",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 0,
+   "flags": "",
+   "documented": false,
+   "stable": false,
+   "jam": true,
+   "kickass": null
+  },
+  {
+   "opcode": "$73",
+   "mnemonic": "rra",
+   "mode": "izy",
+   "length": 2,
+   "cycles": 8,
+   "flags": "NVZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rra",
+    "suffix": ".izy"
+   }
+  },
+  {
+   "opcode": "$74",
+   "mnemonic": "nop",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 4,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$75",
+   "mnemonic": "adc",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 4,
+   "flags": "NVZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "adc",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$76",
+   "mnemonic": "ror",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ror",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$77",
+   "mnemonic": "rra",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NVZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rra",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$78",
+   "mnemonic": "sei",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "I",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sei",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$79",
+   "mnemonic": "adc",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NVZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "adc",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$7A",
+   "mnemonic": "nop",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$7B",
+   "mnemonic": "rra",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 7,
+   "flags": "NVZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rra",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$7C",
+   "mnemonic": "nop",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 4,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$7D",
+   "mnemonic": "adc",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NVZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "adc",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$7E",
+   "mnemonic": "ror",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 7,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ror",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$7F",
+   "mnemonic": "rra",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 7,
+   "flags": "NVZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "rra",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$80",
+   "mnemonic": "nop",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "nop",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$81",
+   "mnemonic": "sta",
+   "mode": "izx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sta",
+    "suffix": ".izx"
+   }
+  },
+  {
+   "opcode": "$82",
+   "mnemonic": "nop",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$83",
+   "mnemonic": "sax",
+   "mode": "izx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sax",
+    "suffix": ".izx"
+   }
+  },
+  {
+   "opcode": "$84",
+   "mnemonic": "sty",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sty",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$85",
+   "mnemonic": "sta",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sta",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$86",
+   "mnemonic": "stx",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "stx",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$87",
+   "mnemonic": "sax",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sax",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$88",
+   "mnemonic": "dey",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "dey",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$89",
+   "mnemonic": "nop",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$8A",
+   "mnemonic": "txa",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "txa",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$8B",
+   "mnemonic": "ane",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NZ",
+   "documented": false,
+   "stable": false,
+   "jam": false,
+   "kickass": {
+    "name": "xaa",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$8C",
+   "mnemonic": "sty",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 4,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sty",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$8D",
+   "mnemonic": "sta",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 4,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sta",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$8E",
+   "mnemonic": "stx",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 4,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "stx",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$8F",
+   "mnemonic": "sax",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 4,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sax",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$90",
+   "mnemonic": "bcc",
+   "mode": "rel",
+   "length": 2,
+   "cycles": 2,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "bcc",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$91",
+   "mnemonic": "sta",
+   "mode": "izy",
+   "length": 2,
+   "cycles": 6,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sta",
+    "suffix": ".izy"
+   }
+  },
+  {
+   "opcode": "$92",
+   "mnemonic": "jam",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 0,
+   "flags": "",
+   "documented": false,
+   "stable": false,
+   "jam": true,
+   "kickass": null
+  },
+  {
+   "opcode": "$93",
+   "mnemonic": "sha",
+   "mode": "izy",
+   "length": 2,
+   "cycles": 6,
+   "flags": "",
+   "documented": false,
+   "stable": false,
+   "jam": false,
+   "kickass": {
+    "name": "ahx",
+    "suffix": ".izy"
+   }
+  },
+  {
+   "opcode": "$94",
+   "mnemonic": "sty",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 4,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sty",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$95",
+   "mnemonic": "sta",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 4,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sta",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$96",
+   "mnemonic": "stx",
+   "mode": "zpy",
+   "length": 2,
+   "cycles": 4,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "stx",
+    "suffix": ".zpy"
+   }
+  },
+  {
+   "opcode": "$97",
+   "mnemonic": "sax",
+   "mode": "zpy",
+   "length": 2,
+   "cycles": 4,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sax",
+    "suffix": ".zpy"
+   }
+  },
+  {
+   "opcode": "$98",
+   "mnemonic": "tya",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "tya",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$99",
+   "mnemonic": "sta",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 5,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sta",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$9A",
+   "mnemonic": "txs",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "txs",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$9B",
+   "mnemonic": "tas",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 5,
+   "flags": "",
+   "documented": false,
+   "stable": false,
+   "jam": false,
+   "kickass": {
+    "name": "tas",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$9C",
+   "mnemonic": "shy",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 5,
+   "flags": "",
+   "documented": false,
+   "stable": false,
+   "jam": false,
+   "kickass": {
+    "name": "shy",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$9D",
+   "mnemonic": "sta",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 5,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sta",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$9E",
+   "mnemonic": "shx",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 5,
+   "flags": "",
+   "documented": false,
+   "stable": false,
+   "jam": false,
+   "kickass": {
+    "name": "shx",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$9F",
+   "mnemonic": "sha",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 5,
+   "flags": "",
+   "documented": false,
+   "stable": false,
+   "jam": false,
+   "kickass": {
+    "name": "ahx",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$A0",
+   "mnemonic": "ldy",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ldy",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$A1",
+   "mnemonic": "lda",
+   "mode": "izx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lda",
+    "suffix": ".izx"
+   }
+  },
+  {
+   "opcode": "$A2",
+   "mnemonic": "ldx",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ldx",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$A3",
+   "mnemonic": "lax",
+   "mode": "izx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NZ",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lax",
+    "suffix": ".izx"
+   }
+  },
+  {
+   "opcode": "$A4",
+   "mnemonic": "ldy",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ldy",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$A5",
+   "mnemonic": "lda",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lda",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$A6",
+   "mnemonic": "ldx",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ldx",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$A7",
+   "mnemonic": "lax",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "NZ",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lax",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$A8",
+   "mnemonic": "tay",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "tay",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$A9",
+   "mnemonic": "lda",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lda",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$AA",
+   "mnemonic": "tax",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "tax",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$AB",
+   "mnemonic": "lxa",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NZ",
+   "documented": false,
+   "stable": false,
+   "jam": false,
+   "kickass": {
+    "name": "lax",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$AC",
+   "mnemonic": "ldy",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ldy",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$AD",
+   "mnemonic": "lda",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lda",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$AE",
+   "mnemonic": "ldx",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ldx",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$AF",
+   "mnemonic": "lax",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lax",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$B0",
+   "mnemonic": "bcs",
+   "mode": "rel",
+   "length": 2,
+   "cycles": 2,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "bcs",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$B1",
+   "mnemonic": "lda",
+   "mode": "izy",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lda",
+    "suffix": ".izy"
+   }
+  },
+  {
+   "opcode": "$B2",
+   "mnemonic": "jam",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 0,
+   "flags": "",
+   "documented": false,
+   "stable": false,
+   "jam": true,
+   "kickass": null
+  },
+  {
+   "opcode": "$B3",
+   "mnemonic": "lax",
+   "mode": "izy",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NZ",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lax",
+    "suffix": ".izy"
+   }
+  },
+  {
+   "opcode": "$B4",
+   "mnemonic": "ldy",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ldy",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$B5",
+   "mnemonic": "lda",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lda",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$B6",
+   "mnemonic": "ldx",
+   "mode": "zpy",
+   "length": 2,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ldx",
+    "suffix": ".zpy"
+   }
+  },
+  {
+   "opcode": "$B7",
+   "mnemonic": "lax",
+   "mode": "zpy",
+   "length": 2,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lax",
+    "suffix": ".zpy"
+   }
+  },
+  {
+   "opcode": "$B8",
+   "mnemonic": "clv",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "V",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "clv",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$B9",
+   "mnemonic": "lda",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lda",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$BA",
+   "mnemonic": "tsx",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "tsx",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$BB",
+   "mnemonic": "las",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "las",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$BC",
+   "mnemonic": "ldy",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ldy",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$BD",
+   "mnemonic": "lda",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lda",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$BE",
+   "mnemonic": "ldx",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "ldx",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$BF",
+   "mnemonic": "lax",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZ",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "lax",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$C0",
+   "mnemonic": "cpy",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "cpy",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$C1",
+   "mnemonic": "cmp",
+   "mode": "izx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "cmp",
+    "suffix": ".izx"
+   }
+  },
+  {
+   "opcode": "$C2",
+   "mnemonic": "nop",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$C3",
+   "mnemonic": "dcp",
+   "mode": "izx",
+   "length": 2,
+   "cycles": 8,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "dcp",
+    "suffix": ".izx"
+   }
+  },
+  {
+   "opcode": "$C4",
+   "mnemonic": "cpy",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "cpy",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$C5",
+   "mnemonic": "cmp",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "cmp",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$C6",
+   "mnemonic": "dec",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "dec",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$C7",
+   "mnemonic": "dcp",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "dcp",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$C8",
+   "mnemonic": "iny",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "iny",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$C9",
+   "mnemonic": "cmp",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "cmp",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$CA",
+   "mnemonic": "dex",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "dex",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$CB",
+   "mnemonic": "sbx",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "axs",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$CC",
+   "mnemonic": "cpy",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "cpy",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$CD",
+   "mnemonic": "cmp",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "cmp",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$CE",
+   "mnemonic": "dec",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 6,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "dec",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$CF",
+   "mnemonic": "dcp",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 6,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "dcp",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$D0",
+   "mnemonic": "bne",
+   "mode": "rel",
+   "length": 2,
+   "cycles": 2,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "bne",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$D1",
+   "mnemonic": "cmp",
+   "mode": "izy",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "cmp",
+    "suffix": ".izy"
+   }
+  },
+  {
+   "opcode": "$D2",
+   "mnemonic": "jam",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 0,
+   "flags": "",
+   "documented": false,
+   "stable": false,
+   "jam": true,
+   "kickass": null
+  },
+  {
+   "opcode": "$D3",
+   "mnemonic": "dcp",
+   "mode": "izy",
+   "length": 2,
+   "cycles": 8,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "dcp",
+    "suffix": ".izy"
+   }
+  },
+  {
+   "opcode": "$D4",
+   "mnemonic": "nop",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 4,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$D5",
+   "mnemonic": "cmp",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 4,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "cmp",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$D6",
+   "mnemonic": "dec",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "dec",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$D7",
+   "mnemonic": "dcp",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "dcp",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$D8",
+   "mnemonic": "cld",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "D",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "cld",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$D9",
+   "mnemonic": "cmp",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "cmp",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$DA",
+   "mnemonic": "nop",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$DB",
+   "mnemonic": "dcp",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 7,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "dcp",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$DC",
+   "mnemonic": "nop",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 4,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$DD",
+   "mnemonic": "cmp",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "cmp",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$DE",
+   "mnemonic": "dec",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 7,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "dec",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$DF",
+   "mnemonic": "dcp",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 7,
+   "flags": "NZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "dcp",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$E0",
+   "mnemonic": "cpx",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "cpx",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$E1",
+   "mnemonic": "sbc",
+   "mode": "izx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NVZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sbc",
+    "suffix": ".izx"
+   }
+  },
+  {
+   "opcode": "$E2",
+   "mnemonic": "nop",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$E3",
+   "mnemonic": "isc",
+   "mode": "izx",
+   "length": 2,
+   "cycles": 8,
+   "flags": "NVZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "isc",
+    "suffix": ".izx"
+   }
+  },
+  {
+   "opcode": "$E4",
+   "mnemonic": "cpx",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "cpx",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$E5",
+   "mnemonic": "sbc",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 3,
+   "flags": "NVZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sbc",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$E6",
+   "mnemonic": "inc",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "inc",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$E7",
+   "mnemonic": "isc",
+   "mode": "zp",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NVZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "isc",
+    "suffix": ".zp"
+   }
+  },
+  {
+   "opcode": "$E8",
+   "mnemonic": "inx",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "inx",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$E9",
+   "mnemonic": "sbc",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NVZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sbc",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$EA",
+   "mnemonic": "nop",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "nop",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$EB",
+   "mnemonic": "usbc",
+   "mode": "imm",
+   "length": 2,
+   "cycles": 2,
+   "flags": "NVZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sbc2",
+    "suffix": ".im"
+   }
+  },
+  {
+   "opcode": "$EC",
+   "mnemonic": "cpx",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "cpx",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$ED",
+   "mnemonic": "sbc",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NVZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sbc",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$EE",
+   "mnemonic": "inc",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 6,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "inc",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$EF",
+   "mnemonic": "isc",
+   "mode": "abs",
+   "length": 3,
+   "cycles": 6,
+   "flags": "NVZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "isc",
+    "suffix": ".abs"
+   }
+  },
+  {
+   "opcode": "$F0",
+   "mnemonic": "beq",
+   "mode": "rel",
+   "length": 2,
+   "cycles": 2,
+   "flags": "",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "beq",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$F1",
+   "mnemonic": "sbc",
+   "mode": "izy",
+   "length": 2,
+   "cycles": 5,
+   "flags": "NVZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sbc",
+    "suffix": ".izy"
+   }
+  },
+  {
+   "opcode": "$F2",
+   "mnemonic": "jam",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 0,
+   "flags": "",
+   "documented": false,
+   "stable": false,
+   "jam": true,
+   "kickass": null
+  },
+  {
+   "opcode": "$F3",
+   "mnemonic": "isc",
+   "mode": "izy",
+   "length": 2,
+   "cycles": 8,
+   "flags": "NVZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "isc",
+    "suffix": ".izy"
+   }
+  },
+  {
+   "opcode": "$F4",
+   "mnemonic": "nop",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 4,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$F5",
+   "mnemonic": "sbc",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 4,
+   "flags": "NVZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sbc",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$F6",
+   "mnemonic": "inc",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "inc",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$F7",
+   "mnemonic": "isc",
+   "mode": "zpx",
+   "length": 2,
+   "cycles": 6,
+   "flags": "NVZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "isc",
+    "suffix": ".zpx"
+   }
+  },
+  {
+   "opcode": "$F8",
+   "mnemonic": "sed",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "D",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sed",
+    "suffix": null
+   }
+  },
+  {
+   "opcode": "$F9",
+   "mnemonic": "sbc",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NVZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sbc",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$FA",
+   "mnemonic": "nop",
+   "mode": "imp",
+   "length": 1,
+   "cycles": 2,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$FB",
+   "mnemonic": "isc",
+   "mode": "aby",
+   "length": 3,
+   "cycles": 7,
+   "flags": "NVZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "isc",
+    "suffix": ".absy"
+   }
+  },
+  {
+   "opcode": "$FC",
+   "mnemonic": "nop",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 4,
+   "flags": "",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": null
+  },
+  {
+   "opcode": "$FD",
+   "mnemonic": "sbc",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 4,
+   "flags": "NVZC",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "sbc",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$FE",
+   "mnemonic": "inc",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 7,
+   "flags": "NZ",
+   "documented": true,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "inc",
+    "suffix": ".absx"
+   }
+  },
+  {
+   "opcode": "$FF",
+   "mnemonic": "isc",
+   "mode": "abx",
+   "length": 3,
+   "cycles": 7,
+   "flags": "NVZC",
+   "documented": false,
+   "stable": true,
+   "jam": false,
+   "kickass": {
+    "name": "isc",
+    "suffix": ".absx"
+   }
+  }
+ ]
+}

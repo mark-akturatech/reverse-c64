@@ -1,0 +1,171 @@
+{
+ "id": "sid-random",
+ "title": "SID voice 3 as random number source",
+ "group": "sid",
+ "keywords": [
+  "random",
+  "rng",
+  "noise",
+  "osc3",
+  "voice 3",
+  "lfsr",
+  "$D41B",
+  "54299",
+  "hardware random",
+  "test bit",
+  "random seed",
+  "random direction",
+  "and #$03"
+ ],
+ "summary": "Voice 3 on the noise waveform runs a 23-bit LFSR whose top 8 output bits are readable at $D41B; muted via $D418 bit 7 it gives free hardware random bytes.",
+ "how_it_works": [
+  "Noise is a 23-bit LFSR shifted left; new bit 0 = bit 22 XOR bit 17. Period 2^23-1, so 8-bit outputs are near-uniform.",
+  "$D41B bits 7..0 are LFSR bits 22,20,16,13,11,7,4,2.",
+  "LFSR steps once per $100000/freq cycles: $FFFF ~16, $8000 exactly 32, $4000 64, $1000 256, $0100 4096 cycles per value.",
+  "$D41B ignores the envelope and gate: oscillator runs with gate off, ADSR zero, and with voice 3 muted by $D418 bit 7.",
+  "Other waveforms give non-random reads: saw ramps 0-255, triangle up/down, pulse 0/255; slow ones are used as modulators instead."
+ ],
+ "steps": [
+  "Set voice 3 frequency ($D40E/$D40F), ideally high (e.g. $FFFF) so values change often.",
+  "Write $80 (noise, gate off) or $81 to $D412.",
+  "Optionally set $D418 bit 7 (e.g. $8F) so voice 3 is silent; reads still work.",
+  "Read $D41B for each random byte."
+ ],
+ "gotchas": [
+  "Reads closer together than the step period return the same value: at freq $0FFF a value lasts ~256 cycles, so back-to-back LDA $D41B repeat.",
+  "Test bit (bit 3 of $D412) resets the LFSR only $2000-$8000 cycles later, varying by chip; code waits ~50 frames after setting it.",
+  "Initial LFSR after test reset is $7FFFF8 (bits 22..3 set); first $D41B value is $FE. A reset makes the sequence reproducible, not random.",
+  "$D418 bit 7 only mutes voice 3 audio; it does not stop the oscillator, so voice 3 can't play music while used as RNG unless prebuilt.",
+  "Control $41/$21/$11 (pulse/saw/triangle) on voice 3 gives predictable patterns, not random values; only noise ($80/$81) is random."
+ ],
+ "tips": [
+  "Sample $D41B every 32 cycles at freq $8000 to read each noise value exactly once; prebuild a ~$2000-byte table so voice 3 is free for music.",
+  "Write $08 then $80 to $D412 to restart noise from a known state for reproducible sampling or tests.",
+  "REU DMA with the C64 address fixed ($DF0A bit 7) reading $D41B records one sample per cycle into REU bank 0.",
+  "Noise at freq 1 with max volume: audible ticks coincide with $D41B changes, showing the output is a digital 8-bit value.",
+  "Byte-saving setup: LDA #$81 / STA $D412 / STA $D40F reuses one value for noise+gate and a high freq byte; $80 or $FF in $D40F also common.",
+  "Random choice of 4: LDA $D41B / AND #$03 (then +1 for 1-4); used for maze and enemy directions.",
+  "Other cheap sources: BASIC RND, or $D012 read after a variable delay; $D41B noise is the usual hardware choice.",
+  "Voice 3 saw (gate off) stepped slowly (freq ~$FF00 then $0E00) can stop $D41B on a chosen value such as $60, letting code JSR into $D41B and execute it as RTS."
+ ],
+ "variants": [
+  "Software 8-bit LFSR: lda seed; beq doEor; asl; beq noEor; bcc noEor; doEor: eor #$1D; noEor: sta seed. Visits all 256 values, zero included: 0 becomes $1D and $80 shifts to 0.",
+  "Two 16-bit LFSRs XORed (periods 65535, taps 10,12,13,15 left; 32767, taps 13,14 right) give ~2^31 period; seeds must be non-zero."
+ ],
+ "timing": [
+  "Cycles per noise step = $100000/freq; $8000 is the highest freq where every step is cycle-aligned (32 cycles).",
+  "After test-bit release the first value lasts about 1.5x a normal step; sampling starts ~3 cycles after the STA to $D412.",
+  "Full noise loop at freq $8000 measured at 272 s (~8M steps x 32 cycles), confirming a 23-bit register.",
+  "Cycle-exact sampling loops pad with BIT $FFFF (4 cycles) and a page-crossing LDA abs,Y (5 cycles)."
+ ],
+ "re_signals": [
+  "LDA $D41B with $80/$81 in $D412 and a nonzero $D40E/$D40F is a hardware RNG.",
+  "$8F (or bit 7 set) written to $D418 in init plus $D41B reads: silent voice 3 RNG; voices 1-2 may still play.",
+  "$D41B read with saw/triangle and low freq is modulation (vibrato, filter sweep), not RNG.",
+  "$08 then $80 to $D412 followed by a long wait: deliberate noise LFSR reset for a reproducible sequence.",
+  "JSR/JMP to $D41B after careful voice 3 saw/frequency setup: obfuscation where the SID read supplies an RTS ($60) opcode.",
+  "LDA $D41B then AND #$03 (or small mask) and a table/branch: random direction or choice in game logic."
+ ],
+ "addresses": [
+  {
+   "addr": "$D41B",
+   "role": "OSC3: read top 8 bits of voice 3 oscillator / noise LFSR"
+  },
+  {
+   "addr": "$D412",
+   "role": "voice 3 control: $80/$81 noise, bit 3 test resets LFSR"
+  },
+  {
+   "addr": "$D40E",
+   "role": "voice 3 frequency low: sets step rate"
+  },
+  {
+   "addr": "$D40F",
+   "role": "voice 3 frequency high: sets step rate"
+  },
+  {
+   "addr": "$D418",
+   "role": "bit 7 mutes voice 3 audio without stopping it"
+  },
+  {
+   "addr": "$D41C",
+   "role": "ENV3: envelope 3 output, also readable"
+  },
+  {
+   "addr": "$DF0A",
+   "role": "REU address control: fix C64 address for per-cycle $D41B sampling"
+  }
+ ],
+ "related_topics": [
+  "random-numbers",
+  "sid-registers",
+  "sid-music-players"
+ ],
+ "model_notes": [
+  "Combining noise with another waveform (e.g. $91, $C1) can clear LFSR bits and lock noise at 0 until a test-bit reset; avoid mixed control bytes.",
+  "Real SID uses a 24-bit phase accumulator adding freq each cycle; noise clocks on bit 19 rising, matching the $100000/freq step period.",
+  "Common minimal setup: LDA #$FF; STA $D40E; STA $D40F; LDA #$80; STA $D412 then read $D41B.",
+  "BASIC RND(0) seeds from CIA1 timer A ($DC04/$DC05) and TOD tenths/seconds ($DC08/$DC09) via IOBASE, not from $DC00-$DC03."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D41B"
+   ],
+   "access": "read",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D40E-$D40F",
+    "$D412"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "random-numbers/cheap-random-byte-from-timer-rom-and-raster"
+  },
+  {
+   "ref": "reu/record-the-sid-noise-oscillator-output-with-an-reu-transfer"
+  },
+  {
+   "ref": "sid-registers/voice-3-as-a-free-running-oscillator-read-through-d41b"
+  },
+  {
+   "id": "random-value-from-sid-voice-3-noise",
+   "title": "Random value from SID voice 3 noise",
+   "shows": "Sets voice 3 to noise at a high frequency and reads the oscillator output register to get random numbers.",
+   "code": "        lda #$80\n        sta $028a\n        sta $d412\n        sta $d40f\n        lda $d41b\n        and #$03\n        clc\n        adc #$01\n        sta $4c",
+   "addresses": [
+    "$D40F",
+    "$D412",
+    "$D41B"
+   ],
+   "notes": "Masked to 1-4 here.",
+   "also": [
+    "random-numbers"
+   ]
+  },
+  {
+   "id": "sid-noise-voice-3-as-random-number-source",
+   "title": "SID noise voice 3 as random number source",
+   "shows": "Sets voice 3 to maximum frequency with the noise waveform, then reads the oscillator output register for a random byte.",
+   "code": "random_init_sid:\n    // Set up sid to produce random values\n    lda #$FF  // maximum frequency value\n    sta $D40E // voice 3 frequency low byte\n    sta $D40F // voice 3 frequency high byte\n    lda #$80  // noise waveform, gate bit off\n    sta $D412 // voice 3 control register\n    rts\n\nlda_random_sid:\n    lda $d41b // lda with random number\n    sta random_num\n    rts",
+   "addresses": [
+    "$D40E",
+    "$D40F",
+    "$D412",
+    "$D41B"
+   ],
+   "notes": "Init once; each read of $D41B gives a fresh value.",
+   "also": [
+    "random-numbers"
+   ]
+  }
+ ]
+}

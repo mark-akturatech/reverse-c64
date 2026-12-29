@@ -1,0 +1,20 @@
+# kbctx_banking / scan_formats
+
+==== r:$080E
+selection: c64:0001 card, c64-ram:D000-DFFF card, c64-ram:E000-FFF9 card
+
+## Registers
+
+[c64:0001 card] R6510 - 6510 on-chip I/O port (memory banking and cassette lines)
+6510 port data register: bits 0-2 select BASIC/KERNAL ROM, I/O or char ROM; bits 3-5 drive the Datassette; direction set by $00.
+more: rc64 kb addr 0001
+
+## Other addresses
+
+[c64-ram:D000-DFFF card] RAM under I/O and character ROM (inferred)
+4 KB of RAM at $D000-$DFFF behind I/O and char ROM; the CPU reads it only when $01 bits 0-1 are both 0 ($34, $30).
+more: rc64 kb addr c64-ram:D000-DFFF
+
+[c64-ram:E000-FFF9 card] RAM under KERNAL ROM (inferred)
+8 KB of RAM behind KERNAL ROM; the CPU reads it when $01 HIRAM is 0, writes always land in it.
+more: rc64 kb addr c64-ram:E000-FFF9

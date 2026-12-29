@@ -1,0 +1,159 @@
+{
+ "id": "plasma-effect",
+ "title": "Plasma effect (char colour speedcode)",
+ "group": "scene",
+ "keywords": [
+  "plasma",
+  "sine table",
+  "speedcode",
+  "colour table",
+  "ANC",
+  "dither",
+  "bitmap"
+ ],
+ "summary": "Full-screen plasma: sums of sine lookups per cell index a colour table; fully unrolled for 1000 cells.",
+ "how_it_works": [
+  "Per row group: base x = sine128[cnt0+row*4] + sine64[cnt1+row*7]; per column colour index = sine64[x+col*3] + add, looked up in a colour table.",
+  "Counters plasmaCnt+0/+1 advance per frame by $03 and $fe (-2); phase 'add' advances by $ff (-1), masked with ANC #$3f.",
+  "Rows run in groups of 2 (80 cells), each group offset +$04 in sine128 and +$07 in sine64.",
+  "Speedcode per cell: lda sine64+k,x / adc add / tay / lda colorTable+n,y / sta $0400+n; about 15 bytes each, about 15KB total."
+ ],
+ "tips": [
+  "Sine tables built at assembly time: sine64 = 32+32*sin, sine128 = 64+64*sin, $200 bytes each so offsets run past 256 safely.",
+  "Colour table 512 bytes (2 pages): triangle wave over 16 entries, index shifted, inverted on carry, >>4 selects from 16 colour-pair bytes ($a7,$aa,...); duplicated to $100 to avoid wrap."
+ ],
+ "variants": [
+  "Bitmap dither: $2000-$3FFF filled with alternating %01010101/%10101010 per byte, screen RAM holds colour nybble pairs, giving blended 8x8 blocks."
+ ],
+ "gotchas": [
+  "Source parameters (spreads) are unused; the speedcode is hardcoded, changing them does nothing."
+ ],
+ "re_signals": [
+  "Long unrolled run of LDA tbl,X / ADC zp / TAY / LDA tbl2,Y / STA $04xx: plasma speedcode.",
+  "ANC #$3f (illegal $0B) used as AND+carry."
+ ],
+ "addresses": [
+  {
+   "addr": "$0400",
+   "role": "screen RAM written with colour bytes"
+  },
+  {
+   "addr": "$D018",
+   "role": "bitmap/screen select"
+  }
+ ],
+ "related_topics": [
+  "speedcode",
+  "bitmap-graphics"
+ ],
+ "model_notes": [
+  "ANC #$3f copies bit 7 to carry; carry is cleared by CLC before the following ADC chain, so the side effect is harmless."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D800-$DBE7"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "generated_region",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "table_cand",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "speedcode/runtime-generation-of-per-character-plasma-speedcode"
+  },
+  {
+   "id": "folding-a-palette-into-a-512-byte-colour-ramp",
+   "title": "Folding a palette into a 512-byte colour ramp",
+   "shows": "Each index is shifted left three times, conditionally inverted when carry came out, then shifted back to form a triangle wave used to look up a 16-entry colour table; the result is stored twice for wrap-around.",
+   "code": "!loop:\n\ttxa\n\tasl\n\tasl\n\tasl\n\tbcc !+\n\teor #$ff\n!:\tlsr\n\tlsr\n\tlsr\n\tlsr\n\ttay\n\tlda colors,y\n\tsta colorTable,x\n\tsta colorTable+$100,x\n\tinx\n\tbne !loop-",
+   "notes": "The mirrored second page lets indexing run past 255 without wrapping logic.",
+   "also": [
+    "demo-effects"
+   ]
+  },
+  {
+   "id": "plasma-frame-loop-with-phase-counters",
+   "title": "Plasma frame loop with phase counters",
+   "shows": "Waits for a fixed raster line with a CMP $D012 spin, advances two sine phase counters and a colour offset by per-frame speeds, masks the offset with ANC, then calls the generated code.",
+   "code": "mainLoop:\n\tlda #$00\n\tsta $d020\n\tlda #$44\n!:\tcmp $d012\n\tbne !-\n\tsta $d020\n\n\tlda plasmaCnt+0\n\tclc\n\tadc sineSpeeds+0\n\tsta plasmaCnt+0\n\tlda plasmaCnt+1\n\tclc\n\tadc sineSpeeds+1\n\tsta plasmaCnt+1\n\tlda add\n\tclc\n\tadc addSpeed\n\tanc #$3f\n\tsta add\n\n\tjsr plasmer\n\tjmp mainLoop",
+   "addresses": [
+    "$D012",
+    "$D020"
+   ],
+   "notes": "Border colour is set before and after the wait to visualise timing; ANC #$3f is an illegal opcode used as a mask.",
+   "also": [
+    "raster-timing",
+    "demo-effects"
+   ]
+  },
+  {
+   "ref": "demo-effects/timed-effect-switching-with-a-parameter-table"
+  },
+  {
+   "id": "looped-plasma-row-renderer-with-patched-table-bases",
+   "title": "Looped plasma row renderer with patched table bases",
+   "shows": "Per-row start offset from two sine lookups, an inner column loop adding precomputed x offsets, and self-modified operand low bytes advanced each row to shift the table base without extra registers.",
+   "code": "yLoop:\n\tldx plasmaCnt + 0\n\tldy plasmaCnt + 1\n\tclc\nsine0:\tlda sine128,x\nsine1:\tadc sine64,y\n\tsta lineOffset\n\t\n\tlda sine0+1\n\tclc\n\tadc #realtimeSpread0\n\tsta sine0+1\n\n\tlda sine1+1\n\tclc\n\tadc #realtimeSpread1\n\tsta sine1+1\n\n\tldx #width-1\nxLoop:\n\tlda sineOffsets,x\n\tclc\n\tadc lineOffset\n\ttay\n\tlda colorOffsets,x\n\tclc\nrtSine:\tadc sine64,y\n\tadc add\n\ttay\ncolor:\tlda colorTable,y\nstore:\tsta screen,x\n\tdex\n\tbpl xLoop",
+   "notes": "Sine and colour table operands are patched by adding spreads; the store address is patched as well.",
+   "also": [
+    "self-modifying-code",
+    "demo-effects"
+   ]
+  },
+  {
+   "ref": "speedcode/generating-per-character-plasma-speedcode"
+  },
+  {
+   "id": "unrolled-plasma-with-sine-tables",
+   "title": "Unrolled plasma with sine tables",
+   "shows": "Per screen row one x/y index pair is built from two sine tables, then each of the 40 cells does lda sine,x / adc add / tay / lda colortable,y / sta screen with constant offsets, fully unrolled at assembly time.",
+   "code": ".for (var yPos=0; yPos<height; yPos++) {\n\tldx plasmaCnt + 0\n\tldy plasmaCnt + 1\n\tclc\n\tlda sine128 + yPos * realtimeSpread0 ,x\n\tadc sine64 + yPos * realtimeSpread1 ,y\n\ttax\n\n.for (var xPos=0; xPos<width; xPos++) {\n\t.var sineOffset = [xPos*sineSpreadX + yPos*sineSpreadY] & $ff\n\t.var colorOffset = [xPos*colorSpreadX + yPos*colorSpreadY] & $3f\n\tlda sine64 + sineOffset,x\n\tadc add\n\ttay\n\tlda colorTable + colorOffset,y\n\tsta screen + xPos + yPos*40\n}}",
+   "addresses": [
+    "$0400",
+    "$D012"
+   ],
+   "notes": "Relies on carry state left by the earlier clc; the colour table is 64 entries repeated.",
+   "also": [
+    "speedcode"
+   ]
+  },
+  {
+   "id": "plasma-inner-loop-sum-two-sine-tables-into-a-colour-lookup",
+   "title": "Plasma inner loop: sum two sine tables into a colour lookup",
+   "shows": "For each column adds two sine-table entries and a moving phase offset, masks and halves the sum, then uses it to index a colour table and store the result through a zero-page pointer; the loop indices are self-modified operands.",
+   "code": ".weiter\tldy #0\n\t\tlda plasmasinus,x\n\t\tclc\n\t\tadc plasmasinus,y\n\t\tadc .pcounter\n\t\tadc .pcounter+1\n\t\tand #$7f\n\t\tlsr\n\t\ttay\n\t\tlda plasmacolors,y\n\n.charcnt\tldy #0\t\t\t;counter for columns (i.e. width of plasma in chars)\n\t\tsta (z1),y\n\t\tinc .weiter+1\n\t\tinc .charcnt+1\n\t\tlda .charcnt+1\n\t\tcmp #PSPALTEN\t;number of columns\n\t\tbne .weiter",
+   "notes": "Counters kept in the operands of immediate loads (self-modifying code) instead of in registers or zero page.",
+   "also": [
+    "demo-effects",
+    "colour-ram"
+   ]
+  },
+  {
+   "id": "plasma-speedcode-sine-tables-chosen-per-cell",
+   "title": "Plasma speedcode: sine tables chosen per cell",
+   "shows": "Two counters index sine tables; their sum picks an offset into another table, and every cell then does lda / adc / tay / lda / sta with a growing offset, the unrolled body being the whole screen.",
+   "code": "\t//here comes the speedcode...\n\tldx plasmaCnt + 0\n\tldy plasmaCnt + 1\n\tclc\n\tlda sine128 + $00,x\n\tadc sine64 + $00,y\n\ttax\n\tlda sine64 + $00,x\n\tadc add\n\ttay\n\tlda colorTable + $00,y\n\tsta $0400\n\tlda sine64 + $03,x\n\tadc add\n\ttay\n\tlda colorTable + $01,y\n\tsta $0401\n\tlda sine64 + $06,x\n\tadc add\n\ttay\n\tlda colorTable + $02,y\n\tsta $0402\n\tlda sine64 + $09,x\n\tadc add\n\ttay\n\tlda colorTable + $03,y\n\tsta $0403\n\tlda sine64 + $0c,x\n\tadc add\n\ttay\n\tlda colorTable + $04,y\n\tsta $0404",
+   "addresses": [
+    "$0400",
+    "$0401"
+   ],
+   "notes": "The generated code repeats for all 1000 cells.",
+   "also": [
+    "speedcode",
+    "colour-ram"
+   ]
+  }
+ ]
+}

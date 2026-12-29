@@ -1,0 +1,16 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "one record in facts.json",
+ "type": "object",
+ "required": ["id", "type", "authority", "data"],
+ "additionalProperties": false,
+ "properties": {
+  "id": {"type": "string", "pattern": "^[a-z_.]+:"},
+  "type": {"type": "string"},
+  "authority": {"enum": ["observed", "derived", "inferred"]},
+  "supports": {"type": "array", "items": {"type": "string"}},
+  "by": {"type": "string"},
+  "data": {"type": "object"},
+  "prov": {"type": "object", "description": "provenance (facts.schema.json has its fields)"}
+ }
+}

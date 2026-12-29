@@ -1,0 +1,19 @@
+# shape_player / scan_formats
+
+==== r:$080E
+selection: -
+
+==== r:$0814
+selection: c64:D400-D418 card, topic:sid-music-players card
+
+## Registers
+
+[c64:D400-D418 card] SID registers
+SID register block: three 7-byte voices then filter and volume registers.
+more: rc64 kb addr D400-D418
+
+## Topics
+
+[topic:sid-music-players summary] SID music players
+Frame-driven routines that sequence SID music: an init entry (A = subtune) and a play entry called once per frame, walking per-voice sequences, patterns and instrument tables.
+more: rc64 kb topic sid-music-players

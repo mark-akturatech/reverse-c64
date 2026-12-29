@@ -1,0 +1,241 @@
+{
+ "id": "kickassembler",
+ "title": "KickAssembler",
+ "group": "tools",
+ "keywords": [
+  "kickass",
+  "kick assembler",
+  "pseudocommand",
+  "macro",
+  "LoadPicture",
+  "getMulticolorByte",
+  "BasicUpstart",
+  ".pseudopc",
+  "65816",
+  "supercpu",
+  "vice monitor",
+  "remotemonitor",
+  "turbo assembler",
+  "64tass",
+  "illegal opcode names",
+  ".zp",
+  ".abs",
+  "segments",
+  ".segmentdef",
+  ".lohifill",
+  ".fill",
+  "encoding",
+  "#import",
+  "multi labels",
+  ".disk",
+  "LoadSid",
+  "opcode constants"
+ ],
+ "summary": "Java cross-assembler with a scripting language (macros, pseudocommands, .for/.if, LoadPicture) used to generate data and code at build time; `//` comments.",
+ "how_it_works": [
+  "Macros (`.macro`, called `Name(args)`; colon optional since 4.0) and pseudocommands expand at assembly; script vars, .for, .if, List(), floor(), mod() drive generation.",
+  "LoadPicture(file, List().add(c0,c1,c2,c3)) maps a gif/png/jpg/bmp to colour indices; getMulticolorByte(xbyte,y) returns one packed multicolor byte.",
+  "Pseudocommands can emit raw opcode bytes, which is how SuperCPU libraries add 65816 instructions (REP/SEP, XCE, MVN/MVP, long modes).",
+  "Code meant to run elsewhere (drive RAM, low-RAM loaders, depackers) is assembled for its run address but stored at the load address.",
+  "Default `.cpu _6502` includes illegal opcodes; also _6502NoIllegals, dtv, _65c02 (command line -excludeillegal, -dtv).",
+  "Labels: `name:` declares, bare name on use; multi labels `!name:` referenced `!name+`/`!name-` (`!+++` = third next); `*` is the current PC.",
+  "`*=addr \"Name\"` starts a named memory block (`.pc=` old form); `*=addr virtual` reserves space without output. Gaps between blocks get -fillbyte.",
+  "`{ }`, macros, functions and loops open scopes; lookup walks outward to root. `@name` reads or defines in the root scope (exports from namespaces).",
+  "A label before a scope, macro call or .for exposes inner labels as fields: `clr.fillbyte`, `c1.color`, `loop2[i].color`; before .if, the taken branch.",
+  "Symbols: .var/.eval mutable (++, +=, ...), .const immutable, .enum {a,b,c=$ff}, .label label-like constant. .namespace/.filenamespace group names.",
+  "Operators: `<` low byte, `>` high byte, & | ^ ~ << >>; `[ ]` groups arithmetic because `( )` means indirect: `jmp [$1000]` absolute, `jmp ($1000)` indirect.",
+  "Strings: \"..\" has no escapes, @\"..\" enables \\n \\t \\\\ \\\" \\$ff. Char literal 'H' is a number. toHexString, toIntString, charAt for formatting.",
+  ".text encoding defaults to screencode_mixed; .encoding switches to ascii, petscii_mixed, petscii_upper or screencode_upper (also char literals, .import text).",
+  "Data: .byte/.word/.dword (.by/.wo/.dw) little-endian; .fill n,expr with index i or [a,b] pattern; .fillword; `lbl: .lohifill n,expr` gives lbl.lo/lbl.hi tables.",
+  "Includes: #import, #importif, #importonce (current dir then -libdir). Preprocessor #define/#undef/#if/#elif/#else/#endif on valueless symbols; -define NAME.",
+  ".import binary \"f\"[,off,len] raw; .import c64 skips the 2-byte load address (offsets still count it); .import text converts via the encoding.",
+  "LoadBinary(f[,\"C64FILE, Name=off,..\"]): get signed (-1 for $FF), uget unsigned, per-block getters. LoadSid: init, play, location, songs, startSong, getData(n).",
+  ".macro Name(args){} expands inline with its own scope per call; may precede its definition, nest or recurse. .function/.return work in expressions.",
+  ".pseudocommand name a:b {}: CmdValue operands, getType (AT_IMMEDIATE, AT_ABSOLUTE(X/Y), AT_INDIRECT, AT_IZEROPAGEX/Y, AT_NONE), getValue; `;` separators in 3.x.",
+  "Segments: .segmentdef Name [start, startAfter, align, min, max, fill, fillByte, virtual, dest...]; `.segment Name \"Block\"` selects; unrouted segments emit nothing.",
+  "Output: segment [outPrg=..]/[outBin=..], `.file [name, segments, type=\"bin\", mbfiles]`, `.segmentout [segments=..]` inlines a segment like .pseudopc.",
+  ".disk [filename,name,id,format,interleave..]{[name,type,hide,noStartAddr,segments|prgFiles]} builds a D64; defaults id \" 2A\", interleave 10.",
+  "Script values: List() (add chains, sort numeric), Hashtable(), .struct Name{a,b}, Vector/Matrix (Rotation, Scale, Move, Perspective; applied right to left).",
+  "Built-ins: opcode constants (LDA_IMM, LDA_IZPY, JMP_IND, BNE_REL, RTS; asmCommandSize), colours BLACK 0..LIGHT_GREY 15 (GRAY/GREY both), Java-style math.",
+  "Picture formats: BF_KOALA (after load addr: bitmap $0000, screen $1F40, colour $2328, bg $2710), BF_FLI, BF_DOODLE, BF_BITMAP_SINGLECOLOR, BF_C64FILE.",
+  "LoadPicture also has getSinglecolorByte(x,y); an RGB-to-bit-pattern colour table drives it; multicolour reads only every second pixel."
+ ],
+ "steps": [
+  "Sprite from picture: per sprite loop y 0-20, x 0-2 emitting getMulticolorByte(x,y), then `.byte 0` as the 64th byte.",
+  "Sprite sheet: image must be N*24 px wide, M*21 high; loop ysprite, xsprite, i<63 with byte getMulticolorByte(xsprite*3+mod(i,3), ysprite*21+floor(i/3)), pad 1 byte."
+ ],
+ "gotchas": [
+  "Comment marker is `//` (and `/* */`), not `;`; external formatters such as 6510i.pl need `-m //`.",
+  "`.if` on an unresolved forward label fails, so pseudocommands choosing direct-page vs absolute by operand size misassemble forward refs.",
+  "65816 MVN/MVP need 16-bit index regs; A holds count-1 and ends at $FFFF; A=0 still moves one byte.",
+  "MVN/MVP object code is dest bank then source bank, but assembler syntax is source then dest; no cross-bank copy in the MemCopy macro.",
+  "SetRAMBank: immediate pushed byte-swapped (SwitchEndian16) then PHA/PLB/PLB, so the first PLB gets the bank and the second is discarded.",
+  "Known values that fit get zero page automatically: original `AD 30 00` (LDA $0030 absolute) must be written `lda.abs $30` (.a); force zp with `.zp`/`.z`.",
+  "A label unresolved in pass 1 is assumed 16-bit even if it lands in zp; declare zp labels first (.label x=$10) or in a .zp {} block, else layout differs.",
+  ".var and .const are visible only after declaration; only .label (and code labels) can be forward-referenced.",
+  ".if/.for conditions need first-pass values; use .errorif (evaluated late) for checks on forward labels. .print runs in the last pass, .printnow every pass.",
+  "Mutable values (List, Hashtable) used in a later pass than defined must be .lock()ed or built in .define, or modification errors occur (since v3).",
+  ".define and .function bodies run in function mode: only .var/.const/.eval/.enum, no byte-emitting directives or instructions.",
+  "Wrong .encoding silently gives wrong string bytes: screen-code text must match charset case; text printed via the KERNAL needs petscii_*.",
+  "Block overlap is an error only inside one segment; across segments it is allowed. -aom downgrades overlap errors to warnings."
+ ],
+ "tips": [
+  "MemCopy uses MVP (copy from top, X/Y = addr+qty) when src<dst, else MVN, so overlapping moves are safe.",
+  "SuperCPU: with 16-bit A one store to $D011 sets $D011 (low) and $D012 (high); value ora ((line&$100)>>1)|((line&$FF)<<8) sets raster bit 8 in bit 7.",
+  "SuperCPU mode macros: BitMode16 = REP #%00110000, BitMode8 = SEP #%00110000, NativeMode = CLC/XCE, EmulatedMode = SEC/XCE.",
+  "Sprites can be written as 24-char rows of `.`/`#` (multicolor: 2-char pairs) and converted to bytes by a macro.",
+  "Build-time char packing: hash each 8x8 cell, assign a char only to unseen cells, emit screen codes plus unique charset (e.g. screen $2800, charset $2000).",
+  "VICE `x64 -remotemonitor` listens on TCP 6510; netcat commands do not halt emulation, telnet does. Wait ~1 s after reset (3 s stock KERNAL) or the next command is lost.",
+  "Monitor: `l \"f.prg\" 0 [addr]` / `s \"f\" 0 start end` use host FS (device 0), end inclusive; load treats the first 2 bytes as the PRG load address, save writes start as a 2-byte header (bload/bsave for raw).",
+  "Monitor: `g 080d` starts a stubbed program; inject RUN via `f 0277 027a 52 55 4e 0d` and `f 00c6 00c6 04` (keyboard buffer + length).",
+  "Monitor: `break 1000 if .Y == 1`, `z` step into, `n` step over, `al 1000 .label`; `clear_labels` before `load_labels`; `-moncommands file` loads labels.",
+  "VICE monitor (Alt+M Windows, Alt+H Linux) register line shows LIN and CYC: current raster line and cycle.",
+  "Name an operand byte for self-modifying code: `ldx tmpX:#$00`, or `.label color=*+1` before `lda #0`; patch with `sta tmpX` / `inc c1.color`.",
+  "Opcode constants replace magic bytes in SMC: `lda #RTS / sta target`, `lda #BNE_REL`.",
+  ".align $100 pads to the next page ($1234 -> $1300); segments take align=$100 / startAfter. Page check: `.errorif (>*) != (>label), \"Page crossed!\"`.",
+  "Sine table: `.fill 256, round(127.5+127.5*sin(toRadians(i*360/256)))`; .fill assembles faster than .for with .byte.",
+  "Heavy generation loops in plain asm mode are recorded every pass; moving them into .define or a .function computes once and assembles faster.",
+  "Patch a binary: segment Base [prgFiles=\"orig.prg\"] then Patch segment on top in `.file [.., allowOverlap]`; later blocks win byte-wise.",
+  "Segment min/max error when a block leaves the range and fill pads it (fillByte, default 0): enforces size limits such as 256-byte intros.",
+  "Same range in several segments is fine, e.g. cartridge banks min=$1000 max=$1FFF fill, written in order with .segmentout into one outBin.",
+  "Verify layout with -showmem (memory map per segment) and -bytedump (ByteDump.txt: address, bytes and source per block).",
+  "Debug output: -vicesymbols (VICE labels), -symbolfile (.sym for .import source), .break [\"cond\"] / .watch addr; -execute \"x64 +sound\" runs the PRG.",
+  "Command line: `:var=value` into cmdLineVars, -afo lets createFile write (e.g. a VICE `break` file for -moncommands), -binfile, -maxaddr; defaults in KickAss.cfg.",
+  "16-bit pseudocommands: the high-byte operand is the same mode at value+1, except immediate where it is >value; a missing argument arrives as AT_NONE.",
+  "Ternary works in operands: `inc debug ? $d020 : $d013`; .if/else with .error rejects bad macro input.",
+  ".modify / .filemodify pass output through a plug-in cruncher or encryptor; segment modify=\"BasicUpstart\" with _start adds a stub.",
+  "D64 directory tricks: type \"rel\" entries named with dashes as separators; hide omits a file from the directory; showInfo prints track/sector."
+ ],
+ "variants": [
+  "Turbo Assembler 5.2: `.BYTE .WORD .TEXT`, `*=` origin, `.OFFS` for assemble-at-other-address, label ops `< > & |`; a web converter (tasmtokickass.insoft.se) ports basic TASM sources but not macros.",
+  "DASM: RORG/REND for code assembled at one address and stored at another; KickAssembler equivalent is `.pseudopc`.",
+  "Illegal opcode names differ by assembler: ALR/ASR, SBX/AXS, SHA/AHX, TAS/SHS, LAS/LAE/LDS, LXA/LAX #imm, ANE/XAA, DCP/DCM, ISC/ISB/INS, NOP/DOP/TOP, JAM/KIL.",
+  "64tass BASIC stub: `.word link,2016`, `.null $9E,^start`, `.word 0`, giving SYS 2061 ($080D).",
+  "Merlin sources: MAC/<<< macros with ]1 params and : local labels; convert to .macro (args) and { } scopes or multi labels."
+ ],
+ "re_signals": [
+  "BasicUpstart(addr) emits a one-line SYS stub at the current PC (normally after `*=$0801`; BasicUpstart2 sets $0801 itself); SYS 2061 means code at $080D, other SYS values point to the real entry (e.g. SYS16384 = $4000).",
+  "Multicolor sprite blocks of 63 bytes plus a zero pad byte in sequence often came from LoadPicture sprite macros.",
+  "Code blocks copied to $0630/$04A0 or drive RAM then jumped to were assembled for that run address; reconstruct with `.pseudopc`.",
+  "Byte sequences C2 30 / E2 30 / 18 FB / 38 FB (REP/SEP #$30, CLC/SEC XCE) or 54/44 (MVN/MVP) signal 65816 SuperCPU code.",
+  "Absolute-mode opcode on a $00xx operand (e.g. AD 30 00): the original assembler did not narrow; needs `.abs` (or a forward label) to rebuild byte-identically.",
+  "Repeated LDA lo/CLC/ADC #n/STA lo/LDA hi/ADC #0/STA hi blocks (scores, pointers): one 16-bit add macro in the source.",
+  "Code copied to zero page or another address before running: .pseudopc, or `.segmentout` of a segment with start=$10."
+ ],
+ "addresses": [
+  {
+   "addr": "$0801",
+   "role": "BASIC start; BasicUpstart stub location"
+  },
+  {
+   "addr": "$080D",
+   "role": "usual entry after a SYS 2061 stub"
+  },
+  {
+   "addr": "$D011",
+   "role": "SuperCPU 16-bit store target for raster compare (with $D012)"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster compare low byte"
+  },
+  {
+   "addr": "$0277",
+   "role": "keyboard buffer, filled to inject RUN"
+  },
+  {
+   "addr": "$00C6",
+   "role": "keyboard buffer length"
+  }
+ ],
+ "related_topics": [
+  "basic-stub",
+  "sprites",
+  "charsets",
+  "relocation",
+  "supercpu",
+  "illegal-opcodes",
+  "raster-irq",
+  "raster-timing"
+ ],
+ "model_notes": [
+  "KickAssembler has no `.offs`; its relocate-run-address directive is `.pseudopc addr { ... }`, origin is `*=` or `.pc =`.",
+  "KickAssembler illegal mnemonics (with .cpu _6502 default): slo rla sre rra sax lax dcp isc anc alr arr axs las tas shx shy ahx xaa sbc2.",
+  "`;` is not a comment in KickAssembler: it separates `.for` clauses and several statements on one line.",
+  "BasicUpstart2(s) = `*=$0801`, BasicUpstart(s) (link, line 10, $9E, decimal digits, 0, $0000), then `*=$080D`; other stubs need .byte."
+ ],
+ "pull_only": true,
+ "snippets": [
+  {
+   "id": "kickassembler-pseudocommands-that-move-bytes-and-words",
+   "title": "KickAssembler pseudocommands that move bytes and words",
+   "shows": "Defines mb and mw so a source and target of any addressing mode, including indirect indexed, can be moved with one line; a helper returns the next-byte operand.",
+   "code": ".function _16bit_nextArgument(arg) {\n\t.if (arg.getType() == AT_IMMEDIATE) .return CmdArgument(arg.getType(), >arg.getValue())\n\t.if (arg.getType() == AT_IZEROPAGEY || arg.getType() == AT_IZEROPAGEX) .return arg\n\t.return CmdArgument(arg.getType(), arg.getValue()+1)\n}\n\n//move byte\n.pseudocommand mb src;tar {\n\tlda src\n\t.if (tar.getType() == AT_INDIRECT) {\n\t\tldy #0\n\t\tsta (tar.getValue()),y\n\t} else {\n\t\tsta tar\n\t}\n}\n    ...\n.pseudocommand mw src;tar;tar2 {\n\t:mb src;tar\n\t.var yInced = false\n\t.if (src.getType() == AT_IZEROPAGEY) {\n\t\tiny\n\t\tlda tar\n\t\t.eval yInced = true\n\t} else {\n\t\tlda _16bit_nextArgument(src)\n\t}\n\t.var nextTar\n\t.if (tar2.getType() != AT_NONE) .eval nextTar = tar2\n\telse .eval nextTar = _16bit_nextArgument(tar)\n\t.if (nextTar.getType() == AT_IZEROPAGEY) {\n\t\t.if (!yInced) iny\n\t\tsta tar\n\t} else {\n\t\tsta nextTar\n\t}\n}",
+   "notes": "Assembly-time code only; shows how argument types are inspected to choose between lda/sta and indirect forms."
+  },
+  {
+   "ref": "decrunching/splash-screen-run-before-an-sfx-decruncher"
+  },
+  {
+   "id": "cycle-exact-delay-pseudocommand",
+   "title": "Cycle-exact delay pseudocommand",
+   "shows": "Generates a DEY/BNE loop for the bulk of a requested cycle count, then a BIT zp for an odd cycle and NOPs for the remainder.",
+   "code": ".pseudocommand pause2 cycles {\n\t:ensureImmediateArgument(cycles)\n\t.var x = floor(cycles.getValue())\n\t.if (x<2) .error \"Cant make a pause on \" + x + \" cycles\"\n\n\t// Make a delay loop\n\t.if (x>=11) {\n\t\t.const cfirst = 6\t// cycles for first loop\n\t\t.const cextra = 5\t// cycles for extra loops\n\t\t.var noOfLoops = 1+floor([x-cfirst]/cextra)\n\t\t.eval x = x - cfirst - [noOfLoops-1]*cextra\n\t\t.if (x==1){\n\t\t\t.eval x=x+cextra\n\t\t\t.eval noOfLoops--\t\n\t\t}\n\t\tldy #noOfLoops\n\t\tdey\n\t\tbne *-1\n\t}\n\n\t// Take care of odd cyclecount\t\n\t.if ([x&1]==1) {\n\t\tbit $00\n\t\t.eval x=x-3\n\t}\t\n\t\n\t// Take care of the rest\n\t.if (x>0)\n\t\t:nop #x/2\n}",
+   "notes": "Loop counts follow 6 cycles for the first iteration and 5 for each extra one; recognise the LDY/DEY/BNE plus BIT/NOP padding in disassembly.",
+   "also": [
+    "raster-timing",
+    "optimisation"
+   ]
+  },
+  {
+   "id": "16-bit-decrement-idiom",
+   "title": "16-bit decrement idiom",
+   "shows": "Tests the low byte for zero before decrementing: if it is zero, borrow by decrementing the high byte first.",
+   "code": ".pseudocommand dec16 arg {\n\t\tlda arg\n       \t        bne skip\n                dec _16bit_nextArgument(arg) \nskip:   \tdec arg\n}",
+   "notes": "Costs an LDA, so A is clobbered.",
+   "also": [
+    "maths",
+    "6502-instructions"
+   ]
+  },
+  {
+   "ref": "text-output/four-page-unrolled-screen-clear"
+  },
+  {
+   "id": "kickassembler-pseudocommands-for-byte-and-word-moves",
+   "title": "KickAssembler pseudocommands for byte and word moves",
+   "shows": "Defines mb and mw with .pseudocommand so that moves between immediates, zero page and indirect operands expand to the correct LDA/STA/LDY sequence, deriving the high byte operand from the low byte argument.",
+   "code": "//move byte\n.pseudocommand mb src;tar {\n\tlda src\n\t.if (tar.getType() == AT_INDIRECT) {\n\t\tldy #0\n\t\tsta (tar.getValue()),y\n\t} else {\n\t\tsta tar\n\t}\n}\n\n//move word\n.pseudocommand mw src;tar;tar2 {\n\t:mb src;tar\n\t.var yInced = false\n\t.if (src.getType() == AT_IZEROPAGEY) {\n\t\tiny\n\t\tlda tar\n\t\t.eval yInced = true\n\t} else {\n\t\tlda _16bit_nextArgument(src)\n\t}\n\t.var nextTar\n\t.if (tar2.getType() != AT_NONE) .eval nextTar = tar2\n\telse .eval nextTar = _16bit_nextArgument(tar)\n\t.if (nextTar.getType() == AT_IZEROPAGEY) {\n\t\t.if (!yInced) iny\n\t\tsta tar\n\t} else {\n\t\tsta nextTar\n\t}\n}",
+   "notes": "Tool-side source rather than runtime code; shows argument type tests like AT_IMMEDIATE and AT_IZEROPAGEY.",
+   "also": [
+    "speedcode"
+   ]
+  },
+  {
+   "id": "kickassembler-macro-converting-a-picture-to-sprite-data",
+   "title": "KickAssembler macro converting a picture to sprite data",
+   "shows": "Loads a picture with a palette list and emits the 63 multicolour bytes plus one pad byte per sprite.",
+   "code": ".macro LoadSpriteFromPicture(filename) {\n\t.var picture = LoadPicture(filename, List().add($000000, $ffffff,$6c6c6c,$959595))\n\t.for (var y=0; y<21; y++)\n\t\t.for (var x=0; x<3; x++)\n\t\t\t.byte picture.getMulticolorByte(x,y)\n\t.byte 0\n}",
+   "notes": "Output is 64 bytes per sprite, 21 rows of 3 bytes.",
+   "also": [
+    "sprites"
+   ]
+  },
+  {
+   "id": "patch-an-operand-of-a-macro-expansion-through-a-call-site-la",
+   "title": "Patch an operand of a macro expansion through a call-site label",
+   "shows": "A macro exports a label at the lda operand, so inc c1.color and dec c2.color change the colour used by each expansion.",
+   "code": "start:\nc1:\nc2:\n        *=$1000\n        inc c1.color\n        dec c2.color\n        :setColor()\n        :setColor()\n        jmp start\n\n.macro setColor() {\n        .label color = *+1\n        lda #0\n        sta $d020\n}",
+   "addresses": [
+    "$D020"
+   ],
+   "notes": "Each macro call needs its own label to be addressable.",
+   "also": [
+    "self-modifying-code"
+   ]
+  },
+  {
+   "ref": "zeropage-usage/assemble-code-for-zero-page-store-inline-copy-and-run-it"
+  }
+ ]
+}

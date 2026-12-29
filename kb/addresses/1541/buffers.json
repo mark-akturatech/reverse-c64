@@ -1,0 +1,5678 @@
+{
+ "space": "1541",
+ "region": "buffers",
+ "records": [
+  {
+   "key": "0200",
+   "space": "1541",
+   "addr": "$0200",
+   "name": "Command buffer",
+   "summary": "1541 DOS command/input buffer; not usable as a direct-access data buffer.",
+   "group": "drive-ram",
+   "usage": [
+    "Holds the incoming command string (not one of the four #-channel buffers)."
+   ],
+   "gotchas": [
+    {
+     "text": "Cannot be allocated with OPEN f,8,ch,\"#\"; the four user buffers are $0300-$06FF.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$0300-06FF",
+     "why": "the four direct-access buffers"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF",
+   "snippets": [
+    "fastloaders/upload-and-execute-drive-code-with-m-e"
+   ]
+  },
+  {
+   "key": "0200-02FF",
+   "addr": "$0200",
+   "end": "$02FF",
+   "name": "Command buffer page",
+   "group": "ram",
+   "keywords": [
+    "command buffer",
+    "page 2"
+   ],
+   "summary": "Command buffer region of drive RAM.",
+   "gotchas": [
+    {
+     "text": "Not usable as a data buffer; zero page and the stack page are likewise unavailable.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "space": "1541",
+   "members": [
+    "0200",
+    "022A",
+    "023B",
+    "023E",
+    "0244",
+    "024A",
+    "024B",
+    "024C",
+    "024D",
+    "024E",
+    "024F",
+    "0251",
+    "0253",
+    "0254",
+    "0255",
+    "0256",
+    "0257",
+    "0258",
+    "0259",
+    "025A",
+    "025B",
+    "0260",
+    "0266",
+    "026C",
+    "026D",
+    "026E",
+    "026F",
+    "0270",
+    "0271",
+    "0272",
+    "0274",
+    "0275",
+    "0276",
+    "0277",
+    "0278",
+    "0279",
+    "027A",
+    "0280",
+    "0285",
+    "028A",
+    "028B",
+    "028C",
+    "028D",
+    "028E",
+    "028F",
+    "0290",
+    "0291",
+    "0292",
+    "0293",
+    "0294",
+    "0295",
+    "0296",
+    "0297",
+    "0298",
+    "0299",
+    "029A",
+    "029B",
+    "029D",
+    "02A1",
+    "02B1",
+    "02D5",
+    "02F9",
+    "02FA",
+    "02FC",
+    "02FE"
+   ]
+  },
+  {
+   "key": "022A",
+   "space": "1541",
+   "addr": "$022A",
+   "end": "$022A",
+   "symbol": "CMDNUM",
+   "name": "DOS command number",
+   "subgroup": "command-parser",
+   "keywords": [
+    "command number",
+    "command table",
+    "VIDMBUP&CRSN",
+    "parser",
+    "dispatch",
+    "block command"
+   ],
+   "summary": "Index of the DOS command being executed, found by matching the first command-buffer character against the letter table at $FE89.",
+   "values": [
+    {
+     "value": "$00-$0B",
+     "meaning": "V I D M B U P & C R S N, in that order (table at $FE89)",
+     "bytes": [
+      "$00",
+      "$01",
+      "$02",
+      "$03",
+      "$04",
+      "$05",
+      "$06",
+      "$07",
+      "$08",
+      "$09",
+      "$0A",
+      "$0B"
+     ]
+    },
+    {
+     "value": "$80-$85",
+     "meaning": "block sub-command while B- runs: A F R W E P (index into the table at $CC5D) with bit 7 set",
+     "bytes": [
+      "$80",
+      "$81",
+      "$82",
+      "$83",
+      "$84",
+      "$85"
+     ]
+    },
+    {
+     "value": "$0C",
+     "meaning": "set by LOADIR ($DA55) when the directory is loaded with LOAD\"$\"",
+     "bytes": [
+      "$0C"
+     ]
+    },
+    {
+     "value": "$FF",
+     "meaning": "no valid command (string too long, or reset after an error)",
+     "bytes": [
+      "$FF"
+     ]
+    }
+   ],
+   "usage": [
+    "PARSXQ ($C146) stores the match at $C17A, then $C184 uses it to fetch the handler address from $FE95/$FEA1 and jumps there through $6F.",
+    "For indices $09-$0B (R, S, N) $C17D calls TAGCMD ($C1EE) before dispatch: it needs a ':' (error 34 without one or with a ',' before it), splits the name lists at '=' and ',', fills the file-stream tables and checks IMAGE ($028B) against the mask at $FEA5 (error 30). C (index 8) enters the same code part way from its own handler; the other commands parse their own arguments.",
+    "$C257 uses it to index the syntax pattern table at $FEA5 when checking the parsed command shape.",
+    "OPEN ($D7B4) stores X from CMDSET here at $D7BC before deciding how to treat the filename.",
+    "When an error occurs during command 0 (Validate), the handler at $E62E sets it to $FF and re-reads the BAM through INITDR ($D042) before reporting."
+   ],
+   "re_signals": [
+    "Uploaded drive code rarely touches it; a read here means the code hooks into the DOS command dispatcher rather than replacing it."
+   ],
+   "related": [
+    {
+     "addr": "$0200",
+     "why": "command buffer that is parsed"
+    },
+    {
+     "addr": "$024C",
+     "why": "secondary address saved alongside it by OPEN"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C17A",
+     "how": "stores matched command index"
+    },
+    {
+     "addr": "$C184",
+     "how": "indexes the handler vector tables"
+    },
+    {
+     "addr": "$CC45",
+     "how": "block sub-command number ORed with $80"
+    },
+    {
+     "addr": "$C2D4",
+     "how": "set to $FF on an over-long command"
+    },
+    {
+     "addr": "$DA57",
+     "how": "set to $0C for directory load"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF",
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) with a commented listing as build input, plus model knowledge; no source notes"
+  },
+  {
+   "key": "023B",
+   "space": "1541",
+   "addr": "$023B",
+   "end": "$023B",
+   "symbol": "LINTAB",
+   "name": "Channel table entry for internal SA 16 (error channel)",
+   "subgroup": "channels",
+   "keywords": [
+    "LINTAB",
+    "secondary address",
+    "channel map",
+    "error channel",
+    "SA 16",
+    "ERRSA",
+    "channel 5"
+   ],
+   "summary": "Entry 16 of the secondary-address-to-channel table at $022B-$023D; maps the internal error-reading secondary address to channel 5.",
+   "bits": [
+    {
+     "bits": "0-5",
+     "name": "channel",
+     "meaning": "channel (LINDX) number 0-5 that serves this secondary address"
+    },
+    {
+     "bits": "6",
+     "name": "rw",
+     "meaning": "set for read/write files (random access, relative)"
+    },
+    {
+     "bits": "7",
+     "name": "write",
+     "meaning": "set for a write channel; $FF as a whole byte means no channel"
+    }
+   ],
+   "default": {
+    "power_on": "$05 (channel 5, read): set at $EB97 during power-on initialisation, after the whole table was filled with $FF"
+   },
+   "usage": [
+    "The table has one byte per secondary address: 0-15 from the bus, 16 for reading the error message, 17 and 18 for internal read and write.",
+    "When the computer talks to SA 15 the DOS reads the status through SA 16, so FNDRCH ($D0EB) loads this byte to reach channel 5 and its error buffer at $02D5.",
+    "SA 15 itself ($023A) is set to $84: channel 4, write, holding the command buffer at $0200."
+   ],
+   "gotchas": [
+    {
+     "text": "Overwriting this byte from uploaded code breaks reading the error channel until the drive is reset or re-initialised.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Drive code that indexes $022B,X with the SA is looking up which channel and buffer belong to an open file."
+   ],
+   "related": [
+    {
+     "addr": "$023A",
+     "why": "SA 15 command channel entry ($84)"
+    },
+    {
+     "addr": "$023E",
+     "why": "per-channel data byte indexed by the channel number found here"
+    },
+    {
+     "addr": "$0256",
+     "why": "channel in-use bitmap"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$EB76",
+     "how": "fills $022B-$023D with $FF"
+    },
+    {
+     "addr": "$EB97",
+     "how": "sets this entry to $05"
+    },
+    {
+     "addr": "$D0FB",
+     "how": "FNDRCH looks up the channel for SA $10"
+    },
+    {
+     "addr": "$D23D",
+     "how": "FRECHN writes $FF to release a secondary address"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF",
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) with a commented listing as build input, plus model knowledge; no source notes"
+  },
+  {
+   "key": "023E",
+   "space": "1541",
+   "addr": "$023E",
+   "end": "$023E",
+   "symbol": "CHNDAT",
+   "name": "Channel data byte (channel 0)",
+   "subgroup": "channels",
+   "keywords": [
+    "CHNDAT",
+    "channel byte",
+    "prefetch",
+    "next byte",
+    "talk",
+    "serial send"
+   ],
+   "summary": "First of six per-channel bytes ($023E-$0243) holding the byte a channel will send next on the serial bus.",
+   "usage": [
+    "Read paths prefetch one byte ahead: GBYTE ($D39B), random-access and relative reads store the fetched data byte here before it is sent.",
+    "The serial send loop at $E965 rotates this byte right in place, one bit per clock, so it is consumed while being sent.",
+    "B-R and U1 setup copy the last-character pointer into it ($CD68); relative reads past the record put $0D here ($E162).",
+    "Opening a random channel stores the buffer number as its first byte ($CC0A); the directory loader primes it with the first listing byte ($DAAF)."
+   ],
+   "gotchas": [
+    {
+     "text": "Indexed by channel number (LINDX in $82), not by secondary address; translate through $022B first.",
+     "when": [
+      "indexed"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$0244",
+     "why": "last-character pointer that decides EOI"
+    },
+    {
+     "addr": "$023B",
+     "why": "SA-to-channel table entry"
+    },
+    {
+     "addr": "$00F2",
+     "why": "per-channel ready/EOI status"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D3A6",
+     "how": "fetches the byte to send"
+    },
+    {
+     "addr": "$E969",
+     "how": "shifts it right during the bus send"
+    },
+    {
+     "addr": "$D3F0",
+     "how": "random-access read stores the next byte"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF",
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) with a commented listing as build input, plus model knowledge; no source notes"
+  },
+  {
+   "key": "0244",
+   "space": "1541",
+   "addr": "$0244",
+   "end": "$0244",
+   "symbol": "LSTCHR",
+   "name": "Last-character pointer (channel 0)",
+   "subgroup": "channels",
+   "keywords": [
+    "LSTCHR",
+    "last byte",
+    "EOI",
+    "end of buffer",
+    "buffer offset",
+    "sector link"
+   ],
+   "summary": "First of six per-channel bytes ($0244-$0249): buffer offset of the last valid data byte, compared with the buffer pointer to detect end of data and send EOI.",
+   "usage": [
+    "On the final block of a file the sector link byte holds the last-byte offset; OPNRCH ($DC62) and the read path ($D197) copy it here.",
+    "GETBYT ($D137) compares the buffer pointer at $99,X with this value; equality means the byte just read is the last one.",
+    "$FF marks a buffer that is valid all the way through (set for random channels at $CBFF and after B-R at $CD6D).",
+    "Relative-file code keeps the end of the current record here (SETL01 $E17E, FNDLST $E1B2); the directory builder uses it as the end of a listing block."
+   ],
+   "gotchas": [
+    {
+     "text": "Indexed by channel number in $82, not by secondary address.",
+     "when": [
+      "indexed"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$023E",
+     "why": "per-channel data byte sent next"
+    },
+    {
+     "addr": "$0099",
+     "why": "buffer pointers compared against it"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D144",
+     "how": "end-of-buffer compare in GETBYT"
+    },
+    {
+     "addr": "$DC62",
+     "how": "set from the last block's link byte"
+    },
+    {
+     "addr": "$CD4D",
+     "how": "B-R stores the block's first byte as the count"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF",
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) with a commented listing as build input, plus model knowledge; no source notes"
+  },
+  {
+   "key": "024A",
+   "space": "1541",
+   "addr": "$024A",
+   "end": "$024A",
+   "symbol": "TYPE",
+   "name": "Active file type",
+   "subgroup": "files",
+   "keywords": [
+    "file type",
+    "DEL",
+    "SEQ",
+    "PRG",
+    "USR",
+    "REL",
+    "open"
+   ],
+   "summary": "File type of the file being opened or created: 0 DEL, 1 SEQ, 2 PRG, 3 USR, 4 REL (the low three bits of a directory type byte).",
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "DEL, or no type given yet (load/save start here)",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$01",
+     "meaning": "SEQ: default when a new file has no type",
+     "bytes": [
+      "$01"
+     ]
+    },
+    {
+     "value": "$02",
+     "meaning": "PRG: default for LOAD/SAVE (SA 0/1) when no type was given",
+     "bytes": [
+      "$02"
+     ]
+    },
+    {
+     "value": "$03",
+     "meaning": "USR",
+     "bytes": [
+      "$03"
+     ]
+    },
+    {
+     "value": "$04",
+     "meaning": "REL",
+     "bytes": [
+      "$04"
+     ]
+    }
+   ],
+   "usage": [
+    "Cleared at the start of each command ($C2E4) and by OPEN ($D85D), then filled from the ,S/,P/,U/,R suffix (CKM2 $DA26) or the directory entry (PATTYP $E7 AND 7).",
+    "OPEN compares it with the type of the found entry ($D8F9, $D960) and reports a type mismatch when they differ.",
+    "ADDFIL ($D6E4) writes it into the new directory entry; a value of 4 sends it down the relative-file path ($D776)."
+   ],
+   "related": [
+    {
+     "addr": "$00E7",
+     "why": "pattern/type byte of the found directory entry"
+    },
+    {
+     "addr": "$024C",
+     "why": "saved secondary address used with it in OPEN"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D85D",
+     "how": "zeroed at OPEN"
+    },
+    {
+     "addr": "$D88E",
+     "how": "defaults to PRG for load/save"
+    },
+    {
+     "addr": "$D8A4",
+     "how": "defaults a new file to SEQ"
+    },
+    {
+     "addr": "$D7AA",
+     "how": "copied to $E7 for the new entry"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF",
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) with a commented listing as build input, plus model knowledge; no source notes"
+  },
+  {
+   "key": "024B",
+   "space": "1541",
+   "addr": "$024B",
+   "end": "$024B",
+   "symbol": "STRSIZ",
+   "name": "Filename length",
+   "subgroup": "command-parser",
+   "keywords": [
+    "string size",
+    "filename length",
+    "FNDLMT",
+    "TRNAME",
+    "pad $A0"
+   ],
+   "summary": "Length of the name field FNDLMT ($C6A6) found in the command buffer, counted up to a ',' or '=' or the end and capped at 16.",
+   "usage": [
+    "FNDLMT zeros it, counts characters from $0200,X and stops at ',' '=' the string end, or once the count passes 15.",
+    "TRNAME ($C66E) copies the name into a buffer, then pads with $A0 for the remaining length (requested size minus this value)."
+   ],
+   "related": [
+    {
+     "addr": "$0200",
+     "why": "command buffer scanned"
+    },
+    {
+     "addr": "$0276",
+     "why": "end index FNDLMT leaves behind"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C6A8",
+     "how": "cleared"
+    },
+    {
+     "addr": "$C6B8",
+     "how": "incremented per character"
+    },
+    {
+     "addr": "$C677",
+     "how": "pad length computed from it"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF",
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) with a commented listing as build input, plus model knowledge; no source notes"
+  },
+  {
+   "key": "024C",
+   "space": "1541",
+   "addr": "$024C",
+   "end": "$024C",
+   "symbol": "TEMPSA",
+   "name": "Saved secondary address",
+   "subgroup": "files",
+   "keywords": [
+    "secondary address",
+    "SA",
+    "OPEN",
+    "load",
+    "save",
+    "directory"
+   ],
+   "summary": "Copy of the current secondary address ($83) taken at the start of OPEN, so it survives command parsing.",
+   "usage": [
+    "OPEN ($D7B4) saves $83 here first. With a value of 0 (LOAD), a '*' name reloads the last file ($D7C2) and a '$' name loads the directory as a program through $DA55 ($D7F7).",
+    "Copied back into $83 at $D876, once the type and mode suffixes have been parsed, before the SA 0/1 load/save handling."
+   ],
+   "related": [
+    {
+     "addr": "$0083",
+     "why": "current secondary address"
+    },
+    {
+     "addr": "$022A",
+     "why": "command number set in the same routine"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D7B6",
+     "how": "saved from $83"
+    },
+    {
+     "addr": "$D876",
+     "how": "copied back to $83"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF",
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) with a commented listing as build input, plus model knowledge; no source notes"
+  },
+  {
+   "key": "024D",
+   "space": "1541",
+   "addr": "$024D",
+   "end": "$024D",
+   "symbol": "CMD",
+   "name": "Current job code",
+   "subgroup": "job-queue",
+   "keywords": [
+    "job code",
+    "$80 read",
+    "$90 write",
+    "job queue",
+    "drive number",
+    "DOIT"
+   ],
+   "summary": "Job code, ORed with the drive number, that DOS hands to the job queue next ($80 read, $90 write, and so on).",
+   "usage": [
+    "STRTIT ($D0C9) and DOIT ($D590) store the code here; DOIT2 ($D593) reads it back and SJB1 ($D57D) writes it into the job queue at $00,X and into LSTJOB.",
+    "SETLJB ($D506) merges the drive bit of the previous job for that buffer with this code.",
+    "Also used as scratch: SETJOB ($D50E) parks the requested sector here for the range check against MAXSEC, and FNDNXT ($F173) stores a sector count in it."
+   ],
+   "gotchas": [
+    {
+     "text": "Writing a job here alone does nothing; the controller only acts on the job queue bytes $0000-$0005.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Uploaded code that calls DOS job routines may set it before JSR $D593 instead of writing $00-$05 itself."
+   ],
+   "related": [
+    {
+     "addr": "$0000",
+     "why": "job queue the code is copied into"
+    },
+    {
+     "addr": "$025B",
+     "why": "last job per buffer"
+    },
+    {
+     "addr": "$007F",
+     "why": "drive number ORed in"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D593",
+     "how": "read before queuing the job"
+    },
+    {
+     "addr": "$DE75",
+     "how": "read/write helpers set $80 or $90"
+    },
+    {
+     "addr": "$D543",
+     "how": "sector range check"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF",
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) with a commented listing as build input, plus model knowledge; no source notes"
+  },
+  {
+   "key": "024E",
+   "space": "1541",
+   "addr": "$024E",
+   "end": "$024E",
+   "symbol": "LSTSEC",
+   "name": "Sectors on current track",
+   "subgroup": "bam",
+   "keywords": [
+    "sector count",
+    "MAXSEC",
+    "interleave",
+    "next sector",
+    "allocation"
+   ],
+   "summary": "Scratch for the sector allocator: the number of sectors on the current track, from MAXSEC ($F24B).",
+   "usage": [
+    "FNDNXT ($F173) adds the interleave to the sector, then wraps it by subtracting this count when it runs past the end of the track.",
+    "GETSEC ($F1FA) sets it and stops searching for a free sector when $81 reaches it."
+   ],
+   "related": [
+    {
+     "addr": "$0081",
+     "why": "sector being chosen"
+    },
+    {
+     "addr": "$0069",
+     "why": "sector interleave"
+    },
+    {
+     "addr": "$024D",
+     "why": "also given the count at $F182"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$F17F",
+     "how": "set from MAXSEC"
+    },
+    {
+     "addr": "$F18C",
+     "how": "wraps the sector past the track end"
+    },
+    {
+     "addr": "$F20F",
+     "how": "upper bound in the free-sector search"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF",
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) with a commented listing as build input, plus model knowledge; no source notes"
+  },
+  {
+   "key": "024F",
+   "space": "1541",
+   "addr": "$024F",
+   "end": "$024F",
+   "symbol": "BUFUSE",
+   "name": "Buffer allocation bitmap",
+   "subgroup": "buffers",
+   "keywords": [
+    "buffer allocation",
+    "BUFUSE",
+    "free buffer",
+    "bitmap",
+    "buffers 0-4",
+    "$E0"
+   ],
+   "summary": "Low byte of a 16-bit in-use bitmap ($024F/$0250); bit n set means buffer n is taken. Buffers 0-4 are the RAM pages $0300-$0700.",
+   "default": {
+    "power_on": "$E0 here and $FF in $0250: buffers 5-15 permanently marked used, 0-4 free"
+   },
+   "usage": [
+    "FNDBUF ($D2BA) tests bits 7 down to 0 with the mask table at $EFE9 and claims the first clear one by toggling it.",
+    "FREBUF ($D2F3) rotates both bytes right through carry 17 times (a full 17-bit turn) and clears the freed buffer's bit on the way.",
+    "Opening '#n' tests the requested buffer bit at $CBC1 and refuses the open if it is already set.",
+    "DSKCPY ($C8F0) writes $E0 to drop the BAM buffer."
+   ],
+   "gotchas": [
+    {
+     "text": "A fastloader that uploads code into $0300-$07FF should not rely on DOS leaving those buffers alone unless their bits are set or the DOS is idle.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Drive code ORing a bit into $024F is reserving a buffer so the DOS will not reuse that page."
+   ],
+   "related": [
+    {
+     "addr": "$0250",
+     "why": "high byte (buffers 8-15)"
+    },
+    {
+     "addr": "$0005",
+     "why": "slot 5, whose buffer is never handed out"
+    },
+    {
+     "addr": "$00A7",
+     "why": "per-channel buffer numbers"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$EBAE",
+     "how": "initialised to $E0"
+    },
+    {
+     "addr": "$D2C8",
+     "how": "claims a buffer"
+    },
+    {
+     "addr": "$D2FC",
+     "how": "frees a buffer"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF",
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) with a commented listing as build input, plus model knowledge; no source notes"
+  },
+  {
+   "key": "0251",
+   "space": "1541",
+   "addr": "$0251",
+   "end": "$0251",
+   "symbol": "MDIRTY",
+   "name": "BAM changed flag, drive 0",
+   "subgroup": "bam",
+   "keywords": [
+    "BAM dirty",
+    "MDIRTY",
+    "write BAM",
+    "SCRBAM",
+    "drive 0"
+   ],
+   "summary": "Nonzero when the BAM copy in drive RAM differs from the one on disk; $0251 is for drive 0, $0252 for drive 1 (unused on a 1541).",
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "BAM in memory matches the disk",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$01",
+     "meaning": "BAM changed, must be written",
+     "bytes": [
+      "$01"
+     ]
+    }
+   ],
+   "usage": [
+    "DTYBAM ($EF88) sets it to 1 whenever a block is marked used or free.",
+    "SCRBAM ($EEFF) returns at once when it is 0; otherwise it clears it and writes the BAM to track 18 sector 0.",
+    "INITDR ($D042) clears it after reading the BAM fresh."
+   ],
+   "re_signals": [
+    "Custom drive code that edits the BAM in RAM and sets this flag lets the DOS write it back on the next close or command."
+   ],
+   "related": [
+    {
+     "addr": "$0252",
+     "why": "same flag for drive 1"
+    },
+    {
+     "addr": "$02F9",
+     "why": "separate don't-write-BAM control"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$EF01",
+     "how": "tested before writing the BAM"
+    },
+    {
+     "addr": "$EF8C",
+     "how": "set to 1"
+    },
+    {
+     "addr": "$D04F",
+     "how": "cleared on drive init"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF",
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) with a commented listing as build input, plus model knowledge; no source notes"
+  },
+  {
+   "key": "0253",
+   "space": "1541",
+   "addr": "$0253",
+   "end": "$0253",
+   "symbol": "ENTFND",
+   "name": "Directory entry found flag",
+   "subgroup": "directory",
+   "keywords": [
+    "directory search",
+    "match found",
+    "ENTFND",
+    "file table",
+    "wildcard"
+   ],
+   "summary": "Result of the last directory compare: $FF when nothing matched, otherwise the file-table index of the name that matched.",
+   "usage": [
+    "SRCHST ($C5AC), SEARCH ($C617) and COMPAR ($C4D8) set it to $FF before scanning.",
+    "On a name match COMPAR copies the file-table pointer $0279 here ($C538); callers such as $C4BD and $C47E branch on bit 7.",
+    "The directory loader tests it at $C6E8 to see if more entries remain; Scratch ($C855) and TSTC40 ($DDD6) also read it."
+   ],
+   "related": [
+    {
+     "addr": "$0279",
+     "why": "file-table pointer copied on a match"
+    },
+    {
+     "addr": "$0254",
+     "why": "directory listing flag"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C538",
+     "how": "set on a match"
+    },
+    {
+     "addr": "$C619",
+     "how": "reset to $FF by SEARCH"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF",
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) with a commented listing as build input, plus model knowledge; no source notes"
+  },
+  {
+   "key": "0254",
+   "space": "1541",
+   "addr": "$0254",
+   "end": "$0254",
+   "symbol": "DIRLST",
+   "name": "Directory listing in progress flag",
+   "group": "drive-ram",
+   "subgroup": "directory",
+   "keywords": [
+    "directory load",
+    "$ listing",
+    "dirlst",
+    "load \"$\""
+   ],
+   "summary": "Non-zero while a LOAD\"$\" is being served: the byte fetch then pulls from the generated BASIC-style listing instead of a file.",
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "ordinary file read",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$88",
+     "meaning": "directory listing being streamed (stored by DIR10 at $ED1A)",
+     "bytes": [
+      "$88"
+     ]
+    }
+   ],
+   "usage": [
+    "GET6 at $D409 tests it: zero means read the next file byte via $D400, non-zero calls GETDIR $ED67 for the next listing byte.",
+    "The directory builder at $ED1A writes $88 once the listing buffer is set up; CLOSE of channel 0 at $DACB writes $00."
+   ],
+   "gotchas": [
+    {
+     "text": "Left non-zero after drive code takes over mid-listing, the next channel-0 read keeps feeding directory bytes until a CLOSE clears it.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Drive code clearing $0254 before returning to the DOS: abandoning a directory load cleanly."
+   ],
+   "related": [
+    {
+     "addr": "$0253",
+     "why": "directory entry found flag"
+    },
+    {
+     "addr": "$0255",
+     "why": "neighbouring DOS flag"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D409",
+     "how": "read to choose directory or file byte source"
+    },
+    {
+     "addr": "$ED1A",
+     "how": "set to $88"
+    },
+    {
+     "addr": "$DACB",
+     "how": "cleared on close of SA 0"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "1541 DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0255",
+   "space": "1541",
+   "addr": "$0255",
+   "end": "$0255",
+   "symbol": "CMDWAT",
+   "name": "Command waiting flag",
+   "group": "drive-ram",
+   "subgroup": "command",
+   "keywords": [
+    "command channel",
+    "channel 15",
+    "cmdwat",
+    "parse command",
+    "idle loop"
+   ],
+   "summary": "Set when a complete command string has arrived on channel 15; the idle loop then clears it and runs the command parser.",
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "nothing pending",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "non-zero",
+     "meaning": "command in $0200 ready to execute"
+    }
+   ],
+   "usage": [
+    "L45 at $CFED increments it when the byte stored to the command channel carried EOI (last byte of the string).",
+    "IDLE at $EBF0 reads it; if set it writes $00 here and to $67 (NMI debounce) and goes on to parse and execute the command."
+   ],
+   "tips": [
+    "Setting it from drive code makes the idle loop parse and run the command buffer at $0200 on its next pass."
+   ],
+   "gotchas": [
+    {
+     "text": "The flag is only polled by the idle loop: drive code that never returns to $EBE7 leaves commands unexecuted.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "The parser takes the command length from the command-buffer pointer $A3, not from this flag: CMDSET ($C2B3) drops a trailing CR, stores the length in $0274 (over 41 gives error 32) and clears $A3. Injected commands must set $A3 to the byte count.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "STA $0255 with a non-zero value in uploaded code: injecting a DOS command for the main loop to run."
+   ],
+   "related": [
+    {
+     "addr": "$0200",
+     "why": "command buffer the parser reads"
+    },
+    {
+     "addr": "$0067",
+     "why": "cleared alongside it"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$CFED",
+     "how": "incremented at end of command string"
+    },
+    {
+     "addr": "$EBF0",
+     "how": "polled and cleared by IDLE"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "1541 DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0256",
+   "space": "1541",
+   "addr": "$0256",
+   "end": "$0256",
+   "symbol": "LINUSE",
+   "name": "Free logical index bitmap",
+   "group": "drive-ram",
+   "subgroup": "channel-tables",
+   "keywords": [
+    "lindx",
+    "channel allocation",
+    "free channels",
+    "no channel",
+    "70 error"
+   ],
+   "summary": "One bit per logical channel index (LINDX): a set bit means that index is free for a new channel.",
+   "values": [
+    {
+     "value": "$0F",
+     "meaning": "reset value: indices 0-3 free (written at $EBA1 power-up and $C901)",
+     "bytes": [
+      "$0F"
+     ]
+    }
+   ],
+   "bits": [
+    {
+     "bits": "0-3",
+     "name": "free",
+     "meaning": "bit n = LINDX n: 1 = unallocated, 0 = in use"
+    },
+    {
+     "bits": "4-5",
+     "name": "fixed",
+     "meaning": "always 0: LINDX 4 is the command channel and LINDX 5 the error channel, assigned at reset"
+    }
+   ],
+   "usage": [
+    "FNDLDX at $D37F scans upward from bit 0 for a set bit, clears it and returns the index in A; with none set it raises error $70 (NO CHANNEL).",
+    "RELINX at $D249 builds the bit for the channel in $82 and ORs it back in to free it."
+   ],
+   "gotchas": [
+    {
+     "text": "Indices for the command and error channels are fixed and never come from this bitmap.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "LDA #$0F / STA $0256 in drive code: releasing every data channel at once."
+   ],
+   "related": [
+    {
+     "addr": "$0082",
+     "why": "LINDX, current channel index"
+    },
+    {
+     "addr": "$022B",
+     "why": "LINTAB, secondary address to LINDX map"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D383",
+     "how": "tested and cleared by FNDLDX"
+    },
+    {
+     "addr": "$D253",
+     "how": "set again by RELINX"
+    },
+    {
+     "addr": "$EBA1",
+     "how": "initialised to $0F"
+    },
+    {
+     "addr": "$C901",
+     "how": "reset to $0F"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "1541 DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0257",
+   "space": "1541",
+   "addr": "$0257",
+   "end": "$0257",
+   "symbol": "LBUSED",
+   "name": "Last buffer table index",
+   "group": "drive-ram",
+   "subgroup": "buffer-pointers",
+   "keywords": [
+    "lbused",
+    "buf0",
+    "buf1",
+    "dirty flag",
+    "active buffer"
+   ],
+   "summary": "Index into the per-channel buffer tables saved by GAFLGS, so the caller can store a changed flag byte back into the active buffer's BUF0 or BUF1 entry.",
+   "values": [
+    {
+     "value": "0-6",
+     "meaning": "LINDX: entry is in BUF0 at $A7,X"
+    },
+    {
+     "value": "7-13",
+     "meaning": "LINDX+7: entry is in BUF1 ($A7+7 = $AE)"
+    }
+   ],
+   "usage": [
+    "GAFLGS at $DF9E stores LINDX here, then adds 7 if the BUF0 slot is inactive and the active buffer is the BUF1 one.",
+    "SDIRTY $E105 and CDIRTY $E115 use it with STA $A7,X to set or clear bit 6 (dirty) of the active buffer entry.",
+    "NS20 at $E4B9 uses it to swap a side-sector buffer into the active slot."
+   ],
+   "tips": [
+    "Adding 7 lets one STA $A7,X address either table because BUF1 sits 7 bytes after BUF0."
+   ],
+   "related": [
+    {
+     "addr": "$00A7",
+     "why": "BUF0 table"
+    },
+    {
+     "addr": "$00AE",
+     "why": "BUF1 table"
+    },
+    {
+     "addr": "$0082",
+     "why": "LINDX"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$DFA0",
+     "how": "set by GAFLGS"
+    },
+    {
+     "addr": "$E10F",
+     "how": "SDIRTY"
+    },
+    {
+     "addr": "$E11A",
+     "how": "CDIRTY"
+    },
+    {
+     "addr": "$E4B9",
+     "how": "side-sector buffer swap"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "1541 DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0258",
+   "space": "1541",
+   "addr": "$0258",
+   "end": "$0258",
+   "symbol": "REC",
+   "name": "Relative file record length",
+   "group": "drive-ram",
+   "subgroup": "relative-files",
+   "keywords": [
+    "record length",
+    "relative file",
+    "rel",
+    "rec",
+    "record size"
+   ],
+   "summary": "Record size of the relative file being opened, from the OPEN string or the directory entry byte at offset $15.",
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "not a relative open, or no length given",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$01-$FE",
+     "meaning": "record length in bytes",
+     "bytes": [
+      "$01",
+      "$02",
+      "$03",
+      "$04",
+      "$05",
+      "$06",
+      "$07",
+      "$08",
+      "$09",
+      "$0A",
+      "$0B",
+      "$0C",
+      "$0D",
+      "$0E",
+      "$0F",
+      "$10",
+      "$11",
+      "$12",
+      "$13",
+      "$14",
+      "$15",
+      "$16",
+      "$17",
+      "$18",
+      "$19",
+      "$1A",
+      "$1B",
+      "$1C",
+      "$1D",
+      "$1E",
+      "$1F",
+      "$20",
+      "$21",
+      "$22",
+      "$23",
+      "$24",
+      "$25",
+      "$26",
+      "$27",
+      "$28",
+      "$29",
+      "$2A",
+      "$2B",
+      "$2C",
+      "$2D",
+      "$2E",
+      "$2F",
+      "$30",
+      "$31",
+      "$32",
+      "$33",
+      "$34",
+      "$35",
+      "$36",
+      "$37",
+      "$38",
+      "$39",
+      "$3A",
+      "$3B",
+      "$3C",
+      "$3D",
+      "$3E",
+      "$3F",
+      "$40",
+      "$41",
+      "$42",
+      "$43",
+      "$44",
+      "$45",
+      "$46",
+      "$47",
+      "$48",
+      "$49",
+      "$4A",
+      "$4B",
+      "$4C",
+      "$4D",
+      "$4E",
+      "$4F",
+      "$50",
+      "$51",
+      "$52",
+      "$53",
+      "$54",
+      "$55",
+      "$56",
+      "$57",
+      "$58",
+      "$59",
+      "$5A",
+      "$5B",
+      "$5C",
+      "$5D",
+      "$5E",
+      "$5F",
+      "$60",
+      "$61",
+      "$62",
+      "$63",
+      "$64",
+      "$65",
+      "$66",
+      "$67",
+      "$68",
+      "$69",
+      "$6A",
+      "$6B",
+      "$6C",
+      "$6D",
+      "$6E",
+      "$6F",
+      "$70",
+      "$71",
+      "$72",
+      "$73",
+      "$74",
+      "$75",
+      "$76",
+      "$77",
+      "$78",
+      "$79",
+      "$7A",
+      "$7B",
+      "$7C",
+      "$7D",
+      "$7E",
+      "$7F",
+      "$80",
+      "$81",
+      "$82",
+      "$83",
+      "$84",
+      "$85",
+      "$86",
+      "$87",
+      "$88",
+      "$89",
+      "$8A",
+      "$8B",
+      "$8C",
+      "$8D",
+      "$8E",
+      "$8F",
+      "$90",
+      "$91",
+      "$92",
+      "$93",
+      "$94",
+      "$95",
+      "$96",
+      "$97",
+      "$98",
+      "$99",
+      "$9A",
+      "$9B",
+      "$9C",
+      "$9D",
+      "$9E",
+      "$9F",
+      "$A0",
+      "$A1",
+      "$A2",
+      "$A3",
+      "$A4",
+      "$A5",
+      "$A6",
+      "$A7",
+      "$A8",
+      "$A9",
+      "$AA",
+      "$AB",
+      "$AC",
+      "$AD",
+      "$AE",
+      "$AF",
+      "$B0",
+      "$B1",
+      "$B2",
+      "$B3",
+      "$B4",
+      "$B5",
+      "$B6",
+      "$B7",
+      "$B8",
+      "$B9",
+      "$BA",
+      "$BB",
+      "$BC",
+      "$BD",
+      "$BE",
+      "$BF",
+      "$C0",
+      "$C1",
+      "$C2",
+      "$C3",
+      "$C4",
+      "$C5",
+      "$C6",
+      "$C7",
+      "$C8",
+      "$C9",
+      "$CA",
+      "$CB",
+      "$CC",
+      "$CD",
+      "$CE",
+      "$CF",
+      "$D0",
+      "$D1",
+      "$D2",
+      "$D3",
+      "$D4",
+      "$D5",
+      "$D6",
+      "$D7",
+      "$D8",
+      "$D9",
+      "$DA",
+      "$DB",
+      "$DC",
+      "$DD",
+      "$DE",
+      "$DF",
+      "$E0",
+      "$E1",
+      "$E2",
+      "$E3",
+      "$E4",
+      "$E5",
+      "$E6",
+      "$E7",
+      "$E8",
+      "$E9",
+      "$EA",
+      "$EB",
+      "$EC",
+      "$ED",
+      "$EE",
+      "$EF",
+      "$F0",
+      "$F1",
+      "$F2",
+      "$F3",
+      "$F4",
+      "$F5",
+      "$F6",
+      "$F7",
+      "$F8",
+      "$F9",
+      "$FA",
+      "$FB",
+      "$FC",
+      "$FD",
+      "$FE"
+     ]
+    }
+   ],
+   "usage": [
+    "OPREAD at $D9A0 reads the entry's length; a non-zero requested length that differs gives error $50.",
+    "OP60 at $D8B4 takes it from the command buffer when creating a new relative file.",
+    "Copied to RS,X ($C7,X) when the channel opens ($DC74, $DD09) and written to the new entry by AF25 ($D78B).",
+    "Zeroed by CMDRST $C2E1 before each command and by non-relative opens ($CA23, $D857)."
+   ],
+   "related": [
+    {
+     "addr": "$0259",
+     "why": "side-sector track"
+    },
+    {
+     "addr": "$025A",
+     "why": "side-sector sector"
+    },
+    {
+     "addr": "$00C7",
+     "why": "per-channel record size RS"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D9B0",
+     "how": "compared with entry length"
+    },
+    {
+     "addr": "$DC74",
+     "how": "copied to RS,X"
+    },
+    {
+     "addr": "$D78B",
+     "how": "written into new directory entry"
+    },
+    {
+     "addr": "$C2E1",
+     "how": "cleared per command"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "1541 DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0259",
+   "space": "1541",
+   "addr": "$0259",
+   "end": "$0259",
+   "symbol": "TRKSS",
+   "name": "Side-sector track",
+   "group": "drive-ram",
+   "subgroup": "relative-files",
+   "keywords": [
+    "side sector",
+    "relative file",
+    "trkss",
+    "track link"
+   ],
+   "summary": "Track of the first side sector of the relative file being opened or created (directory entry byte $13).",
+   "usage": [
+    "OPREAD at $D9A4 copies it from the entry; OR20 at $DC85 moves it to $80 to read that side sector.",
+    "When a new relative file is set up, OW20 at $DD22 stores the allocated track and AF25 at $D77F writes it to the entry."
+   ],
+   "related": [
+    {
+     "addr": "$025A",
+     "why": "sector half of the link"
+    },
+    {
+     "addr": "$0258",
+     "why": "record length"
+    },
+    {
+     "addr": "$0080",
+     "why": "TRACK"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D9A4",
+     "how": "loaded from directory entry"
+    },
+    {
+     "addr": "$DC85",
+     "how": "used to read side sector"
+    },
+    {
+     "addr": "$DD22",
+     "how": "set for new file"
+    },
+    {
+     "addr": "$D77F",
+     "how": "written to entry"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "1541 DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "025A",
+   "space": "1541",
+   "addr": "$025A",
+   "end": "$025A",
+   "symbol": "SECSS",
+   "name": "Side-sector sector",
+   "group": "drive-ram",
+   "subgroup": "relative-files",
+   "keywords": [
+    "side sector",
+    "relative file",
+    "secss",
+    "sector link"
+   ],
+   "summary": "Sector of the first side sector of the relative file being opened or created (directory entry byte $14).",
+   "usage": [
+    "OPREAD at $D9AA copies it from the entry; OR20 at $DC8A moves it to $81.",
+    "Set by OW20 at $DD27 for a new file and written to the entry by AF25 at $D785."
+   ],
+   "related": [
+    {
+     "addr": "$0259",
+     "why": "track half of the link"
+    },
+    {
+     "addr": "$0081",
+     "why": "SECTOR"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D9AA",
+     "how": "loaded from directory entry"
+    },
+    {
+     "addr": "$DC8A",
+     "how": "used to read side sector"
+    },
+    {
+     "addr": "$DD27",
+     "how": "set for new file"
+    },
+    {
+     "addr": "$D785",
+     "how": "written to entry"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "1541 DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "025B",
+   "space": "1541",
+   "addr": "$025B",
+   "end": "$025B",
+   "symbol": "LSTJOB",
+   "name": "Last job code per buffer",
+   "group": "drive-ram",
+   "subgroup": "job-queue",
+   "keywords": [
+    "job code",
+    "lstjob",
+    "retry",
+    "error recovery",
+    "drive number"
+   ],
+   "summary": "Copy of the last job code issued for each buffer, kept so the DOS can retry it and recover the drive number (bit 0).",
+   "bits": [
+    {
+     "bits": "0",
+     "name": "drive",
+     "meaning": "drive number of the job (always 0 on a 1541)"
+    },
+    {
+     "bits": "4-7",
+     "name": "job",
+     "meaning": "command: $80 read, $90 write, $A0 verify, $B0 seek, ..."
+    }
+   ],
+   "usage": [
+    "Five entries, $025B-$025F, indexed by buffer number like the job queue at $00-$04.",
+    "SETJOB stores the code at $D582 into both JOBS,X and here; SETLJB $D506 reuses the drive bit for a new job.",
+    "RECOV $D5C6 and DOREC $D6B4 re-issue it on errors; for a write the head is first sought with $B8 ($D5F1).",
+    "Many routines take the drive number from it with AND #$01 (IDL02 $EC23, MAPOUT $EEF8, SETDRN $D1D7)."
+   ],
+   "gotchas": [
+    {
+     "text": "Drive code that writes a job code straight into $00-$04 skips this table. If it then waits through the DOS (WATJOB $D599 / TSTJOB $D5A6), an error makes the retry loop copy the old code from here back into the job slot, so the older job runs against the new track/sector. Code that polls the slot itself is not affected.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "LDA $025B,X / AND #$01: finding the drive of a buffer; STA $00,X with STA $025B,X: the DOS job submit pattern."
+   ],
+   "related": [
+    {
+     "addr": "$0000",
+     "why": "job queue the codes go into"
+    },
+    {
+     "addr": "$024D",
+     "why": "CMD, current job code"
+    },
+    {
+     "addr": "$00F9",
+     "why": "JOBNUM, buffer of last job"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D582",
+     "how": "written by SETJOB"
+    },
+    {
+     "addr": "$D5CB",
+     "how": "RECOV reads drive"
+    },
+    {
+     "addr": "$D6B4",
+     "how": "DOREC requeues job"
+    },
+    {
+     "addr": "$DDAF",
+     "how": "TSTWRT checks for write job"
+    },
+    {
+     "addr": "$D2AB",
+     "how": "cleared to drive number by GETBUF"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "1541 DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0260",
+   "space": "1541",
+   "addr": "$0260",
+   "end": "$0260",
+   "symbol": "DSEC",
+   "name": "Directory entry sector per channel",
+   "group": "drive-ram",
+   "subgroup": "channel-tables",
+   "keywords": [
+    "dsec",
+    "directory entry",
+    "close",
+    "file entry sector"
+   ],
+   "summary": "Directory sector holding the entry of the file open on each channel, so CLOSE can find and update that entry.",
+   "usage": [
+    "Six entries, $0260-$0265, indexed by LINDX.",
+    "Filled at open from ENTSEC ($D8,X) by OPREAD $D9DA and OP82 $D92F, or from DELSEC $0291 for a new file by AF50 $D79F.",
+    "Read at close ($DBAD) into $81 to re-read the entry sector; TSTC40 $DDE1 compares it to detect a file already open."
+   ],
+   "related": [
+    {
+     "addr": "$0266",
+     "why": "byte offset of the entry in that sector"
+    },
+    {
+     "addr": "$00D8",
+     "why": "ENTSEC"
+    },
+    {
+     "addr": "$0291",
+     "why": "DELSEC"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D9DA",
+     "how": "set on open"
+    },
+    {
+     "addr": "$D79F",
+     "how": "set for new entry"
+    },
+    {
+     "addr": "$DBAD",
+     "how": "read on close"
+    },
+    {
+     "addr": "$DDE1",
+     "how": "open-file check"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "1541 DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0266",
+   "space": "1541",
+   "addr": "$0266",
+   "end": "$0266",
+   "symbol": "DIND",
+   "name": "Directory entry offset per channel",
+   "group": "drive-ram",
+   "subgroup": "channel-tables",
+   "keywords": [
+    "dind",
+    "directory entry",
+    "entry index",
+    "close"
+   ],
+   "summary": "Offset of the open file's 32-byte entry within its directory sector, one per channel; pairs with DSEC at $0260.",
+   "usage": [
+    "Six entries, $0266-$026B, indexed by LINDX.",
+    "Set from ENTIND ($DD,X) at open ($D9DF, $D934) or DELIND $0292 for a new file ($D7A7).",
+    "Close copies it to INDEX $0294 ($DBB2) to patch the entry's block count and closed bit."
+   ],
+   "related": [
+    {
+     "addr": "$0260",
+     "why": "sector of the entry"
+    },
+    {
+     "addr": "$00DD",
+     "why": "ENTIND"
+    },
+    {
+     "addr": "$0294",
+     "why": "INDEX"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D9DF",
+     "how": "set on open"
+    },
+    {
+     "addr": "$D7A7",
+     "how": "set for new entry"
+    },
+    {
+     "addr": "$DBB2",
+     "how": "read on close"
+    },
+    {
+     "addr": "$DDE8",
+     "how": "open-file check"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "1541 DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "026C",
+   "space": "1541",
+   "addr": "$026C",
+   "end": "$026C",
+   "symbol": "ERWORD",
+   "name": "Error status and LED flash counter",
+   "group": "drive-ram",
+   "subgroup": "led",
+   "keywords": [
+    "error led",
+    "flash",
+    "erword",
+    "command error",
+    "blinking light"
+   ],
+   "summary": "Non-zero after a command error; the idle loop also counts it down to time the error LED blinking.",
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "no error, LED steady",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$50",
+     "meaning": "set by ERRON $C12C when an error is reported",
+     "bytes": [
+      "$50"
+     ]
+    },
+    {
+     "value": "$51",
+     "meaning": "record overflow on relative write ($E0C5, $E24E)",
+     "bytes": [
+      "$51"
+     ]
+    },
+    {
+     "value": "small mask",
+     "meaning": "syntax checker at $C260 stores the failing command-image bits just before raising error $30; ERRON then overwrites it with $50"
+    },
+    {
+     "value": "$80",
+     "meaning": "special-cased by the idle loop: decremented at once without waiting for the timer, so the first toggle still comes $80 passes later; no ROM path stores it",
+     "bytes": [
+      "$80"
+     ]
+    }
+   ],
+   "usage": [
+    "IDLE at $EC72: if non-zero, each VIA1 timer 1 period ($A0 into $1805) decrements it; at zero it EORs $026D into $1C00 and reloads $10.",
+    "ENDCMD $C199 and the close paths ($DAE1, $DAF7) branch to the error exit when it is non-zero.",
+    "ERROFF $C123 zeroes it with $026D; CMDRST $C2F8 clears it at the start of each command."
+   ],
+   "tips": [
+    "JSR $C123 from drive code stops a blinking error light before returning to the DOS."
+   ],
+   "re_signals": [
+    "STA $026C / STA $026D with zero in uploaded code: silencing the error LED."
+   ],
+   "related": [
+    {
+     "addr": "$026D",
+     "why": "LED bit toggled while flashing"
+    },
+    {
+     "addr": "$1C00",
+     "why": "bit 3 drive LED"
+    },
+    {
+     "addr": "$1805",
+     "why": "VIA1 timer 1 high, the flash time base"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C131",
+     "how": "ERRON sets $50"
+    },
+    {
+     "addr": "$C125",
+     "how": "ERROFF clears"
+    },
+    {
+     "addr": "$EC8B",
+     "how": "idle loop counts down"
+    },
+    {
+     "addr": "$C199",
+     "how": "ENDCMD error test"
+    },
+    {
+     "addr": "$C260",
+     "how": "syntax check stores image mask"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "1541 DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "026D",
+   "space": "1541",
+   "addr": "$026D",
+   "end": "$026D",
+   "symbol": "ERLED",
+   "name": "Error LED mask",
+   "group": "drive-ram",
+   "subgroup": "led",
+   "keywords": [
+    "led mask",
+    "error led",
+    "erled",
+    "drive light",
+    "$1c00 bit 3"
+   ],
+   "summary": "Bit pattern EORed into $1C00 to flash the drive LED; $08 (bit 3) for drive 0 from the LEDMSK table at $FECA.",
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "no flashing (ERROFF)",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$08",
+     "meaning": "drive 0 LED bit",
+     "bytes": [
+      "$08"
+     ]
+    }
+   ],
+   "usage": [
+    "ERRON $C139 and RECOV $D5D6 load it from $FECA indexed by drive number.",
+    "DOREC $D6AB toggles the LED with it on each retry and ORs it back on at $D6C5 when done; the idle loop EORs it at $EC90."
+   ],
+   "related": [
+    {
+     "addr": "$026C",
+     "why": "flash timer and error flag"
+    },
+    {
+     "addr": "$1C00",
+     "why": "LED output"
+    },
+    {
+     "addr": "$FECA",
+     "why": "LEDMSK table"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C139",
+     "how": "set by ERRON"
+    },
+    {
+     "addr": "$C128",
+     "how": "cleared by ERROFF"
+    },
+    {
+     "addr": "$D6AB",
+     "how": "LED flicker during retries"
+    },
+    {
+     "addr": "$EC90",
+     "how": "idle loop toggle"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "1541 DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "026E",
+   "space": "1541",
+   "addr": "$026E",
+   "end": "$026E",
+   "symbol": "PRGDRV",
+   "name": "Drive of last program opened",
+   "group": "drive-ram",
+   "subgroup": "dos-variables",
+   "keywords": [
+    "last program",
+    "load *",
+    "prgdrv",
+    "prgtrk",
+    "load last"
+   ],
+   "summary": "Drive number of the most recent program file opened for reading; half of the record LOAD\"*\" uses.",
+   "access": {
+    "read": "OPEN copies it to DRVNUM ($7F) when the name is \"*\" on secondary address 0",
+    "write": "OPFIN stores DRVNUM here after a successful open with secondary address 0 or 1"
+   },
+   "usage": [
+    "Trio with PRGTRK ($7E, start track) and PRGSEC ($026F, start sector): the DOS remembers where the last LOADed/SAVEd program starts.",
+    "On the 1541 the value is always 0; only the dual-drive design gives it meaning."
+   ],
+   "gotchas": [
+    {
+     "text": "Only the DOS OPEN path updates it; a fastloader that finds and reads files with its own drive code leaves the old last-program values in place.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "\"*\" reuse is gated by PRGTRK, not by this byte: with $7E = 0 (after power-up) the DOS searches the directory and loads the first matching file.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Drive code rarely touches it; a write here or to $7E/$026F in an M-W payload is a deliberate redirect of a later LOAD\"*\"."
+   ],
+   "related": [
+    {
+     "addr": "$026F",
+     "why": "sector of the same last program"
+    },
+    {
+     "addr": "$007E",
+     "why": "PRGTRK, track of the last program"
+    },
+    {
+     "addr": "$007F",
+     "why": "DRVNUM, copied to and from here"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D7D1",
+     "how": "OPEN: LOAD\"*\" path reloads DRVNUM from here"
+    },
+    {
+     "addr": "$D9FE",
+     "how": "OPFIN: saves DRVNUM after opening a program channel"
+    }
+   ],
+   "authority": "inferred",
+   "basis": "Commented DOS ROM disassembly, ROM image 901229-05 cross-references and model knowledge; no source notes",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "026F",
+   "space": "1541",
+   "addr": "$026F",
+   "end": "$026F",
+   "symbol": "PRGSEC",
+   "name": "Start sector of last program opened",
+   "group": "drive-ram",
+   "subgroup": "dos-variables",
+   "keywords": [
+    "last program",
+    "load *",
+    "prgsec",
+    "start sector",
+    "load last"
+   ],
+   "summary": "First-block sector of the most recent program opened on secondary address 0 or 1; PRGTRK ($7E) holds its track.",
+   "access": {
+    "read": "OPEN moves it to SECTOR ($81) for LOAD\"*\"",
+    "write": "OPFIN stores SECTOR ($81) here after GETHDR sets track/sector from the last header"
+   },
+   "usage": [
+    "LOAD\"*\" with PRGTRK non-zero skips the directory search and opens a read channel straight at PRGTRK/PRGSEC with file type PRG.",
+    "Because the link comes from the last header read, it points at the file's first data block, not its directory entry."
+   ],
+   "gotchas": [
+    {
+     "text": "Stale after a disk swap: LOAD\"*\" then reads whatever is at that track/sector on the new disk.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Custom drive-side loaders do not refresh it, so LOAD\"*\" after a fastload may reload an earlier file.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Seen in DOS-patch or menu code that pokes $7E/$026F so a following LOAD\"*\" (or SHIFT+RUN/STOP style \"*\" load) starts a chosen file."
+   ],
+   "related": [
+    {
+     "addr": "$026E",
+     "why": "drive of the same program"
+    },
+    {
+     "addr": "$007E",
+     "why": "PRGTRK, matching track"
+    },
+    {
+     "addr": "$0081",
+     "why": "SECTOR, copied to and from here"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D7DC",
+     "how": "OPEN: LOAD\"*\" path sets SECTOR from here"
+    },
+    {
+     "addr": "$DA03",
+     "how": "OPFIN: records the opened program's start sector"
+    }
+   ],
+   "authority": "inferred",
+   "basis": "Commented DOS ROM disassembly, ROM image 901229-05 cross-references and model knowledge; no source notes",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0270",
+   "space": "1541",
+   "addr": "$0270",
+   "end": "$0270",
+   "symbol": "WLINDX",
+   "name": "Saved write-channel index",
+   "group": "drive-ram",
+   "subgroup": "dos-variables",
+   "keywords": [
+    "wlindx",
+    "lindx",
+    "write channel",
+    "save with replace",
+    "close"
+   ],
+   "summary": "Holds the internal channel index (LINDX, $82) of a write channel while the DOS juggles a second channel for the same file.",
+   "access": {
+    "read": "LDX $0270 to index per-channel tables such as DSEC ($0260,X) and NBKL ($B5,X)",
+    "write": "copied from LINDX ($82)"
+   },
+   "usage": [
+    "Save-with-replace (\"@0:\"): after opening the write channel the DOS stores LINDX here, switches to internal read channel 17 to mark the old directory entry (type bit 5 set, new start track/sector at bytes $1A/$1B), then reloads it to put the directory sector and entry offset into that write channel's $0260/$0266 slots.",
+    "Closing a write file (CLSDIR): saved on entry, reloaded at CLSD6 to copy the file's block count into the directory entry."
+   ],
+   "gotchas": [
+    {
+     "text": "It is a channel index into the DOS's per-channel tables, not a buffer number.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Not something loader drive code normally needs; a read here in custom code usually means it was copied from a DOS close or replace routine."
+   ],
+   "related": [
+    {
+     "addr": "$0082",
+     "why": "LINDX, the live channel index"
+    },
+    {
+     "addr": "$0271",
+     "why": "matching read-channel slot"
+    },
+    {
+     "addr": "$0260",
+     "why": "DSEC table indexed by this value"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D907",
+     "how": "open-for-replace saves LINDX here"
+    },
+    {
+     "addr": "$D92A",
+     "how": "replace path indexes DSEC,X with it"
+    },
+    {
+     "addr": "$DBA7",
+     "how": "CLSDIR saves LINDX"
+    },
+    {
+     "addr": "$DC29",
+     "how": "CLSD6 restores it to write the block count"
+    }
+   ],
+   "authority": "inferred",
+   "basis": "Commented DOS ROM disassembly, ROM image 901229-05 cross-references and model knowledge; no source notes",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0271",
+   "space": "1541",
+   "addr": "$0271",
+   "end": "$0271",
+   "symbol": "RLINDX",
+   "name": "Saved read-channel index (unused)",
+   "group": "drive-ram",
+   "subgroup": "dos-variables",
+   "keywords": [
+    "rlindx",
+    "lindx",
+    "read channel",
+    "unused",
+    "free byte"
+   ],
+   "summary": "Reserved for the read-channel counterpart of WLINDX ($0270); the 1541 ROM (901229-05) never reads or writes it.",
+   "usage": [
+    "No absolute reference to $0271 exists in the DOS ROM, so the byte is effectively spare drive RAM."
+   ],
+   "gotchas": [
+    {
+     "text": "Spare only as far as the stock ROM goes; DOS extensions and some drive patches may claim it.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "A drive program using $0271 is using it as its own scratch byte, not talking to the DOS."
+   ],
+   "related": [
+    {
+     "addr": "$0270",
+     "why": "WLINDX, the write-side slot the DOS does use"
+    },
+    {
+     "addr": "$0082",
+     "why": "LINDX"
+    }
+   ],
+   "model_notes": [
+    "Absence of references checked by scanning the 901229-05 image disassembly for $0271."
+   ],
+   "authority": "inferred",
+   "basis": "Commented DOS ROM disassembly, ROM image 901229-05 cross-references and model knowledge; no source notes",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0272",
+   "space": "1541",
+   "addr": "$0272",
+   "end": "$0272",
+   "symbol": "NBTEMP",
+   "name": "Block count work word (lo byte)",
+   "group": "drive-ram",
+   "subgroup": "dos-variables",
+   "keywords": [
+    "nbtemp",
+    "blocks free",
+    "block count",
+    "directory listing",
+    "numfre"
+   ],
+   "summary": "Low byte of a 16-bit block-count scratch word ($0272/$0273) used when building directory listings and checking free space.",
+   "usage": [
+    "Directory listing: GETNAM loads each entry's block count from bytes $1C/$1D of the entry into $0272/$0273, then the listing code emits it as the BASIC line number.",
+    "Directory header line: NEWDIR puts the drive number here (high byte 0), which is why the header shows as line 0.",
+    "NUMFRE copies the drive's free-block count (ND3L/NDBH at $02FA/$02FC) here for the closing \"BLOCKS FREE.\" line.",
+    "Relative-file expansion compares the blocks needed against this word to raise DISK FULL."
+   ],
+   "gotchas": [
+    {
+     "text": "Two bytes: the high byte lives at $0273, which has no separate skeleton entry.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "Drive code that reads $0272/$0273 after calling NUMFRE ($EF4D) is fetching the free-block count without sending \"$\" to the drive."
+   ],
+   "related": [
+    {
+     "addr": "$02FA",
+     "why": "free-block count lo, source for NUMFRE"
+    },
+    {
+     "addr": "$02FC",
+     "why": "free-block count hi"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C72B",
+     "how": "GETNAM stores entry block count lo"
+    },
+    {
+     "addr": "$C7C6",
+     "how": "NEWDIR stores drive number"
+    },
+    {
+     "addr": "$ECF7",
+     "how": "listing emits it as line number"
+    },
+    {
+     "addr": "$EF52",
+     "how": "NUMFRE loads free blocks"
+    },
+    {
+     "addr": "$E396",
+     "how": "relative-file free-space check"
+    }
+   ],
+   "authority": "inferred",
+   "basis": "Commented DOS ROM disassembly, ROM image 901229-05 cross-references and model knowledge; no source notes",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0274",
+   "space": "1541",
+   "addr": "$0274",
+   "end": "$0274",
+   "symbol": "CMDSIZ",
+   "name": "Command string length",
+   "group": "drive-ram",
+   "subgroup": "command-parser",
+   "keywords": [
+    "cmdsiz",
+    "command length",
+    "command buffer",
+    "cmdset",
+    "syntax error 32"
+   ],
+   "summary": "Length of the command or filename held in the command buffer at $0200, as trimmed by CMDSET ($C2B3).",
+   "access": {
+    "write": "CMDSET at $C2CB, after stripping a trailing CR",
+    "read": "every parse loop uses it as the end marker"
+   },
+   "usage": [
+    "CMDSET takes the received length from $A3 and trims it: if the last byte is $0D it is dropped; otherwise, if the second-to-last byte is $0D, that byte and the one after it are dropped. A one-byte command is never trimmed.",
+    "Lengths of $2A (42) or more abort with error 32 (line too long) and set the command number $022A to $FF.",
+    "PARSE, FNDLMT, the B-/U- parameter parsers and the NEW/ID scan all stop at this index."
+   ],
+   "gotchas": [
+    {
+     "text": "The limit counts every byte sent on channel 15, so an M-W command carrying 35 data bytes plus \"M-W\", address and count lands right at the edge.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "Seldom touched by uploaded code; DOS-extension code that builds a command in $0200 must set CMDSIZ itself before jumping into the parser."
+   ],
+   "related": [
+    {
+     "addr": "$0200",
+     "why": "command buffer it measures"
+    },
+    {
+     "addr": "$0275",
+     "why": "CHAR, the character PARSE looks for"
+    },
+    {
+     "addr": "$0276",
+     "why": "LIMIT, end of one name"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C2CB",
+     "how": "CMDSET stores the trimmed length"
+    },
+    {
+     "addr": "$C26B",
+     "how": "PARSE loop bound"
+    },
+    {
+     "addr": "$C6C3",
+     "how": "FNDLMT bound"
+    },
+    {
+     "addr": "$EE27",
+     "how": "NEW compares the ID-field index against it"
+    }
+   ],
+   "authority": "inferred",
+   "basis": "Commented DOS ROM disassembly, ROM image 901229-05 cross-references and model knowledge; no source notes",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0275",
+   "space": "1541",
+   "addr": "$0275",
+   "end": "$0275",
+   "symbol": "CHAR",
+   "name": "Parser target character",
+   "group": "drive-ram",
+   "subgroup": "command-parser",
+   "keywords": [
+    "char",
+    "parse",
+    "command letter",
+    "cmdtbl",
+    "delimiter"
+   ],
+   "summary": "Character the command interpreter is currently matching: first the command letter, then the delimiter PARSE ($C268) scans for.",
+   "usage": [
+    "Command dispatch stores the first command-buffer byte here and compares it against the 12-entry command letter table at $FE89 (\"VIDMBUP&CRSN\", searched from the end) (no match gives error 31).",
+    "PARSE stores the delimiter it was called with (\":\", \"=\", or $8D as an unreachable end marker) and scans $0200 up to CMDSIZ for it."
+   ],
+   "re_signals": [
+    "Code that calls PARSE with a character in A and then reads FILTBL is reusing the DOS command parser from drive-resident code."
+   ],
+   "related": [
+    {
+     "addr": "$0274",
+     "why": "CMDSIZ bounds the scan"
+    },
+    {
+     "addr": "$027A",
+     "why": "FILTBL filled while scanning"
+    },
+    {
+     "addr": "$FE89",
+     "why": "command letter table"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C165",
+     "how": "command dispatch stores the command letter"
+    },
+    {
+     "addr": "$C268",
+     "how": "PARSE stores its search character"
+    }
+   ],
+   "authority": "inferred",
+   "basis": "Commented DOS ROM disassembly, ROM image 901229-05 cross-references and model knowledge; no source notes",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0276",
+   "space": "1541",
+   "addr": "$0276",
+   "end": "$0276",
+   "symbol": "LIMIT",
+   "name": "End index of current name",
+   "group": "drive-ram",
+   "subgroup": "command-parser",
+   "keywords": [
+    "limit",
+    "fndlmt",
+    "trcmbf",
+    "filename end",
+    "pattern compare"
+   ],
+   "summary": "Index in the command buffer just past the current filename, set by FNDLMT ($C6A6) and used as the stop value when copying or matching that name.",
+   "usage": [
+    "FNDLMT scans from X until \",\" or \"=\", 16 characters, or CMDSIZ, then stores the stop index here.",
+    "TRCMBF ($C688) copies command-buffer bytes up to LIMIT into a buffer (new directory entries, headers).",
+    "The wildcard name compare at CP33 ($C51D) checks X against it to know when the pattern is exhausted."
+   ],
+   "gotchas": [
+    {
+     "text": "Name length is capped at 16 bytes by FNDLMT, so LIMIT can stop short of the real delimiter on an overlong name.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$0274",
+     "why": "CMDSIZ, outer bound"
+    },
+    {
+     "addr": "$024B",
+     "why": "STRSIZ, the name length FNDLMT counts"
+    },
+    {
+     "addr": "$027A",
+     "why": "FILTBL, name start indices"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C6C8",
+     "how": "FNDLMT stores it"
+    },
+    {
+     "addr": "$C6A0",
+     "how": "TRCMBF copy loop bound"
+    },
+    {
+     "addr": "$C51D",
+     "how": "pattern compare bound"
+    }
+   ],
+   "authority": "inferred",
+   "basis": "Commented DOS ROM disassembly, ROM image 901229-05 cross-references and model knowledge; no source notes",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0277",
+   "space": "1541",
+   "addr": "$0277",
+   "end": "$0277",
+   "symbol": "F1CNT",
+   "name": "Filename count, first stream",
+   "group": "drive-ram",
+   "subgroup": "command-parser",
+   "keywords": [
+    "f1cnt",
+    "file stream",
+    "filename count",
+    "copy",
+    "rename",
+    "tagcmd"
+   ],
+   "summary": "Number of filenames the parser found before the \"=\" (the destination side of copy/rename), which is also the FILTBL index where the second stream starts.",
+   "usage": [
+    "TAGCMD ($C1EE) sets it to one past the last name before \"=\"; for commands with no \"=\" it equals F2CNT.",
+    "Copy (concatenation), rename, OPEN and the B-/U- parameter parser all compare indices against it to tell destination names from source names.",
+    "Up to five names fit across both streams (FILTBL $027A-$027E)."
+   ],
+   "related": [
+    {
+     "addr": "$0278",
+     "why": "F2CNT, total names"
+    },
+    {
+     "addr": "$0279",
+     "why": "F2PTR, stream 2 start index"
+    },
+    {
+     "addr": "$027A",
+     "why": "FILTBL"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C210",
+     "how": "TAGCMD sets it"
+    },
+    {
+     "addr": "$C9B6",
+     "how": "copy loads it"
+    },
+    {
+     "addr": "$CC95",
+     "how": "block-command parameter counter"
+    },
+    {
+     "addr": "$D861",
+     "how": "OPEN checks for a second name"
+    }
+   ],
+   "model_notes": [
+    "The block-command parser at $CC95 reuses F1CNT as a parameter counter, not a filename count."
+   ],
+   "authority": "inferred",
+   "basis": "Commented DOS ROM disassembly, ROM image 901229-05 cross-references and model knowledge; no source notes",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0278",
+   "space": "1541",
+   "addr": "$0278",
+   "end": "$0278",
+   "symbol": "F2CNT",
+   "name": "Filename count, all streams",
+   "group": "drive-ram",
+   "subgroup": "command-parser",
+   "keywords": [
+    "f2cnt",
+    "file stream",
+    "filename count",
+    "copy",
+    "scratch",
+    "utility loader"
+   ],
+   "summary": "Index one past the last filename parsed, counting both sides of \"=\"; the loop limit when the DOS walks FILTBL.",
+   "usage": [
+    "Set by TAGCMD after PARSE finds the remaining comma-separated names; scratch, copy and the drive-number setup (ONEDRV/ALLDRS) loop up to it.",
+    "The \"&\" utility loader temporarily forces it to 1 and restores it afterwards."
+   ],
+   "related": [
+    {
+     "addr": "$0277",
+     "why": "F1CNT, end of first stream"
+    },
+    {
+     "addr": "$0279",
+     "why": "F2PTR"
+    },
+    {
+     "addr": "$027A",
+     "why": "FILTBL"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C23A",
+     "how": "TAGCMD stores the total"
+    },
+    {
+     "addr": "$C312",
+     "how": "ONEDRV uses it"
+    },
+    {
+     "addr": "$C955",
+     "how": "copy reads the name count"
+    },
+    {
+     "addr": "$E7B1",
+     "how": "\"&\" utility loader forces it to 1 (old value saved from $E7AB, restored at $E7C6)"
+    }
+   ],
+   "authority": "inferred",
+   "basis": "Commented DOS ROM disassembly, ROM image 901229-05 cross-references and model knowledge; no source notes",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0279",
+   "space": "1541",
+   "addr": "$0279",
+   "end": "$0279",
+   "symbol": "F2PTR",
+   "name": "Filename pointer, second stream",
+   "group": "drive-ram",
+   "subgroup": "command-parser",
+   "keywords": [
+    "f2ptr",
+    "file stream",
+    "file index",
+    "copy",
+    "opirfl",
+    "pattern match"
+   ],
+   "summary": "FILTBL index of the file currently being handled in the second (source) stream; doubles as a loop counter in lookup and copy.",
+   "usage": [
+    "TAGCMD starts it at F1CNT, the first name after \"=\".",
+    "Directory search (CC10/CC15 at $C594) counts it down over the names still to match.",
+    "Copy walks it through the source files; OPIRFL ($C9FA) opens the file it selects.",
+    "Cleared by CMDRST ($C2DC) along with the other parser state."
+   ],
+   "related": [
+    {
+     "addr": "$0277",
+     "why": "F1CNT, its starting value"
+    },
+    {
+     "addr": "$0278",
+     "why": "F2CNT, its limit"
+    },
+    {
+     "addr": "$027A",
+     "why": "FILTBL indexed by it"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C22E",
+     "how": "TAGCMD initialises from F1CNT"
+    },
+    {
+     "addr": "$C594",
+     "how": "search counts it down"
+    },
+    {
+     "addr": "$C9FA",
+     "how": "OPIRFL selects the source file"
+    },
+    {
+     "addr": "$D96A",
+     "how": "OPEN zeroes it"
+    }
+   ],
+   "authority": "inferred",
+   "basis": "Commented DOS ROM disassembly, ROM image 901229-05 cross-references and model knowledge; no source notes",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "027A",
+   "space": "1541",
+   "addr": "$027A",
+   "end": "$027A",
+   "symbol": "FILTBL",
+   "name": "Filename position table",
+   "group": "drive-ram",
+   "subgroup": "command-parser",
+   "keywords": [
+    "filtbl",
+    "filename table",
+    "command parser",
+    "name start",
+    "colon position"
+   ],
+   "summary": "Start of a 6-byte table ($027A-$027F) of command-buffer indices marking where each parsed filename starts; entry n+1 doubles as name n's end.",
+   "usage": [
+    "Commands parsed with a colon store, in $027A, the index of the character just before the colon (the drive digit, if any); with no colon found it stays 0.",
+    "PARSE writes the index after each comma into FILTBL+1,X and the final CMDSIZ into the slot after the last name.",
+    "Directory search, OPEN, copy and scratch read FILTBL,X to locate name X; X ranges 0-4 (five names maximum).",
+    "Cleared by CMDRST ($C2DC) before every command."
+   ],
+   "gotchas": [
+    {
+     "text": "Followed directly by FILTRK ($0280-$0284) and FILSEC ($0285-$0289), the per-name track/sector results of the directory search.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "Reads of $027A,X in drive code mean it is reusing DOS name lookup; most fastloaders skip this and match names in their own code."
+   ],
+   "related": [
+    {
+     "addr": "$0280",
+     "why": "FILTRK, first-block track per name"
+    },
+    {
+     "addr": "$0285",
+     "why": "FILSEC, first-block sector per name"
+    },
+    {
+     "addr": "$0277",
+     "why": "F1CNT"
+    },
+    {
+     "addr": "$0278",
+     "why": "F2CNT"
+    },
+    {
+     "addr": "$0200",
+     "why": "command buffer the indices point into"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C1D3",
+     "how": "SIMPRS sets the colon position"
+    },
+    {
+     "addr": "$C288",
+     "how": "PARSE stores name ends"
+    },
+    {
+     "addr": "$C4FE",
+     "how": "directory search reads name start"
+    },
+    {
+     "addr": "$D840",
+     "how": "OPEN stores name pointer"
+    },
+    {
+     "addr": "$DA09",
+     "how": "CKTM reads the type-mode suffix"
+    }
+   ],
+   "authority": "inferred",
+   "basis": "Commented DOS ROM disassembly, ROM image 901229-05 cross-references and model knowledge; no source notes",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0280",
+   "space": "1541",
+   "addr": "$0280",
+   "end": "$0280",
+   "symbol": "FILTRK",
+   "name": "File start track table",
+   "subgroup": "parser tables",
+   "keywords": [
+    "filtrk",
+    "first track",
+    "track link",
+    "file table",
+    "lookup result",
+    "block parameter high byte"
+   ],
+   "summary": "Five-byte table $0280-$0284, one per name in the command: start track of each file found by the directory lookup; 0 = not found yet.",
+   "usage": [
+    "COMPAR ($C4D8) copies bytes 1-2 of a matching directory entry into FILTRK,X / FILSEC,X ($0285,X), X = the name's slot in the command.",
+    "Non-zero track means the file exists: OPEN ($D89D), CHKIO ($CAEA), CMPCHK ($C5A1) and the & utility loader ($E7BB) test it that way.",
+    "SCRTCH ($C85E) and OPREAD ($D9C6) load TRACK $80 from FILTRK,X to free or open the file's chain.",
+    "ADDFIL ($D751) stores the start track of a newly created file in slot 0.",
+    "Block commands reuse it: ASCHEX ($CCEA) puts the high byte (hundreds overflow) of each decimal parameter here, low byte in $0285,X."
+   ],
+   "gotchas": [
+    {
+     "text": "Zeroed by CMDRST ($C2DC, via CMDSET $C2B3) at the start of every command and every OPEN, so M-E drive code finds it cleared.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Slot 0 at $0280 is the first (or only) file of the command; $0281-$0284 hold further names of a multi-file command such as scratch or copy.",
+     "when": [
+      "indexed"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Drive code that runs the ROM directory lookup (LOOKUP $C44F) and then reads $0280/$0285 is fetching a file's first track/sector to load it itself."
+   ],
+   "related": [
+    {
+     "addr": "$0285",
+     "why": "matching start sector table"
+    },
+    {
+     "addr": "$027A",
+     "why": "FILTBL, where each name starts in the command buffer"
+    },
+    {
+     "addr": "$028F",
+     "why": "FOUND, set once all slots are filled"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C574",
+     "how": "COMPAR stores the entry's track link"
+    },
+    {
+     "addr": "$C308",
+     "how": "CMDRST clears the table"
+    },
+    {
+     "addr": "$D89D",
+     "how": "OPEN tests whether the file exists"
+    },
+    {
+     "addr": "$E7C9",
+     "how": "utility loader sets TRACK from it"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0285",
+   "space": "1541",
+   "addr": "$0285",
+   "end": "$0285",
+   "symbol": "FILSEC",
+   "name": "File start sector table",
+   "subgroup": "parser tables",
+   "keywords": [
+    "filsec",
+    "first sector",
+    "sector link",
+    "block command parameters",
+    "u1 parameters",
+    "channel number"
+   ],
+   "summary": "Five-byte table $0285-$0289: start sector of each file the lookup matched; for block commands, the low bytes of the parsed numeric parameters.",
+   "usage": [
+    "COMPAR ($C57A) fills FILSEC,X with byte 2 of the matching directory entry, alongside the track in $0280,X.",
+    "SCRTCH ($C863) and OPREAD ($D9CB) load SECTOR $81 from it; the & loader ($E7CE) too.",
+    "For U1/U2/B-R/B-W/B-A/B-F, ASCHEX ($CCEE) stores the parameters in order: $0285 channel, $0286 drive, $0287 track, $0288 sector.",
+    "B-P reads its position from $0286 (BLKPTR $CDC4); OPEN \"#n\" leaves the requested buffer number in $0285 (OPNBLK $CBAA, must be <5)."
+   ],
+   "gotchas": [
+    {
+     "text": "Zeroed by CMDRST ($C2DC, via CMDSET $C2B3) at the start of every command and every OPEN, so M-E drive code finds it cleared.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Parameters above 255 put their overflow in the matching $0280,X byte, which the block routines ignore.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Reads of $0287/$0288 in a drive-side patch or a custom U1-style handler pick up the track and sector the user typed."
+   ],
+   "related": [
+    {
+     "addr": "$0280",
+     "why": "matching start track table / parameter high bytes"
+    },
+    {
+     "addr": "$00D3",
+     "why": "F1PTR, parameter index used by BUFTST/BLKTST"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C57A",
+     "how": "COMPAR stores the entry's sector link"
+    },
+    {
+     "addr": "$CCEE",
+     "how": "ASCHEX stores a parsed parameter"
+    },
+    {
+     "addr": "$CDF7",
+     "how": "BLKTST reads drive, track and sector"
+    },
+    {
+     "addr": "$D9CB",
+     "how": "OPREAD sets SECTOR"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "028A",
+   "space": "1541",
+   "addr": "$028A",
+   "end": "$028A",
+   "symbol": "PATFLG",
+   "name": "Wildcard pattern flag",
+   "subgroup": "parser",
+   "keywords": [
+    "patflg",
+    "wildcard",
+    "pattern",
+    "asterisk",
+    "question mark",
+    "parse"
+   ],
+   "summary": "Parser work byte: counts * and ? characters in the name being scanned, then is replaced by $80 when the name has any.",
+   "usage": [
+    "PARSE ($C280) increments it for each * or ? found. When a name ends at a comma and the count (bit 7 masked off) is non-zero, PATTYP,X ($E7,X) and this byte become $80; for the last name ($C2A6) only PATTYP,X is set.",
+    "TAGCMD ($C216, $C23E) turns it into IMAGE bits 7 (first part) and 3 (second part), then zeroes it before parsing the part after '='.",
+    "COMPAR zeroes it on entry and, after a match, keeps bit 7 of the matched name's PATTYP ($C53F)."
+   ],
+   "gotchas": [
+    {
+     "text": "Zeroed by CMDRST at the start of every command and OPEN.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$028B",
+     "why": "IMAGE, where the wildcard result ends up"
+    },
+    {
+     "addr": "$00E7",
+     "why": "PATTYP, per-name pattern/type byte"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C280",
+     "how": "PARSE counts wildcards"
+    },
+    {
+     "addr": "$C216",
+     "how": "TAGCMD folds it into IMAGE"
+    },
+    {
+     "addr": "$C4DE",
+     "how": "COMPAR clears it"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "028B",
+   "space": "1541",
+   "addr": "$028B",
+   "end": "$028B",
+   "symbol": "IMAGE",
+   "name": "Command syntax image",
+   "subgroup": "parser",
+   "keywords": [
+    "image",
+    "command structure",
+    "syntax check",
+    "struct table",
+    "syntax error 30",
+    "default drive flag"
+   ],
+   "summary": "Bit summary of a parsed command's shape (names, wildcards, '=' part), checked against a per-command mask table; also a default-drive flag.",
+   "bits": [
+    {
+     "bits": "7",
+     "meaning": "wildcard in the part before '='"
+    },
+    {
+     "bits": "6",
+     "meaning": "more than one name before '='"
+    },
+    {
+     "bits": "5",
+     "meaning": "a name list before '=' is present (always set: TAGCMD stops with error 34 before this when there is no name)"
+    },
+    {
+     "bits": "3",
+     "meaning": "wildcard in the part after '='"
+    },
+    {
+     "bits": "2",
+     "meaning": "more than one name after '='"
+    },
+    {
+     "bits": "1",
+     "meaning": "there is a part after '='"
+    },
+    {
+     "bits": "0",
+     "meaning": "there is no part after '='"
+    }
+   ],
+   "usage": [
+    "TAGCMD ($C1EE) builds it for commands with a name list, then ANDs it with the command's entry in the table at $FEA5 (index CMDNUM $022A).",
+    "If the AND leaves any bit set, those offending bits (not the whole IMAGE byte) are stored in $026C and error 30 (syntax error) is raised.",
+    "DSKCPY ($C912, $C928) applies its own masks $55 and $D9 to reject copy forms the 1541 does not support.",
+    "SETANY ($C368) reuses it: $00 when a drive digit was found in the command, $FF when the default drive applies."
+   ],
+   "related": [
+    {
+     "addr": "$028A",
+     "why": "PATFLG, wildcard count feeding bits 7 and 3"
+    },
+    {
+     "addr": "$022A",
+     "why": "CMDNUM, selects the mask"
+    },
+    {
+     "addr": "$026C",
+     "why": "ERWORD, receives the masked IMAGE bits on a syntax error"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C254",
+     "how": "TAGCMD checks it against the $FEA5 mask"
+    },
+    {
+     "addr": "$C383",
+     "how": "SETANY sets $FF for default drive"
+    },
+    {
+     "addr": "$C912",
+     "how": "copy command syntax test"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "028C",
+   "space": "1541",
+   "addr": "$028C",
+   "end": "$028C",
+   "symbol": "DRVCNT",
+   "name": "Drive search count",
+   "subgroup": "directory search",
+   "keywords": [
+    "drvcnt",
+    "drive count",
+    "search both drives",
+    "optsch",
+    "dual drive"
+   ],
+   "summary": "Number of further drives the directory search still has to try after the current one; a dual-drive leftover that ends 0 on a 1541.",
+   "usage": [
+    "OPTSCH ($C3F7) sets it from the low two bits of the SCHTBL entry ($C440) chosen by the drive digits in the command.",
+    "LOOKUP ($C45C) and FFST ($C4AF) decrement it when a drive is exhausted; while it stays >= 0 they toggle drive and search again.",
+    "COMPAR ($C4F9): when a directory entry lies on the other drive than the name, a name without an explicit drive digit is still tried unless DRVCNT = 2, in which case it is skipped."
+   ],
+   "gotchas": [
+    {
+     "text": "On a 1541 the drive-1 probe fails: the controller answers any drive-1 job with $0F at $F2D3, AUTOI treats $0F as no drive, so OPTSCH clears DRVCNT to 0 and only drive 0 is searched.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "AUTOI's drive-1 no-drive flag is $FF,X with X=1, which wraps to $00 (buffer 0 job byte); later probes read that byte, which normally holds a nonzero result code.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$028D",
+     "why": "DRVFLG, set when the search moves to the other drive"
+    },
+    {
+     "addr": "$007F",
+     "why": "DRVNUM, current drive"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C3F7",
+     "how": "OPTSCH sets it"
+    },
+    {
+     "addr": "$C45C",
+     "how": "LOOKUP counts it down"
+    },
+    {
+     "addr": "$C937",
+     "how": "unused whole-disk copy setup clears it"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "028D",
+   "space": "1541",
+   "addr": "$028D",
+   "end": "$028D",
+   "symbol": "DRVFLG",
+   "name": "Drive search flag",
+   "subgroup": "directory search",
+   "keywords": [
+    "drvflg",
+    "second drive",
+    "directory listing",
+    "blocks free",
+    "toggle drive"
+   ],
+   "summary": "Set to 1 when a search or directory listing switches to the other drive; GNSUB uses it to emit a BLOCKS FREE line per drive.",
+   "usage": [
+    "OPTSCH ($C3CE) clears it; LOOKUP ($C464) and FFRE ($C494) set it to 1 just before TOGDRV.",
+    "GNSUB ($C6ED-$C713) counts it down while building a '$' listing to decide when to print BLOCKS FREE and start a second drive's listing."
+   ],
+   "gotchas": [
+    {
+     "text": "Dual-drive logic: on a 1541 it normally stays 0.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$028C",
+     "why": "DRVCNT, drives still to search"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C3CE",
+     "how": "OPTSCH clears it"
+    },
+    {
+     "addr": "$C6F7",
+     "how": "GNSUB tests it"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "028E",
+   "space": "1541",
+   "addr": "$028E",
+   "end": "$028E",
+   "symbol": "LSTDRV",
+   "name": "Last drive used",
+   "subgroup": "parser",
+   "keywords": [
+    "lstdrv",
+    "last drive",
+    "default drive",
+    "drvnum"
+   ],
+   "summary": "Drive number of the last command that completed without error; copied into DRVNUM $7F as the default for the next command.",
+   "usage": [
+    "PARSXQ ($C14B) loads DRVNUM $7F from it before decoding a command; ALLDRS ($C320) uses it for names given without a drive digit.",
+    "ENDCMD/SCREN1 ($C1AF) and LOADIR ($DAB4) store $7F here after success; OPEN ($D825) forces it and $7F to 0 when LOAD\"*\" finds no previous program to reload, before initialising drive 0.",
+    "OPNBLK ($CB84) takes the drive for OPEN \"#\" from it."
+   ],
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "the only value on a single-drive 1541",
+     "bytes": [
+      "$00"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$007F",
+     "why": "DRVNUM, current drive"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C14B",
+     "how": "PARSXQ sets the default drive"
+    },
+    {
+     "addr": "$C1AF",
+     "how": "stored on successful command end"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "028F",
+   "space": "1541",
+   "addr": "$028F",
+   "end": "$028F",
+   "symbol": "FOUND",
+   "name": "All files found flag",
+   "subgroup": "directory search",
+   "keywords": [
+    "found",
+    "lookup done",
+    "all names matched",
+    "directory search"
+   ],
+   "summary": "$FF once every name in the command has been matched to a directory entry; $00 while any is still open.",
+   "usage": [
+    "CMPCHK ($C589) sets $FF, then clears it if a slot has a wildcard or a zero track in $0280,X.",
+    "LOOKUP ($C478, $C485) and FFST/FNDFIL ($C4AA, $C4C2) stop the directory scan as soon as it is non-zero."
+   ],
+   "gotchas": [
+    {
+     "text": "A name with a wildcard always clears it, so pattern searches read the whole directory.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$0280",
+     "why": "FILTRK, zero means a slot is still unfilled"
+    },
+    {
+     "addr": "$0253",
+     "why": "ENTFND, result of the latest compare"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C589",
+     "how": "CMPCHK computes it"
+    },
+    {
+     "addr": "$C478",
+     "how": "LOOKUP tests it"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0290",
+   "space": "1541",
+   "addr": "$0290",
+   "end": "$0290",
+   "symbol": "DIRSEC",
+   "name": "Directory sector of last entry",
+   "subgroup": "directory search",
+   "keywords": [
+    "dirsec",
+    "directory sector",
+    "resume search",
+    "track 18"
+   ],
+   "summary": "Sector on track 18 holding the directory entry the search last returned; used to resume the scan after that entry.",
+   "usage": [
+    "SR50 ($C639) saves SECTOR $81 here, with the entry's buffer offset in INDEX $0294, when a valid entry is found.",
+    "SRRE ($C604) rereads track 18 / this sector and repositions at $0294 so the next SEARCH call continues where it stopped."
+   ],
+   "related": [
+    {
+     "addr": "$0294",
+     "why": "INDEX, entry offset within that sector"
+    },
+    {
+     "addr": "$0291",
+     "why": "DELSEC, sector of first free entry"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C639",
+     "how": "SR50 records it"
+    },
+    {
+     "addr": "$C609",
+     "how": "SRRE reloads SECTOR from it"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0291",
+   "space": "1541",
+   "addr": "$0291",
+   "end": "$0291",
+   "symbol": "DELSEC",
+   "name": "Sector of first free directory entry",
+   "subgroup": "directory search",
+   "keywords": [
+    "delsec",
+    "free entry",
+    "deleted entry",
+    "scratched slot",
+    "new file",
+    "addfil"
+   ],
+   "summary": "Sector of the first scratched or empty directory slot seen during a search; 0 means none seen yet (sector 0 is never a directory sector).",
+   "usage": [
+    "SRCHST ($C5AE) zeroes it; the scan records the first slot with file type 0 here, plus its offset in DELIND $0292.",
+    "ADDFIL ($D715) reuses the remembered slot for a new file, reading that sector if needed; if none, it allocates a new directory sector ($D735).",
+    "ADDFIL ($D79A) then copies it to the channel's entry sector ($D8, $0260,X)."
+   ],
+   "related": [
+    {
+     "addr": "$0292",
+     "why": "DELIND, offset of that slot"
+    },
+    {
+     "addr": "$0290",
+     "why": "DIRSEC, sector of last valid entry"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C5ED",
+     "how": "search records the first free slot"
+    },
+    {
+     "addr": "$D715",
+     "how": "ADDFIL places a new entry"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0292",
+   "space": "1541",
+   "addr": "$0292",
+   "end": "$0292",
+   "symbol": "DELIND",
+   "name": "Free entry search mode / offset",
+   "subgroup": "directory search",
+   "keywords": [
+    "delind",
+    "deleted entry index",
+    "search mode",
+    "free slot offset",
+    "directory entry"
+   ],
+   "summary": "On entry to the directory search: 0 = find valid files, 1 = find a free slot; once a free slot is seen, its byte offset in the sector.",
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "search for valid entries (LOOKUP, FFST, validate)",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$01",
+     "meaning": "search for a deleted or empty slot (ADDFIL)",
+     "bytes": [
+      "$01"
+     ]
+    },
+    {
+     "value": "$02",
+     "meaning": "first slot of a freshly allocated directory sector",
+     "bytes": [
+      "$02"
+     ]
+    }
+   ],
+   "usage": [
+    "The scan ($C5F2) overwrites it with the low byte of DIRBUF $94, i.e. $02, $22 ... $E2, for the first free slot.",
+    "ADDFIL ($D73D) uses it to point the buffer at the slot, then copies it to the channel's entry index ($DD, $0266,X)."
+   ],
+   "gotchas": [
+    {
+     "text": "The mode value is lost when a free slot is found during a valid-entry search; the search still continues because the old value is tested.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$0291",
+     "why": "DELSEC, sector of that slot"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C454",
+     "how": "LOOKUP selects valid-entry mode"
+    },
+    {
+     "addr": "$D70B",
+     "how": "ADDFIL selects free-slot mode"
+    },
+    {
+     "addr": "$ED94",
+     "how": "validate selects valid-entry mode"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0293",
+   "space": "1541",
+   "addr": "$0293",
+   "end": "$0293",
+   "symbol": "LSTBUF",
+   "name": "Last directory sector flag",
+   "subgroup": "directory search",
+   "keywords": [
+    "lstbuf",
+    "last block",
+    "directory end",
+    "track link",
+    "chain end"
+   ],
+   "summary": "Track link (byte 0) of the directory sector being scanned; 0 marks the last sector of the directory chain.",
+   "usage": [
+    "SRCHST ($C5BE) sets it to 1 to force the first sector to be read; each new sector stores its byte 0 here ($C5D4).",
+    "SR10 ($C5C4) ends the scan when it is 0 and the current sector's eight entries are used up."
+   ],
+   "related": [
+    {
+     "addr": "$0295",
+     "why": "FILCNT, entries left in the sector"
+    },
+    {
+     "addr": "$0290",
+     "why": "DIRSEC"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C5D4",
+     "how": "stores the sector's track link"
+    },
+    {
+     "addr": "$C5C4",
+     "how": "tests for end of directory"
+    }
+   ],
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0294",
+   "space": "1541",
+   "addr": "$0294",
+   "end": "$0294",
+   "symbol": "INDEX",
+   "name": "Directory entry index",
+   "group": "drive-ram",
+   "subgroup": "directory",
+   "keywords": [
+    "directory search",
+    "entry pointer",
+    "dirbuf",
+    "INDEX"
+   ],
+   "summary": "Low byte of the pointer to the directory entry currently being examined inside the directory sector buffer.",
+   "values": [
+    {
+     "value": "$02,$22,...,$E2",
+     "meaning": "offsets of the eight 32-byte entries in a directory sector",
+     "bytes": [
+      "$02",
+      "$22",
+      "$42",
+      "$62",
+      "$82",
+      "$A2",
+      "$C2",
+      "$E2"
+     ]
+    }
+   ],
+   "usage": [
+    "Each time the directory search returns with an in-use entry for the caller to examine, it stores the low byte of DIRBUF ($94) here; the next call reloads it to carry on from that entry.",
+    "Copied into ENTIND,X ($DD,X) when a filename pattern is matched, and loaded from DIND,X ($0266,X) when a file's entry is revisited at close."
+   ],
+   "gotchas": [
+    {
+     "text": "Only meaningful while a directory search or open is in progress; the buffer page comes from the directory job's buffer, not from this byte.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Seldom touched by uploaded drive code; a read here means the code piggybacks on a DOS directory search it just ran."
+   ],
+   "related": [
+    {
+     "addr": "$0295",
+     "why": "entries left in the sector"
+    },
+    {
+     "addr": "$0094",
+     "why": "DIRBUF pointer this index feeds"
+    },
+    {
+     "addr": "$0266",
+     "why": "per-channel saved entry index"
+    },
+    {
+     "addr": "$0200-$02FF",
+     "why": "page-2 DOS work area"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C631",
+     "how": "search saves the entry position before returning an entry"
+    },
+    {
+     "addr": "$C611",
+     "how": "search resumes from the saved position"
+    },
+    {
+     "addr": "$C542",
+     "how": "copied to ENTIND,X on a pattern match"
+    },
+    {
+     "addr": "$D911",
+     "how": "open points into the found entry"
+    },
+    {
+     "addr": "$DBB2",
+     "how": "close restores it from DIND,X to rewrite the entry"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0295",
+   "space": "1541",
+   "addr": "$0295",
+   "end": "$0295",
+   "symbol": "FILCNT",
+   "name": "Directory entries left in sector",
+   "group": "drive-ram",
+   "subgroup": "directory",
+   "keywords": [
+    "directory search",
+    "entry count",
+    "FILCNT"
+   ],
+   "summary": "Countdown of directory entries in the current directory sector; it goes negative once all eight have been examined.",
+   "usage": [
+    "Set to 7 when a new directory sector is started and decremented as each entry is taken; once it goes negative ($FF, after the eighth entry) the search moves on to the next sector in the chain."
+   ],
+   "related": [
+    {
+     "addr": "$0294",
+     "why": "position of the current entry"
+    },
+    {
+     "addr": "$0200-$02FF",
+     "why": "page-2 DOS work area"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C5CA",
+     "how": "loaded with 7 at the start of a sector"
+    },
+    {
+     "addr": "$C5DA",
+     "how": "decremented per entry"
+    },
+    {
+     "addr": "$C61C",
+     "how": "tested to decide whether to fetch the next sector"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0296",
+   "space": "1541",
+   "addr": "$0296",
+   "end": "$0296",
+   "symbol": "TYPFLG",
+   "name": "File type filter for searches",
+   "group": "drive-ram",
+   "subgroup": "directory",
+   "keywords": [
+    "file type",
+    "type match",
+    "PRG",
+    "SEQ",
+    "TYPFLG",
+    "LOAD"
+   ],
+   "summary": "File type a directory search must match; 0 means any type.",
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "no type restriction",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$01",
+     "meaning": "SEQ",
+     "bytes": [
+      "$01"
+     ]
+    },
+    {
+     "value": "$02",
+     "meaning": "PRG (also forced for LOAD\"*\" when no previous program is remembered)",
+     "bytes": [
+      "$02"
+     ]
+    },
+    {
+     "value": "$03",
+     "meaning": "USR",
+     "bytes": [
+      "$03"
+     ]
+    },
+    {
+     "value": "$04",
+     "meaning": "REL",
+     "bytes": [
+      "$04"
+     ]
+    }
+   ],
+   "usage": [
+    "The parser sets it from the first letter of the last comma-separated field (S, P, U or R, matched against $FEBB); the search compares it with the entry type masked to the low 3 bits and skips entries that differ.",
+    "Cleared by the command-reset routine at the start of every command."
+   ],
+   "related": [
+    {
+     "addr": "$0297",
+     "why": "open mode set by the same parser"
+    },
+    {
+     "addr": "$00E7",
+     "why": "PATTYP: type of each found entry"
+    },
+    {
+     "addr": "$0200-$02FF",
+     "why": "page-2 DOS work area"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C2E7",
+     "how": "cleared by CMDRST"
+    },
+    {
+     "addr": "$C3B9",
+     "how": "set from the parsed type letter"
+    },
+    {
+     "addr": "$C4C9",
+     "how": "search rejects entries of other types"
+    },
+    {
+     "addr": "$D81E",
+     "how": "set to PRG for LOAD\"*\" with no remembered last program"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0297",
+   "space": "1541",
+   "addr": "$0297",
+   "end": "$0297",
+   "symbol": "MODE",
+   "name": "Open mode",
+   "group": "drive-ram",
+   "subgroup": "file",
+   "keywords": [
+    "open mode",
+    "read",
+    "write",
+    "append",
+    "modify",
+    "MODE"
+   ],
+   "summary": "Access mode of the file being opened.",
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "read (R); also LOAD",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$01",
+     "meaning": "write (W); also SAVE",
+     "bytes": [
+      "$01"
+     ]
+    },
+    {
+     "value": "$02",
+     "meaning": "append (A)",
+     "bytes": [
+      "$02"
+     ]
+    },
+    {
+     "value": "$03",
+     "meaning": "modify (M): open even if not properly closed",
+     "bytes": [
+      "$03"
+     ]
+    }
+   ],
+   "usage": [
+    "Set from the mode letter after the second comma (index into the R/W/A/M table at $FEB2) or from the secondary address for LOAD/SAVE.",
+    "The open routine branches on it to read, create, append to or modify a file.",
+    "Defaults to 0 (read) at $D85A; a REL open of a file not found sets it to 1 (create) at $D8C1."
+   ],
+   "related": [
+    {
+     "addr": "$0296",
+     "why": "type filter set by the same parse"
+    },
+    {
+     "addr": "$0200-$02FF",
+     "why": "page-2 DOS work area"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$DA19",
+     "how": "stores the matched mode letter index"
+    },
+    {
+     "addr": "$D87F",
+     "how": "LOAD/SAVE use the secondary address as the mode"
+    },
+    {
+     "addr": "$D8A7",
+     "how": "open dispatches on it"
+    },
+    {
+     "addr": "$D94A",
+     "how": "checks for modify mode"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0298",
+   "space": "1541",
+   "addr": "$0298",
+   "end": "$0298",
+   "symbol": "JOBRTN",
+   "name": "Job error return flag",
+   "group": "drive-ram",
+   "subgroup": "job",
+   "keywords": [
+    "job error",
+    "retry",
+    "auto-init",
+    "JOBRTN",
+    "error handling"
+   ],
+   "summary": "When bit 7 is set, a failing job returns its error code to the caller instead of going through retries and the DOS error handler.",
+   "bits": [
+    {
+     "bits": "7",
+     "name": "return errors",
+     "meaning": "1: TSTJOB hands back fatal codes with carry clear and recovery skips the bump; 0: normal retry and error path"
+    }
+   ],
+   "usage": [
+    "Auto-initialisation sets it to $FF before a trial seek so that a missing or unreadable disk does not raise an error.",
+    "WATJOB clears it to 0 after every completed job, so the flag covers only the next job waited on."
+   ],
+   "re_signals": [
+    "Uploaded code that calls WATJOB/TSTJOB ($D599/$D5A6) can set bit 7 first to get raw job results without retries or an error LED."
+   ],
+   "related": [
+    {
+     "addr": "$006A",
+     "why": "REVCNT retry count and recovery disable bits"
+    },
+    {
+     "addr": "$0000-$0005",
+     "why": "job queue results"
+    },
+    {
+     "addr": "$0200-$02FF",
+     "why": "page-2 DOS work area"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C649",
+     "how": "set to $FF by AUTOI before ITRIAL"
+    },
+    {
+     "addr": "$D5A1",
+     "how": "cleared by WATJOB"
+    },
+    {
+     "addr": "$D5BA",
+     "how": "TSTJOB fatal-error test"
+    },
+    {
+     "addr": "$D645",
+     "how": "recovery skips the bump to track 1 when set"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "0299",
+   "space": "1541",
+   "addr": "$0299",
+   "end": "$0299",
+   "symbol": "EPTR",
+   "name": "Head offset table index",
+   "group": "drive-ram",
+   "subgroup": "job",
+   "keywords": [
+    "error recovery",
+    "head offset",
+    "retry",
+    "EPTR",
+    "OFFSET table"
+   ],
+   "summary": "Index into the head offset table at $FEDB during read error recovery.",
+   "usage": [
+    "Recovery zeroes it, then steps through $FEDB (+1,-1,-1,+1 half-track nudges, $00 ends) retrying the job after each nudge."
+   ],
+   "gotchas": [
+    {
+     "text": "Only used when bit 6 of REVCNT ($6A) is clear; with it set, the offset stage is skipped.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$029A",
+     "why": "running total of the nudges"
+    },
+    {
+     "addr": "$006A",
+     "why": "REVCNT controls whether recovery runs"
+    },
+    {
+     "addr": "$FEDB",
+     "why": "offset table"
+    },
+    {
+     "addr": "$0200-$02FF",
+     "why": "page-2 DOS work area"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D5FA",
+     "how": "zeroed at the start of recovery"
+    },
+    {
+     "addr": "$D600",
+     "how": "indexes OFFSET,Y"
+    },
+    {
+     "addr": "$D613",
+     "how": "advanced after each try"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "029A",
+   "space": "1541",
+   "addr": "$029A",
+   "end": "$029A",
+   "symbol": "TOFF",
+   "name": "Total head offset",
+   "group": "drive-ram",
+   "subgroup": "job",
+   "keywords": [
+    "error recovery",
+    "head offset",
+    "TOFF",
+    "stepper"
+   ],
+   "summary": "Running sum of the head nudges made during error recovery, kept negated so the head can be stepped back.",
+   "usage": [
+    "Each nudge from the $FEDB table is subtracted from it; when recovery ends it is passed to HEDOFF ($D676) to return the head to the nominal track."
+   ],
+   "related": [
+    {
+     "addr": "$0299",
+     "why": "table index"
+    },
+    {
+     "addr": "$02FE",
+     "why": "stepper phase request used by HEDOFF"
+    },
+    {
+     "addr": "$0200-$02FF",
+     "why": "page-2 DOS work area"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D5FD",
+     "how": "zeroed at the start of recovery"
+    },
+    {
+     "addr": "$D60A",
+     "how": "updated per nudge"
+    },
+    {
+     "addr": "$D625",
+     "how": "used to undo the offset"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "029B",
+   "space": "1541",
+   "addr": "$029B",
+   "end": "$029C",
+   "symbol": "UBAM",
+   "name": "Last-used BAM cache slot",
+   "group": "drive-ram",
+   "subgroup": "bam",
+   "keywords": [
+    "BAM",
+    "cache",
+    "UBAM",
+    "allocation"
+   ],
+   "summary": "Per drive ($029B drive 0, $029C drive 1): the BAM-entry cache slot index (drive*2 + 0 or 1) that SETBAM used last; on a 1541 it is 0 or 1.",
+   "usage": [
+    "SETBAM records the slot it used here; SWAP evicts the other slot (drive*2 + used, EOR 1) when a new track's entry must be cached."
+   ],
+   "gotchas": [
+    {
+     "text": "The 1541 has one drive, so $029C is never meaningful.",
+     "when": [
+      "indexed"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$029D",
+     "why": "track held by each slot"
+    },
+    {
+     "addr": "$02A1",
+     "why": "the cache slots"
+    },
+    {
+     "addr": "$0200-$02FF",
+     "why": "page-2 DOS work area"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$F042",
+     "how": "SETBAM stores the slot in use"
+    },
+    {
+     "addr": "$F064",
+     "how": "SWAP picks the slot to replace"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "029D",
+   "space": "1541",
+   "addr": "$029D",
+   "end": "$02A0",
+   "symbol": "TBAM",
+   "name": "Track of each BAM cache slot",
+   "group": "drive-ram",
+   "subgroup": "bam",
+   "keywords": [
+    "BAM",
+    "cache",
+    "TBAM",
+    "track",
+    "allocation"
+   ],
+   "summary": "Four bytes, one per BAM-entry cache slot (drive*2 + slot): the track whose 4-byte BAM entry the slot holds, 0 if empty.",
+   "usage": [
+    "SETBAM compares the current track ($80) with both slots of the drive; on a miss SWAP writes one slot back to the BAM buffer and loads the new track's entry.",
+    "CLNBAM zeroes both slots of a drive, for example when the BAM is re-read or a new disk is initialised."
+   ],
+   "gotchas": [
+    {
+     "text": "Only $029D/$029E are used on a 1541; $029F/$02A0 belong to a non-existent drive 1.",
+     "when": [
+      "indexed"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$02A1",
+     "why": "the cached entries"
+    },
+    {
+     "addr": "$029B",
+     "why": "last-used slot"
+    },
+    {
+     "addr": "$0200-$02FF",
+     "why": "page-2 DOS work area"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$F02E",
+     "how": "SETBAM hit test"
+    },
+    {
+     "addr": "$F094",
+     "how": "SWAP records the newly cached track"
+    },
+    {
+     "addr": "$F0A6",
+     "how": "PUTBAM writes back a non-empty slot"
+    },
+    {
+     "addr": "$F0D1",
+     "how": "CLNBAM empties a drive's slots"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "02A1",
+   "space": "1541",
+   "addr": "$02A1",
+   "end": "$02B0",
+   "symbol": "BAM",
+   "name": "BAM entry cache",
+   "group": "drive-ram",
+   "subgroup": "bam",
+   "keywords": [
+    "BAM",
+    "cache",
+    "free sectors",
+    "allocation",
+    "block map"
+   ],
+   "summary": "Four 4-byte slots caching BAM track entries (free count plus 3 bitmap bytes) while sectors are allocated or freed.",
+   "usage": [
+    "Slot n lives at $02A1+4n; SETBAM points BMPNT ($6D/$6E) at the slot for the current track, and the allocation routines work on it there.",
+    "Entries are swapped in from and back out to the BAM sector held in a DOS buffer (normally $0700) by SWAP/PUTBAM."
+   ],
+   "gotchas": [
+    {
+     "text": "While a track's entry is cached, its 4 bytes in the BAM buffer are zeroed; code reading the BAM sector in RAM sees 0 free for that track until it is written back.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Slots 2-3 ($02A9-$02B0) are for drive 1 and stay unused on a 1541.",
+     "when": [
+      "indexed"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Drive code that edits the BAM in the buffer directly should first make the DOS flush or clear this cache (CLNBAM / re-initialise), or its change can be overwritten."
+   ],
+   "related": [
+    {
+     "addr": "$029D",
+     "why": "track per slot"
+    },
+    {
+     "addr": "$029B",
+     "why": "last-used slot"
+    },
+    {
+     "addr": "$006D",
+     "why": "BMPNT points into this cache"
+    },
+    {
+     "addr": "$02F9",
+     "why": "BAM dirty flag"
+    },
+    {
+     "addr": "$0700",
+     "why": "usual BAM buffer"
+    },
+    {
+     "addr": "$0200-$02FF",
+     "why": "page-2 DOS work area"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$F048",
+     "how": "SETBAM computes the slot address"
+    },
+    {
+     "addr": "$F07F",
+     "how": "SWAP copies an entry in"
+    },
+    {
+     "addr": "$F0BE",
+     "how": "PUTBAM copies an entry back"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "02B1",
+   "space": "1541",
+   "addr": "$02B1",
+   "end": "$02D4",
+   "symbol": "NAMBUF",
+   "name": "Directory line buffer",
+   "group": "drive-ram",
+   "subgroup": "buffers",
+   "keywords": [
+    "directory listing",
+    "LOAD\"$\"",
+    "name buffer",
+    "BLOCKS FREE",
+    "NAMBUF"
+   ],
+   "summary": "Work buffer where the DOS builds the text of each directory listing line before it goes into the listing buffer.",
+   "usage": [
+    "BLKNB fills the first 27 bytes with spaces; MOVBUF copies those 27 bytes ($02B1-$02CB) out per line.",
+    "Header line: $12 (reverse on) at $02B1, quote at $02B2, disk name from $02B3, closing quote at $02C3, then ID and DOS type.",
+    "File lines get the quoted name, file type letters from $FEBB/$FEC0/$FEC5, a '*' for unclosed files and '<' for locked ones; the last line holds \"BLOCKS FREE.\"."
+   ],
+   "gotchas": [
+    {
+     "text": "Overwritten by every directory read, so not a safe place for uploaded code or data.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$02D5",
+     "why": "error message buffer that follows"
+    },
+    {
+     "addr": "$0200-$02FF",
+     "why": "page-2 DOS work area"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C7AC",
+     "how": "BLKNB blanks it"
+    },
+    {
+     "addr": "$C7B7",
+     "how": "NEWDIR builds the header line"
+    },
+    {
+     "addr": "$C806",
+     "how": "MSGFRE writes BLOCKS FREE."
+    },
+    {
+     "addr": "$ED59",
+     "how": "MOVBUF copies it to the listing"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "02D5",
+   "space": "1541",
+   "addr": "$02D5",
+   "end": "$02F8",
+   "symbol": "ERRBUF",
+   "name": "Error message buffer",
+   "group": "drive-ram",
+   "subgroup": "buffers",
+   "keywords": [
+    "error channel",
+    "channel 15",
+    "error message",
+    "ERRBUF",
+    "status"
+   ],
+   "summary": "Buffer behind the command channel (15) that holds the current status text \"nn,MESSAGE,tt,ss\".",
+   "usage": [
+    "ERRMSG ($E6C7) writes the BCD code as two digits, a comma, the message text, then track and sector as two-digit decimals, each comma separated.",
+    "The first character is also copied to $0243 and the channel pointer starts at $02D6; $0249 marks the last character for the reader."
+   ],
+   "values": [
+    {
+     "value": "73,CBM DOS V2.6 1541,00,00",
+     "meaning": "text after power-on or reset"
+    },
+    {
+     "value": "00, OK,00,00",
+     "meaning": "no error"
+    }
+   ],
+   "re_signals": [
+    "Drive code that calls ERROR ($E60A) or ERRMSG fills this buffer so the host sees a normal DOS status on channel 15."
+   ],
+   "related": [
+    {
+     "addr": "$02B1",
+     "why": "directory line buffer before it"
+    },
+    {
+     "addr": "$0243",
+     "why": "error channel's first character"
+    },
+    {
+     "addr": "$0249",
+     "why": "last-character pointer"
+    },
+    {
+     "addr": "$0200-$02FF",
+     "why": "page-2 DOS work area"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$E6C7",
+     "how": "ERRMSG builds the message here"
+    },
+    {
+     "addr": "$E6D9",
+     "how": "first character moved to the channel data byte"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM disassembly (901229-05) and model knowledge; no source notes",
+   "part_of": "0200-02FF"
+  },
+  {
+   "key": "02F9",
+   "space": "1541",
+   "authority": "inferred",
+   "basis": "Drive ROM disassembly (901229-05 image) and model knowledge; no source notes",
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF",
+   "addr": "$02F9",
+   "end": "$02F9",
+   "symbol": "WBAM",
+   "name": "BAM write-defer flag",
+   "keywords": [
+    "wbam",
+    "bam write",
+    "defer bam",
+    "fixbam",
+    "bam dirty",
+    "1541 dos"
+   ],
+   "summary": "Flag byte that holds back writing the in-RAM BAM to disk; bit 7 records that a write was wanted while held back.",
+   "bits": [
+    {
+     "bits": "7",
+     "name": "pending",
+     "meaning": "a BAM write was requested while the flag was non-zero; FIXBAM performs it later"
+    },
+    {
+     "bits": "6",
+     "name": "inhibit",
+     "meaning": "set: FIXBAM will not write even if bit 7 is set"
+    },
+    {
+     "bits": "0",
+     "name": "hold",
+     "meaning": "set by the next-free-block search so it does not flush the BAM midway"
+    }
+   ],
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "nothing held: a BAM swap writes immediately",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$40",
+     "meaning": "writes suppressed (set by Validate and by a load/save open)",
+     "bytes": [
+      "$40"
+     ]
+    }
+   ],
+   "usage": [
+    "$F097 (BAM swap): if $02F9 is zero the BAM sector is written at once via $D58A; otherwise bit 7 is ORed in and the write waits.",
+    "$EFF1 FIXBAM: does BIT $02F9 with A=$FF and writes the BAM (clearing the flag) only if it is non-zero, bit 7 set and bit 6 clear.",
+    "Cleared to $00 at command start ($C146 PARSXQ) and command end ($C194 ENDCMD), on CLOSE ($DAC0) and in the command error exit ($E64B); clearing it also drops a pending bit 7, so a BAM left inconsistent by a failed command is not flushed by FIXBAM.",
+    "Validate ($ED84) sets $40 while it rebuilds the BAM from the directory, then clears it ($EDA8) before writing the result.",
+    "Free-block search NXTTS ($F125) and INTTS ($F1A9) OR in bit 0."
+   ],
+   "gotchas": [
+    {
+     "text": "The absolute operand $02F9 at $FC77 (STA $02F9,Y in the format code) is a Y-indexed store into the header block at $0300, not this flag.",
+     "when": [
+      "indexed"
+     ]
+    },
+    {
+     "text": "Drive code that allocates blocks by calling DOS routines and then leaves without a command end may leave the BAM in RAM unsaved.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "Drive code writing $00 to $02F9 before JSR $EFF1 or $D58A is forcing or tidying a BAM flush."
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C146",
+     "how": "PARSXQ clears it at command start"
+    },
+    {
+     "addr": "$C194",
+     "how": "ENDCMD clears it at command end"
+    },
+    {
+     "addr": "$C88C",
+     "how": "DELFIL (scratch) ORs in $40 when the file's channel buffer (BUF0,X $A7) is active"
+    },
+    {
+     "addr": "$D882",
+     "how": "open for SA 0/1 (load/save) stores $40"
+    },
+    {
+     "addr": "$EFF1",
+     "how": "FIXBAM tests it and writes the BAM"
+    },
+    {
+     "addr": "$F097",
+     "how": "BAM swap writes now or marks pending"
+    }
+   ],
+   "related": [
+    {
+     "addr": "$02FA",
+     "why": "free-block count kept with the BAM"
+    },
+    {
+     "addr": "$0200-02FF",
+     "why": "DOS work area"
+    }
+   ],
+   "model_notes": [
+    "Bit meanings are read from the BIT/BPL/BVS test at $EFF3 and the ORA values stored by each caller.",
+    "$CCFE-$CD02 (LDA #$01 / STA $02F9) is dead code not reached by any path."
+   ]
+  },
+  {
+   "key": "02FA",
+   "space": "1541",
+   "authority": "inferred",
+   "basis": "Drive ROM disassembly (901229-05 image) and model knowledge; no source notes",
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF",
+   "addr": "$02FA",
+   "end": "$02FA",
+   "symbol": "NDBL",
+   "name": "Blocks free count, lo byte",
+   "keywords": [
+    "blocks free",
+    "ndbl",
+    "free blocks",
+    "bam count",
+    "1541 dos"
+   ],
+   "summary": "Low byte of the drive 0 free-block total; $02FB is the drive 1 slot, indexed by DRVNUM $7F.",
+   "usage": [
+    "Pair with $02FC: total = $02FC*256 + $02FA for drive 0 (664 on a fresh 1541 disk).",
+    "Computed by NFCALC ($D075) after the BAM is read: sums the per-track free counts at BAM offsets 4,8,...,$8C, skipping track 18.",
+    "Allocating a block decrements it ($EFB2-$EFBD); freeing one increments it ($EF7F-$EF84).",
+    "NUMFRE ($EF4D) copies the pair to $0272/$0273 for the BLOCKS FREE line of the directory."
+   ],
+   "gotchas": [
+    {
+     "text": "The total leaves out track 18, so it differs from the raw sum of all BAM track counts.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Drive code that edits BAM bytes in the buffer does not update this count; it is recomputed only by an initialise or a new BAM.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "The absolute operands at $FC6B-$FC74 (EOR $02FA,Y .. $02FD,Y) are Y-indexed reads of the $0300 header table during format, not this counter.",
+     "when": [
+      "indexed"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Drive code reading $02FA/$02FC is checking free space, e.g. before writing a save or a copy."
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D097",
+     "how": "NFCALC stores the result"
+    },
+    {
+     "addr": "$EF4D",
+     "how": "NUMFRE copies it to $0272/$0273"
+    },
+    {
+     "addr": "$EFC2",
+     "how": "allocation tests it for the under-3-blocks DISK FULL error"
+    }
+   ],
+   "related": [
+    {
+     "addr": "$02FC",
+     "why": "other byte of the count"
+    },
+    {
+     "addr": "$02F9",
+     "why": "BAM write flag"
+    }
+   ],
+   "model_notes": [
+    "DOS raises error 72 DISK FULL when the count is below 3 after an allocation ($EFC5-$EFCB)."
+   ]
+  },
+  {
+   "key": "02FC",
+   "space": "1541",
+   "authority": "inferred",
+   "basis": "Drive ROM disassembly (901229-05 image) and model knowledge; no source notes",
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF",
+   "addr": "$02FC",
+   "end": "$02FC",
+   "symbol": "NDBK",
+   "name": "Blocks free count, hi byte",
+   "keywords": [
+    "blocks free",
+    "ndbk",
+    "free blocks",
+    "bam count",
+    "1541 dos"
+   ],
+   "summary": "High byte of the drive 0 free-block total; $02FD is the drive 1 slot, indexed by DRVNUM $7F.",
+   "usage": [
+    "Pair with $02FA: total = $02FC*256 + $02FA for drive 0 (664 on a fresh 1541 disk).",
+    "Computed by NFCALC ($D075) after the BAM is read: sums the per-track free counts at BAM offsets 4,8,...,$8C, skipping track 18.",
+    "Allocating a block decrements it ($EFB2-$EFBD); freeing one increments it ($EF7F-$EF84).",
+    "NUMFRE ($EF4D) copies the pair to $0272/$0273 for the BLOCKS FREE line of the directory."
+   ],
+   "gotchas": [
+    {
+     "text": "The total leaves out track 18, so it differs from the raw sum of all BAM track counts.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Drive code that edits BAM bytes in the buffer does not update this count; it is recomputed only by an initialise or a new BAM.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "The absolute operands at $FC6B-$FC74 (EOR $02FA,Y .. $02FD,Y) are Y-indexed reads of the $0300 header table during format, not this counter.",
+     "when": [
+      "indexed"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Drive code reading $02FA/$02FC is checking free space, e.g. before writing a save or a copy."
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D093",
+     "how": "NFCALC stores the result"
+    },
+    {
+     "addr": "$EF4D",
+     "how": "NUMFRE copies it to $0272/$0273"
+    },
+    {
+     "addr": "$EFBD",
+     "how": "allocation tests it for the under-3-blocks DISK FULL error"
+    }
+   ],
+   "related": [
+    {
+     "addr": "$02FA",
+     "why": "other byte of the count"
+    },
+    {
+     "addr": "$02F9",
+     "why": "BAM write flag"
+    }
+   ],
+   "model_notes": [
+    "DOS raises error 72 DISK FULL when the count is below 3 after an allocation ($EFC5-$EFCB)."
+   ]
+  },
+  {
+   "key": "02FE",
+   "space": "1541",
+   "authority": "inferred",
+   "basis": "Drive ROM disassembly (901229-05 image) and model knowledge; no source notes",
+   "group": "drive-ram",
+   "topics": [
+    "1541-internals"
+   ],
+   "part_of": "0200-02FF",
+   "addr": "$02FE",
+   "end": "$02FE",
+   "symbol": "PHASE",
+   "name": "Half-track step request",
+   "keywords": [
+    "phase",
+    "stepper",
+    "half track",
+    "head offset",
+    "movhed",
+    "retry",
+    "1541 dos"
+   ],
+   "summary": "Handshake byte through which the job side asks the controller interrupt to move the head one half-track; $02FF is the unused drive 1 slot.",
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "idle, no request",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$01",
+     "meaning": "request one half-track step inward (sign as in STEPS $4A)",
+     "bytes": [
+      "$01"
+     ]
+    },
+    {
+     "value": "$FF",
+     "meaning": "request one half-track step outward",
+     "bytes": [
+      "$FF"
+     ]
+    },
+    {
+     "value": "$02",
+     "meaning": "the interrupt has taken the request and started the step",
+     "bytes": [
+      "$02"
+     ]
+    }
+   ],
+   "usage": [
+    "MOVHED ($D693) stores the request at $02FE,Y (Y = DRVNUM $7F), spins until the value changes, then writes $00.",
+    "The controller interrupt end ($F9B1) reads it: $00 does nothing, $02 is cleared, any other value is copied to STEPS $4A, $02 stored, and DOSTEP ($FA2E) runs.",
+    "Used only by the read-error recovery: HEDOFF ($D676) repeats MOVHED to nudge the head off-centre by values from the $FEDB offset table and back."
+   ],
+   "gotchas": [
+    {
+     "text": "MOVHED waits forever if the controller interrupt is not running, e.g. inside drive code that has disabled it with SEI.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "A value other than $00 or $02 left here makes the interrupt step the head on its next pass, which shifts the head off the track DOS believes it is on.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Drive code that writes $01/$FF here and waits for a change is doing a half-track nudge through the DOS interrupt rather than driving $1C00 bits 0-1 itself."
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$D693",
+     "how": "MOVHED posts the request and waits"
+    },
+    {
+     "addr": "$F9B1",
+     "how": "controller interrupt picks it up"
+    }
+   ],
+   "related": [
+    {
+     "addr": "$004A",
+     "why": "STEPS, the step count the request is copied into"
+    },
+    {
+     "addr": "$1C00",
+     "why": "bits 0-1 drive the stepper phases"
+    },
+    {
+     "addr": "$0022",
+     "why": "track DOS thinks the head is on"
+    }
+   ],
+   "model_notes": [
+    "The interrupt reads $02FE absolute, so only drive 0's slot is ever serviced."
+   ]
+  },
+  {
+   "key": "0300",
+   "space": "1541",
+   "addr": "$0300",
+   "name": "Drive RAM: user code area",
+   "group": "drive-ram",
+   "subgroup": "buffers",
+   "keywords": [
+    "M-W",
+    "M-E",
+    "drive code",
+    "upload",
+    "buffer RAM",
+    "$0300-$07FF"
+   ],
+   "summary": "Start of the drive RAM buffer area where uploaded code goes via M-W and starts via M-E; $0300-$07FF usable (buffers 0-4; $0700 is also used by DOS for the BAM).",
+   "usage": [
+    "Drivecalc drive code is assembled at $0300 and run with M-E $0300; the Drivecode example runs at $0310.",
+    "Bootstrap pattern: send only 96 bytes ($20 x 3) with normal M-W, then M-E; the stub reads the remaining 5 pages ($500 bytes) over a custom fast protocol.",
+    "Drive-calc demo: C64 uploads a small program, drive computes 3D rotation/perspective and returns 2D points each frame.",
+    "Buffers selected by OPEN f,8,ch,\"#n\": #0 $0300, #1 $0400, #2 $0500, #3 $0600; $0200 is the command buffer, $0700 the BAM, $0100 the stack.",
+    "Test pattern: write an RTS ($60) here with M-W and run it with M-E.",
+    "Drive code can queue a READ job (job byte $00) for an out-of-range track such as 37 into this buffer and wait on bit 7; the job queue accepts T/S no DOS command allows."
+   ],
+   "tips": [
+    "The same upload-and-run design ports to other 6502 drives. The 1571 uses the same buffer pages (identical page table $03-$07 at $FEE0 in its ROM); the 1581 ROM has no such table, and its RAM map and that of CMD drives must be checked separately before reusing $0300-$06FF."
+   ],
+   "re_signals": [
+    "M-W stream to $0300 followed by M-E $0300 = drive-side loader or compute stub"
+   ],
+   "related": [
+    {
+     "addr": "$0300",
+     "why": "C64 $0300 is the unrelated BASIC error vector (space c64)"
+    }
+   ],
+   "topics": [
+    "1541-internals",
+    "fastloaders",
+    "irq-loaders"
+   ],
+   "model_notes": [
+    "The 1541 buffers are $0300, $0400, $0500, $0600 and $0700; $0300 is buffer 0, job byte at $00."
+   ],
+   "part_of": "0300-03FF",
+   "snippets": [
+    "1541-internals/execute-job-jumps-into-a-drive-buffer",
+    "disk-format/build-a-custom-header-table-for-the-rom-formatter",
+    "fastloaders/drive-sends-a-sector-byte-using-a-nibble-encoding-table",
+    "fastloaders/drive-side-fast-byte-receive-loop"
+   ]
+  },
+  {
+   "key": "0300-03FF",
+   "space": "1541",
+   "addr": "$0300",
+   "name": "Buffer #0",
+   "summary": "Drive data buffer #0 (job byte $0000, header $0006/$0007).",
+   "group": "drive-ram",
+   "end": "$03FF",
+   "usage": [
+    "Job queue entry $0000; header (track/sector) at $0006/$0007."
+   ],
+   "gotchas": [
+    {
+     "text": "Not free for user data while channels are using it.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$0300-06FF",
+     "why": "all four buffers"
+    },
+    {
+     "addr": "$0000",
+     "why": "job byte for this buffer"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "members": [
+    "0300"
+   ],
+   "part_of": "0300-06FF",
+   "snippets": [
+    "1541-dos/start-a-drive-side-routine-with-m-w-parameters-m-e-and-a-bus"
+   ]
+  },
+  {
+   "key": "0300-06FF",
+   "space": "1541",
+   "addr": "$0300",
+   "name": "Direct-access buffers #0-#3",
+   "summary": "Four 256-byte drive buffers: #0 $0300, #1 $0400, #2 $0500, #3 $0600.",
+   "group": "drive-ram",
+   "end": "$06FF",
+   "usage": [
+    "Selected by OPEN f,8,ch,\"#n\".",
+    "Neighbours: $0200 command buffer, $0700 BAM, $0100 stack."
+   ],
+   "related": [
+    {
+     "addr": "$0300-07FF",
+     "why": "same area including the BAM buffer"
+    },
+    {
+     "addr": "$0200",
+     "why": "command buffer"
+    },
+    {
+     "addr": "$0700",
+     "why": "BAM"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "members": [
+    "0300-03FF",
+    "0400-04FF",
+    "0500-05FF",
+    "0600-06FF"
+   ],
+   "part_of": "0300-07FF"
+  },
+  {
+   "key": "0300-07FF",
+   "space": "1541",
+   "addr": "$0300",
+   "name": "Data buffer area",
+   "summary": "1541 data buffer region: five 256-byte buffers $0300-$07FF (four user buffers plus the BAM).",
+   "group": "drive-ram",
+   "end": "$07FF",
+   "usage": [
+    "Channel #0 uses $0300, channel #2 uses $0500."
+   ],
+   "related": [
+    {
+     "addr": "$0300-06FF",
+     "why": "the four user buffers"
+    },
+    {
+     "addr": "$0700",
+     "why": "fifth buffer, BAM"
+    }
+   ],
+   "topics": [
+    "1541-internals",
+    "1541-dos"
+   ],
+   "members": [
+    "0300-06FF",
+    "0700-07FF"
+   ]
+  },
+  {
+   "key": "0400",
+   "space": "1541",
+   "addr": "$0400",
+   "name": "Buffer #1 start",
+   "summary": "Start of buffer #1; common M-E target for custom drive code.",
+   "group": "drive-ram",
+   "usage": [
+    "M-E $0400 runs code on the drive CPU from buffer #1.",
+    "A just-loaded sector stays in $0400, so the C64 can M-E into code in the second half of that sector."
+   ],
+   "tips": [
+    "Drivers upload ML with M-W in 8-byte chunks, then M-E $0400, or set job $E0 on the buffer to execute it."
+   ],
+   "re_signals": [
+    "M-W chunks followed by M-E with address $0400 (command bytes $00 $04, low byte first) = custom drive code."
+   ],
+   "related": [
+    {
+     "addr": "$0400-04FF",
+     "why": "whole buffer #1"
+    },
+    {
+     "addr": "$0001",
+     "why": "job byte for buffer #1"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "model_notes": [
+    "Not the C64 screen at $0400; this is drive-side."
+   ],
+   "part_of": "0400-04FF",
+   "snippets": [
+    "1541-dos/read-drive-ram-with-m-r-over-the-command-channel",
+    "1541-dos/upload-drive-code-with-m-w-through-the-kernal-byte-sender",
+    "1541-dos/write-a-page-into-drive-ram-with-m-w-in-32-byte-chunks",
+    "1541-internals/drive-code-that-harvests-sector-track-sector-links-in-one-re",
+    "1541-internals/execute-job-jumps-into-a-drive-buffer",
+    "1541-internals/write-sync-then-the-325-byte-gcr-data-block",
+    "fastloaders/1541-sends-a-byte-as-nibbles-over-the-serial-lines",
+    "fastloaders/upload-and-execute-drive-code-with-m-e"
+   ]
+  },
+  {
+   "key": "0400-04FF",
+   "space": "1541",
+   "addr": "$0400",
+   "name": "Buffer #1",
+   "summary": "Drive data buffer #1 (job byte $0001, header $0008/$0009).",
+   "group": "drive-ram",
+   "end": "$04FF",
+   "usage": [
+    "Job queue entry $0001; header track/sector at $0008/$0009."
+   ],
+   "related": [
+    {
+     "addr": "$0400",
+     "why": "start; M-E target"
+    },
+    {
+     "addr": "$0001",
+     "why": "job byte"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "model_notes": [
+    "A disk-certify program can fill it with a worst-case bit pattern to test media."
+   ],
+   "members": [
+    "0400",
+    "0431"
+   ],
+   "part_of": "0300-06FF",
+   "snippets": [
+    "1541-internals/drive-code-that-harvests-sector-track-sector-links-in-one-re"
+   ]
+  },
+  {
+   "key": "0431",
+   "space": "1541",
+   "addr": "$0431",
+   "name": "Per-track disk ID table",
+   "summary": "Table of per-track disk IDs in drive RAM: IDL at $0431, IDH 35 bytes later.",
+   "group": "drive-ram",
+   "usage": [
+    "Built by a format loop for multiple-ID formats; indexed by current track in $51."
+   ],
+   "related": [
+    {
+     "addr": "$0051",
+     "why": "current track index"
+    },
+    {
+     "addr": "$0012",
+     "why": "disk ID"
+    }
+   ],
+   "topics": [
+    "copy-protection"
+   ],
+   "re_signals": [
+    "Indexed read of $0431,X/$0454,X with track in X during format = per-track ID protection."
+   ],
+   "model_notes": [
+    "IDH address inferred as $0431+35 = $0454."
+   ],
+   "part_of": "0400-04FF"
+  },
+  {
+   "key": "0500",
+   "space": "1541",
+   "addr": "$0500",
+   "name": "User jump U3",
+   "summary": "U3/UC user jump entry at start of buffer #2; a JMP stored here runs on the drive.",
+   "group": "drive-ram",
+   "usage": [
+    "Store JMP here, then send U3 (or UC) to execute.",
+    "Next entries: U4 $0503, U5 $0506, U6 $0509, U7 $050C, U8 $050F."
+   ],
+   "related": [
+    {
+     "addr": "$0500-05FF",
+     "why": "whole buffer #2"
+    },
+    {
+     "addr": "$0300-06FF",
+     "why": "buffer layout"
+    }
+   ],
+   "topics": [
+    "1541-dos"
+   ],
+   "part_of": "0500-05FF",
+   "snippets": [
+    "1541-dos/upload-drive-code-with-m-w-through-the-kernal-byte-sender",
+    "1541-internals/execute-job-jumps-into-a-drive-buffer"
+   ]
+  },
+  {
+   "key": "0500-05FF",
+   "space": "1541",
+   "addr": "$0500",
+   "name": "Buffer #2",
+   "summary": "Drive data buffer #2 (job $0002, header $000A/$000B) and the target of USER commands U3-U8.",
+   "group": "drive-ram",
+   "end": "$05FF",
+   "usage": [
+    "USER jump table: U3 $0500, U4 $0503, U5 $0506, U6 $0509, U7 $050C, U8 $050F, U9 $FFFA; letter forms UC..UH, UI.",
+    "Job entry $0002; header at $000A/$000B."
+   ],
+   "tips": [
+    "U3-U8 can replace M-E: M-W a program to $0500, then send \"U3\"."
+   ],
+   "related": [
+    {
+     "addr": "$0500",
+     "why": "U3 entry"
+    },
+    {
+     "addr": "$FFFA",
+     "why": "U9 vector"
+    }
+   ],
+   "topics": [
+    "1541-internals",
+    "1541-dos"
+   ],
+   "members": [
+    "0500",
+    "0502",
+    "0503",
+    "0506",
+    "0509",
+    "050C",
+    "050F"
+   ],
+   "part_of": "0300-06FF",
+   "snippets": [
+    "1541-dos/queue-and-wait-for-a-sector-read-with-dos-rom-routines"
+   ]
+  },
+  {
+   "key": "0502",
+   "space": "1541",
+   "addr": "$0502",
+   "name": "PRG load address in buffer #2",
+   "summary": "With buffer #2 holding a PRG's first sector, $0502-$0503 are the file's load address (lo/hi).",
+   "group": "drive-ram",
+   "usage": [
+    "First data bytes after the 2-byte track/sector link ($0500/$0501)."
+   ],
+   "related": [
+    {
+     "addr": "$0503",
+     "why": "load address high byte"
+    }
+   ],
+   "topics": [
+    "file-formats"
+   ],
+   "part_of": "0500-05FF"
+  },
+  {
+   "key": "0503",
+   "space": "1541",
+   "addr": "$0503",
+   "name": "User jump vector U4/UD",
+   "group": "dos",
+   "subgroup": "user-jump",
+   "keywords": [
+    "U4",
+    "UD",
+    "user command",
+    "jump table",
+    "buffer 2",
+    "drive RAM"
+   ],
+   "summary": "Drive-side jump slot for user command U4 (alias UD); store a JMP here to run custom drive code.",
+   "usage": [
+    "A JMP stored here is executed on the drive when command U4 (or UD) is sent."
+   ],
+   "re_signals": [
+    "Host M-W to this slot writing $4C lo hi, then a U-command: installs a drive-side hook."
+   ],
+   "related": [
+    {
+     "addr": "$0500-$05FF",
+     "why": "Buffer #2 page holding the user jump table"
+    },
+    {
+     "addr": "$0502",
+     "why": "With a PRG's first sector in buffer #2, $0502-$0503 are its load address lo/hi"
+    }
+   ],
+   "gotchas": [
+    {
+     "text": "Lies inside buffer #2, so a PRG's first sector there overwrites it; $0502-$0503 then hold that PRG's load address.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "part_of": "0500-05FF"
+  },
+  {
+   "key": "0506",
+   "space": "1541",
+   "addr": "$0506",
+   "name": "User jump vector U5/UE",
+   "group": "dos",
+   "subgroup": "user-jump",
+   "keywords": [
+    "U5",
+    "UE",
+    "user command",
+    "jump table",
+    "buffer 2",
+    "drive RAM"
+   ],
+   "summary": "Drive-side jump slot for user command U5 (alias UE); store a JMP here to run custom drive code.",
+   "usage": [
+    "A JMP stored here is executed on the drive when command U5 (or UE) is sent."
+   ],
+   "re_signals": [
+    "Host M-W to this slot writing $4C lo hi, then a U-command: installs a drive-side hook."
+   ],
+   "related": [
+    {
+     "addr": "$0500-$05FF",
+     "why": "Buffer #2 page holding the user jump table"
+    }
+   ],
+   "part_of": "0500-05FF"
+  },
+  {
+   "key": "0509",
+   "space": "1541",
+   "addr": "$0509",
+   "name": "User jump vector U6/UF",
+   "group": "dos",
+   "subgroup": "user-jump",
+   "keywords": [
+    "U6",
+    "UF",
+    "user command",
+    "jump table",
+    "buffer 2",
+    "drive RAM"
+   ],
+   "summary": "Drive-side jump slot for user command U6 (alias UF); store a JMP here to run custom drive code.",
+   "usage": [
+    "A JMP stored here is executed on the drive when command U6 (or UF) is sent."
+   ],
+   "re_signals": [
+    "Host M-W to this slot writing $4C lo hi, then a U-command: installs a drive-side hook."
+   ],
+   "related": [
+    {
+     "addr": "$0500-$05FF",
+     "why": "Buffer #2 page holding the user jump table"
+    }
+   ],
+   "part_of": "0500-05FF"
+  },
+  {
+   "key": "050C",
+   "space": "1541",
+   "addr": "$050C",
+   "name": "User jump vector U7/UG",
+   "group": "dos",
+   "subgroup": "user-jump",
+   "keywords": [
+    "U7",
+    "UG",
+    "user command",
+    "jump table",
+    "buffer 2",
+    "drive RAM"
+   ],
+   "summary": "Drive-side jump slot for user command U7 (alias UG); store a JMP here to run custom drive code.",
+   "usage": [
+    "A JMP stored here is executed on the drive when command U7 (or UG) is sent."
+   ],
+   "re_signals": [
+    "Host M-W to this slot writing $4C lo hi, then a U-command: installs a drive-side hook."
+   ],
+   "related": [
+    {
+     "addr": "$0500-$05FF",
+     "why": "Buffer #2 page holding the user jump table"
+    }
+   ],
+   "part_of": "0500-05FF"
+  },
+  {
+   "key": "050F",
+   "space": "1541",
+   "addr": "$050F",
+   "name": "User jump vector U8/UH",
+   "group": "dos",
+   "subgroup": "user-jump",
+   "keywords": [
+    "U8",
+    "UH",
+    "user command",
+    "jump table",
+    "buffer 2",
+    "drive RAM"
+   ],
+   "summary": "Drive-side jump slot for user command U8 (alias UH); store a JMP here to run custom drive code.",
+   "usage": [
+    "A JMP stored here is executed on the drive when command U8 (or UH) is sent."
+   ],
+   "re_signals": [
+    "Host M-W to this slot writing $4C lo hi, then a U-command: installs a drive-side hook."
+   ],
+   "related": [
+    {
+     "addr": "$0500-$05FF",
+     "why": "Buffer #2 page holding the user jump table"
+    }
+   ],
+   "part_of": "0500-05FF"
+  },
+  {
+   "key": "0600",
+   "space": "1541",
+   "addr": "$0600",
+   "name": "Buffer #3 start / job-executed code",
+   "group": "dos",
+   "subgroup": "buffers",
+   "keywords": [
+    "buffer 3",
+    "job $E0",
+    "format hook",
+    "$FCAA",
+    "$FAC7",
+    "M-E"
+   ],
+   "summary": "First byte of drive buffer #3; entry point for code run by job $E0 or M-E.",
+   "usage": [
+    "Job slot $0003 set to $E0 executes code here; the flag stays >=128 until the code returns, so a driver can spin on BMI.",
+    "Copy-protection format hook: store LDA #$05 / STA $31 / JMP $FCAA so the ROM format routine finishes with buffer pointer intact.",
+    "Alternative format hook: JMP $FAC7 here returns control to the FDC after the interface processor stored a per-track ID."
+   ],
+   "tips": [
+    "Test: M-W $60 (RTS) to $0600, M-E $0600."
+   ],
+   "re_signals": [
+    "M-W of code to $0600 followed by M-E $0600 or a $E0 job: uploaded drive routine, often loader or protection."
+   ],
+   "related": [
+    {
+     "addr": "$0600-$06FF",
+     "why": "Whole buffer #3"
+    },
+    {
+     "addr": "$0003",
+     "why": "Job slot for buffer 3"
+    },
+    {
+     "addr": "$FCAA",
+     "why": "ROM format routine continuation"
+    },
+    {
+     "addr": "$FAC7",
+     "why": "Return to FDC"
+    },
+    {
+     "addr": "$0012",
+     "why": "Per-track ID area mentioned with the format hook"
+    }
+   ],
+   "topics": [
+    "copy-protection",
+    "1541-internals"
+   ],
+   "part_of": "0600-06FF",
+   "snippets": [
+    "1541-internals/execute-job-jumps-into-a-drive-buffer",
+    "1541-internals/gcr-the-headers-then-run-the-rom-track-writer-as-an-execute-",
+    "copy-protection/format-with-a-different-disk-id-on-every-track"
+   ]
+  },
+  {
+   "key": "0600-06FF",
+   "space": "1541",
+   "addr": "$0600",
+   "end": "$06FF",
+   "name": "Drive buffer #3",
+   "group": "dos",
+   "subgroup": "buffers",
+   "keywords": [
+    "buffer 3",
+    "job queue",
+    "M-W",
+    "M-E",
+    "drive RAM",
+    "#3"
+   ],
+   "summary": "Drive buffer #3; job slot $0003, header $000C/$000D; opened with \"#3\", also a common spot for uploaded drive code.",
+   "usage": [
+    "Selected by OPEN f,8,ch,\"#3\"; uploaded code is typically run here with M-W then M-E.",
+    "Setting job $E0 in $0003 executes code at $0600."
+   ],
+   "tips": [
+    "Smallest drive test: M-W $60 (RTS) to $0600, then M-E $0600."
+   ],
+   "related": [
+    {
+     "addr": "$0003",
+     "why": "Job slot for this buffer"
+    },
+    {
+     "addr": "$0600",
+     "why": "Start address of the buffer"
+    },
+    {
+     "addr": "$0300",
+     "why": "Other buffers: #0 $0300, #1 $0400, #2 $0500"
+    },
+    {
+     "addr": "$0700",
+     "why": "BAM page follows"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "members": [
+    "0600"
+   ],
+   "part_of": "0300-06FF",
+   "snippets": [
+    "1541-dos/interleaved-sector-read-with-done-bitmap",
+    "1541-dos/poll-a-drive-ram-byte-with-m-r-until-it-changes",
+    "1541-dos/start-a-drive-side-routine-with-m-w-parameters-m-e-and-a-bus",
+    "disk-format/build-a-custom-header-table-for-the-rom-formatter"
+   ]
+  },
+  {
+   "key": "0700",
+   "space": "1541",
+   "addr": "$0700",
+   "name": "BAM image start",
+   "group": "dos",
+   "subgroup": "buffers",
+   "keywords": [
+    "BAM",
+    "track 18 sector 0",
+    "DOS version byte"
+   ],
+   "summary": "Start of the BAM image, a copy of track 18 sector 0, in the $0700 page.",
+   "usage": [
+    "Written back to disk when a direct-access channel closes."
+   ],
+   "gotchas": [
+    {
+     "text": "Byte 2 (offset $0702) is the DOS version, 65 ('A') on a 1541.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$0700-$07FF",
+     "why": "Whole BAM page"
+    }
+   ],
+   "topics": [
+    "disk-format"
+   ],
+   "part_of": "0700-07FF",
+   "snippets": [
+    "1541-internals/execute-job-jumps-into-a-drive-buffer"
+   ]
+  },
+  {
+   "key": "0700-07FF",
+   "space": "1541",
+   "addr": "$0700",
+   "end": "$07FF",
+   "name": "BAM buffer",
+   "group": "dos",
+   "subgroup": "buffers",
+   "keywords": [
+    "BAM",
+    "block availability map",
+    "track 18 sector 0",
+    "M-R",
+    "certify"
+   ],
+   "summary": "RAM copy of the BAM (track 18 sector 0); not usable as a general buffer.",
+   "usage": [
+    "Rewritten to disk when a direct-access channel closes.",
+    "Read with M-R from $0700 to inspect or back up the BAM."
+   ],
+   "gotchas": [
+    {
+     "text": "Byte 2 of the image (DOS version) is 65 ('A') on a 1541; a certify-style program refuses to run otherwise.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Block-allocate (B-A) bug workaround: save the BAM image via M-R first, restore with M-W in 32-byte chunks.",
+     "when": []
+    },
+    {
+     "text": "A 192-byte M-R from $0700 covers $0700-$07BF, not up to $07A0.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$0700",
+     "why": "First byte"
+    },
+    {
+     "addr": "$0600-$06FF",
+     "why": "Buffer #3 below"
+    }
+   ],
+   "topics": [
+    "1541-internals",
+    "disk-format"
+   ],
+   "members": [
+    "0700"
+   ],
+   "part_of": "0300-07FF"
+  }
+ ]
+}

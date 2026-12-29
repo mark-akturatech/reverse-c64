@@ -1,0 +1,4168 @@
+{
+ "about": "write and read behaviour of every C64 chip and CPU-port register, checked by a human; bits_write and bits_read each cover bits 0-7",
+ "registers": {
+  "$0000": {
+   "symbol": "D6510",
+   "chip": "cpu_port",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "DDR",
+     "kind": "number",
+     "note": "1 = output, per bit of $01"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ],
+   "note": "6510 data direction register, 8 bits wide; only bits 0-5 have port lines"
+  },
+  "$0001": {
+   "symbol": "R6510",
+   "chip": "cpu_port",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "LORAM",
+     "kind": "flag",
+     "labels": {
+      "0": "BASIC ROM out",
+      "1": "BASIC ROM in"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "HIRAM",
+     "kind": "flag",
+     "labels": {
+      "0": "KERNAL ROM out",
+      "1": "KERNAL ROM in"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "CHAREN",
+     "kind": "flag",
+     "labels": {
+      "0": "char ROM visible",
+      "1": "I/O visible"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "CASSWRT",
+     "kind": "flag",
+     "labels": {
+      "0": "cassette write 0",
+      "1": "cassette write 1"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "CASSSENSE",
+     "kind": "unused",
+     "note": "an input: reads 0 while a datasette key is down"
+    },
+    {
+     "bits": "5",
+     "name": "CASSMTR",
+     "kind": "flag",
+     "labels": {
+      "0": "cassette motor on",
+      "1": "cassette motor off"
+     }
+    },
+    {
+     "bits": "6-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-2",
+     "source": "port",
+     "ddr": "$0000"
+    },
+    {
+     "bits": "3-4",
+     "source": "live"
+    },
+    {
+     "bits": "5",
+     "source": "port",
+     "ddr": "$0000"
+    },
+    {
+     "bits": "6-7",
+     "source": "live"
+    }
+   ],
+   "note": "banking decodes through the PLA with EXROM/GAME (memory_config), not from single bits; each bit counts as (data | ~ddr), an input bit reading 1 through its pull-up; CHAREN has no effect when LORAM and HIRAM are both 0; HIRAM 0 also removes BASIC; bits 3-4 reach the cassette port, where a device can hold an output low"
+  },
+  "$D000": {
+   "symbol": "SP0X",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "S0X",
+     "kind": "number",
+     "note": "X low 8 bits"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D001": {
+   "symbol": "SP0Y",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "S0Y",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D002": {
+   "symbol": "SP1X",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "S1X",
+     "kind": "number",
+     "note": "X low 8 bits"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D003": {
+   "symbol": "SP1Y",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "S1Y",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D004": {
+   "symbol": "SP2X",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "S2X",
+     "kind": "number",
+     "note": "X low 8 bits"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D005": {
+   "symbol": "SP2Y",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "S2Y",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D006": {
+   "symbol": "SP3X",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "S3X",
+     "kind": "number",
+     "note": "X low 8 bits"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D007": {
+   "symbol": "SP3Y",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "S3Y",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D008": {
+   "symbol": "SP4X",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "S4X",
+     "kind": "number",
+     "note": "X low 8 bits"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D009": {
+   "symbol": "SP4Y",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "S4Y",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D00A": {
+   "symbol": "SP5X",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "S5X",
+     "kind": "number",
+     "note": "X low 8 bits"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D00B": {
+   "symbol": "SP5Y",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "S5Y",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D00C": {
+   "symbol": "SP6X",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "S6X",
+     "kind": "number",
+     "note": "X low 8 bits"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D00D": {
+   "symbol": "SP6Y",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "S6Y",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D00E": {
+   "symbol": "SP7X",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "S7X",
+     "kind": "number",
+     "note": "X low 8 bits"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D00F": {
+   "symbol": "SP7Y",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "S7Y",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D010": {
+   "symbol": "MSIGX",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "S0-7X8",
+     "kind": "number",
+     "note": "bit n = sprite n X bit 8"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D011": {
+   "symbol": "SCROLY",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-2",
+     "name": "YSCROLL",
+     "kind": "number"
+    },
+    {
+     "bits": "3",
+     "name": "RSEL",
+     "kind": "flag",
+     "labels": {
+      "0": "24 rows",
+      "1": "25 rows"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "DEN",
+     "kind": "flag",
+     "labels": {
+      "0": "screen blanked",
+      "1": "screen on"
+     }
+    },
+    {
+     "bits": "5",
+     "name": "BMM",
+     "kind": "flag",
+     "labels": {
+      "0": "text mode",
+      "1": "bitmap mode"
+     }
+    },
+    {
+     "bits": "6",
+     "name": "ECM",
+     "kind": "flag",
+     "labels": {
+      "0": "ECM off",
+      "1": "extended colour on"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "RST8",
+     "kind": "number",
+     "note": "raster compare bit 8"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-6",
+     "source": "written"
+    },
+    {
+     "bits": "7",
+     "source": "live"
+    }
+   ],
+   "note": "read bit 7 is the current raster line's bit 8"
+  },
+  "$D012": {
+   "symbol": "RASTER",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "RASTER",
+     "kind": "number",
+     "note": "raster compare, low 8 bits"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "note": "writing sets the raster compare (bit 8 in $D011 bit 7); reading gives the current raster line"
+  },
+  "$D013": {
+   "symbol": "LPENX",
+   "chip": "vic",
+   "write_mode": "read_only",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "LPX",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D014": {
+   "symbol": "LPENY",
+   "chip": "vic",
+   "write_mode": "read_only",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "LPY",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D015": {
+   "symbol": "SPENA",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "SE",
+     "kind": "number",
+     "note": "bit n = sprite n on"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D016": {
+   "symbol": "SCROLX",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-2",
+     "name": "XSCROLL",
+     "kind": "number"
+    },
+    {
+     "bits": "3",
+     "name": "CSEL",
+     "kind": "flag",
+     "labels": {
+      "0": "38 columns",
+      "1": "40 columns"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "MCM",
+     "kind": "flag",
+     "labels": {
+      "0": "MCM off",
+      "1": "MCM on"
+     }
+    },
+    {
+     "bits": "5",
+     "name": "RES",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "RES 1 (no effect on C64)"
+     }
+    },
+    {
+     "bits": "6-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-5",
+     "source": "written"
+    },
+    {
+     "bits": "6-7",
+     "source": "fixed1"
+    }
+   ]
+  },
+  "$D017": {
+   "symbol": "YXPAND",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "YE",
+     "kind": "number",
+     "note": "bit n = sprite n double height"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D018": {
+   "symbol": "VMCSB",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "-",
+     "kind": "unused"
+    },
+    {
+     "bits": "1-3",
+     "name": "CB",
+     "kind": "address",
+     "scale": "$0800",
+     "relative_to": "vic_bank",
+     "note": "charset base; bit 3 alone selects the bitmap half ($2000), bits 1-2 ignored in bitmap mode; in VIC banks 0 and 2 values 2-3 select the character ROM, not RAM"
+    },
+    {
+     "bits": "4-7",
+     "name": "VM",
+     "kind": "address",
+     "scale": "$0400",
+     "relative_to": "vic_bank",
+     "note": "screen base; in VIC banks 0 and 2 a screen at bank+$1000-$1FFF is the character ROM"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0",
+     "source": "fixed1"
+    },
+    {
+     "bits": "1-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D019": {
+   "symbol": "VICIRQ",
+   "chip": "vic",
+   "write_mode": "ack_on_1",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "IRST",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "ack raster"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "IMBC",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "ack sprite-background"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "IMMC",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "ack sprite-sprite"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "ILP",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "ack light pen"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "live"
+    },
+    {
+     "bits": "4-6",
+     "source": "fixed1"
+    },
+    {
+     "bits": "7",
+     "source": "live"
+    }
+   ],
+   "note": "writing 1 to a bit clears that latch; bit 7 reads 1 while any enabled latch is set; an RMW instruction (INC, DEC, ASL, LSR, ROL, ROR) reads, writes the old value back, then writes the new one, so INC/DEC/ASL $D019 acknowledges every pending latch whatever the final value"
+  },
+  "$D01A": {
+   "symbol": "IRQMASK",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "ERST",
+     "kind": "flag",
+     "labels": {
+      "0": "raster IRQ off",
+      "1": "raster IRQ on"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "EMBC",
+     "kind": "flag",
+     "labels": {
+      "0": "sprite-bg IRQ off",
+      "1": "sprite-bg IRQ on"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "EMMC",
+     "kind": "flag",
+     "labels": {
+      "0": "sprite-sprite IRQ off",
+      "1": "sprite-sprite IRQ on"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "ELP",
+     "kind": "flag",
+     "labels": {
+      "0": "light pen IRQ off",
+      "1": "light pen IRQ on"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "written"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed1"
+    }
+   ]
+  },
+  "$D01B": {
+   "symbol": "SPBGPR",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "MDP",
+     "kind": "number",
+     "note": "bit n = sprite n behind background"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D01C": {
+   "symbol": "SPMC",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "MMC",
+     "kind": "number",
+     "note": "bit n = sprite n multicolour"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D01D": {
+   "symbol": "XXPAND",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "XE",
+     "kind": "number",
+     "note": "bit n = sprite n double width"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$D01E": {
+   "symbol": "SPSPCL",
+   "chip": "vic",
+   "write_mode": "read_only",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "MM",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "clears"
+    }
+   ],
+   "note": "sprite-sprite collisions; reading clears them, an RMW instruction too"
+  },
+  "$D01F": {
+   "symbol": "SPBGCL",
+   "chip": "vic",
+   "write_mode": "read_only",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "MD",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "clears"
+    }
+   ],
+   "note": "sprite-background collisions; reading clears them, an RMW instruction too"
+  },
+  "$D020": {
+   "symbol": "EXTCOL",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "EC",
+     "kind": "enum",
+     "labels": {
+      "0": "black",
+      "1": "white",
+      "2": "red",
+      "3": "cyan",
+      "4": "purple",
+      "5": "green",
+      "6": "blue",
+      "7": "yellow",
+      "8": "orange",
+      "9": "brown",
+      "10": "light red",
+      "11": "dark grey",
+      "12": "grey",
+      "13": "light green",
+      "14": "light blue",
+      "15": "light grey"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "written"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed1"
+    }
+   ]
+  },
+  "$D021": {
+   "symbol": "BGCOL0",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "B0C",
+     "kind": "enum",
+     "labels": {
+      "0": "black",
+      "1": "white",
+      "2": "red",
+      "3": "cyan",
+      "4": "purple",
+      "5": "green",
+      "6": "blue",
+      "7": "yellow",
+      "8": "orange",
+      "9": "brown",
+      "10": "light red",
+      "11": "dark grey",
+      "12": "grey",
+      "13": "light green",
+      "14": "light blue",
+      "15": "light grey"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "written"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed1"
+    }
+   ]
+  },
+  "$D022": {
+   "symbol": "BGCOL1",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "B1C",
+     "kind": "enum",
+     "labels": {
+      "0": "black",
+      "1": "white",
+      "2": "red",
+      "3": "cyan",
+      "4": "purple",
+      "5": "green",
+      "6": "blue",
+      "7": "yellow",
+      "8": "orange",
+      "9": "brown",
+      "10": "light red",
+      "11": "dark grey",
+      "12": "grey",
+      "13": "light green",
+      "14": "light blue",
+      "15": "light grey"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "written"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed1"
+    }
+   ]
+  },
+  "$D023": {
+   "symbol": "BGCOL2",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "B2C",
+     "kind": "enum",
+     "labels": {
+      "0": "black",
+      "1": "white",
+      "2": "red",
+      "3": "cyan",
+      "4": "purple",
+      "5": "green",
+      "6": "blue",
+      "7": "yellow",
+      "8": "orange",
+      "9": "brown",
+      "10": "light red",
+      "11": "dark grey",
+      "12": "grey",
+      "13": "light green",
+      "14": "light blue",
+      "15": "light grey"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "written"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed1"
+    }
+   ]
+  },
+  "$D024": {
+   "symbol": "BGCOL3",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "B3C",
+     "kind": "enum",
+     "labels": {
+      "0": "black",
+      "1": "white",
+      "2": "red",
+      "3": "cyan",
+      "4": "purple",
+      "5": "green",
+      "6": "blue",
+      "7": "yellow",
+      "8": "orange",
+      "9": "brown",
+      "10": "light red",
+      "11": "dark grey",
+      "12": "grey",
+      "13": "light green",
+      "14": "light blue",
+      "15": "light grey"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "written"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed1"
+    }
+   ]
+  },
+  "$D025": {
+   "symbol": "SPMC0",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "MM0",
+     "kind": "enum",
+     "labels": {
+      "0": "black",
+      "1": "white",
+      "2": "red",
+      "3": "cyan",
+      "4": "purple",
+      "5": "green",
+      "6": "blue",
+      "7": "yellow",
+      "8": "orange",
+      "9": "brown",
+      "10": "light red",
+      "11": "dark grey",
+      "12": "grey",
+      "13": "light green",
+      "14": "light blue",
+      "15": "light grey"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "written"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed1"
+    }
+   ]
+  },
+  "$D026": {
+   "symbol": "SPMC1",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "MM1",
+     "kind": "enum",
+     "labels": {
+      "0": "black",
+      "1": "white",
+      "2": "red",
+      "3": "cyan",
+      "4": "purple",
+      "5": "green",
+      "6": "blue",
+      "7": "yellow",
+      "8": "orange",
+      "9": "brown",
+      "10": "light red",
+      "11": "dark grey",
+      "12": "grey",
+      "13": "light green",
+      "14": "light blue",
+      "15": "light grey"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "written"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed1"
+    }
+   ]
+  },
+  "$D027": {
+   "symbol": "SP0COL",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "M0C",
+     "kind": "enum",
+     "labels": {
+      "0": "black",
+      "1": "white",
+      "2": "red",
+      "3": "cyan",
+      "4": "purple",
+      "5": "green",
+      "6": "blue",
+      "7": "yellow",
+      "8": "orange",
+      "9": "brown",
+      "10": "light red",
+      "11": "dark grey",
+      "12": "grey",
+      "13": "light green",
+      "14": "light blue",
+      "15": "light grey"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "written"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed1"
+    }
+   ]
+  },
+  "$D028": {
+   "symbol": "SP1COL",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "M1C",
+     "kind": "enum",
+     "labels": {
+      "0": "black",
+      "1": "white",
+      "2": "red",
+      "3": "cyan",
+      "4": "purple",
+      "5": "green",
+      "6": "blue",
+      "7": "yellow",
+      "8": "orange",
+      "9": "brown",
+      "10": "light red",
+      "11": "dark grey",
+      "12": "grey",
+      "13": "light green",
+      "14": "light blue",
+      "15": "light grey"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "written"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed1"
+    }
+   ]
+  },
+  "$D029": {
+   "symbol": "SP2COL",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "M2C",
+     "kind": "enum",
+     "labels": {
+      "0": "black",
+      "1": "white",
+      "2": "red",
+      "3": "cyan",
+      "4": "purple",
+      "5": "green",
+      "6": "blue",
+      "7": "yellow",
+      "8": "orange",
+      "9": "brown",
+      "10": "light red",
+      "11": "dark grey",
+      "12": "grey",
+      "13": "light green",
+      "14": "light blue",
+      "15": "light grey"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "written"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed1"
+    }
+   ]
+  },
+  "$D02A": {
+   "symbol": "SP3COL",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "M3C",
+     "kind": "enum",
+     "labels": {
+      "0": "black",
+      "1": "white",
+      "2": "red",
+      "3": "cyan",
+      "4": "purple",
+      "5": "green",
+      "6": "blue",
+      "7": "yellow",
+      "8": "orange",
+      "9": "brown",
+      "10": "light red",
+      "11": "dark grey",
+      "12": "grey",
+      "13": "light green",
+      "14": "light blue",
+      "15": "light grey"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "written"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed1"
+    }
+   ]
+  },
+  "$D02B": {
+   "symbol": "SP4COL",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "M4C",
+     "kind": "enum",
+     "labels": {
+      "0": "black",
+      "1": "white",
+      "2": "red",
+      "3": "cyan",
+      "4": "purple",
+      "5": "green",
+      "6": "blue",
+      "7": "yellow",
+      "8": "orange",
+      "9": "brown",
+      "10": "light red",
+      "11": "dark grey",
+      "12": "grey",
+      "13": "light green",
+      "14": "light blue",
+      "15": "light grey"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "written"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed1"
+    }
+   ]
+  },
+  "$D02C": {
+   "symbol": "SP5COL",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "M5C",
+     "kind": "enum",
+     "labels": {
+      "0": "black",
+      "1": "white",
+      "2": "red",
+      "3": "cyan",
+      "4": "purple",
+      "5": "green",
+      "6": "blue",
+      "7": "yellow",
+      "8": "orange",
+      "9": "brown",
+      "10": "light red",
+      "11": "dark grey",
+      "12": "grey",
+      "13": "light green",
+      "14": "light blue",
+      "15": "light grey"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "written"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed1"
+    }
+   ]
+  },
+  "$D02D": {
+   "symbol": "SP6COL",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "M6C",
+     "kind": "enum",
+     "labels": {
+      "0": "black",
+      "1": "white",
+      "2": "red",
+      "3": "cyan",
+      "4": "purple",
+      "5": "green",
+      "6": "blue",
+      "7": "yellow",
+      "8": "orange",
+      "9": "brown",
+      "10": "light red",
+      "11": "dark grey",
+      "12": "grey",
+      "13": "light green",
+      "14": "light blue",
+      "15": "light grey"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "written"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed1"
+    }
+   ]
+  },
+  "$D02E": {
+   "symbol": "SP7COL",
+   "chip": "vic",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "M7C",
+     "kind": "enum",
+     "labels": {
+      "0": "black",
+      "1": "white",
+      "2": "red",
+      "3": "cyan",
+      "4": "purple",
+      "5": "green",
+      "6": "blue",
+      "7": "yellow",
+      "8": "orange",
+      "9": "brown",
+      "10": "light red",
+      "11": "dark grey",
+      "12": "grey",
+      "13": "light green",
+      "14": "light blue",
+      "15": "light grey"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "written"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed1"
+    }
+   ]
+  },
+  "$D400": {
+   "symbol": "FRELO1",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "FREQ1LO",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D401": {
+   "symbol": "FREHI1",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "FREQ1HI",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D402": {
+   "symbol": "PWLO1",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "PW1LO",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D403": {
+   "symbol": "PWHI1",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "PW1HI",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D404": {
+   "symbol": "VCREG1",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "GATE",
+     "kind": "flag",
+     "labels": {
+      "0": "gate off (release)",
+      "1": "gate on (attack)"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "SYNC",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "sync on"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "RING",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "ring mod on"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "TEST",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "test bit on"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "TRI",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "triangle"
+     }
+    },
+    {
+     "bits": "5",
+     "name": "SAW",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "sawtooth"
+     }
+    },
+    {
+     "bits": "6",
+     "name": "PULSE",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "pulse"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "NOISE",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "noise"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D405": {
+   "symbol": "ATDCY1",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "DECAY",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "ATTACK",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D406": {
+   "symbol": "SUREL1",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "RELEASE",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "SUSTAIN",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D407": {
+   "symbol": "FRELO2",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "FREQ2LO",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D408": {
+   "symbol": "FREHI2",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "FREQ2HI",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D409": {
+   "symbol": "PWLO2",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "PW2LO",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D40A": {
+   "symbol": "PWHI2",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "PW2HI",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D40B": {
+   "symbol": "VCREG2",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "GATE",
+     "kind": "flag",
+     "labels": {
+      "0": "gate off (release)",
+      "1": "gate on (attack)"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "SYNC",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "sync on"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "RING",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "ring mod on"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "TEST",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "test bit on"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "TRI",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "triangle"
+     }
+    },
+    {
+     "bits": "5",
+     "name": "SAW",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "sawtooth"
+     }
+    },
+    {
+     "bits": "6",
+     "name": "PULSE",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "pulse"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "NOISE",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "noise"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D40C": {
+   "symbol": "ATDCY2",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "DECAY",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "ATTACK",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D40D": {
+   "symbol": "SUREL2",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "RELEASE",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "SUSTAIN",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D40E": {
+   "symbol": "FRELO3",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "FREQ3LO",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D40F": {
+   "symbol": "FREHI3",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "FREQ3HI",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D410": {
+   "symbol": "PWLO3",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "PW3LO",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D411": {
+   "symbol": "PWHI3",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "PW3HI",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D412": {
+   "symbol": "VCREG3",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "GATE",
+     "kind": "flag",
+     "labels": {
+      "0": "gate off (release)",
+      "1": "gate on (attack)"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "SYNC",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "sync on"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "RING",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "ring mod on"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "TEST",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "test bit on"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "TRI",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "triangle"
+     }
+    },
+    {
+     "bits": "5",
+     "name": "SAW",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "sawtooth"
+     }
+    },
+    {
+     "bits": "6",
+     "name": "PULSE",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "pulse"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "NOISE",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "noise"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D413": {
+   "symbol": "ATDCY3",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "DECAY",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "ATTACK",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D414": {
+   "symbol": "SUREL3",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "RELEASE",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "SUSTAIN",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D415": {
+   "symbol": "CUTLO",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-2",
+     "name": "FC LO",
+     "kind": "number"
+    },
+    {
+     "bits": "3-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D416": {
+   "symbol": "CUTHI",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "FC HI",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D417": {
+   "symbol": "RESON",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "FILT1",
+     "kind": "flag",
+     "labels": {
+      "0": "voice 1 unfiltered",
+      "1": "voice 1 filtered"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "FILT2",
+     "kind": "flag",
+     "labels": {
+      "0": "voice 2 unfiltered",
+      "1": "voice 2 filtered"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "FILT3",
+     "kind": "flag",
+     "labels": {
+      "0": "voice 3 unfiltered",
+      "1": "voice 3 filtered"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "FILTEX",
+     "kind": "flag",
+     "labels": {
+      "0": "external unfiltered",
+      "1": "external filtered"
+     }
+    },
+    {
+     "bits": "4-7",
+     "name": "RES",
+     "kind": "number",
+     "note": "filter resonance"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D418": {
+   "symbol": "SIGVOL",
+   "chip": "sid",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "VOL",
+     "kind": "number"
+    },
+    {
+     "bits": "4",
+     "name": "LP",
+     "kind": "flag",
+     "labels": {
+      "0": "low-pass off",
+      "1": "low-pass on"
+     }
+    },
+    {
+     "bits": "5",
+     "name": "BP",
+     "kind": "flag",
+     "labels": {
+      "0": "band-pass off",
+      "1": "band-pass on"
+     }
+    },
+    {
+     "bits": "6",
+     "name": "HP",
+     "kind": "flag",
+     "labels": {
+      "0": "high-pass off",
+      "1": "high-pass on"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "3OFF",
+     "kind": "flag",
+     "labels": {
+      "0": "voice 3 audible",
+      "1": "voice 3 off (unless filtered)"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D419": {
+   "symbol": "POTX",
+   "chip": "sid",
+   "write_mode": "read_only",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "POTX",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D41A": {
+   "symbol": "POTY",
+   "chip": "sid",
+   "write_mode": "read_only",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "POTY",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D41B": {
+   "symbol": "RANDOM",
+   "chip": "sid",
+   "write_mode": "read_only",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "RANDOM",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$D41C": {
+   "symbol": "ENV3",
+   "chip": "sid",
+   "write_mode": "read_only",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "ENV3",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ]
+  },
+  "$DC00": {
+   "symbol": "CIAPRA",
+   "chip": "cia1",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "PRA",
+     "kind": "number",
+     "note": "keyboard columns out, joystick 2 in; bits 6-7 also pick the paddles read by SID POTX/POTY (6 = port 1, 7 = port 2)"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "note": "reads the pins: outside devices can pull an output bit low"
+  },
+  "$DC01": {
+   "symbol": "CIAPRB",
+   "chip": "cia1",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "PRB",
+     "kind": "number",
+     "note": "keyboard rows in, joystick 1 in"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "note": "reads the pins; PB6/PB7 show the timer outputs when CRA/CRB bit 1 is set; any access pulses /PC"
+  },
+  "$DC02": {
+   "symbol": "CIDDRA",
+   "chip": "cia1",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "DDRA",
+     "kind": "number",
+     "note": "1 = output"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$DC03": {
+   "symbol": "CIDDRB",
+   "chip": "cia1",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "DDRB",
+     "kind": "number",
+     "note": "1 = output"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$DC04": {
+   "symbol": "TIMALO",
+   "chip": "cia1",
+   "write_mode": "latch",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "TALO",
+     "kind": "number",
+     "note": "written to the latch"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "note": "writes go to the latch; a high-byte write while the timer is stopped also loads the counter; reads return the running counter"
+  },
+  "$DC05": {
+   "symbol": "TIMAHI",
+   "chip": "cia1",
+   "write_mode": "latch",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "TAHI",
+     "kind": "number",
+     "note": "written to the latch"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "note": "writes go to the latch; a high-byte write while the timer is stopped also loads the counter; reads return the running counter"
+  },
+  "$DC06": {
+   "symbol": "TIMBLO",
+   "chip": "cia1",
+   "write_mode": "latch",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "TBLO",
+     "kind": "number",
+     "note": "written to the latch"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "note": "writes go to the latch; a high-byte write while the timer is stopped also loads the counter; reads return the running counter"
+  },
+  "$DC07": {
+   "symbol": "TIMBHI",
+   "chip": "cia1",
+   "write_mode": "latch",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "TBHI",
+     "kind": "number",
+     "note": "written to the latch"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "note": "writes go to the latch; a high-byte write while the timer is stopped also loads the counter; reads return the running counter"
+  },
+  "$DC08": {
+   "symbol": "TODTEN",
+   "chip": "cia1",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "TENTHS",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "live"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed0"
+    }
+   ],
+   "note": "writes go to the clock or the alarm by CRB bit 7; writing tenths restarts a stopped clock; reading tenths releases the read latch"
+  },
+  "$DC09": {
+   "symbol": "TODSEC",
+   "chip": "cia1",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-6",
+     "name": "SEC BCD",
+     "kind": "number"
+    },
+    {
+     "bits": "7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-6",
+     "source": "live"
+    },
+    {
+     "bits": "7",
+     "source": "fixed0"
+    }
+   ],
+   "note": "writes go to the clock or the alarm by CRB bit 7"
+  },
+  "$DC0A": {
+   "symbol": "TODMIN",
+   "chip": "cia1",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-6",
+     "name": "MIN BCD",
+     "kind": "number"
+    },
+    {
+     "bits": "7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-6",
+     "source": "live"
+    },
+    {
+     "bits": "7",
+     "source": "fixed0"
+    }
+   ],
+   "note": "writes go to the clock or the alarm by CRB bit 7"
+  },
+  "$DC0B": {
+   "symbol": "TODHRS",
+   "chip": "cia1",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-4",
+     "name": "HRS BCD",
+     "kind": "number"
+    },
+    {
+     "bits": "5-6",
+     "name": "-",
+     "kind": "unused"
+    },
+    {
+     "bits": "7",
+     "name": "PM",
+     "kind": "flag",
+     "labels": {
+      "0": "AM",
+      "1": "PM"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-4",
+     "source": "live"
+    },
+    {
+     "bits": "5-6",
+     "source": "fixed0"
+    },
+    {
+     "bits": "7",
+     "source": "live"
+    }
+   ],
+   "note": "writes go to the clock or the alarm by CRB bit 7; writing hours stops the clock until tenths is written; reading hours latches the clock until tenths is read; writing hour 12 flips PM"
+  },
+  "$DC0C": {
+   "symbol": "CIASDR",
+   "chip": "cia1",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "SDR",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "note": "with CRA bit 6 = 1 a write starts shifting the byte out on SP, clocked by Timer A; reads are live"
+  },
+  "$DC0D": {
+   "symbol": "CIAICR",
+   "chip": "cia1",
+   "write_mode": "set_clear_mask",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "TA",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "Timer A"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "TB",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "Timer B"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "ALRM",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "TOD alarm"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "SP",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "serial port"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "FLAG",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "FLAG line"
+     }
+    },
+    {
+     "bits": "5-6",
+     "name": "-",
+     "kind": "unused"
+    },
+    {
+     "bits": "7",
+     "name": "S/C",
+     "kind": "flag",
+     "labels": {
+      "0": "clear",
+      "1": "set"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-4",
+     "source": "clears"
+    },
+    {
+     "bits": "5-6",
+     "source": "fixed0"
+    },
+    {
+     "bits": "7",
+     "source": "clears"
+    }
+   ],
+   "note": "write: bit 7 = 1 sets, 0 clears the mask bits written as 1; read: pending flags, cleared by the read; an RMW instruction (INC, DEC, ASL, LSR, ROL, ROR) reads, writes the old value back, then writes the new one, so it also clears the pending flags"
+  },
+  "$DC0E": {
+   "symbol": "CIACRA",
+   "chip": "cia1",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "START",
+     "kind": "flag",
+     "labels": {
+      "0": "Timer A stop",
+      "1": "Timer A start"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "PBON",
+     "kind": "flag",
+     "labels": {
+      "0": "PB6 normal",
+      "1": "Timer A on PB6"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "OUTMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "PB6 pulse",
+      "1": "PB6 toggle"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "RUNMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "continuous",
+      "1": "one-shot"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "LOAD",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "force load latch to timer"
+     },
+     "strobe": true
+    },
+    {
+     "bits": "5",
+     "name": "INMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "count clock",
+      "1": "count CNT"
+     }
+    },
+    {
+     "bits": "6",
+     "name": "SPMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "serial in",
+      "1": "serial out"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "TODIN",
+     "kind": "flag",
+     "labels": {
+      "0": "TOD 60 Hz",
+      "1": "TOD 50 Hz"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0",
+     "source": "live"
+    },
+    {
+     "bits": "1-3",
+     "source": "written"
+    },
+    {
+     "bits": "4",
+     "source": "fixed0"
+    },
+    {
+     "bits": "5-7",
+     "source": "written"
+    }
+   ],
+   "note": "bit 0 clears itself when a one-shot timer underflows; bit 4 is a strobe and reads 0"
+  },
+  "$DC0F": {
+   "symbol": "CIACRB",
+   "chip": "cia1",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "START",
+     "kind": "flag",
+     "labels": {
+      "0": "Timer B stop",
+      "1": "Timer B start"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "PBON",
+     "kind": "flag",
+     "labels": {
+      "0": "PB7 normal",
+      "1": "Timer B on PB7"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "OUTMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "PB7 pulse",
+      "1": "PB7 toggle"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "RUNMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "continuous",
+      "1": "one-shot"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "LOAD",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "force load latch to timer"
+     },
+     "strobe": true
+    },
+    {
+     "bits": "5-6",
+     "name": "INMODE",
+     "kind": "enum",
+     "labels": {
+      "0": "count clock",
+      "1": "count CNT",
+      "2": "count Timer A",
+      "3": "Timer A while CNT"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "ALARM",
+     "kind": "flag",
+     "labels": {
+      "0": "TOD writes clock",
+      "1": "TOD writes alarm"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0",
+     "source": "live"
+    },
+    {
+     "bits": "1-3",
+     "source": "written"
+    },
+    {
+     "bits": "4",
+     "source": "fixed0"
+    },
+    {
+     "bits": "5-7",
+     "source": "written"
+    }
+   ],
+   "note": "bit 0 clears itself when a one-shot timer underflows; bit 4 is a strobe and reads 0"
+  },
+  "$DD00": {
+   "symbol": "CI2PRA",
+   "chip": "cia2",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-1",
+     "name": "VA14-15",
+     "kind": "address",
+     "scale": "$4000",
+     "relative_to": "absolute",
+     "inverted": true,
+     "note": "VIC bank = (3 - value) * $4000 on the effective value (PRA | ~DDRA) & 3: an input bit counts as 1"
+    },
+    {
+     "bits": "2",
+     "name": "TXD",
+     "kind": "flag",
+     "labels": {
+      "0": "RS-232 TXD 0",
+      "1": "RS-232 TXD 1"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "ATN",
+     "kind": "flag",
+     "labels": {
+      "0": "ATN released",
+      "1": "ATN asserted (low)"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "CLK",
+     "kind": "flag",
+     "labels": {
+      "0": "CLK released",
+      "1": "CLK asserted (low)"
+     }
+    },
+    {
+     "bits": "5",
+     "name": "DATA",
+     "kind": "flag",
+     "labels": {
+      "0": "DATA released",
+      "1": "DATA asserted (low)"
+     }
+    },
+    {
+     "bits": "6-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-1",
+     "source": "port",
+     "ddr": "$DD02"
+    },
+    {
+     "bits": "2",
+     "source": "live"
+    },
+    {
+     "bits": "3-5",
+     "source": "port",
+     "ddr": "$DD02"
+    },
+    {
+     "bits": "6-7",
+     "source": "live"
+    }
+   ],
+   "note": "reads the pins: outside devices can pull an output bit low"
+  },
+  "$DD01": {
+   "symbol": "CI2PRB",
+   "chip": "cia2",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "PRB",
+     "kind": "number",
+     "note": "user port, RS-232 lines"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "note": "reads the pins; PB6/PB7 show the timer outputs when CRA/CRB bit 1 is set; any access pulses /PC"
+  },
+  "$DD02": {
+   "symbol": "C2DDRA",
+   "chip": "cia2",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "DDRA",
+     "kind": "number",
+     "note": "1 = output"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$DD03": {
+   "symbol": "C2DDRB",
+   "chip": "cia2",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "DDRB",
+     "kind": "number",
+     "note": "1 = output"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ]
+  },
+  "$DD04": {
+   "symbol": "TI2ALO",
+   "chip": "cia2",
+   "write_mode": "latch",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "TALO",
+     "kind": "number",
+     "note": "written to the latch"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "note": "writes go to the latch; a high-byte write while the timer is stopped also loads the counter; reads return the running counter"
+  },
+  "$DD05": {
+   "symbol": "TI2AHI",
+   "chip": "cia2",
+   "write_mode": "latch",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "TAHI",
+     "kind": "number",
+     "note": "written to the latch"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "note": "writes go to the latch; a high-byte write while the timer is stopped also loads the counter; reads return the running counter"
+  },
+  "$DD06": {
+   "symbol": "TI2BLO",
+   "chip": "cia2",
+   "write_mode": "latch",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "TBLO",
+     "kind": "number",
+     "note": "written to the latch"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "note": "writes go to the latch; a high-byte write while the timer is stopped also loads the counter; reads return the running counter"
+  },
+  "$DD07": {
+   "symbol": "TI2BHI",
+   "chip": "cia2",
+   "write_mode": "latch",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "TBHI",
+     "kind": "number",
+     "note": "written to the latch"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "note": "writes go to the latch; a high-byte write while the timer is stopped also loads the counter; reads return the running counter"
+  },
+  "$DD08": {
+   "symbol": "TO2TEN",
+   "chip": "cia2",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "TENTHS",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "live"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed0"
+    }
+   ],
+   "note": "writes go to the clock or the alarm by CRB bit 7; writing tenths restarts a stopped clock; reading tenths releases the read latch"
+  },
+  "$DD09": {
+   "symbol": "TO2SEC",
+   "chip": "cia2",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-6",
+     "name": "SEC BCD",
+     "kind": "number"
+    },
+    {
+     "bits": "7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-6",
+     "source": "live"
+    },
+    {
+     "bits": "7",
+     "source": "fixed0"
+    }
+   ],
+   "note": "writes go to the clock or the alarm by CRB bit 7"
+  },
+  "$DD0A": {
+   "symbol": "TO2MIN",
+   "chip": "cia2",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-6",
+     "name": "MIN BCD",
+     "kind": "number"
+    },
+    {
+     "bits": "7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-6",
+     "source": "live"
+    },
+    {
+     "bits": "7",
+     "source": "fixed0"
+    }
+   ],
+   "note": "writes go to the clock or the alarm by CRB bit 7"
+  },
+  "$DD0B": {
+   "symbol": "TO2HRS",
+   "chip": "cia2",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-4",
+     "name": "HRS BCD",
+     "kind": "number"
+    },
+    {
+     "bits": "5-6",
+     "name": "-",
+     "kind": "unused"
+    },
+    {
+     "bits": "7",
+     "name": "PM",
+     "kind": "flag",
+     "labels": {
+      "0": "AM",
+      "1": "PM"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-4",
+     "source": "live"
+    },
+    {
+     "bits": "5-6",
+     "source": "fixed0"
+    },
+    {
+     "bits": "7",
+     "source": "live"
+    }
+   ],
+   "note": "writes go to the clock or the alarm by CRB bit 7; writing hours stops the clock until tenths is written; reading hours latches the clock until tenths is read; writing hour 12 flips PM"
+  },
+  "$DD0C": {
+   "symbol": "CI2SDR",
+   "chip": "cia2",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "SDR",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "note": "with CRA bit 6 = 1 a write starts shifting the byte out on SP, clocked by Timer A; reads are live"
+  },
+  "$DD0D": {
+   "symbol": "CI2ICR",
+   "chip": "cia2",
+   "write_mode": "set_clear_mask",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "TA",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "Timer A"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "TB",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "Timer B"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "ALRM",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "TOD alarm"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "SP",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "serial port"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "FLAG",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "FLAG line"
+     }
+    },
+    {
+     "bits": "5-6",
+     "name": "-",
+     "kind": "unused"
+    },
+    {
+     "bits": "7",
+     "name": "S/C",
+     "kind": "flag",
+     "labels": {
+      "0": "clear",
+      "1": "set"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-4",
+     "source": "clears"
+    },
+    {
+     "bits": "5-6",
+     "source": "fixed0"
+    },
+    {
+     "bits": "7",
+     "source": "clears"
+    }
+   ],
+   "note": "write: bit 7 = 1 sets, 0 clears the mask bits written as 1; read: pending flags, cleared by the read; an RMW instruction (INC, DEC, ASL, LSR, ROL, ROR) reads, writes the old value back, then writes the new one, so it also clears the pending flags"
+  },
+  "$DD0E": {
+   "symbol": "CI2CRA",
+   "chip": "cia2",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "START",
+     "kind": "flag",
+     "labels": {
+      "0": "Timer A stop",
+      "1": "Timer A start"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "PBON",
+     "kind": "flag",
+     "labels": {
+      "0": "PB6 normal",
+      "1": "Timer A on PB6"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "OUTMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "PB6 pulse",
+      "1": "PB6 toggle"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "RUNMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "continuous",
+      "1": "one-shot"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "LOAD",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "force load latch to timer"
+     },
+     "strobe": true
+    },
+    {
+     "bits": "5",
+     "name": "INMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "count clock",
+      "1": "count CNT"
+     }
+    },
+    {
+     "bits": "6",
+     "name": "SPMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "serial in",
+      "1": "serial out"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "TODIN",
+     "kind": "flag",
+     "labels": {
+      "0": "TOD 60 Hz",
+      "1": "TOD 50 Hz"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0",
+     "source": "live"
+    },
+    {
+     "bits": "1-3",
+     "source": "written"
+    },
+    {
+     "bits": "4",
+     "source": "fixed0"
+    },
+    {
+     "bits": "5-7",
+     "source": "written"
+    }
+   ],
+   "note": "bit 0 clears itself when a one-shot timer underflows; bit 4 is a strobe and reads 0"
+  },
+  "$DD0F": {
+   "symbol": "CI2CRB",
+   "chip": "cia2",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "START",
+     "kind": "flag",
+     "labels": {
+      "0": "Timer B stop",
+      "1": "Timer B start"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "PBON",
+     "kind": "flag",
+     "labels": {
+      "0": "PB7 normal",
+      "1": "Timer B on PB7"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "OUTMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "PB7 pulse",
+      "1": "PB7 toggle"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "RUNMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "continuous",
+      "1": "one-shot"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "LOAD",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "force load latch to timer"
+     },
+     "strobe": true
+    },
+    {
+     "bits": "5-6",
+     "name": "INMODE",
+     "kind": "enum",
+     "labels": {
+      "0": "count clock",
+      "1": "count CNT",
+      "2": "count Timer A",
+      "3": "Timer A while CNT"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "ALARM",
+     "kind": "flag",
+     "labels": {
+      "0": "TOD writes clock",
+      "1": "TOD writes alarm"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0",
+     "source": "live"
+    },
+    {
+     "bits": "1-3",
+     "source": "written"
+    },
+    {
+     "bits": "4",
+     "source": "fixed0"
+    },
+    {
+     "bits": "5-7",
+     "source": "written"
+    }
+   ],
+   "note": "bit 0 clears itself when a one-shot timer underflows; bit 4 is a strobe and reads 0"
+  }
+ }
+}

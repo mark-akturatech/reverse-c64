@@ -1,0 +1,51 @@
+; sub_0836  r:$0836  [derived]  kind subroutine
+;   ranges $0836-$083E
+;   inputs -  outputs a  stack min 0
+;   calls sub_0846
+;   called from r:$080E, r:$0858
+;   --- entry state, every context (2)
+;     $0000=$2F $0002=$05 $0314=$31 $0315=$EA $0316=$66 $0317=$FE
+;     $0318=$47 $0319=$FE $C000=$01 $D011=$1B $D015=$00 $D016=$C8
+;     $D018=$15 $D01A=$00 $DC0D=$81 $DD00=$97 $DD02=$3F
+;   --- entry state, context [$081C]
+;     regs A=$20  flags N0D0I0Z0
+;     banking $01=$37
+;     $0001=$37 $0428=$20
+;   --- entry state, context [$0858 <- $082D]
+;     regs A=$00 X=$00  flags D0I0
+;     banking $01=$37
+;     $0001=$37 $00FB=$00 $D020=%xxxxx1x1
+;   --- summary (what a call does)
+;     A sets $00  X sets $00
+;     $00FB sets $00  $00FC clobbers
+;     writes through pointers, only $0400-$07FF (screen $0400), $0C00-$0FFF (pages $0C-$0F)
+;       call sub_0846: writes $0400-$07FF (screen $0400), $0C00-$0FFF (pages $0C-$0F)
+;         $084D in sub_0846  sta (ptr_fb),y  ptr_fb=$00  ptr_fb_hi={$04,$05,$06,$07,$0C,$0D,$0E,$0F}  reach $0400-$07FF (screen $0400), $0C00-$0FFF (pages $0C-$0F)
+sub_0836:
+  0836  A9 04     lda #$04
+  0838  85 FC     sta ptr_fb_hi
+  083A  20 46 08  jsr sub_0846
+  083D  60        rts
+;   --- cells
+;     $00FB ptr_fb  w  init  shapes pointer(pointer_lo, 1 site)  stores $00  partner $00FC lo pointer  readers 1 writers 1  web all its readers and writers
+;     $00FC ptr_fb_hi  w  init  shapes counter(step_1, 1 site) param(caller_stores, 2 sites)  stores $04,$0C  steps +1  partner $00FB hi pointer  readers 1 writers 3  web all its readers and writers
+;   --- context
+;     reads -
+;     writes $00FB-$00FC
+;     side mainline
+;     phase init
+;   --- seen running  -
+;   --- calls
+;     $083A -> sub_0846  $00FC=$04  [derived]
+;   --- called with
+;     $081C in sub_080e  no inputs  [derived]
+;     $0858 in sub_0858  no inputs  [derived]
+;   --- data neighbours  -
+;   --- callers
+;     sub_080e  r:$080E  in - out a  init mainline
+;     sub_0858  r:$0858  in - out -  init mainline
+;   --- callees
+;     sub_0846  r:$0846  in - out a,x,y  init mainline
+;   --- same shape  -
+;   --- known algorithms (inferred)  -
+;   --- open questions  -

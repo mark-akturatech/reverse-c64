@@ -1,0 +1,87 @@
+{
+ "about": "Byte signatures of known music players, packers and library routines, in SIDId's syntax (hex bytes, ?? for any byte, AND for a gap, END). Every entry here is written by this project from the bytes of a program named in `source`; none is copied from sidid.cfg. `entries` are offsets from the match start. A user who has SIDId's sidid.cfg can point RC64_SIDID_CFG at it for the rest.",
+ "signatures": [
+  {
+   "id": "player.rob_hubbard",
+   "family": "player",
+   "name": "Rob_Hubbard",
+   "pattern": "4C ?? ?? 4C ?? ?? 60 60 AND A9 0F 8D 18 D4 EE ?? ?? 2C ?? ?? 30 ?? 50 ?? A9 00 8D ?? ?? A2 02 9D END",
+   "entries": {
+    "init": 0,
+    "play": 18
+   },
+   "source": "written from the player in Monty on the Run (Rob Hubbard, 1985, Gremlin Graphics), HVSC MUSICIANS/H/Hubbard_Rob/Monty_on_the_Run.sid: the jump table and the first instructions of the play routine, addresses wildcarded",
+   "licence": "a byte pattern of 20 fixed bytes; no code is reproduced"
+  },
+  {
+   "id": "player.goattracker_v1",
+   "family": "player",
+   "name": "GoatTracker_V1.x",
+   "pattern": "4C ?? ?? 4C ?? ?? 4C ?? ?? 8D ?? ?? 60 8D ?? ?? 60 AND 8D 16 D4 A9 ?? 8D 17 D4 A9 ?? 09 0F 8D 18 D4 END",
+   "entries": {
+    "init": 0,
+    "play": 3
+   },
+   "source": "written from the player in GoatTracker Classical Example (Lasse Oorni, 2001, Covert Bitops), HVSC MUSICIANS/C/Cadaver/GoatTracker_Classical_Example.sid: the jump table and the filter and volume stores of the play routine",
+   "licence": "a byte pattern of 22 fixed bytes; no code is reproduced"
+  },
+  {
+   "id": "player.goattracker_v2",
+   "family": "player",
+   "name": "GoatTracker_V2.x",
+   "pattern": "4C ?? ?? 4C ?? ?? 4C ?? ?? 4C ?? ?? A8 A9 00 9D ?? ?? 98 9D ?? ?? BD ?? ?? 9D ?? ?? 60 9D ?? ?? 60 9D ?? ?? 60 END",
+   "entries": {
+    "init": 0,
+    "play": 3
+   },
+   "source": "written from the player in 424 (Jammer, 2014, Arise), HVSC MUSICIANS/J/Jammer/424.sid: the jump table and the first helper routines of a GoatTracker 2 player",
+   "licence": "a byte pattern of 17 fixed bytes; no code is reproduced"
+  },
+  {
+   "id": "player.futurecomposer_v1",
+   "family": "player",
+   "name": "FutureComposer_V1.0",
+   "pattern": "4C ?? ?? 4C ?? ?? AD ?? ?? C9 02 F0 07 C9 01 D0 19 4C ?? ?? 60 END",
+   "entries": {
+    "init": 0,
+    "play": 6
+   },
+   "source": "written from the player in April Ranking (Doctor J, 1990, The Force), HVSC DEMOS/A-F/April_Ranking.sid: the two jumps and the state test that opens the play routine of a Future Composer 1.0 player, addresses wildcarded",
+   "licence": "a byte pattern of 13 fixed bytes; no code is reproduced"
+  },
+  {
+   "id": "player.dmc_v4",
+   "family": "player",
+   "name": "DMC_V4.x",
+   "pattern": "4C ?? ?? 4C ?? ?? 4C ?? ?? 4C ?? ?? AND CE ?? ?? 10 06 AD ?? ?? 8D ?? ?? A2 00 8E ?? ?? 20 ?? ?? E8 20 ?? ?? E8 20 ?? ?? END",
+   "entries": {
+    "init": 0,
+    "play": 3
+   },
+   "source": "written from the player in Accordion (Balazs Farkas, 1992, The Imperium Arts/Graffity), HVSC MUSICIANS/B/Brian/Accordion.sid: the jump table and the speed counter and three voice calls that open the play routine of a DMC 4 player, addresses wildcarded",
+   "licence": "a byte pattern of 18 fixed bytes; no code is reproduced"
+  },
+  {
+   "id": "player.jch_newplayer",
+   "family": "player",
+   "name": "JCH_NewPlayer",
+   "pattern": "4C ?? ?? 4C ?? ?? AND 0A 0A 0A A8 A2 00 B9 ?? ?? 9D ?? ?? 9D ?? ?? B9 ?? ?? 9D ?? ?? 9D ?? ?? C8 C8 E8 E0 03 D0 E7 END",
+   "entries": {
+    "init": 0,
+    "play": 3
+   },
+   "source": "written from the player in Araber-Anna (Jens-Christian Huus, 1991, Vibrants), HVSC MUSICIANS/J/JCH/Araber-Anna.sid: the two jumps and the loop of the init routine that copies a song's three track pointers, addresses wildcarded",
+   "licence": "a byte pattern of 23 fixed bytes; no code is reproduced"
+  },
+  {
+   "id": "packer.exomizer_sfx",
+   "family": "packer",
+   "name": "Exomizer",
+   "pattern": "A0 ?? 78 E6 01 BA BD ?? ?? 9D FC 00 CA D0 F7",
+   "entries": {},
+   "source": "written from the self-extracting stub of Exomizer 3 (Magnus Lind), as found at the SYS address of three sfx-packed releases: LDY #n, SEI, INC $01, then the TSX/LDA,X/STA $00FC,X/DEX/BNE loop that copies the decruncher into the stack page and zero page; it then runs the copy (stage 1), which writes the program and jumps to it (stage 2). The count and the source address are wildcarded",
+   "licence": "a byte pattern of 13 fixed bytes; no code is reproduced",
+   "exit_stage": 2
+  }
+ ]
+}

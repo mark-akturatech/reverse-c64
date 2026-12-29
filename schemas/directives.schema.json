@@ -1,0 +1,141 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "directives.json: human-written pins the passes must honour",
+ "type": "object",
+ "additionalProperties": false,
+ "properties": {
+  "entries": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "pattern": "^\\$[0-9A-Fa-f]{4}$"
+   }
+  },
+  "force_code": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "pattern": "^\\$[0-9A-Fa-f]{4}$"
+   }
+  },
+  "force_data": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "start",
+     "end"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "start": {
+      "type": "string",
+      "pattern": "^\\$[0-9A-Fa-f]{4}$"
+     },
+     "end": {
+      "type": "string",
+      "pattern": "^\\$[0-9A-Fa-f]{4}$"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "stride": {
+      "type": "integer",
+      "minimum": 1
+     }
+    }
+   }
+  },
+  "ignore": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "start",
+     "end",
+     "reason"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "start": {
+      "type": "string",
+      "pattern": "^\\$[0-9A-Fa-f]{4}$"
+     },
+     "end": {
+      "type": "string",
+      "pattern": "^\\$[0-9A-Fa-f]{4}$"
+     },
+     "reason": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "no_return": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "pattern": "^\\$[0-9A-Fa-f]{4}$"
+   }
+  },
+  "inline_args": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "routine"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "routine": {
+      "type": "string",
+      "pattern": "^\\$[0-9A-Fa-f]{4}$"
+     },
+     "size": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "terminator": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255
+     }
+    }
+   }
+  },
+  "flag": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "site",
+     "flag",
+     "value"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "site": {
+      "type": "string",
+      "pattern": "^\\$[0-9A-Fa-f]{4}$"
+     },
+     "flag": {
+      "enum": [
+       "n",
+       "v",
+       "d",
+       "i",
+       "z",
+       "c"
+      ]
+     },
+     "value": {
+      "enum": [
+       0,
+       1
+      ]
+     }
+    }
+   }
+  }
+ }
+}

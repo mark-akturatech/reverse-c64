@@ -1,0 +1,143 @@
+{
+ "id": "lightpen",
+ "title": "Light pen latch",
+ "group": "vic",
+ "keywords": [
+  "light pen",
+  "lightpen",
+  "LP",
+  "LPX",
+  "LPY",
+  "beam position",
+  "PB4",
+  "software trigger",
+  "stable raster",
+  "jitter measure",
+  "53267",
+  "53268"
+ ],
+ "summary": "A falling edge on the VIC-II LP input latches the beam position into $D013/$D014 and sets IRQ flag bit 3; LP is also PB4 of CIA 1, so software can trigger it to read the beam X position.",
+ "how_it_works": [
+  "LP pin falling edge latches beam X into LPX ($D013) and raster Y into LPY ($D014), and sets $D019 bit 3 (ILP).",
+  "LPX holds bits 8-1 of the 9-bit X counter: 2-pixel resolution, in the sprite X coordinate system. Multiply by 2 for the pixel position.",
+  "LPY holds the low 8 bits of the raster line at the trigger: single-line resolution.",
+  "Only the first trigger per frame is latched; later edges are ignored until the next frame (vertical blank).",
+  "The LP line is wired to control port 1 fire/pin 6 and to keyboard matrix line PB4 of CIA 1 ($DC01), so it can be driven by software.",
+  "A software trigger is the only way the CPU can read the beam's horizontal position.",
+  "A pen's button, if any, grounds another control port 1 line; poll it separately from the ILP flag."
+ ],
+ "steps": [
+  "Make only PB4 an output: LDA #$10 / STA $DC03.",
+  "Hold the line high: LDA #$FF / STA $DC01.",
+  "To trigger (e.g. in a raster IRQ): LDA #$00 / STA $DC01 gives the falling edge and latches LPX/LPY.",
+  "Read $D013 for the beam X position (and $D014 for the line).",
+  "Re-arm before the next frame: LDA #$FF / STA $DC01."
+ ],
+ "gotchas": [
+  "One latch per frame: a second trigger in the same frame reads stale values, so a software sync gives only one stable point per frame.",
+  "Software trigger is spoiled if space or joystick port 1 fire is pressed: both pull PB4 low and fake or block the edge.",
+  "Spurious LPX readings happen: any lookup indexed by $D013 must cover all 256 values with safe entries or the code may crash.",
+  "Real pens and hands are inaccurate: take 3 or more samples (one per frame) and average; calibrate per pen.",
+  "LPX is only 8 bits of a 9-bit counter; the low pixel bit is lost and LPY loses raster bit 8."
+ ],
+ "tips": [
+  "Software LP trigger inside a raster IRQ reads how many cycles late the IRQ ran: a direct sub-line jitter measure.",
+  "Research trick: wiring the VIC IRQ output to LP and reading $D013 after a raster IRQ measured absolute X positions of line events.",
+  "LPY as an opcode: pulse PB4 on raster line $40 or $60 so $D014 reads $40 (RTI) or $60 (RTS); a vector into $D014 then returns for over half a frame."
+ ],
+ "variants": [
+  "Lightpen stable raster: trigger LP in the IRQ, turn $D013 into a 0-7 jitter value and jump into a clockslide; one IRQ suffices, unlike double-IRQ sync.",
+  "Table version: LDY $D013 / LDA table,Y (8 cycles), stable at 45 cycles into the IRQ; computed version LSR / LSR / SBC #8 / AND #7 (12 cycles), stable at 49."
+ ],
+ "timing": [
+  "Reference point is the end of the cycle that made the edge: a trigger at line cycle 20 gives LPX=$1E (sprite X $03C).",
+  "The example table fills $20 safe entries, then a run of 0-7 with each value repeated 4 times kept inside one page (.page, no crossing cycle), then $C0 entries of 7."
+ ],
+ "re_signals": [
+  "STA $DC03 with #$10, then STA $DC01 #$FF / #$00 around a read of $D013 in an IRQ: lightpen-based stable raster.",
+  "LDY $D013 / LDA tab,Y followed by STA into a branch operand (BPL *): jitter-correcting clockslide.",
+  "A 256-byte table of 0..7 runs (each value 4 times) indexed by $D013: lightpen jitter table.",
+  "Reads of $D013/$D014 in a loop with averaging, often with $D019 bit 3 test: real light pen input (drawing programs, menus).",
+  "AND #$08 on $D019 or $D01A bit 3 set: light pen interrupt in use.",
+  "Interrupt or JMP vector pointing at $D014 with PB4 pulsed on a fixed line: LPY used as an RTI/RTS opcode."
+ ],
+ "addresses": [
+  {
+   "addr": "$D013",
+   "role": "LPX: latched beam X bits 8-1"
+  },
+  {
+   "addr": "$D014",
+   "role": "LPY: latched raster line low 8 bits"
+  },
+  {
+   "addr": "$D019",
+   "role": "bit 3 ILP: set on latch, once per frame"
+  },
+  {
+   "addr": "$D01A",
+   "role": "bit 3 enables the light pen IRQ"
+  },
+  {
+   "addr": "$DC01",
+   "role": "CIA 1 port B; PB4 is the LP line, write $FF/$00 to trigger"
+  },
+  {
+   "addr": "$DC03",
+   "role": "CIA 1 DDRB; $10 makes only PB4 an output"
+  }
+ ],
+ "related_topics": [
+  "stable-raster",
+  "raster-timing",
+  "raster-irq",
+  "keyboard-matrix",
+  "joystick"
+ ],
+ "model_notes": [
+  "In the sprite X system one CPU cycle is 8 pixels, so LPX advances by 4 per cycle; the example table maps each 4-value run of LPX to one jitter step 0-7.",
+  "Pen on port 1 means CIA 1 port B / PB4 ($DC01); the c64-prg 'Port A' means control port A, not CIA port A."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D013-$D014"
+   ],
+   "access": "read",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DC03"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "stable-raster/raster-stabilisation-by-reading-the-lightpen-x-latch"
+  },
+  {
+   "id": "lightpen-irq-read-pen-registers-and-buttons",
+   "title": "Lightpen IRQ: read pen registers and buttons",
+   "shows": "Reads the lightpen buttons from port 1 with the keyboard decoupled, then reads the VIC lightpen X/Y registers, skips unchanged values, subtracts a calibration offset and doubles X to a 9-bit coordinate.",
+   "code": "IRQ:    jsr     CPREP\n\n; Record the state of the buttons.\n; Try to avoid crosstalk between the keyboard and the lightpen.\n\n        ldy     #%00000000              ; Set ports A and B to input\n        sty     CIA1_DDRB\n        sty     CIA1_DDRA               ; Keyboard won't look like buttons\n        lda     CIA1_PRB                ; Read Control-Port 1\n        dec     CIA1_DDRA               ; Set port A back to output\n        eor     #%11111111              ; Bit goes up when button goes down\n        sta     Buttons\n        bze     @L0\n        lda     #%11101111              ; (Don't change bit that feeds VIC-II)\n        sta     CIA1_DDRB               ; Buttons won't look like keyboard\n        sty     CIA1_PRB                ; Set \"all keys pushed\"\n\n    ...\n@L0:    lda     VIC_LPEN_Y\n        cmp     OldPenY\n\n; Skip processing if nothing has changed.\n\n        beq     @SkipY\n        sta     OldPenY\n    ...\n@SkipY: lda     VIC_LPEN_X\n        cmp     OldPenX\n\n; Skip processing if nothing has changed.\n\n        beq     @SkipX\n        sta     OldPenX\n    ...\n        sub     XOffset\n\n; Calculate the new X co-ordinate.\n; The VIC-II register is eight bits; but, the screen co-ordinate is nine bits.\n; Therefore, the VIC-II number is doubled. Then, it points to every other pixel;\n; but, it can reach across the screen.\n\n        asl     a\n        tay                             ; Remember low byte\n        lda     #>$0000\n        rol     a\n        tax                             ; Remember high byte",
+   "addresses": [
+    "$D013",
+    "$D014",
+    "$DC00",
+    "$DC01",
+    "$DC02",
+    "$DC03"
+   ],
+   "notes": "Buttons are read with DDR A set to input to avoid keyboard crosstalk; the Y offset of 50 is the top border height.",
+   "also": [
+    "input-handling",
+    "irq-handling"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,25 @@
+# kbctx_cia_mask / data_labels
+
+==== r:$080E
+selection: c64:D016 full, c64:DD0D card
+
+## Registers
+
+[c64:D016 full] SCROLX - VIC control register 2 (horizontal fine scroll, 38/40 columns, multicolor)
+VIC-II control 2: XSCROLL fine horizontal scroll (bits 0-2), 38/40-column select (bit 3), multicolor enable (bit 4).
+write: bits 0-5 effective; any line, no badline latch needed
+write bits 0-2 XSCROLL (number)
+write bit 3 CSEL: 0 = 38 columns, 1 = 40 columns
+write bit 4 MCM: 0 = MCM off, 1 = MCM on
+write bit 5 RES: 0 = -, 1 = RES 1 (no effect on C64)
+write bits 6-7 - (unused)
+gotcha: Multicolor text is per cell: colour RAM 0-7 stays hires (colour 0-7), 8-15 multicolor with %11 = colour AND 7.
+gotcha: Multicolor bitmap %11 pair uses full colour RAM nybble; %01/%10 use screen RAM high/low nybble; %00 is $D021.
+gotcha: MCM decides sprite priority/collision foreground: hires bit 1; multicolor %10/%11 only, %01 counts as background.
+gotcha: MCM + ECM ($D011 bit 6) is an invalid mode: black output, but graphics still generated and collide with sprites.
+gotcha: ORA #$30 into $D016 silently turns on multicolor (bit 4); colour RAM >=8 cells then flicker/change.
+more: cut: gotchas 4, timing 5, chip 2; not for this use: gotchas 1, timing 1; rc64 kb addr D016 --full
+
+[c64:DD0D card] CI2ICR - CIA 2 interrupt control register
+CIA2 interrupt flags (read, clears on read) and enable mask (write); its output drives the 6510 /NMI line, not IRQ.
+more: rc64 kb addr DD0D

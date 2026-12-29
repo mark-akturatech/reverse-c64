@@ -1,0 +1,58 @@
+[
+ {
+  "schema": 1,
+  "name": "data",
+  "row": "A5",
+  "title": "name and describe every data group (/re-data in batches)",
+  "needs": [
+   "routines"
+  ],
+  "after": [
+   "variables",
+   "pokes"
+  ],
+  "makes": [
+   "data"
+  ],
+  "run": {
+   "batch": "data"
+  },
+  "estimate": {
+   "pass": "data",
+   "tasks": [
+    "data",
+    "data-triage"
+   ],
+   "per_unit": {
+    "calls": 1.2,
+    "output": 1400
+   }
+  }
+ },
+ {
+  "schema": 1,
+  "name": "cut",
+  "row": "A5",
+  "title": "cut content and the pokes on game-variable tables (/re-data steps 5-7)",
+  "needs": [
+   "data"
+  ],
+  "after": [],
+  "makes": [
+   "cut"
+  ],
+  "run": {
+   "session": "/re-data {ws}\n\nThis is an unattended run (rc64 pipeline, run {run}); nobody will answer questions. Pass --run {run} to every command that takes it. Run every shell command as `uv run rc64 ...` from the repository with the workspace as an argument: other commands, `cd`, shell variables and pipes are denied. The data groups are done by the batches: do only steps 5, 6 and 7 of the skill (`rc64 ai data cut --run {run}`; the pokes step of /re-variables when a game-variable table is not covered yet; then analyze, build, verify, lint; rc64 runs VICE on a hidden display, never start VICE yourself). If lint reports findings, report them; do not edit the source. If a usage limit stops you, stop at once: the next run resumes from the workspace's state. Never edit facts, sources or settings by hand. End with `rc64 ai data show {ws}` and a short report.",
+   "writes": "cut_content"
+  },
+  "estimate": {
+   "tasks": [
+    "pokes"
+   ],
+   "per_unit": {
+    "calls": 0.5,
+    "output": 2000
+   }
+  }
+ }
+]

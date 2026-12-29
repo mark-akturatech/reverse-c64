@@ -1,0 +1,4 @@
+{
+ "id": "rs232-acia",
+ "alias_of": "rs232-swiftlink"
+}

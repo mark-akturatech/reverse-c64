@@ -1,0 +1,19 @@
+# patched_jsr / data_labels
+
+==== r:$080E
+selection: topic:self-modifying-code card
+
+## Topics
+
+[topic:self-modifying-code summary] Self-modifying code
+Code that stores into its own instruction bytes: operands used as pointers, counters, flags or saved registers, patched opcodes, patched branch offsets, and code generated at runtime. Ubiquitous in C64 games, demos, loaders and even BASIC ROM (CHRGET).
+more: rc64 kb topic self-modifying-code
+
+==== r:$081C
+selection: c64:D020 card
+
+## Registers
+
+[c64:D020 card] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+more: rc64 kb addr D020

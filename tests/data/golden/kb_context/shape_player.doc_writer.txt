@@ -1,0 +1,15 @@
+# shape_player / doc_writer
+
+==== program
+selection: topic:sid-music-players full
+
+## Topics
+
+[topic:sid-music-players how_it_works] SID music players
+Binary starts with a jump table: INIT at load address (JMP init, A = subtune from 0), PLAY at load+3 (JMP play); classic demo layout is $1000/$1003.
+Some tunes also expect X=Y=0 at init; not every tune loads at $1000 (e.g. $A000/$A003, $1800, $D000/$D003).
+PLAY runs once per frame (50 Hz PAL, 60 Hz NTSC) from a raster IRQ or a main-loop $D012 poll; multispeed tunes call it several times per frame via extra raster IRQs or CIA timer.
+Each call: voice 1, 2, 3 (X/Y = voice index, often 0/7/14 = SID register offset), then non-voice work (filter, tempo), optionally a final ghost-register dump to $D400-$D418.
+Per voice a duration counter decrements each tick; at zero the next note is fetched; tempo is often a frame divider so notes advance only on counter-zero frames while effects run every frame.
+Data hierarchy: per-voice sequence/track (pattern numbers, transpose, repeat, jump/loop) -> patterns (note, duration, instrument, commands) -> instruments (AD, SR, waveform, pulse, vibrato, wave/arp/filter table pointers).
+more: rc64 kb topic sid-music-players (4 more items)

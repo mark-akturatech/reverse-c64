@@ -1,0 +1,42 @@
+{
+ "about": "Machine clocks and reference tunings for SID note-frequency tables: Fn = round(tuning * 2^((n - a4_index) / 12) * 2^24 / clock), clamped at $FFFF, n = 0 at C-0. Read by the table_formulas pass, which fits a table to each clock and tuning in this order (the exact clocks before the rounded 0.985 and 1.023 MHz ones, PAL before NTSC, 440 Hz before 432 Hz)",
+ "a4_index": 57,
+ "clocks": [
+  {
+   "name": "Pal",
+   "machine": "PAL",
+   "clock": 985248,
+   "source": "pal-ntsc-timing"
+  },
+  {
+   "name": "Ntsc",
+   "machine": "NTSC",
+   "clock": 1022727,
+   "source": "pal-ntsc-timing"
+  },
+  {
+   "name": "Pal985",
+   "machine": "PAL (0.985 MHz)",
+   "clock": 985000,
+   "source": "bauer-vic"
+  },
+  {
+   "name": "Ntsc1023",
+   "machine": "NTSC (1.023 MHz)",
+   "clock": 1023000,
+   "source": "bauer-vic"
+  }
+ ],
+ "tunings": [
+  {
+   "hz": 440,
+   "suffix": "",
+   "source": "sid-guide"
+  },
+  {
+   "hz": 432,
+   "suffix": "432",
+   "source": "sid-guide"
+  }
+ ]
+}

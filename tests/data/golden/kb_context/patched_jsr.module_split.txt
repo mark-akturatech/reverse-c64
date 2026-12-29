@@ -1,0 +1,10 @@
+# patched_jsr / module_split
+
+==== program
+selection: topic:self-modifying-code card
+
+## Topics
+
+[topic:self-modifying-code summary] Self-modifying code
+Code that stores into its own instruction bytes: operands used as pointers, counters, flags or saved registers, patched opcodes, patched branch offsets, and code generated at runtime. Ubiquitous in C64 games, demos, loaders and even BASIC ROM (CHRGET).
+more: rc64 kb topic self-modifying-code

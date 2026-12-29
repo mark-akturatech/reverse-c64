@@ -1,0 +1,542 @@
+{
+ "id": "cia-timers",
+ "title": "CIA timers",
+ "group": "cia",
+ "keywords": [
+  "6526",
+  "timer a",
+  "timer b",
+  "latch",
+  "force load",
+  "one-shot",
+  "continuous",
+  "underflow",
+  "cnt",
+  "pb6",
+  "pb7",
+  "32-bit timer",
+  "cycle counter",
+  "icr",
+  "cra",
+  "crb",
+  "timer irq",
+  "timer nmi",
+  "6526a",
+  "$dc04",
+  "$dd04",
+  "56324",
+  "56580"
+ ],
+ "summary": "Each CIA has two 16-bit down-counting timers (A, B) with write-only latches; underflow sets an ICR flag (CIA1 to IRQ, CIA2 to NMI) and can drive PB6/PB7.",
+ "how_it_works": [
+  "Registers per CIA: +4/+5 timer A lo/hi, +6/+7 timer B lo/hi, +$D ICR, +$E CRA, +$F CRB; CIA1 $DC00 (mirrored to $DCFF), CIA2 $DD00.",
+  "Timer regs are asymmetric: read returns the live counter, write sets the latch only; the latch value can never be read back.",
+  "Latch reaches the counter on underflow, on a CR bit 4 force-load strobe (running or not), or when the hi byte is written while the timer is stopped.",
+  "Counts down once per PHI2 (PAL 985248 Hz, NTSC 1022727 Hz) or per CNT positive edge; period in continuous mode is latch+1 cycles.",
+  "Underflow: sets ICR bit 0 (A) or 1 (B), asserts /IRQ or /NMI if that mask bit is set, reloads from latch, then stops (one-shot, START clears) or keeps going.",
+  "Timer B can count PHI2, CNT, timer A underflows, or timer A underflows while CNT is high (CRB bits 6-5); chaining A into B gives a 32-bit counter.",
+  "PB6/PB7 output (CR bit 1 PBON) overrides DDRB: pulse mode = high for one cycle per underflow, toggle mode inverts each underflow and goes high on start.",
+  "ICR read returns and clears pending flags and releases the interrupt line; ICR write sets (bit 7=1) or clears (bit 7=0) the mask bits given as 1.",
+  "CRA bits: 0 START, 1 PBON, 2 OUTMODE (1 toggle), 3 RUNMODE (1 one-shot), 4 LOAD strobe (reads 0), 5 INMODE (1 CNT), 6 SP output, 7 TOD 50 Hz.",
+  "CRB bits 0-4 as CRA but for timer B/PB7; bits 6-5 input select; bit 7 = 1 makes TOD writes set the alarm, 0 the clock.",
+  "Reset: control regs 0, latches $FFFF, ports input. KERNAL IOINIT then writes $7F to both ICRs and $08 to all CRA/CRB (stopped, one-shot)."
+ ],
+ "steps": [
+  "Periodic IRQ: SEI; LDA #$7F / STA $DC0D (mask all); LDA $DC0D (ack stale).",
+  "Write latch lo then hi ($DC04/$DC05), e.g. $4025 PAL or $4295 NTSC for the KERNAL 60 Hz tick.",
+  "LDA #$81 / STA $DC0D to enable timer A IRQ; set the vector ($0314 or $FFFE with $01=$35).",
+  "LDA #$11 / STA $DC0E: start, continuous, PHI2, force load (KERNAL keeps bit 7 TOD 50/60 Hz when doing this).",
+  "In the handler read $DC0D (or $DD0D for NMI) to acknowledge, else the IRQ retriggers / the NMI line stays low.",
+  "Cycle measurement: latch $FFFF, write $19 (start, one-shot, force load) or $11 to CR, run code, write $00, read counter, EOR #$FF / subtract fixed overhead."
+ ],
+ "gotchas": [
+  "Writing the hi byte while running updates only the latch; the new value takes effect at the next underflow or force load.",
+  "Read hi and lo carefully: the counter can roll over between reads; KERNAL STT1 waits until timer B lo >= 22 before reading $DC06/$DC07.",
+  "CIA2 NMI is edge-triggered: if $DD0D is not read the line stays low and no further timer NMIs arrive (common after a RESTORE press).",
+  "Never read $DD0D casually (e.g. a stray BIT $DD0D): the read acknowledges pending flags and can break NMI-driven code.",
+  "ROM keeps the CIA2 mask copy in ENABL $02A1 because the ICR mask cannot be read back.",
+  "NMOS RMW instructions write the old value then the new one: DEC/INC $DC0D acts as an ack read plus two mask writes.",
+  "Read of ICR on the exact cycle the interrupt asserts can clear it so the CPU never sees it; two back-to-back LDA $DC0D can lose an IRQ.",
+  "Chaining timer A into B (32-bit mode) collides with the KERNAL timer A IRQ on CIA1; use CIA2 or disable the KERNAL IRQ.",
+  "For exact cycle counts disable IRQs, badlines ($D011=0) and sprite DMA ($D015=0); VIC cycle stealing otherwise inflates results.",
+  "CR bit 4 is a strobe: it reads 0, writing 0 does nothing, so a read-modify-write of CR will not repeat a force load.",
+  "Music written for 50 calls/s runs about 20% fast when driven at 60 Hz; fix by retiming the timer or skipping every sixth play call.",
+  "Stop CIA1 timer A ($DC0E bit 0) or SEI before banking char ROM over I/O, and restart it after; otherwise the KERNAL IRQ breaks."
+ ],
+ "tips": [
+  "Acknowledge without touching registers or flags: NOP $DC0D (illegal $0C $0D $DC) does a dummy read.",
+  "LDA $DCFD,X with X=$10 reads $DC0D (dummy read before page fix) then $DD0D: one instruction acks both CIAs.",
+  "DEC $DC0D after a timer A IRQ acks it and, via the RMW double write, also disables further timer IRQs.",
+  "32-bit cycle counter: CIA1 $DC0E=$11 (A continuous), $DC0F=$59 (B counts A underflows, one-shot, load); ~70 min range.",
+  "PAL tune on NTSC at PAL speed: timer $4FB2; NTSC tune on PAL at NTSC speed: $4053 (value = source-frame cycles scaled by clock ratio, minus 1).",
+  "Frame cycle test (TWW): timer B $FFFF one-shot from line 0, read after one frame; (A-$DC07)&3 gives 0 PAL, 1 old NTSC, 2 NTSC, 3 Drean.",
+  "Cycles-per-line test (TLR): start timer A one-shot at $FEFE on line 0, read $DC05 at line 256; $FF-hi = cycles per line.",
+  "Find cycles per line by timer IRQ period LINES*CYCLES changing $D020; when the colour change stops drifting the value is right.",
+  "Variable-length speedcode exit: one-shot CIA2 timer A ($DD0E=$09 then start) with NMI at $FFFA fires after a chosen cycle count.",
+  "A free-running timer can serve as an inverted raster X-position register (Hermit Soft).",
+  "Prescaler: timer A latch 7 (8 cycles per underflow) chained into timer B, so one byte of timer B spans 2048 cycles; tape loaders read only the lo byte.",
+  "Timer B latch $FFFF counting A underflows: lo byte read ($DD06) is the pulse length as a negative count in 8-cycle units."
+ ],
+ "variants": [
+  "Stable raster via timer: start a CIA timer at a known line while syncing; in the IRQ the timer lo byte ($DC04) shows the 1-7 cycle jitter to delay out.",
+  "Stable per-frame CIA1 timer B IRQ: sync once with a raster IRQ, then timer B continuous at cycles/frame-1 gives jitter-free frame IRQs on PAL/NTSC/Drean.",
+  "Ninja: CIA2 timer A NMI every 8 lines (503 PAL cycles); a later-started CIA1 timer's live lo byte is used as a JMP target into 8 jitter-fix routines.",
+  "NMI lock: SEI, NMI vector set, $DD0E=0, latch 0, $DD0D=$81, $DD0E=1; one NMI fires, handler RTIs without reading $DD0D, so RESTORE/NMI is locked out.",
+  "Tape pulse measurement: CIA1 FLAG (ICR bit 4) IRQ per pulse; restart a one-shot timer with $19 each pulse and use its underflow flag or hi byte as the bit.",
+  "Tape writing: one-shot timer per pulse ($DD04=$70 for 0, $FF for 1 in FreeLoad; KERNAL timer B $0060/$00B0) toggling $01 bit 3.",
+  "TOD frequency/CPU clock detection: CIA2 timer A at $FFFF, continuous, across one TOD tenth; residual hi byte reveals 50/60 Hz and clock.",
+  "Event counter / pulse width: CRA bit 5=1 or CRB bits 6-5=%01 count CNT edges (user port pin 4).",
+  "Sample playback: CIA2 timer A latch = clock/sample rate (141 is about 7 kHz), $DD0E=$11, $DD0D=$81; each NMI outputs one sample and acks $DD0D.",
+  "Multitasking OS: CIA1 timer A IRQ as both 20 ms system tick and pre-emption clock (3-tick timeslice), timer B left free for applications."
+ ],
+ "timing": [
+  "16-bit range: max 65536 cycles per run, ~66.5 ms PAL, ~64 ms NTSC.",
+  "Continuous period = latch+1 cycles; one-shot fires latch+1 cycles after start (plus fixed start latency).",
+  "Old 6526 asserts the interrupt one cycle after underflow, 6526A on the underflow cycle; NMI timers must be started one cycle earlier on old chips.",
+  "KERNAL tick: $4025 (16421) PAL, $4295 (17045) NTSC, chosen by $02A6, about 60 Hz.",
+  "Formant speech example: CIA1 timer A $133E = ~200 Hz (5 ms) IRQ on PAL.",
+  "One-frame timer latch: $4CC7 PAL (312x63-1), $42C6 NTSC (263x65-1); these latches appear in frame-locked timer IRQs.",
+  "KERNAL RS-232 bit timer = (clock/baud)/2 - 100 cycles, slightly under half a bit time."
+ ],
+ "re_signals": [
+  "LDA #$7F / STA $DC0D / STA $DD0D / LDA $DC0D / LDA $DD0D: kill and ack all CIA interrupts, usually before installing a raster IRQ.",
+  "STA $DC04 / STA $DC05 / LDA #$11 / STA $DC0E: periodic timer IRQ (music player at non-frame rate, KERNAL tick restore).",
+  "LDA #$19 / STA $DC0F (or $DD0E) inside an IRQ: restart one-shot timer per pulse, typically a tape loader or KERNAL tape.",
+  "Loads of $FFFF into a timer, then EOR #$FF and SBC of a constant: cycle measurement or PAL/NTSC detection.",
+  "$DC0F=$59 or CRB bits 6-5=%10: chained 32-bit timer.",
+  "BIT $DC0D loop on #$10: polling the tape FLAG line; LSR $DD0D / timer flag into carry: pulse-length bit decoding.",
+  "Writes to $FFFA with $DD04 small (e.g. 4) and $DD0E=%10011001 followed by INC: 6526 vs 6526A detection.",
+  "CIA2 timers $DD04-$DD0F in KERNAL-style code: RS-232 bit timing (baud from $0299/$029A, ENABL $02A1).",
+  "ROM uses CIA1 timer B for tape and IEC timeouts (CRB=$19, poll $DC0D bit 1); IEC ack timeout hi $04 (~1 ms), ACPTR hi $01 (~256 us).",
+  "Timer A latch 7, $59 in $DD0F, then compares of the timer B lo byte against $30/$42/$56: CBM-format tape pulse decoder."
+ ],
+ "addresses": [
+  {
+   "addr": "$DC04",
+   "role": "CIA1 timer A lo (KERNAL 60 Hz IRQ)"
+  },
+  {
+   "addr": "$DC05",
+   "role": "CIA1 timer A hi"
+  },
+  {
+   "addr": "$DC06",
+   "role": "CIA1 timer B lo (KERNAL tape and IEC timing)"
+  },
+  {
+   "addr": "$DC07",
+   "role": "CIA1 timer B hi"
+  },
+  {
+   "addr": "$DC0D",
+   "role": "CIA1 ICR, to IRQ"
+  },
+  {
+   "addr": "$DC0E",
+   "role": "CIA1 CRA"
+  },
+  {
+   "addr": "$DC0F",
+   "role": "CIA1 CRB"
+  },
+  {
+   "addr": "$DC01",
+   "role": "PB6/PB7 timer outputs"
+  },
+  {
+   "addr": "$DD04",
+   "role": "CIA2 timer A lo (RS-232, NMI tricks)"
+  },
+  {
+   "addr": "$DD05",
+   "role": "CIA2 timer A hi"
+  },
+  {
+   "addr": "$DD06",
+   "role": "CIA2 timer B lo"
+  },
+  {
+   "addr": "$DD07",
+   "role": "CIA2 timer B hi"
+  },
+  {
+   "addr": "$DD0D",
+   "role": "CIA2 ICR, to NMI"
+  },
+  {
+   "addr": "$DD0E",
+   "role": "CIA2 CRA"
+  },
+  {
+   "addr": "$DD0F",
+   "role": "CIA2 CRB"
+  },
+  {
+   "addr": "$02A1",
+   "role": "ENABL: KERNAL copy of CIA2 NMI mask"
+  },
+  {
+   "addr": "$02A6",
+   "role": "PAL/NTSC flag choosing the timer latch"
+  },
+  {
+   "addr": "$FDA3",
+   "role": "IOINIT: CIA init and 60 Hz timer setup"
+  }
+ ],
+ "related_topics": [
+  "irq-handling",
+  "nmi",
+  "stable-raster",
+  "raster-timing",
+  "chip-revisions",
+  "pal-ntsc",
+  "tape",
+  "fastloaders",
+  "cia-tod",
+  "cia-serial-port",
+  "illegal-opcodes"
+ ],
+ "model_notes": [
+  "Starting a stopped timer (START 0 to 1) does not by itself reload the counter; the hi-byte write while stopped or force load does.",
+  "Wildload's $11 to CRA is continuous with force load (bit 3 clear), not one-shot; one-shot needs $19.",
+  "With char ROM over $D000 the IRQ handler's LDA $DC0D reads ROM, so the timer IRQ is never acknowledged and retriggers endlessly."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$DC04-$DC07",
+    "$DD04-$DD07"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DC0E-$DC0F",
+    "$DD0E-$DD0F"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "nmi/neutralising-restore-by-firing-one-nmi-and-never-acknowledgi"
+  },
+  {
+   "ref": "tape/setting-up-a-cia1-flag-line-interrupt-for-tape-reading"
+  },
+  {
+   "ref": "tape/tape-bit-decoding-in-an-irq-with-a-timer-b-underflow-flag"
+  },
+  {
+   "ref": "random-numbers/cheap-random-byte-from-free-running-cia-timers"
+  },
+  {
+   "ref": "tape/read-tape-bits-and-bytes-through-the-cia-1-flag-line"
+  },
+  {
+   "ref": "tape/tape-loader-bit-and-byte-fetch-using-cia-timer"
+  },
+  {
+   "ref": "cartridge-exrom-game/cartridge-startup-scan-a-keyboard-row-to-decide-whether-to-k"
+  },
+  {
+   "ref": "tape/tape-loader-irq-that-decodes-bits-from-cia-timer-values"
+  },
+  {
+   "id": "cycle-counting-with-a-one-shot-cia-timer",
+   "title": "Cycle counting with a one-shot CIA timer",
+   "shows": "Saves state, blanks the screen and sprites so badlines and sprite DMA do not steal cycles, syncs to the vertical blank area, preloads CIA 1 timer B with $FFFF and starts it in one-shot mode; reading the timer later gives elapsed cycles.",
+   "code": "measure         php             ;save st, just in case\n                sei\n                pla\n                sta statusreg\n                lda $d011\n                sta vald011\n                lda $d015\n                sta vald015\n                ldx #$00\n                stx $dc0f       ;stop timer b (not really necessary, but still)\n.if dma_off\n                stx $d011\n.fi\n.if sprites_off\n                stx $d015\n.fi\n\n                dex\n                cpx $d012\n                bne *-3         ;wait for vblank area\n                stx $dc06       ;set to $ffff\n                stx $dc07\n                lda #$19\n\n.if irqs_allowed\n                cli\n.fi\n\n                sta $dc0f       ;start timer b, one shot mode\n                rts",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$D015",
+    "$DC06",
+    "$DC07",
+    "$DC0F"
+   ],
+   "notes": "Range is limited to about 65500 cycles. The fixed overhead constant must be subtracted when reading the result.",
+   "also": [
+    "raster-timing",
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "pal-ntsc/detect-video-model-by-counting-cycles-in-a-frame"
+  },
+  {
+   "ref": "pal-ntsc/measure-cycles-per-raster-line-and-number-of-lines"
+  },
+  {
+   "ref": "chip-revisions/detect-6526-vs-6526a-cia-with-a-one-shot-timer-nmi"
+  },
+  {
+   "id": "cpu-vectors-and-cia-1-timer-a-set-up-as-a-periodic-irq-sourc",
+   "title": "CPU vectors and CIA 1 timer A set up as a periodic IRQ source",
+   "shows": "Switches to RAM-only with $01=$35, copies six bytes into the hardware vectors at $FFFA, stops timer A, loads a latch of $133E (about 5 ms on PAL) and enables the underflow interrupt.",
+   "code": "\tlda #0\n\ttay\n    ...\n         LDX #$05\n.LOOP     \n         LDA IRTB,X\n         STA $FFFA,X\n         DEX\n         BPL .LOOP\n\u00a0\n\t LDA $dc0e          ; load CIA 1 CR A\n\t AND #$fe           ; stop timer A\n\t STA $dc0e          ; write back\n\u00a0\n; PAL clock speed / $133e ~= 200 Hz = 5 ms => F0 100Hz via $d418\n\u00a0\n\tLDA #$13           ;\n\tSTA $dc05          ; set CIA 1 timer A\n\tLDA #$3e           ; \n\tSTA $dc04\n\u00a0\n\tLDA #$81           ; CIA 1 ICR, enable\n\tSTA $dc0d          ; underflow timer A",
+   "addresses": [
+    "$01",
+    "$FFFA",
+    "$DC0E",
+    "$DC04",
+    "$DC05",
+    "$DC0D"
+   ],
+   "notes": "The latch is for PAL. With $01=$35 the KERNAL is banked out, so the vector table at $FFFA is RAM and the handler must acknowledge $DC0D and end with RTI itself.",
+   "also": [
+    "irq-handling",
+    "banking-01"
+   ]
+  },
+  {
+   "ref": "tape/turbo-tape-byte-writer-driven-by-cia-2-timer"
+  },
+  {
+   "ref": "nmi/nmi-acknowledged-by-reading-an-rti-in-cia-register-space"
+  },
+  {
+   "ref": "vic-banks/select-vic-bank-through-dd00"
+  },
+  {
+   "ref": "joystick/read-a-four-player-joystick-adapter"
+  },
+  {
+   "ref": "input-handling/read-a-mouse-on-port-2"
+  },
+  {
+   "id": "lock-out-nmis-with-a-cia2-timer-nmi-that-is-never-acknowledg",
+   "title": "Lock out NMIs with a CIA2 timer NMI that is never acknowledged",
+   "shows": "Sets the NMI vector to a handler that does RTI without reading $DD0D, and triggers a CIA2 timer NMI at once; the CIA keeps the NMI line low so no further edge can occur.",
+   "code": "        SEI             ; disable IRQ\n        LDA #LO(NMI)    ;\n        STA $0318       ; change NMI vector\n        LDA #HI(NMI)    ; to our routine\n        STA $0319       ;\n        LDA #$00        ; stop Timer A\n        STA $DD0E       ;\n        STA $DD04       ; set Timer A to 0, after starting\n        STA $DD05       ; NMI will occur immediately\n        LDA #$81        ;\n        STA $DD0D       ; set Timer A as source for NMI\n        LDA #$01        ;\n        STA $DD0E       ; start Timer A -> NMI\n    ...\nNMI:\n         INC $D020      ; change border colour, indication for a NMI\n        RTI             ; exit interrupt",
+   "addresses": [
+    "$0318",
+    "$0319",
+    "$DD0E",
+    "$DD04",
+    "$DD05",
+    "$DD0D"
+   ],
+   "notes": "Acknowledging via $DD0D re-enables NMIs.",
+   "also": [
+    "vectors",
+    "irq-handling"
+   ]
+  },
+  {
+   "id": "nmi-lock-through-the-hardware-vector",
+   "title": "NMI lock through the hardware vector",
+   "shows": "Switches out ROMs so $FFFA/$FFFB can be written, points them at a bare RTI and starts a timer NMI that is never acknowledged.",
+   "code": "  sei  ;; switch off interrupt\n  lda #$35 ;; all RAM except D000-Dfff \n  sta $01  ;; write to $FFFA/$FFFB now possible\n  lda #<nmiRoutine ;; change nmi vector to nmiRoutine\n  sta $FFFA\t\t     \n  lda #>nmiRoutine\n  sta $FFFB \t\t\t\n  lda #$00  ;; stop Timer A\n  sta $DD0E \n  sta $DD04 ;; set Timer A to 0, after starting\n  sta $DD05 ;; NMI will occur immediately\n  lda #$81  \n  sta $DD0D ;; set Timer A as source for NMI \n  lda #$01  \n  sta $DD0E ;; start Timer A -> NMI\n    ...\nnmiRoutine\n  rti ;; exit interrupt not acknowledged ",
+   "addresses": [
+    "$01",
+    "$FFFA",
+    "$FFFB",
+    "$DD0E",
+    "$DD04",
+    "$DD05",
+    "$DD0D"
+   ],
+   "notes": "Needs $01 = $35 to keep I/O; works without the KERNAL.",
+   "also": [
+    "banking-01",
+    "irq-handling"
+   ]
+  },
+  {
+   "ref": "digi-samples/start-and-stop-a-timer-driven-nmi-sample-player"
+  },
+  {
+   "id": "acknowledge-and-re-enable-cia2-nmi-in-one-go",
+   "title": "Acknowledge and re-enable CIA2 NMI in one go",
+   "shows": "BIT on $DD0D reads the interrupt control register to acknowledge, then writing $81 re-enables timer A NMI.",
+   "code": "lda #$81\nbit $dd0d\nsta $dd0d",
+   "addresses": [
+    "$DD0D"
+   ],
+   "notes": "Reading clears the flags.",
+   "also": [
+    "stable-raster",
+    "irq-handling"
+   ]
+  },
+  {
+   "id": "measuring-routine-cycle-cost-with-cia1-timer-a",
+   "title": "Measuring routine cycle cost with CIA1 timer A",
+   "shows": "Loads timer A with $FFFF, starts it with $11 (force load, start), runs the routine, stops it and derives the elapsed cycles from the inverted counter minus the call overhead.",
+   "code": "    lda #$ff\n    sta $dc04\n    sta $dc05\n    lda #$11\n    sta $dc0e\n    ...\n    lda #$00\n    sta $dc0e\n    lda $dc04\n    eor #$ff\n    sec\n    sbc #20                                      // Overhead + 1\n    sta TimerTemp\n    lda $dc05\n    eor #$ff\n    sbc #$00",
+   "addresses": [
+    "$DC04",
+    "$DC05",
+    "$DC0E"
+   ],
+   "notes": "The count is inverted because the timer counts down; the constant subtracted is the measurement overhead.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "tape/tape-pulse-loader-driven-by-cia1-timer-irq"
+  },
+  {
+   "ref": "raster-irq/raster-irq-and-nmi-install-with-cia-masking"
+  },
+  {
+   "ref": "pal-ntsc/detect-pal-old-ntsc-ntsc-and-drean-by-raster-wrap"
+  },
+  {
+   "ref": "stable-raster/cycle-exact-raster-sync-that-loads-a-cia-timer-b"
+  },
+  {
+   "id": "cia-timer-irq-handler-that-cancels-its-own-jitter",
+   "title": "CIA timer IRQ handler that cancels its own jitter",
+   "shows": "Reads the timer low byte to measure how late the interrupt was and patches a branch offset into a NOP field to burn exactly that many cycles.",
+   "code": "irq\n\t\n\tpha\t\t; 3 cycles\n\tlda $dc0d\t; 4 cycles ;Acknowledge CIA timer a interrupt\n\n\ttya\t\t; 2 cycles\n\tpha\t\t; 4 cycles\n\ttxa\t\t; 2 cycles\n\tpha\t\t; 4 cycles\n\tlda $dc06; 4 cycles\n\tclc\ngnurka\tsbc #$c7;set according to system, see above when setting timers\n\tclc   \n\teor #$ff\n\tadc #$01\n\t\n\tlsr a\n\tbcc +\n+\n\t\n\tclc\n\tsta fakejmp+1\nfakejmp\tbcc fakelocation\nfakelocation\t\t\t; and accu=7 wait 0 cycles etc.\n\t.for a=0,a<128,a=a+1\n\tnop\n\t.next\t\n    ...\n\tpla\n\ttax\n\tpla\n\ttay\n\tpla\n\trti",
+   "addresses": [
+    "$DC0D",
+    "$DC06"
+   ],
+   "notes": "The long NOP run is generated by an assembler loop; the user code goes between the delay field and the register restore.",
+   "also": [
+    "stable-raster",
+    "self-modifying-code"
+   ]
+  },
+  {
+   "ref": "midi/initialise-a-midi-chip-and-nmi-vectors-driven-by-cia2-timer"
+  },
+  {
+   "ref": "irq-handling/ram-only-irq-via-fffe-with-cia-timer-source"
+  },
+  {
+   "ref": "tape/tape-turbo-bit-and-byte-reader"
+  },
+  {
+   "ref": "raster-timing/sync-cia-timer-a-to-the-raster-beam"
+  },
+  {
+   "ref": "speedcode/variable-length-speedcode-run-ended-by-a-cia2-nmi"
+  },
+  {
+   "ref": "cia-tod/detect-tod-clock-frequency-with-a-cia-timer"
+  },
+  {
+   "ref": "cia-tod/measure-tod-frequency-by-counting-cycles-per-decisecond"
+  },
+  {
+   "ref": "irq-handling/disable-the-restore-key-with-a-cia2-timer-nmi"
+  },
+  {
+   "ref": "iec-bus/iec-serial-bus-byte-output-lsb-first"
+  },
+  {
+   "ref": "keyboard-matrix/scan-the-whole-keyboard-matrix-into-an-8-byte-table"
+  },
+  {
+   "ref": "chip-revisions/tell-6526-from-6526a-with-a-one-shot-timer-nmi"
+  },
+  {
+   "ref": "tape/turbo-tape-bit-and-byte-reader-using-cia1-timer-a"
+  },
+  {
+   "ref": "tape/cia2-timer-based-tape-pulse-reader"
+  },
+  {
+   "ref": "irq-handling/rti-planted-in-the-cia2-register-area-as-a-quick-irq-exit"
+  },
+  {
+   "ref": "stable-raster/cia-timer-sync-and-jitter-jump-table"
+  },
+  {
+   "ref": "speedcode/one-shot-cia2-timer-nmi-leaves-a-variable-length-speedcode-r"
+  },
+  {
+   "ref": "cia-tod/detect-50-or-60-hz-tod-input-by-counting-cia2-timer-ticks"
+  },
+  {
+   "ref": "tape/tape-write-bit-load-cia1-timer-b-and-toggle-the-write-line"
+  },
+  {
+   "ref": "tape/tape-flag-line-isr-classifying-pulses-into-bits"
+  },
+  {
+   "ref": "tape/polled-tape-turbo-bit-and-byte-reader"
+  },
+  {
+   "ref": "tape/tape-pulse-measure-and-byte-assembly-with-marker-bit"
+  },
+  {
+   "id": "cascaded-cia2-timers-as-a-16-bit-millisecond-counter",
+   "title": "Cascaded CIA2 timers as a 16-bit millisecond counter",
+   "shows": "Timer A is set to 999 cycles in continuous mode and timer B is set to count its underflows, giving a free-running 16-bit counter near 1000 ticks per second. The read routine inverts the value because CIA timers count down.",
+   "code": "timer_init:\n  lda #$80                      ; stop timers\n  sta $dd0e\n  sta $dd0f\n\n  ldax #999                     ; timer A to 1000 cycles\n  stax $dd04\n\n  ldax #$ffff                   ; timer B to max cycles\n  stax $dd06\n\n  lda #$81                      ; timer A in continuous mode\n  sta $dd0e\n\n  lda #$c1                      ; timer B to count timer A underflows\n  sta $dd0f\n\n  lda #0\n  sta $dc08\n  sta $dc09\n  rts\n    ...\ntimer_read:\n  lda $dd07                     ; cia counts backwards, return inverted value\n  eor #$ff\n  tax\n  lda $dd06\n  eor #$ff\n  rts",
+   "addresses": [
+    "$DD0E",
+    "$DD0F",
+    "$DD04",
+    "$DD06",
+    "$DD07",
+    "$DC08",
+    "$DC09"
+   ],
+   "notes": "Timer A at 1 MHz gives about 1 kHz; PAL and NTSC differ slightly. Writing $DC08 and $DC09 resets the CIA1 time-of-day clock, and $DC09 is read for seconds.",
+   "also": [
+    "cia-tod"
+   ]
+  },
+  {
+   "ref": "kernal-api/hardware-i-o-init-at-reset"
+  },
+  {
+   "ref": "pal-ntsc/pick-cia-timer-value-for-pal-or-ntsc-frame"
+  },
+  {
+   "ref": "kernal-api/jiffy-clock-increment-with-midnight-wrap"
+  },
+  {
+   "id": "cia2-timers-chained-with-nmi-alarm",
+   "title": "CIA2 timers chained with NMI alarm",
+   "shows": "Programs CIA2 timers A and B, installs an NMI vector and enables an NMI source, then starts the timers by toggling the control register bits.",
+   "code": "\tlda #<985\n\tldy #>985\n\tsta $dd04\n\tsty $dd05\n\tlda #<tk\n\tldy #>tk\n\tsta $dd06\n\tsty $dd07\n\tlda #0\n\tsta 2\n\tsta 3\n\tlda #0\n\tsta $dd03\n\tlda #%10000010\n\tsta $dd0d\n\tlda #<nmi\n\tldy #>nmi\n\tsta 792\n\tsty 793\n\tlda #%01011000\n\tsta $dd0f\n\tora #1\n\tand #239\n\tsta $dd0f\n\tlda #%10010000\n\tsta $dd0e\n\tora #1\n\tand #239\n\tsta $dd0e\n\tlda #0\n\tsta 4\n\tlda #1\n\tsta 5",
+   "addresses": [
+    "$DD04",
+    "$DD05",
+    "$DD06",
+    "$DD07",
+    "$DD03",
+    "$DD0D",
+    "$DD0E",
+    "$DD0F",
+    "$0318",
+    "$0319"
+   ],
+   "notes": "Pulse-frequency counting on the user port; NMI vector set via the RAM vector at $0318.",
+   "also": [
+    "irq-handling"
+   ]
+  },
+  {
+   "ref": "digi-samples/8-bit-sample-byte-to-d418-volume-digi-cia-timer-driven"
+  },
+  {
+   "id": "cia1-timer-a-as-a-cycle-stopwatch",
+   "title": "CIA1 timer A as a cycle stopwatch",
+   "shows": "Loads timer A with $FFFF, starts it one-shot, calls a routine, stops it and subtracts the remaining count from $FFFF (then subtracts a calibrated overhead) to get the routine's exact cycle cost.",
+   "code": "timed_play:\n        lda #$ff\n        sta $dc04\n        sta $dc05\n        lda #%00011001\n        sta $dc0e\n        jsr music_play\n        lda #0\n        sta $dc0e\n        sec\n        lda #$ff\n        sbc $dc04\n        sta cost\n        lda #$ff\n        sbc $dc05\n        sta cost+1\n        sec\n        lda cost\n        sbc calib\n        sta cost\n        lda cost+1\n        sbc calib+1\n        sta cost+1\n        rts",
+   "addresses": [
+    "$DC04",
+    "$DC05",
+    "$DC0E"
+   ],
+   "notes": "Control value %00011001 forces the load, selects one-shot and starts. Interrupts must be off so nothing steals cycles.",
+   "also": [
+    "optimisation"
+   ]
+  }
+ ]
+}

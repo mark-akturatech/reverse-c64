@@ -1,0 +1,429 @@
+{
+ "about": "PLA visibility per area for $01 bits 2-0 (CHAREN, HIRAM, LORAM) and the GAME/EXROM lines (1 = high, no cartridge). Reads see the mapped layer; writes to a ROM area land in the RAM beneath; writes to I/O go to I/O.",
+ "areas": {
+  "$1000": "$1000-$7FFF",
+  "$8000": "$8000-$9FFF",
+  "$A000": "$A000-$BFFF",
+  "$C000": "$C000-$CFFF",
+  "$D000": "$D000-$DFFF",
+  "$E000": "$E000-$FFFF"
+ },
+ "rows": [
+  {
+   "port": "%000",
+   "game": 0,
+   "exrom": 0,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "ram",
+    "$C000": "ram",
+    "$D000": "ram",
+    "$E000": "ram"
+   }
+  },
+  {
+   "port": "%001",
+   "game": 0,
+   "exrom": 0,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "ram",
+    "$C000": "ram",
+    "$D000": "charrom",
+    "$E000": "ram"
+   }
+  },
+  {
+   "port": "%010",
+   "game": 0,
+   "exrom": 0,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "romh",
+    "$C000": "ram",
+    "$D000": "charrom",
+    "$E000": "kernal"
+   }
+  },
+  {
+   "port": "%011",
+   "game": 0,
+   "exrom": 0,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "roml",
+    "$A000": "romh",
+    "$C000": "ram",
+    "$D000": "charrom",
+    "$E000": "kernal"
+   }
+  },
+  {
+   "port": "%100",
+   "game": 0,
+   "exrom": 0,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "ram",
+    "$C000": "ram",
+    "$D000": "ram",
+    "$E000": "ram"
+   }
+  },
+  {
+   "port": "%101",
+   "game": 0,
+   "exrom": 0,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "ram",
+    "$C000": "ram",
+    "$D000": "io",
+    "$E000": "ram"
+   }
+  },
+  {
+   "port": "%110",
+   "game": 0,
+   "exrom": 0,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "romh",
+    "$C000": "ram",
+    "$D000": "io",
+    "$E000": "kernal"
+   }
+  },
+  {
+   "port": "%111",
+   "game": 0,
+   "exrom": 0,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "roml",
+    "$A000": "romh",
+    "$C000": "ram",
+    "$D000": "io",
+    "$E000": "kernal"
+   }
+  },
+  {
+   "port": "%000",
+   "game": 1,
+   "exrom": 0,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "ram",
+    "$C000": "ram",
+    "$D000": "ram",
+    "$E000": "ram"
+   }
+  },
+  {
+   "port": "%001",
+   "game": 1,
+   "exrom": 0,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "ram",
+    "$C000": "ram",
+    "$D000": "charrom",
+    "$E000": "ram"
+   }
+  },
+  {
+   "port": "%010",
+   "game": 1,
+   "exrom": 0,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "ram",
+    "$C000": "ram",
+    "$D000": "charrom",
+    "$E000": "kernal"
+   }
+  },
+  {
+   "port": "%011",
+   "game": 1,
+   "exrom": 0,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "roml",
+    "$A000": "basic",
+    "$C000": "ram",
+    "$D000": "charrom",
+    "$E000": "kernal"
+   }
+  },
+  {
+   "port": "%100",
+   "game": 1,
+   "exrom": 0,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "ram",
+    "$C000": "ram",
+    "$D000": "ram",
+    "$E000": "ram"
+   }
+  },
+  {
+   "port": "%101",
+   "game": 1,
+   "exrom": 0,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "ram",
+    "$C000": "ram",
+    "$D000": "io",
+    "$E000": "ram"
+   }
+  },
+  {
+   "port": "%110",
+   "game": 1,
+   "exrom": 0,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "ram",
+    "$C000": "ram",
+    "$D000": "io",
+    "$E000": "kernal"
+   }
+  },
+  {
+   "port": "%111",
+   "game": 1,
+   "exrom": 0,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "roml",
+    "$A000": "basic",
+    "$C000": "ram",
+    "$D000": "io",
+    "$E000": "kernal"
+   }
+  },
+  {
+   "port": "%000",
+   "game": 0,
+   "exrom": 1,
+   "areas": {
+    "$1000": "open",
+    "$8000": "roml",
+    "$A000": "open",
+    "$C000": "open",
+    "$D000": "io",
+    "$E000": "romh"
+   }
+  },
+  {
+   "port": "%001",
+   "game": 0,
+   "exrom": 1,
+   "areas": {
+    "$1000": "open",
+    "$8000": "roml",
+    "$A000": "open",
+    "$C000": "open",
+    "$D000": "io",
+    "$E000": "romh"
+   }
+  },
+  {
+   "port": "%010",
+   "game": 0,
+   "exrom": 1,
+   "areas": {
+    "$1000": "open",
+    "$8000": "roml",
+    "$A000": "open",
+    "$C000": "open",
+    "$D000": "io",
+    "$E000": "romh"
+   }
+  },
+  {
+   "port": "%011",
+   "game": 0,
+   "exrom": 1,
+   "areas": {
+    "$1000": "open",
+    "$8000": "roml",
+    "$A000": "open",
+    "$C000": "open",
+    "$D000": "io",
+    "$E000": "romh"
+   }
+  },
+  {
+   "port": "%100",
+   "game": 0,
+   "exrom": 1,
+   "areas": {
+    "$1000": "open",
+    "$8000": "roml",
+    "$A000": "open",
+    "$C000": "open",
+    "$D000": "io",
+    "$E000": "romh"
+   }
+  },
+  {
+   "port": "%101",
+   "game": 0,
+   "exrom": 1,
+   "areas": {
+    "$1000": "open",
+    "$8000": "roml",
+    "$A000": "open",
+    "$C000": "open",
+    "$D000": "io",
+    "$E000": "romh"
+   }
+  },
+  {
+   "port": "%110",
+   "game": 0,
+   "exrom": 1,
+   "areas": {
+    "$1000": "open",
+    "$8000": "roml",
+    "$A000": "open",
+    "$C000": "open",
+    "$D000": "io",
+    "$E000": "romh"
+   }
+  },
+  {
+   "port": "%111",
+   "game": 0,
+   "exrom": 1,
+   "areas": {
+    "$1000": "open",
+    "$8000": "roml",
+    "$A000": "open",
+    "$C000": "open",
+    "$D000": "io",
+    "$E000": "romh"
+   }
+  },
+  {
+   "port": "%000",
+   "game": 1,
+   "exrom": 1,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "ram",
+    "$C000": "ram",
+    "$D000": "ram",
+    "$E000": "ram"
+   }
+  },
+  {
+   "port": "%001",
+   "game": 1,
+   "exrom": 1,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "ram",
+    "$C000": "ram",
+    "$D000": "charrom",
+    "$E000": "ram"
+   }
+  },
+  {
+   "port": "%010",
+   "game": 1,
+   "exrom": 1,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "ram",
+    "$C000": "ram",
+    "$D000": "charrom",
+    "$E000": "kernal"
+   }
+  },
+  {
+   "port": "%011",
+   "game": 1,
+   "exrom": 1,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "basic",
+    "$C000": "ram",
+    "$D000": "charrom",
+    "$E000": "kernal"
+   }
+  },
+  {
+   "port": "%100",
+   "game": 1,
+   "exrom": 1,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "ram",
+    "$C000": "ram",
+    "$D000": "ram",
+    "$E000": "ram"
+   }
+  },
+  {
+   "port": "%101",
+   "game": 1,
+   "exrom": 1,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "ram",
+    "$C000": "ram",
+    "$D000": "io",
+    "$E000": "ram"
+   }
+  },
+  {
+   "port": "%110",
+   "game": 1,
+   "exrom": 1,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "ram",
+    "$C000": "ram",
+    "$D000": "io",
+    "$E000": "kernal"
+   }
+  },
+  {
+   "port": "%111",
+   "game": 1,
+   "exrom": 1,
+   "areas": {
+    "$1000": "ram",
+    "$8000": "ram",
+    "$A000": "basic",
+    "$C000": "ram",
+    "$D000": "io",
+    "$E000": "kernal"
+   }
+  }
+ ]
+}

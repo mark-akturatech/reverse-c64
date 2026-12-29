@@ -1,0 +1,8 @@
+stale (1):
+  d:$0851 stale kind_changed (screen_text -> text)
+orphaned (1):
+  u:$0845 orphaned now_code, was $0845-$0848
+deferred proposals (1):
+  p:4e2877ffc801  cell $085D --role state  deferred: no_consumer [`cell` waits for the pass that reads it]
+refused and lapsed proposals (1):
+  p:75d37d65c81e  code $080F  refused: not_instruction_start [inside ins:$080E]

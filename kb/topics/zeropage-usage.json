@@ -1,0 +1,188 @@
+{
+ "id": "zeropage-usage",
+ "title": "Zero page usage and tricks",
+ "group": "memory",
+ "keywords": [
+  "zero page",
+  "$FB",
+  "FREKZP",
+  "(zp),Y",
+  "wraparound",
+  "CHRGET",
+  "PNT",
+  "KEYTAB",
+  "RS232 buffers",
+  "zp swap"
+ ],
+ "summary": "Who owns which zero page bytes (KERNAL/BASIC) and how demos and tools free, swap and exploit zero page.",
+ "how_it_works": [
+  "$FB-$FE (FREKZP) are four bytes left free for user code; $FF is BASIC scratch. $02 is unused.",
+  "$22-$25 INDEX: scratch for many BASIC routines. $73/$79 CHRGET/CHRGOT scan routines (copied from $E3A2).",
+  "Screen editor: $CE char under cursor, $CF blink phase, $D0 INPUT/GET from keyboard flag, $D1/$D2 PNT line pointer, $D3 column, $D4 quote mode, $D5 line length, $D6 row; $F3/$F4 USER is the colour RAM pointer.",
+  "$F5 KEYTAB pointer; $F7/$F8 RIBUF and $F9/$FA ROBUF RS-232 buffer pointers (256 bytes each, allocated by OPEN, freed by zeroing the high byte at CLOSE).",
+  "Tape: $AA RDFLG (bit 7 ignore until zeros, bit 6 load data, else header countdown), $B0 CMP0 software servo added to pulse thresholds, cleared at read start. Read variables: $A9 REZ, $A8 RER, $96 SYNO, $B4 SNSW1, $A3 PCNTR, $A4 FIRT, $D7 DATA, $BF MYCH.",
+  "$0100-$010A doubles as float-to-string work area, $0100-$013E as tape error log (in the stack page); $033C-$03FB is the 192-byte cassette buffer.",
+  "$14/$15 LINNUM: integer and line-number scratch, heavily reused by BASIC; $22/$23 often pass a string pointer to ML helpers.",
+  "$A0-$A2 is the jiffy clock (TI), bumped every IRQ; $BB/$BC is the filename pointer used during tape and disk I/O."
+ ],
+ "gotchas": [
+  "KERNAL zero page bytes are shared between functions: cassette, RS-232 and serial reuse $A3-$B6, valid only in their own context.",
+  "Screen scroll temporarily clobbers $AC-$AF (saved and restored); not safe as pointers across CHROUT in racing code.",
+  "(zp),Y and (zp,X) pointer fetches wrap in page 0: LDA ($FF),Y reads $FF and $00; X=1 with LDA ($FF,X) reads $00/$01; zp,X/Y indexing never leaves page 0, (zp,X) with X=5 and $70 reads $75/$76.",
+  "Never borrow bytes the IRQ uses (screen editor, keyboard, RS-232, jiffy clock): the interrupt fires mid-code and corrupts them or crashes on them.",
+  "Games often reuse KERNAL $90-$C2; a later SETLFS/SAVE call then wrecks game state. Copy $90-$C2 aside before the call and back after.",
+  "Power-on zero page contents differ between emulators, real C64s and a C128 in 64 mode; code relying on default values is fragile.",
+  "Old cross-machine code uses $BB/$BC as a screen pointer; on the C64 that is the filename pointer, so it breaks around file I/O.",
+  "Reused temporaries can alias live variables (e.g. TEMP1/TEMP2 on $FB/$FC also holding line coordinates); check overlaps when reading tight code."
+ ],
+ "tips": [
+  "PC wraparound: code at the start of zero page and end of RAM ($FFxx) can branch across $FFFF/$0000 (BCC $000D from $FFF3), avoiding far-branch pairs.",
+  "Swap a ZP block with backup: ldy $00,x / lda $10,x / sta $00,x / sty $10,x (clobbers A,X,Y); gives a SID player full ZP temporarily.",
+  "Save $02-$F6 to a page (e.g. $CF00) on mode switch so each sub-program (menu, MIDI engine, sound editor) uses full ZP.",
+  "Compression loops are relocated into ZP and swapped with a backup area ($0002-$00FF with $0BAA-) before and after.",
+  "Keep hot variables (remainders, accumulators) in ZP for multi-byte maths; shell sort ZP use cuts run time about 5.6% for optional vars.",
+  "Non-KERNAL hex output: nibble lookup table with STA ($FB),Y destination pointer.",
+  "(zp,X) 6 cycles, (zp),Y 5 (+1 on page cross); (zp),Y is the standard buffer walker, (zp,X) for pointer tables.",
+  "Sorted sprite order array (sortorder) should sit in ZP for indexed access.",
+  "If BASIC is not called meanwhile, large ML programs also use $22-$29, $3F-$42 and $50-$71; $92-$96 and $A3-$B6 are free only while no tape, serial (IEC) or RS-232 I/O runs.",
+  "$8B-$8F (RND seed) are free if the program never calls BASIC RND.",
+  "Relocatable routines can borrow a ZP block (e.g. $D9-$E9) by copying it to the cassette buffer on entry and back on exit; anything else in that buffer is lost.",
+  "$0334-$033B (8 unused bytes) suits a small JMP trampoline or a self-jump trap."
+ ],
+ "scene": [
+  "Darksqueezer spends about 99% of time in a self-modifying ZP loop at $0030-$0060 (CMP $EE00,Y scan, length match $0046, min profitable length in $02).",
+  "Racked Off: game variables in $02-$16, $70/$71 screen row pointer, $FD/$FE delay counters.",
+  "SID effect player zero page of 15 bytes: temp, playing mask, filter mask, 3 lo + 3 hi wave pointers (stride 3), filter pointer.",
+  "Size-coded intros use leftover ZP values and registers as constants: after LOAD $AE/$AF hold end address+1, so the file end picks two bytes (end $10F0 gives $F0,$10).",
+  "After the KERNAL scroll routine A=$AC; loops exploiting that leave known values in $AB-$AF, used as vertex data in tiny 3D code."
+ ],
+ "re_signals": [
+  "Block copy through ZP via LDY $00,X / STA $00,X: ZP swap for saving state.",
+  "Use of $FB-$FE as pointers without init is normal; $A3-$B6 use means cassette/RS-232/serial context.",
+  "Code patching $0073-$008A or reading through ($7A),Y: BASIC wedge or token extension.",
+  "A ZP byte loaded with #$80 and shifted with ASL/ROL until it empties (e.g. $F7): decruncher bit buffer.",
+  "Copy of $90-$C2 (or another ZP range) to RAM and back around a KERNAL call: program reusing KERNAL zero page."
+ ],
+ "addresses": [
+  {
+   "addr": "$00FB",
+   "role": "free for user ($FB-$FE)"
+  },
+  {
+   "addr": "$0073",
+   "role": "CHRGET"
+  },
+  {
+   "addr": "$00D1",
+   "role": "PNT screen line pointer"
+  },
+  {
+   "addr": "$00F7",
+   "role": "RS-232 receive buffer pointer"
+  },
+  {
+   "addr": "$00AA",
+   "role": "tape read flag"
+  }
+ ],
+ "related_topics": [
+  "6502-instructions",
+  "decrunching",
+  "basic-vectors",
+  "rs232",
+  "sorting",
+  "basic-wedge",
+  "kernal-io"
+ ],
+ "model_notes": [
+  "The BASIC input buffer is $0200-$0258 (89 bytes); the editor fills at most 80 chars plus a 0, leaving about $0251-$0258 free."
+ ],
+ "pull_only": true,
+ "snippets": [
+  {
+   "ref": "text-output/inline-string-print-text-follows-the-jsr"
+  },
+  {
+   "ref": "optimisation/stack-as-a-fast-write-pointer"
+  },
+  {
+   "ref": "text-output/build-a-screen-row-address-lookup-table"
+  },
+  {
+   "ref": "optimisation/clear-a-page-sized-block-through-a-zero-page-pointer"
+  },
+  {
+   "ref": "banking-01/bank-roms-in-and-out-via-01-bit-helpers"
+  },
+  {
+   "ref": "polygon-fill/zero-page-self-modified-polygon-edge-filler-loop"
+  },
+  {
+   "id": "inline-parameters-after-jsr-fetched-via-the-stack-return-add",
+   "title": "Inline parameters after JSR, fetched via the stack return address",
+   "shows": "A helper reads its caller's return address off the stack, uses it as a pointer to bytes placed right after the JSR (length, zero-page target, data), copies them into zero page, and patches the return address to skip the data.",
+   "code": "GETP     TSX\n         LDY #$01\n         LDA $0103,X\n         STA GPZ\n         LDA $0104,X\n         STA GPZ+1\n         LDA (GPZ),Y\n         INY\n         STA GPZCNT\n         CLC\n         ADC GPZ\n         STA $0103,X\n         LDA GPZ+1\n         ADC #$00\n         STA $0104,X\n         LDA (GPZ),Y\n         TAX\n.L2       \n         INY\n         LDA (GPZ),Y\n         STA $00,X\n         INX\n         CPY GPZCNT\n         BNE .L2\n         RTS",
+   "addresses": [
+    "$0103",
+    "$0104"
+   ],
+   "notes": "The return address on the stack points at the last byte of the JSR, so the data starts one byte later; the routine adds the length to it before returning. Stack offsets assume the helper is called directly with no extra pushes.",
+   "also": [
+    "optimisation",
+    "self-modifying-code"
+   ]
+  },
+  {
+   "ref": "kernal-api/kernal-and-basic-reset-without-the-ram-test"
+  },
+  {
+   "ref": "ram-under-rom/clear-all-ram-up-to-ffff-with-roms-banked-out"
+  },
+  {
+   "ref": "optimisation/memory-move-downward-page-at-a-time-with-indirect-y"
+  },
+  {
+   "ref": "optimisation/memory-move-upward-from-the-end-backwards"
+  },
+  {
+   "ref": "basic-internals/start-a-basic-program-already-in-memory"
+  },
+  {
+   "ref": "text-output/null-terminated-string-copy-and-print-via-zero-page-pointers"
+  },
+  {
+   "id": "swap-two-zero-page-blocks",
+   "title": "Swap two zero-page blocks",
+   "shows": "Exchanges 11 bytes between two zero-page areas by holding one in Y while loading the other, using zero-page indexed addressing with no temporary memory.",
+   "code": "   ldx #10 \nloop \n   ldy $00,x \n   lda $10,x \n   sta $00,x \n   sty $10,x \n   dex \n   bpl loop",
+   "notes": "Typical for swapping task or player state held in zero page.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "basic-internals/chrget-text-fetch-routine-in-zero-page"
+  },
+  {
+   "ref": "relocation/copy-a-block-of-code-to-c000-using-indirect-pointers"
+  },
+  {
+   "ref": "bitmap-graphics/hires-pixel-plot-with-lookup-tables"
+  },
+  {
+   "id": "assemble-code-for-zero-page-store-inline-copy-and-run-it",
+   "title": "Assemble code for zero page, store inline, copy and run it",
+   "shows": "The code is assembled for $0010 but kept in the program, then copied by an X loop to the zero page and jumped to.",
+   "code": "start:\n    sei\n    ldx #0\nloop:\n    lda zpCode,x\n    sta zpStart,x\n    inx\n    cpx #zpCodeSize\n    bne loop\n    jmp zpStart\n\nzpCode: .segmentout [segments=\"ZeroPage_Code\"]\n.label zpCodeSize = *-zpCode\n.segment ZeroPage_Code [start=$10]\nzpStart:\n    inc $d020\n    jmp *-3",
+   "addresses": [
+    "$10",
+    "$D020"
+   ],
+   "notes": "zpCodeSize is computed from the labels.",
+   "also": [
+    "relocation",
+    "kickassembler"
+   ]
+  }
+ ]
+}

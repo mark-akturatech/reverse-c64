@@ -1,0 +1,334 @@
+{
+ "id": "nmi",
+ "title": "NMI (non-maskable interrupt)",
+ "group": "cpu",
+ "keywords": [
+  "nmi",
+  "non-maskable interrupt",
+  "restore key",
+  "cia2 interrupt",
+  "$dd0d ack",
+  "nmi lock",
+  "disable restore",
+  "$0318",
+  "$fffa",
+  "nmi vector",
+  "rs-232 nmi",
+  "timer nmi",
+  "nmi jitter",
+  "brk hijack",
+  "rti in $dd0c",
+  "digi player",
+  "edge triggered",
+  "792",
+  "swiftlink",
+  "acia nmi",
+  "freezer",
+  "nmi wedge",
+  "cia2 nmi",
+  "never acknowledged",
+  "rti vector"
+ ],
+ "summary": "Edge-triggered interrupt from CIA2, the RESTORE key and cartridges (MIDI, Retro Replay port, freezers); SEI cannot mask it. Used for RS-232, timer-driven effects and samples, and routinely locked out so RESTORE cannot break code.",
+ "how_it_works": [
+  "Sources share one /NMI line: CIA2 interrupt output (timers, TOD alarm, SDR, FLAG pin), the RESTORE key (not in the keyboard matrix), and the expansion port.",
+  "The CPU fires only on a high-to-low edge of /NMI. While the line stays low no further NMI is seen, from any source.",
+  "CIA2 holds /NMI low until $DD0D is read. A handler that never reads $DD0D leaves the line low, which blocks every later NMI.",
+  "Entry takes 7 cycles and does not depend on the I flag. The CPU pushes PC and P with B=0, then loads PC from $FFFA/$FFFB.",
+  "KERNAL path: $FFFA -> $FE43 (SEI, JMP ($0318)); default $0318/$0319 = $FE47.",
+  "$FE47 pushes A/X/Y, writes $7F to $DD0D, then reads it. Bit 7 set means CIA2 (RS-232) and goes to $FE72; bit 7 clear means RESTORE.",
+  "RESTORE path: with a CBM80 cartridge it does JMP ($8002). Otherwise it scans STOP; if STOP is held it runs $FE66 (RESTOR, IOINIT, part of CINT, JMP ($A002)), else it just exits.",
+  "RS-232 runs entirely on CIA2 NMIs: timer A clocks transmit bits ($EEBB), timer B clocks receive bits ($EF59), FLAG catches the start-bit edge ($EF7E arms with $90).",
+  "Because $DD0D reads back pending flags, not the mask, the KERNAL keeps the enable mask in ENABL $02A1 and writes it back to $DD0D with bit 7 set on NMI exit ($FE72).",
+  "With HIRAM off ($01=$35/$34) the CPU fetches the vector from RAM at $FFFA/$FFFB and $0318 is bypassed.",
+  "Some freezers halt the CPU via BA, map cartridge ROM at $E000-$FFFF in Ultimax mode, assert /NMI, release BA; the CPU then vectors through the cart's $FFFA."
+ ],
+ "steps": [
+  "NMI lock (block RESTORE), KERNAL on: SEI; point $0318/$0319 at an RTI.",
+  "Write $00 to $DD0E to stop timer A, then $00 to $DD04/$DD05.",
+  "Write $81 to $DD0D to enable the timer A NMI, then $01 to $DD0E (or $19, one-shot with force load) to start it. One NMI fires at once.",
+  "The handler is a bare RTI and never reads $DD0D, so /NMI stays low and RESTORE gives no edge.",
+  "NMI lock, KERNAL off: write $35 to $01 and put the RTI address in $FFFA/$FFFB instead of $0318/$0319.",
+  "Minimal lock: save $0318/$0319, aim at an RTI byte, $DD0D=$81, latch $DD04/$DD05=1/0, $DD0E=$DD (start, one-shot, force load); NMI fires within cycles and is never acked.",
+  "Unlock: write $01 to $DD0D to remove timer A as a source, read $DD0D to ack it, and restore the old vector.",
+  "Timer NMI handler: save the registers you use, do the work, read $DD0D to ack, restore the registers, RTI.",
+  "Wedge install: SEI, save old $0318/$0319, store the new handler (already in memory), and only then enable the device's NMI source.",
+  "To chain from a $0318 wedge to the KERNAL handler, JMP (oldvec) with nothing pushed; a handler that does not chain ends with RTI."
+ ],
+ "gotchas": [
+  "SEI does not stop CIA2 interrupts. Disable them with $7F to $DD0D and handle them through $0318 or $FFFA.",
+  "An NMI that is never acknowledged starves all later NMIs. That includes timer NMIs: the timer keeps running, but no NMI fires.",
+  "RESTORE holds /NMI low for a long time (over a frame, per one source). If a CIA2 timer NMI arrives meanwhile it sees no falling edge, is never acked, and the NMI chain dies.",
+  "Pointing $0318 at an RTI also kills KERNAL RS-232, because the RS-232 NMIs are no longer serviced or acked.",
+  "Even a bare-RTI handler costs 13 cycles per RESTORE press (7 entry + 6 RTI). That is enough to break cycle-exact code, which is why the lock trick exists.",
+  "A stray read of $DD0D (BIT $DD0D, a debugger, an indexed dummy read) acknowledges a pending NMI and can crash NMI-driven code.",
+  "Reading $DD0D just as the NMI fires clears the flag, so the handler can no longer see what caused it.",
+  "An unacknowledged NMI does not block IRQs: I is cleared by the RTI. CLI inside the NMI handler lets IRQs in earlier.",
+  "NMI-driven effects with no lock crash when RESTORE is pressed, because the handler only expects the timer source.",
+  "An NMI at the start of a BRK hijacks it: the CPU uses the $FFFA vector, and the pushed P still has B=1.",
+  "NMI and IRQ pending together: NMI is taken first. Its entry sets I, so the IRQ waits until the NMI handler's RTI (or a CLI inside it).",
+  "Every KERNAL serial or tape call runs RSP232 ($F0A4). It clears ENABL and FLAG, does not re-arm them, and RS-232 receive is lost until user code re-enables it.",
+  "After moving the screen to another VIC bank, STOP/RESTORE resets the VIC to bank 0 but leaves $0288. Disable RESTORE, or hook NMI to fix $0288.",
+  "Retro Replay cannot freeze code that runs under SEI while holding an unacked CIA2 NMI. Action Replay 4.2/6.0+ break some NMI-using games (720).",
+  "Cycle timing of the NMI handler differs by one cycle between old and new CIAs (6526 vs 8521). Detect the chip at startup and patch the code if it is cycle-exact.",
+  "Bypassing the KERNAL NMI routine loses RESTORE handling, CIA2 ICR and user-port (RS-232) service, RS-232 and the autostart cartridge check.",
+  "Vector pointed at a handler not yet in memory, or device NMIs enabled first, crashes on the first stray NMI. A 6551 ACIA interrupts on any DCD/DSR change.",
+  "Entering Ultimax (cartridge lines) or an all-RAM $01 setting leaves a window before the RAM $FFFA vector is valid; an NMI in it runs garbage, so set the vector first or lock NMIs.",
+  "With NMIs locked, a freezer button only switches Ultimax on: RAM above $0FFF is hidden and I/O forced on, so code outside $0000-$0FFF hangs.",
+  "Old big-PCB C64s trigger RESTORE through a 556 timer with a 51pF cap; light presses can miss. Later boards and SX-64 fire reliably.",
+  "Device NMIs (SwiftLink ACIA) cannot be blocked by SEI; for disk or timing-critical code, disable them at the device ($DE02), not the CPU.",
+  "Any later read of $DD0D (KERNAL NMI code, RS-232, loaders) clears the stuck flag and re-enables RESTORE."
+ ],
+ "tips": [
+  "Fastest ack: put RTI ($40) at $DD0C and end the handler with JMP $DD0C. The RTI's dummy operand fetch reads $DD0D, saving a cycle over LDA $DD0D/RTI.",
+  "Point $FFFA straight at $DD0C (ROM off) and the RTI acks itself. Variant: code in the TOD registers $DD09-$DD0B plus the serial register $DD0C (LSR $40 / BPL to RTI).",
+  "LDA $DCFD,X with X=$10 dummy-reads $DC0D and then reads $DD0D, acknowledging both CIAs in one instruction.",
+  "Writing $C1 to $0318 (POKE 792,193) aims the vector at $FEC1, the RTI of the KERNAL NMI exit, which disables RESTORE. Writing $47 undoes it.",
+  "Set the vector both in $FFFA (RAM under ROM) and in $0318 so the handler works with the ROM banked in or out.",
+  "Recover after RESTORE: with one NMI source, read $DD0D now and then from main code. With several sources, a watchdog that acks only when NMIs stop.",
+  "With a single NMI source the handler need not check the ICR bits, but it must still ack.",
+  "Loaders: either let the NMI only set a flag (resend the block) or lock NMIs out for the transfer.",
+  "Fixed-length speedcode exit: arm a one-shot CIA2 timer ($DD0E=$09) and JMP into the code. The NMI handler restores SP (saved with TSX) and continues.",
+  "Use CIA2 timer NMIs to keep IRQ free for raster work: samples, FLI badlines, MIDI input all run there.",
+  "Keep NMI handlers short when the source has no FIFO: a 6551 holds one byte each way, so at 2400 baud and up mask the ACIA on entry and exit fast.",
+  "The lock's RTI can be the operand of an in-line LDA #$40 (vector = label+1); the code falls through harmlessly once the NMI returns."
+ ],
+ "variants": [
+  "Digi player: CIA2 timer A latch at $DD04/$DD05 sets the sample rate. The NMI writes a 4-bit sample to $D418, steps the pointer, acks, and turns itself off at the end.",
+  "Raster-locked NMI chain: timer A latch $01F7 (503 = 8*63-1, PAL) gives one NMI every 8 lines, e.g. 4x4 FLI forcing a badline with $D011/$D018.",
+  "Ninja jitter fix: the NMI vector points at $DC04. A $4C (JMP) in the latch plus a counting CIA1 timer jump to one of 8 pages, one per jitter value.",
+  "MIDI cartridges (6850 ACIA in $DExx, Namesoft) and Retro Replay port devices (Silversurfer) raise NMI. The handler checks ACIA status RDRF first, so RESTORE is ignored.",
+  "Copy protection: a never-acked CIA2 timer NMI resumes the real code while a fake decrypt loop runs, which fools freezer disassembly.",
+  "SwiftLink/6551 ACIA at $DE00: NMI on receive full, transmit empty, DCD or DSR change. Handler reads $DE01 once, AND #%00011000: bit 3 receive, bit 4 transmit.",
+  "NMI as a jump: arm a CIA2 one-shot timer A ($DD0E=$99, $DD0D=$81), spin BNE-to-self; $FFFA points at the load loop, entered from a clean, known state."
+ ],
+ "timing": [
+  "NMI entry: 7 cycles. It is taken after the current instruction, unless it arrives in that instruction's last cycle.",
+  "Timer NMI jitter is 0-7 cycles. In the Ninja setup the routines start 10-17 cycles after underflow.",
+  "Jitter correction: read the timer low byte ($DD04) in the handler, EOR #$E7, AND #7, then branch into a run of $C9 bytes."
+ ],
+ "re_signals": [
+  "STA $0318/$0319 or $FFFA/$FFFB pointing at a lone $40 means RESTORE is being disabled.",
+  "$00 to $DD04/$DD05, $81 to $DD0D and $01/$19 to $DD0E with no later read of $DD0D is the NMI lock.",
+  "LDA #$C1 / STA $0318 (low byte only) in a loader or protection is the same: RESTORE defused via the $FEC1 RTI.",
+  "A handler ending in LDA/BIT $DD0D then RTI, or JMP $DD0C, is a CIA2 timer NMI service routine.",
+  "$7F written to $DD0D followed by a read of $DD0D is init code clearing CIA2 NMIs, often paired with $DC0D.",
+  "$40 stored into $DD0C (serial register), or code stored in $DD08-$DD0C, is the auto-ack trick, or obfuscation.",
+  "Writes of $03 then $15/$16 to $DE00/$DE04/$DE08, plus an NMI hook, are 6850 MIDI interface init.",
+  "$02A1 (ENABL) reads/writes alongside $DD0D are KERNAL-style RS-232 NMI management.",
+  "Writes to $DE02/$DE03 together with a $0318 patch mean a SwiftLink/6551 modem driver; a $DE01 read masked with #$18 is its NMI dispatcher.",
+  "$FFFA/$0318 aimed at the program's own start or reset code means RESTORE is meant to restart it.",
+  "STX $DD0D with #$81, $DD04/$DD05 = 1/0, STX $DD0E with #$DD and a vector aimed at an LDA #$40 operand is a RESTORE disable.",
+  "A read of $DD0D in otherwise unrelated code may be re-enabling RESTORE."
+ ],
+ "addresses": [
+  {
+   "addr": "$FFFA",
+   "role": "hardware NMI vector; $FE43 in ROM, user-settable in RAM when HIRAM is off"
+  },
+  {
+   "addr": "$0318",
+   "role": "KERNAL RAM NMI vector NMINV, default $FE47"
+  },
+  {
+   "addr": "$FE43",
+   "role": "ROM NMI entry: SEI, JMP ($0318)"
+  },
+  {
+   "addr": "$FE47",
+   "role": "default NMI handler: RS-232 or RESTORE, cartridge and STOP checks"
+  },
+  {
+   "addr": "$FE66",
+   "role": "BRK/STOP+RESTORE warm start"
+  },
+  {
+   "addr": "$FE72",
+   "role": "RS-232 part of the NMI handler; rewrites ENABL to $DD0D on exit"
+  },
+  {
+   "addr": "$FEC1",
+   "role": "RTI at the end of the KERNAL NMI exit; target of the $C1 trick"
+  },
+  {
+   "addr": "$DD0D",
+   "role": "CIA2 ICR: NMI source mask (write) and flags plus ack (read)"
+  },
+  {
+   "addr": "$DD04",
+   "role": "CIA2 timer A latch low, usual NMI timer and jitter source (1 in the minimal lock)"
+  },
+  {
+   "addr": "$DD0E",
+   "role": "CIA2 timer A control: start, one-shot, force load ($DD = all three)"
+  },
+  {
+   "addr": "$DD0C",
+   "role": "CIA2 serial data register (SDR); holds an RTI in the auto-ack trick"
+  },
+  {
+   "addr": "$02A1",
+   "role": "ENABL: KERNAL shadow of the enabled CIA2 NMI sources"
+  },
+  {
+   "addr": "$8002",
+   "role": "CBM80 cartridge warm-start vector taken on RESTORE"
+  },
+  {
+   "addr": "$F0A4",
+   "role": "RSP232: stops RS-232 NMIs before serial or tape I/O"
+  },
+  {
+   "addr": "$DC04",
+   "role": "CIA1 timer A low, executed as a JMP operand in the Ninja jitter fix"
+  },
+  {
+   "addr": "$DE00",
+   "role": "SwiftLink/6551 ACIA base ($DE01 status, $DE02 command, $DE03 control); its interrupt is wired to NMI"
+  },
+  {
+   "addr": "$DD05",
+   "role": "CIA2 timer A latch high (0 in the minimal lock)"
+  }
+ ],
+ "related_topics": [
+  "irq-handling",
+  "cia-timers",
+  "stable-raster",
+  "digi-samples",
+  "vectors",
+  "banking-01",
+  "irq-loaders",
+  "copy-protection",
+  "midi",
+  "retro-replay",
+  "4x4-mode",
+  "speedcode",
+  "rs232-carts",
+  "cartridge-exrom-game"
+ ],
+ "model_notes": [
+  "The 6502 sets the I flag on NMI entry too, so the SEI at $FE43 is redundant. IRQs stay blocked inside an NMI handler until RTI or CLI.",
+  "Writes to $FFFA/$FFFB always reach the RAM under the ROM. $01=$35 is needed so the CPU fetches the vector from RAM, not so the write lands.",
+  "$F6BC, called from $FE47 on RESTORE, is the STOP-key row scan part of UDTIM. It does not advance the jiffy clock.",
+  "$DD = %11011101: bit 0 start, bit 3 one-shot, bit 4 force load; bits 2, 6, 7 (PB6 toggle, SP output, 50 Hz TOD) are incidental and harmless here."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$0318-$0319"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFFA-$FFFB"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DD0D"
+   ],
+   "access": "any",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "neutralising-restore-by-firing-one-nmi-and-never-acknowledgi",
+   "title": "Neutralising RESTORE by firing one NMI and never acknowledging it",
+   "shows": "Points the NMI vectors in RAM and ROM at an RTI, enables the CIA2 timer A interrupt, runs a one-shot timer with count 1 so one NMI occurs and is never cleared, which blocks further NMIs from the RESTORE key.",
+   "code": "il_isntsc:      lda #<il_nmi            ;Set NMI vector (let NMI trigger once\n                sta $0318               ;so RESTORE keypresses won't interfere\n                sta $fffa               ;with loading)\n                lda #>il_nmi\n                sta $0319\n                sta $fffb\n                lda #$81\n                sta $dd0d               ;Timer A interrupt source\n                lda #$01                ;Timer A count ($0001)\n                sta $dd04\n                lda #$00\n                sta $dd05\n                lda #%00011001          ;Run Timer A in one-shot mode\n                sta $dd0e\n    ...\nil_nmi:         rti",
+   "addresses": [
+    "$0318",
+    "$0319",
+    "$FFFA",
+    "$FFFB",
+    "$DD0D",
+    "$DD04",
+    "$DD05",
+    "$DD0E"
+   ],
+   "notes": "Protects timing-critical serial transfers from stray NMIs. Never reading $DD0D afterwards is the point.",
+   "also": [
+    "fastloaders",
+    "cia-timers"
+   ]
+  },
+  {
+   "ref": "irq-handling/install-a-raster-irq-and-an-nmi-through-the-hardware-vectors"
+  },
+  {
+   "ref": "fli/nmi-handler-that-forces-an-fli-badline-with-timed-d018-d011-"
+  },
+  {
+   "ref": "chip-revisions/detect-6526-vs-6526a-cia-with-a-one-shot-timer-nmi"
+  },
+  {
+   "id": "nmi-acknowledged-by-reading-an-rti-in-cia-register-space",
+   "title": "NMI acknowledged by reading an RTI in CIA register space",
+   "shows": "Disables ROM, writes an RTI opcode into $DD0C, points the NMI vector $FFFA at it, and sets CIA 2 timer A to fire NMIs; the NMI handler is just an RTI whose fetch from the CIA register space reads the ICR and so clears the interrupt.",
+   "code": "                SEI\n                LDA $01         ; disable ROM and enable I/O\n                AND #$FD\n                ORA #$05\n                STA $01\n                LDA #$7F\n                STA $DD0D       ; disable CIA 2's all interrupt sources\n                LDA $DD0E\n                AND #$BE        ; ensure that $DD0C remains constant\n                STA $DD0E       ; and stop the timer\n                LDA #$40\n                STA $DD0C       ; store RTI to $DD0C\n                LDA #$0C\n                STA $FFFA\n                LDA #$DD\n                STA $FFFB       ; change NMI vector to $DD0C\n                LDA #$FF        ; Try changing this instruction's operand\n                STA $DD05       ; (see comment below).\n                LDA #$FF\n                STA $DD04       ; set interrupt frequency to 1/65536 cycles\n                LDA $DD0E\n                AND #$80\n                ORA #$11\n                LDX #$81\n                STX $DD0D       ; enable timer interrupt\n                STA $DD0E       ; start timer",
+   "addresses": [
+    "$01",
+    "$DD0C",
+    "$DD0D",
+    "$DD0E",
+    "$DD04",
+    "$DD05",
+    "$FFFA",
+    "$FFFB"
+   ],
+   "notes": "Depends on the double instruction fetch of the 6502 reading $DD0D. Timer low and high bytes set the frequency.",
+   "also": [
+    "cia-timers",
+    "irq-handling"
+   ]
+  },
+  {
+   "ref": "raster-irq/raster-irq-and-nmi-install-with-cia-masking"
+  },
+  {
+   "ref": "midi/nmi-handler-that-checks-whether-the-midi-chip-raised-it"
+  },
+  {
+   "ref": "midi/initialise-a-midi-chip-and-nmi-vectors-driven-by-cia2-timer"
+  },
+  {
+   "ref": "speedcode/variable-length-speedcode-run-ended-by-a-cia2-nmi"
+  },
+  {
+   "id": "disable-the-restore-key-by-triggering-a-dummy-nmi",
+   "title": "Disable the Restore key by triggering a dummy NMI",
+   "shows": "Points the NMI vector at an RTI, then forces a CIA 2 timer underflow NMI so later NMIs are blocked until the CIA flag is acknowledged.",
+   "code": "restore:        ; disable the Restore key\n  lda cnmi\n  ldy cnmi+1\n  pha\n  lda #<nmi     ; Set the NMI vector\n  sta cnmi\n  lda #>nmi\n  sta cnmi+1\n  ldx #$81\n  stx $dd0d     ; Enable CIA 2 Timer A interrupt\n  ldx #0\n  stx $dd05\n  inx\n  stx $dd04     ; Prepare Timer A to count from 1 to 0.\n  ldx #$dd\n  stx $dd0e     ; Cause an interrupt.\nnmi = * + 1\n  lda #$40      ; RTI placeholder\n  pla\n  sta cnmi\n  sty cnmi+1    ; restore original NMI vector (although it won't be used)\n  rts",
+   "addresses": [
+    "$0318",
+    "$0319",
+    "$DD0D",
+    "$DD04",
+    "$DD05",
+    "$DD0E"
+   ],
+   "notes": "The RTI opcode is placed in the operand of a load, which doubles as the NMI target.",
+   "also": [
+    "irq-handling"
+   ]
+  },
+  {
+   "ref": "chip-revisions/tell-6526-from-6526a-with-a-one-shot-timer-nmi"
+  },
+  {
+   "ref": "speedcode/one-shot-cia2-timer-nmi-leaves-a-variable-length-speedcode-r"
+  },
+  {
+   "ref": "cia-tod/tod-alarm-via-nmi-with-ram-vector"
+  }
+ ]
+}

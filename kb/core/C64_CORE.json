@@ -1,0 +1,1031 @@
+{
+ "sha256": "bf87380f36b7110e19e765599ec0e748b143b76fce95c723df80079f89b37f6d",
+ "bytes": 15847,
+ "entries": [
+  {
+   "id": "c64:0000-00FF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:0100-01FF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:0400-04FF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:0400-07E7",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:0400-07FF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:0800-9FFF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:1000-1FFF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:8000-9FFF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:9000-9FFF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:A000-BFFF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:A19E-A327",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:C000-C5FF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:C000-CFFF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D000",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D000-DFFF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D001",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D002",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D003",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D004",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D005",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D006",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D007",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D008",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D009",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D00A",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D00B",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D00C",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D00D",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D00E",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D00F",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D010",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D011",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D012",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D013",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D014",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D015",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D016",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D017",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D018",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D019",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D01A",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D01B",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D01C",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D01D",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D01E",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D01F",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D020",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D021",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D022",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D023",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D024",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D025",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D026",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D027",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D028",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D029",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D02A",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D02B",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D02C",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D02D",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D02E",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D040-D3FF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D200-D3FF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D400",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D401",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D402",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D403",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D404",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D405",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D406",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D408",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D409",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D40A",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D40B",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D40C",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D40D",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D40E",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D40F",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D410",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D411",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D412",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D413",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D414",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D415",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D416",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D417",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D418",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D419",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D41A",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D41B",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D41C",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D500-D7FF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D800-DBE7",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:D800-DBFF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC00",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC00-DCFF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC01",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC02",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC03",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC04",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC05",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC06",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC07",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC08",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC09",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC0A",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC0B",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC0C",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC0D",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC0E",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DC0F",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DD00",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DD01",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DD02",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DD03",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DD04",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DD05",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DD06",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DD07",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DD08",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DD09",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DD0A",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DD0B",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DD0C",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DD0D",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DD0E",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DD0F",
+   "section": "registers",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DE00-DEFF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:DF00-DFFF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:E000-FFFF",
+   "section": "memory_map",
+   "coverage": "line"
+  },
+  {
+   "id": "c64:FF81",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FF84",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FF87",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FF8A",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FF8D",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FF90",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FF93",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FF96",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FF99",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FF9C",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FF9F",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFA2",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFA5",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFA8",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFAB",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFAE",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFB1",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFB4",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFB7",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFBA",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFBD",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFC0",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFC3",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFC6",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFC9",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFCC",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFCF",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFD2",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFD5",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFD8",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFDB",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFDE",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFE1",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFE4",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFE7",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFEA",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFED",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFF0",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "c64:FFF3",
+   "section": "kernal",
+   "coverage": "full"
+  },
+  {
+   "id": "topic:banking-01",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:basic-internals",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:bitmap-graphics",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:cartridge-exrom-game",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:charsets",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:chip-revisions",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:cia-serial-port",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:cia-timers",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:digi-samples",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:fastloaders",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:fli",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:floating-point",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:geos",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:iec-bus",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:input-handling",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:irq-handling",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:irq-loaders",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:kernal-api",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:kernal-io",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:keyboard-matrix",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:nmi",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:pal-ntsc",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:random-numbers",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:raster-irq",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:reu",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:rs232",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:screen-editor",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:screen-modes",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:sid-music-players",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:sid-registers",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:sprite-multiplexing",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:sprites",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:stable-raster",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:tape",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:vectors",
+   "section": "signals",
+   "coverage": "line"
+  },
+  {
+   "id": "topic:vic-banks",
+   "section": "signals",
+   "coverage": "line"
+  }
+ ]
+}

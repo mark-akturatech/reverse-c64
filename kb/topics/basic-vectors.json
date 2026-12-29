@@ -1,0 +1,154 @@
+{
+ "id": "basic-vectors",
+ "title": "BASIC vectors, SYS and CHRGET hooks",
+ "group": "basic",
+ "keywords": [
+  "SYS",
+  "CHRGET",
+  "CHRGOT",
+  "$030C",
+  "IERROR",
+  "$0300",
+  "text pointer",
+  "warm start",
+  "wedge"
+ ],
+ "summary": "RAM vectors at $0300 and the RAM-resident CHRGET let machine code hook BASIC errors, statement dispatch and token fetch; SYS passes A/X/Y/P through $030C-$030F.",
+ "how_it_works": [
+  "SYS: evaluates expression ($AD8A), converts to integer in $14/$15 ($B7F7), pushes return $E146, loads A,X,Y,P from $030C-$030F, JMP ($0014).",
+  "Tail at $E147 saves returned P,A,X,Y back to $030C-$030F, so PEEK gives results.",
+  "ROM $E3A2-$E3B9 is copied to $0073 at init: CHRGET ($0073) increments the pointer, CHRGOT ($0079) rescans.",
+  "The LDA operand inside CHRGET at $7A/$7B is the live BASIC text pointer (self-modifying).",
+  "CHRGET skips spaces, clears carry for digits, sets Z at ':' or $00.",
+  "Warm start: CLOSE all ($FFCC), clear $13, clear stack, CLI, X=$80, JMP ($0300) error vector, normally $E38B.",
+  "Error vector: negative X goes to READY ($A474); positive X prints message number X.",
+  "Cold start: init vectors $E453, RAM $E3BF, banner $E422, stack $FB, then warm start; BNE $E386 makes the READY loop."
+ ],
+ "gotchas": [
+  "Warm start passes through ($0300) every READY and error, so hooking it intercepts both."
+ ],
+ "re_signals": [
+  "Code patching $7A/$7B or the instruction at $0079 is a BASIC wedge or tokeniser hook.",
+  "Stores to $030C-$030F before SYS, loads after: argument and result passing with BASIC.",
+  "Writes to $0300 hook errors and READY (BASIC extensions)."
+ ],
+ "addresses": [
+  {
+   "addr": "$030C",
+   "role": "A register image for SYS"
+  },
+  {
+   "addr": "$030D",
+   "role": "X image"
+  },
+  {
+   "addr": "$030E",
+   "role": "Y image"
+  },
+  {
+   "addr": "$030F",
+   "role": "status image"
+  },
+  {
+   "addr": "$0300",
+   "role": "error/warm-start vector, default $E38B"
+  },
+  {
+   "addr": "$0073",
+   "role": "CHRGET copy in zero page"
+  },
+  {
+   "addr": "$0079",
+   "role": "CHRGOT"
+  },
+  {
+   "addr": "$007A",
+   "role": "BASIC text pointer lo/hi"
+  },
+  {
+   "addr": "$E12A",
+   "role": "SYS handler"
+  }
+ ],
+ "related_topics": [
+  "basic-wedge"
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$0300-$030B"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$030C-$030F"
+   ],
+   "access": "any",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$0073-$008A"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "vectors/hijack-the-stop-vector-to-autostart-a-loaded-file"
+  },
+  {
+   "ref": "basic-wedge/hook-the-basic-dispatcher-and-test-for-a-prefix-character"
+  },
+  {
+   "ref": "basic-wedge/basic-command-wedge-through-the-0308-vector"
+  },
+  {
+   "ref": "vectors/hooking-load-save-vectors-and-a-cbm80-autostart-header"
+  },
+  {
+   "ref": "basic-wedge/basic-execute-vector-wedge-for-a-new-command-character"
+  },
+  {
+   "ref": "basic-wedge/save-the-basic-crunch-list-and-execute-vectors-before-hookin"
+  },
+  {
+   "ref": "basic-wedge/basic-execute-hook-token-dispatch-with-address-minus-one-tab"
+  },
+  {
+   "id": "loader-stub-at-02ed-that-repairs-the-stop-vector-and-hands-b",
+   "title": "Loader stub at $02ED that repairs the STOP vector and hands back to LOAD",
+   "shows": "A tiny autostart that puts back the high byte of the STOP vector at $0329, changes the end-of-load pointer in $AE/$AF to the program start and jumps into the KERNAL load tail.",
+   "code": "* = $02ed\n\tlda #$f6\t;repair stop check vector right away\n\tsta $329\n\tlda #<$xyz\t;change end of file to start adress\n\tsta $ae\n\tlda #>$xyz\n\tsta $af\n\tjmp $f6ed\t;surrender control back to normal loading routine",
+   "addresses": [
+    "$0329",
+    "$00AE",
+    "$00AF",
+    "$F6ED"
+   ],
+   "notes": "The value after #< and #> is a placeholder for the real start address.",
+   "also": [
+    "vectors",
+    "kernal-io"
+   ]
+  },
+  {
+   "ref": "irq-handling/autostart-through-028f-installs-a-0314-raster-irq-doing-a-d0"
+  },
+  {
+   "ref": "basic-wedge/basic-wedge-hook-0308-and-dispatch-commands-through-an-rts-t"
+  },
+  {
+   "ref": "basic-wedge/hook-the-basic-execute-vector"
+  },
+  {
+   "ref": "irq-loaders/autostart-via-keyboard-decode-vector-then-raster-irq-setup"
+  }
+ ]
+}

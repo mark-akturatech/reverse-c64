@@ -1,0 +1,375 @@
+{
+ "id": "input-handling",
+ "title": "Input handling (keyboard queue, GETIN, direct scans, mice)",
+ "group": "input",
+ "keywords": [
+  "keyboard buffer",
+  "keyboard queue",
+  "type-ahead",
+  "GETIN",
+  "CHRIN",
+  "STOP key",
+  "key repeat",
+  "dynamic keyboard",
+  "auto-run",
+  "SHIFT RUN/STOP",
+  "KEYLOG",
+  "joystick",
+  "keyboard matrix",
+  "NEOS mouse",
+  "1351 mouse",
+  "edge detect",
+  "198",
+  "631",
+  "653",
+  "650"
+ ],
+ "summary": "How C64 programs get input: the KERNAL IRQ keyscan fills a 10-byte queue at $0277 (count $C6) read by GETIN/CHRIN, or code bypasses it and reads CIA1 $DC00/$DC01 or SID POT registers directly.",
+ "how_it_works": [
+  "Each jiffy IRQ ($EA87 scan via SCNKEY) decodes the matrix through the table pointer $F5/$F6 (set by KEYLOG vector $028F/$0290) and queues PETSCII.",
+  "PUTQUE ($EB26): char stored at $0277,X only if NDX $C6 < XMAX $0289; $FF (no key) dropped; extra keys silently lost when full.",
+  "Queue is a shift-down array, not a ring: LP2 ($E5B4) takes $0277, moves every byte down one, DEC $C6, CLC, CLI.",
+  "GETIN ($FFE4, vector $032A): device $99=0 -> if $C6<>0 SEI and pop via $E5B4, else return A=0 with C clear (non-blocking); device 2 goes to RS-232 $F086.",
+  "CHRIN ($FFCF, vector $0324) from keyboard: blink cursor and echo until CR, then return the screen line one char per call with $D0 (CRSW) nonzero, ending with CR.",
+  "Wait loop at $E5CD copies $C6 into $CC (blink) and $0292 while empty; on key restores the cursor char/colour ($CE/$0287) before popping.",
+  "On CR the editor scans back over trailing spaces from ($D1),$D5, stores EOL in $C8, clears $0292/$D3/$D4, then feeds chars via $E632 (screen code -> PETSCII, quote mode tracked).",
+  "STOP ($FFE1, vector $0328, code $F6ED): if $91 = $7F (only STOP down at last UDTIM) calls CLRCHN, clears $C6, returns Z=1; else Z=0 and A = last row value.",
+  "Key repeat (REKEY $EAE0): same key as LSTX $C5 counts DELAY $028C down, then repeats every KOUNT $028B=4 jiffies; new key reloads DELAY to 16.",
+  "Repeat suppressed while the queue already holds a char; RPTFLG $028A: $80 all keys, $40 none, $00 only SPACE, INST/DEL, cursor keys.",
+  "SHFLAG $028D holds SHIFT=1, C=2, CTRL=4; LSTSHF $028E detects SHIFT+C= toggles, allowed only while MODE $0291 has bit 7 clear (bit 7 set, e.g. $80, locks the charset).",
+  "SCNKEY quick exit: clears $028D, $CB=$40, $DC00=0; $DC01=$FF means no key. Else scans 8 columns with $DC00=$FE rotated left; always leaves $DC00=$7F."
+ ],
+ "steps": [
+  "KERNAL path: optionally LDA #0 / STA $C6 to flush stale keys, then loop JSR $FFE4 / CMP #0 / BEQ loop.",
+  "Direct-queue path: CLI, wait for LDA $C6 / BEQ, SEI, LDA $0277, set $C6 to 0 (single-key menus with $0289=1).",
+  "Matrix path: SEI or kill the KERNAL scan, $DC02=$FF/$DC03=$00, write column mask to $DC00, read rows from $DC01 (0 = pressed), restore $DC00=$7F/$FF.",
+  "Joystick path: $DC00 (port 2) or $DC01 (port 1), AND #$1F, bits active low: 0 up, 1 down, 2 left, 3 right, 4 fire."
+ ],
+ "gotchas": [
+  "Queue max is 10 ($0289); keys typed beyond that are lost, and the queue is shifted on every pop (cheap only because it is short).",
+  "GET/INPUT consume stale queued keys first; a joystick in port 1 also injects fake keypresses, so flush with $C6=0 before reading.",
+  "CHRIN keyboard input uses only the last logical line (80 chars) before CR; earlier typed text is silently dropped.",
+  "Raw scans are corrupted by joysticks: port 1 pulls $DC01 rows low, port 2 shares $DC00 lines with column selects.",
+  "Matrix has only 2-key guaranteed rollover: three keys at corners of a rectangle ghost a fourth (A+S+D also reads F).",
+  "LDA $DC01 / CMP #$EF for SPACE works only because the KERNAL scan leaves $DC00=$7F (column 7); code that changes $DC00 breaks it.",
+  "Injecting text into the queue straight after reset in VICE can fail: wait for BASIC init or the BASIC start pointer gets zeroed during load.",
+  "Wait-for-release loops (CMP $DC01 / BEQ *-3) and STOP checks of $91=$FF are used to stop a held key retriggering; forgetting them double-fires.",
+  "GETIN depends on the IRQ keyscan: under SEI or a non-chaining IRQ it never returns a key. Tight SEI code must CLI around the GETIN call.",
+  "XMAX $0289 above 10 lets the queue run past $0280 into $0281-$0284 (KERNAL memory bounds); boot code sets 12 to stuff longer autotype text."
+ ],
+ "tips": [
+  "Dynamic keyboard: put PETSCII (cursor moves, CR) at $0277+ and the count in $C6, then END: the editor types them, so a program can edit or RUN itself.",
+  "Auto-run: 'RUN',$0D at $0277 with $C6=4; the ROM does the same for SHIFT+RUN/STOP ($83) at $E5EE, copying 9-byte RUNTB $ECE7 'LOAD',CR,'RUN',CR, $C6=9.",
+  "Pre-load quote, quote, DEL ($22,$22,$14, $C6=3) before INPUT so commas and colons are accepted without the user typing quotes.",
+  "Hook KEYLOG $028F/$0290 to preprocess keys after the matrix scan (code in $CB, shifts in $028D) but before table lookup and queueing (e.g. keyword expansion by stuffing the queue).",
+  "LDA $91 / BPL: STOP pressed (bit 7 clear) without calling the KERNAL.",
+  "Edge-detect fire/jump: keep last joystick byte and act only on a press transition (EOR with previous) to stop auto-repeat.",
+  "Joystick-proof single key: select column, test row bit = 0, then set $DC00=$FF and re-read; if the bit is still 0 a joystick, not the key, caused it.",
+  "Set $0289=0 during tape or fast transfers so no keys queue; set $0289=1 and $028A=$80 for responsive single-key menus.",
+  "LDA $DC00 / AND $DC01 merges both joystick ports (active low), so either stick works.",
+  "Clean stick read: $DC0D=$7F stops the keyscan IRQ, $DC00=$FF deselects columns; restore with $DC0D=$81.",
+  "$CC=0 shows a blinking cursor during a GETIN loop (GETIN alone shows none).",
+  "Leave quote mode without CR: zero $D4 (quote), $D8 (insert count), $C7 (reverse); a KEYLOG hook can do it on a key (e.g. $CB=4, F1)."
+ ],
+ "variants": [
+  "Filtered line input: GETIN loop accepting only chars from a null-terminated allow list (pointer patched into LDA abs,X), $14 deletes, $0D ends, echo via $FFD2.",
+  "Line reader variant: $03 restarts, max length check, waits for cursor-off by polling bit 7 of the char at ($D1),$D3 before editing.",
+  "Direct F-key reads: column $FE selects F1/F3/F5/F7 rows; SHIFT tested via another column ($FD) for F2-F8; used by IRQ-hooked utilities.",
+  "NEOS mouse (port 2): $DC02=$10, strobe $DC00 with $EF/$FF, read low nibble twice per axis (X then Y); left button = fire bit 4, right button reads as POTX $D419 = $FF.",
+  "1351 mouse: read POTX/POTY $D419/$D41A, delta = (new-old) AND $7F, >= $40 is negative (sign-extend); motion stays within 6 bits per frame.",
+  "TWW/CTR scanner returns 6-bit key codes with carry-set status: 1 no activity, 2 port 1 busy, 3 ghosting, 4 two+ new keys, 5 wait for release.",
+  "Cartridge input: Wersiboard Music 64 maps 49 keys as bits at $DF00-$DF06; MIDI carts give status (bit 7) bytes; channel messages $Cx/$Dx take 1 data byte, $8x/$9x/$Ax/$Bx/$Ex take 2 (system $Fx messages vary).",
+  "Full-matrix scanner: read all 8 columns per frame into a 64-byte table, one byte per key; game code tests a key by a nonzero byte.",
+  "Freeze/pause utility: IRQ hook compares $C5 with two key codes (e.g. f1 freeze, f3 resume) and calls SCNKEY itself while frozen so $C5 updates.",
+  "1350 mouse is joystick emulation only (motion drives the direction bits); the 1351 is the proportional one.",
+  "Keypad remap: GET characters M , . J K L U I O translated to digits for numeric data entry."
+ ],
+ "timing": [
+  "KERNAL scan runs once per jiffy (60 Hz IRQ on PAL and NTSC); repeat: first after DELAY (16 jiffies on a new key), then every 4 jiffies.",
+  "STOP flag $91 reflects the last UDTIM call, not the live key state."
+ ],
+ "re_signals": [
+  "LDA $C6 / BEQ then LDA $0277: direct queue polling bypassing GETIN; writes to $0277.. plus $C6 = keyboard stuffing (auto-run or dynamic keyboard).",
+  "JSR $FFE4 / BEQ loop: wait for key; JSR $FFE1 / BEQ: STOP check; JSR $FFCF on device 0: line input.",
+  "STA $DC00 then LDA $DC01: keyboard matrix scan; LDA $DC00 AND #$1F (EOR #$1F): port 2 joystick; LDA $DC01 alone: port 1 joystick or space test.",
+  "Reads of $C5/$CB compared with #64 (no key), #60 (SPACE) or #1 (RETURN): matrix-code polling instead of PETSCII.",
+  "Stores to $0289, $028A, $028C, $028B: tuning or disabling queue size and repeat; $028F/$0290 changes: custom key decode.",
+  "Self-modified operand flipping between a dummy address and $DC01: optional key check toggled by script/text control bytes.",
+  "CMP #133-#140 after GETIN: function keys (F1 133, F3 134, F5 135, F7 136, F2 137, F4 138, F6 139, F8 140).",
+  "Commands printed on screen then $0D,$0D at $0277 with $C6=2: autotype that runs them (e.g. NEW, LOAD\"*\",8,1) as if RETURN were pressed.",
+  "Low byte of STOP vector $0328 set to $EF (STOP off) or $EA (STOP and RESTORE off, breaks LIST) instead of default $ED: break-key disable."
+ ],
+ "addresses": [
+  {
+   "addr": "$0277",
+   "role": "KEYD keyboard queue $0277-$0280 (10 bytes)"
+  },
+  {
+   "addr": "$00C6",
+   "role": "NDX number of chars in the queue"
+  },
+  {
+   "addr": "$0289",
+   "role": "XMAX queue size limit, default 10"
+  },
+  {
+   "addr": "$028A",
+   "role": "RPTFLG key repeat mode"
+  },
+  {
+   "addr": "$028B",
+   "role": "KOUNT repeat period counter (4)"
+  },
+  {
+   "addr": "$028C",
+   "role": "DELAY counter before first repeat"
+  },
+  {
+   "addr": "$028D",
+   "role": "SHFLAG SHIFT/C=/CTRL state"
+  },
+  {
+   "addr": "$028E",
+   "role": "LSTSHF previous shift pattern"
+  },
+  {
+   "addr": "$028F",
+   "role": "KEYLOG vector to decode-table setup ($EB48)"
+  },
+  {
+   "addr": "$0291",
+   "role": "MODE: SHIFT+C= charset switch enable"
+  },
+  {
+   "addr": "$00C5",
+   "role": "LSTX last key matrix code (64 = none)"
+  },
+  {
+   "addr": "$00CB",
+   "role": "SFDX current key matrix code"
+  },
+  {
+   "addr": "$00F5",
+   "role": "KEYTAB pointer to decode table"
+  },
+  {
+   "addr": "$0091",
+   "role": "STOP key row flag ($7F = STOP only)"
+  },
+  {
+   "addr": "$00D0",
+   "role": "CRSW: 0 keyboard, nonzero reading screen line"
+  },
+  {
+   "addr": "$FFE4",
+   "role": "GETIN, non-blocking char"
+  },
+  {
+   "addr": "$FFCF",
+   "role": "CHRIN, line input from keyboard"
+  },
+  {
+   "addr": "$FFE1",
+   "role": "STOP test"
+  },
+  {
+   "addr": "$E5B4",
+   "role": "LP2 pop first queued char"
+  },
+  {
+   "addr": "$EAE0",
+   "role": "REKEY decode and repeat logic"
+  },
+  {
+   "addr": "$EB26",
+   "role": "PUTQUE append to keyboard queue"
+  },
+  {
+   "addr": "$ECE7",
+   "role": "RUNTB LOAD/RUN text for SHIFT+RUN/STOP"
+  },
+  {
+   "addr": "$DC00",
+   "role": "CIA1 PRA: column select / port 2 joystick"
+  },
+  {
+   "addr": "$DC01",
+   "role": "CIA1 PRB: row read / port 1 joystick"
+  },
+  {
+   "addr": "$D419",
+   "role": "POTX: paddle/1351 X, NEOS right button"
+  },
+  {
+   "addr": "$D41A",
+   "role": "POTY: paddle/1351 Y"
+  },
+  {
+   "addr": "$0328",
+   "role": "ISTOP vector, default $F6ED; low byte patched to disable STOP"
+  },
+  {
+   "addr": "$00CC",
+   "role": "BLNSW cursor blink enable (0 = blink)"
+  }
+ ],
+ "related_topics": [
+  "keyboard-matrix",
+  "joystick",
+  "paddles-pots",
+  "screen-editor",
+  "kernal-api",
+  "basic-internals",
+  "vectors",
+  "self-modifying-code",
+  "nmi"
+ ],
+ "model_notes": [
+  "Keyscan entry is SCNKEY $EA87 ($FF9F), called from the IRQ handler at $EA31; code that replaces $0314 without chaining loses queued input.",
+  "Joystick bit order 0 up, 1 down, 2 left, 3 right, 4 fire is standard; one source listed only bits 2-4."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$0277-$0280"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$00C6"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFE4",
+    "$FFE1"
+   ],
+   "access": "any",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "joystick/read-joystick-port-2-and-branch-on-direction-values"
+  },
+  {
+   "ref": "joystick/read-joystick-port-2-into-direction-and-fire-flags"
+  },
+  {
+   "ref": "paddles-pots/read-a-1351-mouse-from-the-sid-pot-registers"
+  },
+  {
+   "ref": "joystick/joystick-port-2-read-by-shifting-bits-out-of-dc00"
+  },
+  {
+   "ref": "joystick/joystick-read-through-offset-lookup-tables"
+  },
+  {
+   "ref": "keyboard-matrix/single-key-matrix-test-by-key-number"
+  },
+  {
+   "ref": "joystick/joystick-direction-and-fire-test-by-shifting-dc00"
+  },
+  {
+   "ref": "joystick/fire-button-read-with-a-hold-delay-counter"
+  },
+  {
+   "ref": "joystick/test-the-joystick-2-fire-button"
+  },
+  {
+   "ref": "joystick/joystick-decode-to-signed-dx-dy-and-fire-in-carry"
+  },
+  {
+   "ref": "joystick/joystick-switch-history-by-shift"
+  },
+  {
+   "ref": "joystick/detect-a-single-tap-from-switch-history"
+  },
+  {
+   "ref": "joystick/detect-a-superpad-style-serial-pad-adapter"
+  },
+  {
+   "ref": "joystick/read-a-four-player-joystick-adapter"
+  },
+  {
+   "id": "read-a-mouse-on-port-2",
+   "title": "Read a mouse on port 2",
+   "shows": "Reads the left button from CIA1, then alternately drives the port and reads two nibbles to build the X and Y deltas from the mouse's paddle-style lines, restoring the port afterwards.",
+   "code": "\tsta $dc02\n\tlda $dc00\n\tand #$10\n\teor #$10\n\tsta buttonl\t\t;left button\n\t\t\n\tlda #$10\n\tsta $dc02\n\t\t\n\tldx #$01\n-\tlda #$ef\n\tsta $dc00\n\t\t\n\tldy #$04\n\tjsr wait\t\t;wait - optional\n\t\t\n\tlda $dc00\n\tasl\n\tasl\n\tasl\n\tasl\n\tsta zp1,x\n\t\t\n\tlda #$ff\n\tsta $dc00\n\t\t\n\tldy #$01\n\tjsr wait\t\t;wait - optional\n\t\t\n\tlda $dc00\n\tand #$0f\n\tora zp1,x\n\tsta zp1,x\n\t\t\n\tdex\n\tbpl -\n    ...\n\tsta $dc02\n\tlda #$9f\t\t;this depends on idle value. can be $7f too\n\tsta $dc00\n\trts",
+   "addresses": [
+    "$DC00",
+    "$DC02",
+    "$D419"
+   ],
+   "notes": "Right button comes from the POTY register. The short waits between steps are the timing-sensitive part.",
+   "also": [
+    "joystick",
+    "cia-timers",
+    "paddles-pots"
+   ]
+  },
+  {
+   "ref": "keyboard-matrix/unrolled-full-keyboard-matrix-scan-into-zero-page"
+  },
+  {
+   "ref": "joystick/wait-for-a-joystick-fire-button-press-edge"
+  },
+  {
+   "ref": "keyboard-matrix/scan-the-keyboard-matrix-for-a-single-key"
+  },
+  {
+   "ref": "keyboard-matrix/matrix-scan-with-shift-detection-and-key-table-lookup"
+  },
+  {
+   "id": "filtered-line-input-with-getin-and-an-allowed-character-list",
+   "title": "Filtered line input with GETIN and an allowed-character list",
+   "shows": "Self-modifies a LDA abs,X operand to point to a zero-terminated whitelist, loops on GETIN, and handles delete and return specially.",
+   "code": "FILTERED_INPUT\n  sty MAXCHARS\n  stx CHECKALLOWED+1\n  sta CHECKALLOWED+2\n\n  ;Zero characters received.\n  lda #$00\n  sta INPUT_Y\n\n;Wait for a character.\nINPUT_GET\n  jsr GETIN\n  beq INPUT_GET\n\n  sta LASTCHAR\n\n  cmp #$14               ;Delete\n  beq DELETE\n\n  cmp #$0d               ;Return\n  beq INPUT_DONE\n    ...\n  ldx #$00\nCHECKALLOWED\n  lda $FFFF,x           ;Overwritten\n  beq INPUT_GET         ;Reached end of list (0)\n\n  cmp LASTCHAR\n  beq INPUTOK           ;Match found\n\n  ;Not end or match, keep checking\n  inx\n  jmp CHECKALLOWED",
+   "addresses": [
+    "$FFE4",
+    "$FFD2"
+   ],
+   "notes": "Operand of the CHECKALLOWED instruction is patched at runtime.",
+   "also": [
+    "kernal-api"
+   ]
+  },
+  {
+   "ref": "keyboard-matrix/single-key-test-with-joystick-check-and-history"
+  },
+  {
+   "ref": "paddles-pots/read-four-paddles-via-sid-pot-registers"
+  },
+  {
+   "ref": "keyboard-matrix/keyboard-matrix-column-scan-with-debounce"
+  },
+  {
+   "ref": "keyboard-matrix/scan-the-whole-keyboard-matrix-into-an-8-byte-table"
+  },
+  {
+   "ref": "paddles-pots/1351-mouse-delta-reader-from-potx-poty"
+  },
+  {
+   "ref": "cartridge-exrom-game/easyflash-start-up-read-the-kill-key-row-otherwise-run"
+  },
+  {
+   "ref": "joystick/joystick-read-with-edge-detect-and-raster-paced-auto-repeat"
+  },
+  {
+   "ref": "keyboard-matrix/keyboard-matrix-scan-loop"
+  },
+  {
+   "ref": "keyboard-matrix/key-repeat-and-keyboard-queue-insert"
+  },
+  {
+   "ref": "lightpen/lightpen-irq-read-pen-registers-and-buttons"
+  }
+ ]
+}

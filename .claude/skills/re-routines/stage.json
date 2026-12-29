@@ -1,0 +1,62 @@
+[
+ {
+  "schema": 1,
+  "name": "routines",
+  "row": "A3",
+  "title": "name and comment every routine, callees first (/re-routines in batches)",
+  "needs": [
+   "overview"
+  ],
+  "after": [
+   "research"
+  ],
+  "makes": [
+   "routines",
+   "brief"
+  ],
+  "run": {
+   "batch": "routines"
+  },
+  "estimate": {
+   "pass": "routines",
+   "tasks": [
+    "routine",
+    "routine-second",
+    "routine-verify",
+    "routine-blind",
+    "routine-predict",
+    "routine-triage"
+   ],
+   "per_unit": {
+    "calls": 4.5,
+    "output": 6500
+   }
+  }
+ },
+ {
+  "schema": 1,
+  "name": "labels",
+  "row": "A6a",
+  "title": "branch targets an earlier answer left (/re-routines step 7b in batches)",
+  "needs": [
+   "routines"
+  ],
+  "after": [],
+  "makes": [
+   "labels"
+  ],
+  "run": {
+   "batch": "labels"
+  },
+  "estimate": {
+   "pass": "labels",
+   "tasks": [
+    "routine-labels"
+   ],
+   "per_unit": {
+    "calls": 1,
+    "output": 500
+   }
+  }
+ }
+]

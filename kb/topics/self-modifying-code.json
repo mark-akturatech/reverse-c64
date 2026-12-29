@@ -1,0 +1,453 @@
+{
+ "id": "self-modifying-code",
+ "title": "Self-modifying code",
+ "group": "cpu",
+ "keywords": [
+  "smc",
+  "selfmod",
+  "smod=*+1",
+  "patched operand",
+  "operand as variable",
+  "code generation",
+  "speedcode generator",
+  "label+1",
+  "chrget",
+  "opcode patch",
+  "computed branch",
+  "bit skip",
+  "$2C",
+  "chrget wedge",
+  "lda_imm"
+ ],
+ "summary": "Code that stores into its own instruction bytes: operands used as pointers, counters, flags or saved registers, patched opcodes, patched branch offsets, and code generated at runtime. Ubiquitous in C64 games, demos, loaders and even BASIC ROM (CHRGET).",
+ "how_it_works": [
+  "An instruction's operand bytes sit at opcode+1 (lo) and opcode+2 (hi); STA/INC/DEC there changes what the instruction does next time it runs.",
+  "Patching an abs or abs,X/Y operand replaces a ZP pointer: LDA abs,Y is 4(+1) cycles vs 5(+1) for LDA (zp),Y, and X can index too, not only Y.",
+  "Patching an immediate (LDA #imm, CMP #, ADC #, SBC #) turns the instruction into a variable: load and store are both one instruction, no ZP byte used.",
+  "Patching an opcode switches behaviour: INX/DEX/NOP, ADC/SBC, CLC/SEC, RTS dropped into speedcode to cut it short.",
+  "Patching a branch offset or JMP/JSR operand makes a computed jump: dispatch, state machines, variable delays, IRQ chaining.",
+  "Code generation: copy a template block repeatedly, patch operands per copy, end with RTS ($60); unrolled speedcode built at init."
+ ],
+ "steps": [
+  "Label the operand byte, not the opcode: 'ptr = *+1', 'lab: lda $ffff' and write lab+1/+2, or KickAssembler 'ldx tmpX:#$00' (label on the operand).",
+  "Before the loop, STA the lo byte to lab+1 and hi byte to lab+2 (or an immediate to lab+1).",
+  "Run the code; step the pointer with INC lab+1 / BNE / INC lab+2, or bump only the hi byte to advance a page.",
+  "Restore patched opcodes or operands afterwards if the code is reused (e.g. put back the byte an RTS replaced)."
+ ],
+ "variants": [
+  "Pointer operand: lda src,x / sta dst,x with src/dst patched; block copy, tile row extract, text scroller read pointer (MessRead+1/+2).",
+  "Page-advance fill: after an inner loop, 'inc !- +2' bumps the STA abs,X hi byte to fill the next page (e.g. $2000-$3FFF in 32 pages).",
+  "Immediate as variable: counters (dec cnt+1), debounce delay (lda #8 reloaded by storing into its operand), wait flags (lda #0 / beq, IRQ does STA flag+1).",
+  "Register save without stack: STA a+1 / STX x+1 / STY y+1 at IRQ entry, 'a: lda #0 / x: ldx #0 / y: ldy #0' before RTI; faster than PHA/TXA/PHA.",
+  "Immediate as constant cache: collision code writes actor sizes into later CMP #/SBC # operands; multiply stores partial products into later ADC # operands.",
+  "RNG state in operands: Tinyrand8 (b1=*+1 lda #, a1=*+1 eor #), 15 bytes, 18 cycles, period 59748; XABC keeps all 4 state bytes as immediates.",
+  "Table pointer patching: square-table multiply writes A and A EOR $FF into LDA/SBC table operands; 3D rotation patches matrix-column table pages once per frame.",
+  "Lookup with no free index register: write the data byte into the lo operand of LDA fliptable (page-aligned 256-byte table) then LDA reads the mapped value.",
+  "Patched JSR/JMP dispatch: table lo/hi stored into jsr operand (mactjsr+1/+2); JMP (ind) with patched pointer lo is 9 cycles, 8 in ZP, max 128 word entries.",
+  "Patched branch offset dispatch: BEQ */BPL */BMI * with offset loaded from a table lands on per-case stubs; offset 0 falls through (idle/RTS).",
+  "State machines: IRQ tape loaders (Novaload BCC/BCS selfmod) and MIDI NMI handlers (JMP lo byte, page-aligned handlers) rewrite the next-state target each byte.",
+  "Opcode patching: Bresenham step INX $E8 / DEX $CA / NOP $EA; homing bullets patch ADC $69 / SBC $E9; circle plot8 pokes CLC/SEC to skip off-screen octants; ROL->BIT for 8-bit input.",
+  "Speedcode truncation: write RTS ($60) at the end column of generated line code, JSR into it, then restore the original opcode (e.g. $8A TXA).",
+  "IRQ chaining: 'oldirq = *+1 / jmp $ffff' gets the previous CINV ($0314) stored in; deinstall restores the vector.",
+  "Hardware relocation: driver stores the chosen I/O base (e.g. ACIA $DE00/$DE04/$DE08) into every labelled operand (mod1+1..) so the handler uses plain absolute addressing.",
+  "Double-buffer select: patch only the STA hi byte so sprite pointers go to the active screen.",
+  "Unrolled per-line raster/FLI code: each frame the sine updater writes new $D016/$D011/$D018 immediates into every line block (fixed stride, e.g. start+10+p*$10).",
+  "Variable delay: LSR A / BCC for odd-even, STA into a BCC offset, jump into a NOP field; delays 84-A cycles for A=0-65.",
+  "Cycle-exact delay into CPX #$E0 chains: branch offset lands mid-instruction so operand bytes execute as opcodes ($E0 CPX, $24 BIT zp, $EA NOP), 1-cycle granularity.",
+  "Generated code buffers: generator writes opcodes+operands via STA buf,Y; when Y wraps, INC the hi bytes of all its STA patch points (plasma pp00-pp11) instead of using (zp),Y.",
+  "Inline parameters written by tools: crunchers patch end/start address and bit-width (STEP) into the decrunch stub.",
+  "Self-decrypting code: loop EORs a region (e.g. $A000-$AEFF) and ISBs its own LDA/STA hi operands to advance pages; protection may use BASIC SYS-line text as the key.",
+  "Split index: patch some index bits into the lo operand of a page-aligned table access and keep the rest in X/Y; the address add merges them, saving an ORA.",
+  "Patched loop branch: rewrite the closing BNE offset to land on a NOP or the byte after it, adding a delay only for slow modes (bit-rate select in a GCR loop).",
+  "Computed fill entry and exit: patch a JMP lo byte (from an entry table) into a column-unrolled STA (zp),Y run and an RTS ($60) over the end column's STA ($91).",
+  "Caller-passed opcode: routine stores the opcode given in Y (e.g. ADC zp vs STA zp) into its own body, so one rotate routine accumulates or stores.",
+  "CHRGET wedge: replace INC $7A at $73 with a JMP to own code that steps TXTPTR and JSRs CHRGOT ($79), or patch the CMP #$3A at $7C and exit via $E3AB."
+ ],
+ "gotchas": [
+  "Breaks if the code is in ROM or a cartridge: SMC routines (RNGs, keyboard scanners, CHRGET) must run from RAM; BASIC copies CHRGET to $0073 for this reason.",
+  "'lab: lda $ffff' then writing lab instead of lab+1 clobbers the opcode; 'smod = *+1' labels the operand directly and avoids this.",
+  "Patching only the lo byte requires the table/target to stay within one page; good sources assert this at assembly time (e.g. key table needs 64 bytes left in page).",
+  "Placeholder operands in a listing ($FFFF, $EA60, $1000, $D001) are not the real address; find the STA lab+1/+2 to know what is accessed.",
+  "Not always faster: when the same address is used twice (ORA then STA in a plot), patching two operands costs more than one (zp),Y pointer.",
+  "Garbled listings: a disassembly or wiki copy that dropped patched branch targets looks like jumps into unlabelled fragments (Novaload Special); not reassemblable as-is.",
+  "Code reused after patching must be restored (RTS put in speedcode, counters, pointers) or the next call runs the modified version.",
+  "Static analysers see the placeholder target; patched JSR/JMP/branch targets are invisible to naive call-graph tracing.",
+  "Callers that patch an abs operand must set both lo and hi bytes every time; a stale hi byte from the previous caller reads the wrong table.",
+  "Opcode swapping (INX/INY/DEY) to share one line routine for both slopes can cost more bytes than two plain routines."
+ ],
+ "tips": [
+  "Self-modified abs,Y instead of (zp),Y saves 1 cycle per access (2 per byte for a load+store copy); patch cost amortises on large blocks.",
+  "A self-modifying loop with patched immediates can beat unrolled code: 24 cycles/pixel vs 25, 22 with SBX; setup costs ~4 cycles per value once.",
+  "Moving a self-modifying routine to zero page makes every patch store cheaper (STA zp 3 cycles/2 bytes vs STA abs 4/3), including in-loop self-patching; 1 cycle and 1 byte saved per dispatch patch.",
+  "In zero-page code, a labelled LDA abs,Y operand can double as a (ptr),Y pointer for other code.",
+  "Generating unrolled code at init keeps the file small and crunches better (Booze Design trick); generators often INC $D020 as a progress indicator.",
+  "Executable parameters: store A to an address equal to a needed opcode ($48 PHA) so one store is both data and code, merging two paths without a branch.",
+  "Assembler support: ACME macro reference parameters (~.label) and KickAssembler scoped labels (mirror_sprite.src1+1) expose operand labels to outside patching code.",
+  "After an RTS-truncated fill, Y holds the end column offset and A the pattern, so the right edge byte can be merged at once; restore the $91 afterwards.",
+  "KickAssembler names opcodes as constants (LDA_IMM, LDA_ZPX, JMP_IND, RTS): 'lda #RTS / sta target' instead of a bare $60.",
+  "Patching a 2-byte instruction with a 3-byte JSR: move the instruction that follows (e.g. LDX #$00) into the patch routine so the bytes fit."
+ ],
+ "re_signals": [
+  "STA/STX/STY/INC/DEC whose target is inside the code segment, typically to lab+1 or lab+2: self-modification; mark the target instruction's operand as a variable.",
+  "Pairs STA x+1 / STX x+2 from a lo/hi table followed by JSR/JMP x: computed call; look up the table for the real targets.",
+  "LDA #$xx where #$xx is stored to elsewhere: a variable living in the operand, not a constant.",
+  "Stores of $60, $EA, $E8/$CA, $69/$E9, $18/$38, $2C into code: opcode patching (RTS, NOP, INX/DEX, ADC/SBC, CLC/SEC, BIT).",
+  "Store into a branch's offset byte followed by 'bxx *': computed branch dispatch or variable delay.",
+  "IRQ handler starting STA/STX/STY into later immediates and ending LDA #/LDX #/LDY # then RTI: stackless register save.",
+  "Loop copying a template with patched operands and writing $60 at the end: speedcode generator; the generated code is what runs per frame.",
+  "Absolute operand like $FFFF, $0000 or a harmless dummy ($D001) in a listing: placeholder for a patched address.",
+  "Loop that EORs/modifies a region then writes to its own operand hi bytes: decryptor or depacker; code after it is encrypted until run.",
+  "For byte-identical rebuilds keep the placeholder operand value exactly; it is part of the binary even though overwritten at runtime.",
+  "Self-modified JMP lo byte at the head of a column-unrolled STA (zp),Y block plus stores of $91/$60 into it: polygon or span fill routine."
+ ],
+ "addresses": [
+  {
+   "addr": "$0073",
+   "role": "CHRGET, ROM's own SMC routine copied from $E3A2 to zero page at cold start"
+  },
+  {
+   "addr": "$007A",
+   "role": "TXTPTR: the operand of CHRGOT's LDA at $0079, stepped by INC $7A/$7B"
+  },
+  {
+   "addr": "$E3A2",
+   "role": "MOVCHG: ROM image of CHRGET, assembled with dummy operand $EA60"
+  },
+  {
+   "addr": "$0314",
+   "role": "CINV IRQ vector; chained handlers patch 'jmp $ffff' with its old value"
+  },
+  {
+   "addr": "$D016",
+   "role": "commonly written from patched immediates in unrolled per-line raster code"
+  },
+  {
+   "addr": "$D010",
+   "role": "multiplexers precompute values and use patched STA hi byte per screen"
+  },
+  {
+   "addr": "$DC01",
+   "role": "plasma demo patches an LDA $D001 dummy to $DC01 to start checking SPACE"
+  }
+ ],
+ "related_topics": [
+  "speedcode",
+  "optimisation",
+  "dispatch-tables",
+  "state-machines",
+  "random-numbers",
+  "maths",
+  "irq-handling",
+  "basic-internals",
+  "illegal-opcodes",
+  "copy-protection",
+  "stable-raster",
+  "decrunching",
+  "irq-loaders"
+ ],
+ "model_notes": [
+  "BIT-skip ($2C / $24 before a 2-byte or 1-byte instruction) and CMP # skip ($C9) are overlapping-instruction tricks, not self-modification; the BASIC and KERNAL ROMs use them widely (BASIC $A8E2, $AB3B, $AEFA; KERNAL $F9DD) to share exit paths.",
+  "Self-modifying code is safe on the stock 6502/6510 (no cache, no prefetch beyond the current instruction); a write to the very next instruction byte takes effect.",
+  "Common opcode values patched: $A9 LDA #, $AD LDA abs, $8D STA abs, $20 JSR, $4C JMP, $6C JMP (ind), $60 RTS, $40 RTI, $EA NOP."
+ ],
+ "triggers": [
+  {
+   "kind": "record",
+   "type": "patched_ins",
+   "strength": "strong"
+  },
+  {
+   "kind": "record",
+   "type": "imm_link",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "sprites/depack-a-sprite-slice-with-a-flip-table-via-self-modified-ld"
+  },
+  {
+   "ref": "relocation/relocate-absolute-addresses-inside-loaded-code"
+  },
+  {
+   "ref": "random-numbers/compact-8-bit-abc-random-generator-with-in-code-state"
+  },
+  {
+   "ref": "speedcode/unrolled-dot-plot-template-with-patched-operand-addresses"
+  },
+  {
+   "ref": "3d-graphics/vertex-rotation-and-projection-with-square-table-multiplies"
+  },
+  {
+   "ref": "speedcode/runtime-generation-of-per-character-plasma-speedcode"
+  },
+  {
+   "ref": "plasma-effect/looped-plasma-row-renderer-with-patched-table-bases"
+  },
+  {
+   "ref": "speedcode/generating-per-character-plasma-speedcode"
+  },
+  {
+   "ref": "sorting/radix-sort-of-actors-by-y-with-linked-lists-in-code"
+  },
+  {
+   "ref": "smooth-scrolling/1x1-text-scroller-with-fine-scroll-counter"
+  },
+  {
+   "id": "save-restore-index-register-by-patching-an-operand",
+   "title": "Save/restore index register by patching an operand",
+   "shows": "Stores Y or X into the operand of a later ldy/ldx # so an indirect access can reuse the register and restore it afterwards in one instruction.",
+   "code": "          sty y+1\n          ldy #$00\n          lda (screen),y\ny         ldy #$00\n\n          ;or\n\n          stx x+1\n          ldx #$00\n          lda (screen,x)\nx         ldx #$00          ",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "optimisation/count-y-down-to-zero-with-a-pre-biased-store-address"
+  },
+  {
+   "id": "computed-branch-into-a-ladder-of-shifts",
+   "title": "Computed branch into a ladder of shifts",
+   "shows": "anc forces carry clear and limits the offset to 0,2,4,6, which is stored in a bcc operand so execution enters a run of lsr pairs at the right point.",
+   "code": "        lda xposl       ;load some value\n        anc #$06        ;either jump 0, 2, 4 or 6 bytes far, clears carry to force upcoming branch\n        sta .jt1+1      ;setup jump\n        lda (zp),y      ;load value to be shifted\n.jt1    bcc *+2         ;jump into code with right offset\n        ;x = 0\n        lsr\n        lsr\n        ;x = 2\n        lsr\n        lsr\n        ;x = 4\n        lsr\n        lsr\n        ;x = 6\n        and #$03        ;finally mask out desired bits",
+   "notes": "bcc *+2 is patched; the branch is always taken because carry is cleared.",
+   "also": [
+    "optimisation",
+    "speedcode"
+   ]
+  },
+  {
+   "ref": "dispatch-tables/indirect-jump-indexed-by-y-via-patched-jmp"
+  },
+  {
+   "ref": "speedcode/jump-into-an-unrolled-store-chain-via-patched-branch"
+  },
+  {
+   "ref": "vsp-dma-delay/variable-cycle-delay-by-branching-into-a-nop-slide"
+  },
+  {
+   "ref": "3d-graphics/backface-test-using-a-patched-square-table-cross-product"
+  },
+  {
+   "ref": "line-drawing/bresenham-inner-loop-with-patched-inx-dex-and-iny-dey"
+  },
+  {
+   "ref": "reverse-patching/trainer-patch-that-nops-out-a-decrement-and-starts-the-game"
+  },
+  {
+   "ref": "decrunching/bit-reader-with-self-modified-stream-pointer"
+  },
+  {
+   "ref": "game-engines/expand-a-4x4-tile-from-a-map-into-screen-ram"
+  },
+  {
+   "ref": "decrunching/escape-byte-rle-depack-loop"
+  },
+  {
+   "ref": "optimisation/variable-cycle-delay-by-jumping-into-a-nop-field"
+  },
+  {
+   "ref": "dispatch-tables/dispatch-on-a-byte-with-256-handlers-via-jmp-indirect"
+  },
+  {
+   "ref": "bitmap-graphics/generate-the-bitmap-plot-lookup-tables"
+  },
+  {
+   "id": "rectangular-block-copy-to-screen-or-colour-ram",
+   "title": "Rectangular block copy to screen or colour RAM",
+   "shows": "Copies a width by height block from RAM to a screen or colour destination, using patched LDA/STA absolute-X operands for the high bytes and adding the row remainder after each line.",
+   "code": "drawmemory\t\tsta drawwidth\n\t\t\tsta drawwidthhold\n\t\t\tstx drawheight\nnextspot\t\tlda drawaddhi\n\t\t\tsta drawjimmy + 2\n\t\t\tlda drawposhi\n\t\t\tsta posjimmy + 2\n\t\t\tldx drawaddlo\t\t\t\ndrawjimmy\t\tlda $a000,x\n\t\t\tldx drawposlo\nposjimmy\t\tsta $a000,x\n\t\t\tinc drawaddlo\n\t\t\tbne +\n\t\t\tinc drawaddhi\n+\t\t\tdec drawwidth\n\t\t\tbeq nextline\n\t\t\tinc drawposlo\n\t\t\tbne +\n\t\t\tinc drawposhi\n+\t\t\tbne nextspot\n\nnextline\t\tlda drawwidthhold\n\t\t\tsta drawwidth\n\t\t\tlda #$29\t\t;screenwidth\n\t\t\tsec\n\t\t\tsbc drawwidth\n\t\t\tclc\n\t\t\tadc drawposlo\n\t\t\tsta drawposlo\n\t\t\tlda drawposhi\n\t\t\tadc #$00\n\t\t\tsta drawposhi\n\t\t\tdec drawheight\n\t\t\tbne nextspot\n\t\t\trts",
+   "addresses": [
+    "$FB",
+    "$FC",
+    "$FD",
+    "$FE"
+   ],
+   "notes": "The row-stride constant is 40 plus one because the add follows a SEC SBC of the width; the INC of the low destination byte covers the +1 for each cell.",
+   "also": [
+    "colour-ram",
+    "screen-modes"
+   ]
+  },
+  {
+   "ref": "optimisation/generate-a-table-of-x-x-4-without-multiplying"
+  },
+  {
+   "ref": "optimisation/16x16-multiply-from-square-table-lookups-through-zero-page-p"
+  },
+  {
+   "id": "self-modified-relative-branch-as-a-jump-dispatch",
+   "title": "Self-modified relative branch as a jump dispatch",
+   "shows": "A table byte is stored into the operand of a BEQ that branches to itself, so the branch lands on one of a row of JMP stubs selected by joystick state.",
+   "code": "Joystick:\n    ldx CIA1.DataPortB\n    lda BranchTable - $e5,x\n    sta SMC_Branch\n    beq SMC_Branch: *\nNoMove:\n    rts\nNE: jmp UpRight\nE:  jmp Right\nNW: jmp UpLeft\nN:  jmp Up\nSE: jmp DownRight\nS:  jmp Down\nSW: jmp DownLeft\nW:  jmp Left\nFNE:jmp FireUpRight\nFE: jmp FireRight\nFNW:jmp FireUpLeft\nFN: jmp FireUp\nFSE:jmp FireDownRight\nFS: jmp FireDown\nFSW:jmp FireDownLeft\nFW: jmp FireLeft",
+   "addresses": [
+    "$DC01"
+   ],
+   "notes": "The branch is always taken because the table value is the zero flag source from the preceding load; zero entries fall through to rts. Dispatch targets must lie within branch range.",
+   "also": [
+    "joystick",
+    "dispatch-tables"
+   ]
+  },
+  {
+   "ref": "polygon-fill/zero-page-self-modified-polygon-edge-filler-loop"
+  },
+  {
+   "ref": "sprite-multiplexing/multiplexer-entry-jmp-bit-patched-switch-and-jump-table-disp"
+  },
+  {
+   "ref": "sorting/unrolled-insertion-sort-of-the-sprite-index-table-with-a-sel"
+  },
+  {
+   "ref": "pal-ntsc/detect-pal-versus-ntsc-by-highest-raster-line"
+  },
+  {
+   "id": "map-row-source-pointer-patched-in-the-operand",
+   "title": "Map row source pointer patched in the operand",
+   "shows": "The row fetch LDA SCRTXT,X is advanced by 40 each scroll step by adding to the operand bytes of the instruction itself, and reset to the map start when a zero terminator byte is met.",
+   "code": "SCRREP3  LDA SCRTXT,X  ;CHECK IF THE MAP\n         CMP #$00      ;USES '@' SYMBOL\n         BEQ SCRREP4   ;IF SO, THEN\n                       ;RESTART THE\n                       ;SCROLL.\n\n         STA $0400+(17*40),X ;NOPE\n\n         DEX\n         BPL SCRREP2\n\n         LDA SCRREP3+1\n         CLC\n         ADC #40\n         STA SCRREP3+1\n         LDA SCRREP3+2\n         ADC #0\n         STA SCRREP3+2\n         RTS\n\nSCRREP4  LDA #$00          ;RESTART MAP\n         STA SCRREP3+1\n         LDA #$40\n         STA SCRREP3+2\n         JMP SCRREP2",
+   "notes": "Labels SCRREP3+1 and +2 address the low and high operand bytes of the LDA absolute,X; this only works from RAM.",
+   "also": [
+    "smooth-scrolling",
+    "game-engines"
+   ]
+  },
+  {
+   "ref": "zeropage-usage/inline-parameters-after-jsr-fetched-via-the-stack-return-add"
+  },
+  {
+   "ref": "game-loop/run-a-routine-every-other-frame-with-a-self-modified-counter"
+  },
+  {
+   "ref": "smooth-scrolling/unrolled-map-to-screen-copy-with-patched-row-source-addresse"
+  },
+  {
+   "ref": "stable-raster/clock-slide-using-a-patched-branch-offset"
+  },
+  {
+   "ref": "irq-handling/register-save-and-restore-by-patching-immediate-operands"
+  },
+  {
+   "ref": "smooth-scrolling/text-scroller-with-fine-scroll-in-d016-and-self-modified-rea"
+  },
+  {
+   "ref": "line-drawing/line-loop-using-sbx-and-slo"
+  },
+  {
+   "ref": "line-drawing/fall-through-entry-points-for-pixel-runs"
+  },
+  {
+   "id": "loop-with-operands-patched-in-place",
+   "title": "Loop with operands patched in place",
+   "shows": "Pixel mask, screen address and dx are immediates or absolute operands (lda #$00, ora $2000,y, sbc #$00) that the caller rewrites, freeing registers and zero page.",
+   "code": "back\n         tax\npix      lda #$00\ndst1     ora $2000,y\ndst2     sta $2000,y\n         dey\n         bmi out\n\n         txa\ndx       sbc #$00\n         bcs back\nmove_x",
+   "notes": "Placeholder operands such as #$00 and $2000 are overwritten at run time.",
+   "also": [
+    "line-drawing",
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "sid-music-players/player-tick-dispatching-through-a-task-table"
+  },
+  {
+   "ref": "maths/multiplication-by-logarithm-tables"
+  },
+  {
+   "ref": "maths/multiply-by-repeated-addition-with-patched-operand"
+  },
+  {
+   "ref": "maths/8x8-shift-and-add-multiply-16-bit-product"
+  },
+  {
+   "ref": "random-numbers/even-distribution-ranged-random-number"
+  },
+  {
+   "ref": "sprites/unpack-one-sprite-slice-in-real-time"
+  },
+  {
+   "ref": "maths/quarter-square-8-bit-multiplication"
+  },
+  {
+   "ref": "speedcode/generate-repeated-code-by-copying-a-block"
+  },
+  {
+   "ref": "sprites/horizontal-sprite-flip-via-bit-reversal-table"
+  },
+  {
+   "ref": "sprite-multiplexing/chained-per-sprite-irq-with-self-modified-operands"
+  },
+  {
+   "ref": "line-drawing/bresenham-style-projectile-step-with-patched-step-sizes"
+  },
+  {
+   "ref": "maths/generate-a-square-table-for-fast-8-bit-multiplication"
+  },
+  {
+   "ref": "cia-timers/cia-timer-irq-handler-that-cancels-its-own-jitter"
+  },
+  {
+   "ref": "sprite-stretching/self-modifying-plotter-that-builds-the-sprite-stretch-bit-ta"
+  },
+  {
+   "ref": "1541-internals/on-the-fly-gcr-nybble-decoding-with-self-modified-table-look"
+  },
+  {
+   "ref": "basic-internals/chrget-text-fetch-routine-in-zero-page"
+  },
+  {
+   "id": "patch-rts-into-unrolled-fill-and-restore",
+   "title": "Patch RTS into unrolled fill and restore",
+   "shows": "Writes an RTS opcode into the middle of an unrolled fill, calls it, then restores the STA (zp),Y opcode.",
+   "code": "         LDY LCOL         ;right column\n         LDX FILLRTS,Y    ;fill terminator\n         LDA #$60         ;RTS\n         STA FILLMAIN,X\n         LDA TEMP2        ;Fill pattern\n         JSR FILL\n         EOR (BPOINT),Y\n         AND TEMP1        ;Right bits\n         EOR TEMP2        ;Merge\n         STA (BPOINT),Y\n         LDA #$91         ;STA (),Y\n         STA FILLMAIN,X",
+   "notes": "Table gives the byte offset of the stop point.",
+   "also": [
+    "polygon-fill",
+    "speedcode"
+   ]
+  },
+  {
+   "ref": "illegal-opcodes/xor-decrypt-loop-built-on-lax-and-isb"
+  },
+  {
+   "ref": "reverse-patching/trainer-patch-nop-out-an-instruction-then-start-the-game"
+  },
+  {
+   "ref": "dispatch-tables/byte-dispatch-jmp-indirect-with-self-modified-table-index"
+  },
+  {
+   "ref": "dispatch-tables/dispatch-by-overwriting-one-byte-of-a-jmp-operand"
+  },
+  {
+   "ref": "polygon-fill/polygon-span-loop-bresenham-for-the-right-edge-and-a-jump-in"
+  },
+  {
+   "ref": "floating-point/sine-table-built-with-basic-rom-float-routines"
+  },
+  {
+   "id": "flip-bit-pairs-through-a-table-using-a-patched-lda-operand",
+   "title": "Flip bit-pairs through a table using a patched LDA operand",
+   "shows": "With no free index register, each source byte is stored into the low operand byte of the following lda table instruction, so the lookup happens through self-modification.",
+   "code": "dsprl_slice:    lsr temp2                       ;Check slice type (empty/data)\n                bcc dsprl_emptyslice\ndsprl_fullslice:lda (temp3),y\n                sta dsprl_fulllda1+1\ndsprl_fulllda1: lda fliptable\ndsprl_fullsta1: sta $c000,x\n                iny\n                lda (temp3),y\n                sta dsprl_fulllda2+1\ndsprl_fulllda2: lda fliptable\ndsprl_fullsta2: sta $c000+3,x\n                iny\n                lda (temp3),y\n                sta dsprl_fulllda3+1\ndsprl_fulllda3: lda fliptable\ndsprl_fullsta3: sta $c000+6,x",
+   "notes": "The pattern repeats seven times for the 7 data bytes of a slice.",
+   "also": [
+    "sprites"
+   ]
+  },
+  {
+   "ref": "bitmap-graphics/pixel-plot-with-16-bit-x-using-tables-and-a-patched-high-byt"
+  },
+  {
+   "ref": "kickassembler/patch-an-operand-of-a-macro-expansion-through-a-call-site-la"
+  },
+  {
+   "ref": "tape/tape-flag-line-isr-classifying-pulses-into-bits"
+  },
+  {
+   "ref": "sid-music-players/pattern-byte-fetch-with-self-modified-read-address"
+  },
+  {
+   "ref": "sid-music-players/order-list-walk-to-the-next-pattern"
+  }
+ ]
+}

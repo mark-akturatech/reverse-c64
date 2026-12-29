@@ -1,0 +1,81 @@
+{
+ "schema": 1,
+ "name": "deep-rewrite",
+ "row": "A8a",
+ "title": "the whole program rewritten by one reader (/re-deep, only with --deep)",
+ "flag": "deep",
+ "needs": [
+  "rewrite"
+ ],
+ "after": [
+  "rewrite",
+  "answers"
+ ],
+ "makes": [
+  "deep"
+ ],
+ "run": {
+  "session": "/re-deep {ws}\n\nThis is an unattended run (rc64 pipeline, run {run}, started with --deep); nobody will answer questions. Pass --run {run} to every command that takes it. Run every shell command as `uv run rc64 ...` from the repository with the workspace as an argument, and tell the agent to do the same: other commands, `cd`, shell variables and pipes are denied. Follow the skill: the packet and its estimate, one deep-rewriter session at the packet's model and effort, the session's tokens, build and check, the change list. If a usage limit stops you, stop at once: the files recorded stand and the next run asks only for the rest. Never edit facts, sources or settings by hand. End with `rc64 ai deep status {ws}` and a short report.",
+  "probe": [
+   "ai",
+   "deep",
+   "packet",
+   "{ws}",
+   "--json"
+  ],
+  "skip": [
+   "written",
+   "moved"
+  ],
+  "refuse": [
+   "too_large",
+   "not_ready",
+   "questions_open"
+  ],
+  "settled": [
+   "written"
+  ],
+  "tries": 2,
+  "writes": "deep",
+  "hit": [
+   {
+    "argv": [
+     "ai",
+     "deep",
+     "write",
+     "-w",
+     "{ws}",
+     "--run",
+     "{run}"
+    ]
+   }
+  ],
+  "then": [
+   {
+    "argv": [
+     "analyze",
+     "{ws}"
+    ],
+    "ok": [
+     0,
+     1
+    ]
+   },
+   {
+    "argv": [
+     "build",
+     "{ws}"
+    ]
+   }
+  ]
+ },
+ "estimate": {
+  "tasks": [
+   "deep-rewrite"
+  ],
+  "per_unit": {
+   "calls": 1,
+   "output": 60000
+  }
+ }
+}

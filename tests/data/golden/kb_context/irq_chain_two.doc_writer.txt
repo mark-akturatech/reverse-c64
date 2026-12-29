@@ -1,0 +1,27 @@
+# irq_chain_two / doc_writer
+
+==== program
+selection: topic:irq-handling full, topic:raster-irq full
+
+## Topics
+
+[topic:irq-handling how_it_works] IRQ handling
+Entry (7 cycles): two dummy fetches, push PCH, PCL, P (B=0), set I, load PC from $FFFE/$FFFF. Current instruction completes first.
+RTI pulls P then PC exactly (no +1, unlike RTS). PLP/RTI ignore bits 4 and 5; bit 5 always pushed as 1.
+BRK shares $FFFE: pushes PC+2 (byte after BRK is a skipped signature byte) and P with B=1. B exists only in the stacked copy.
+ROM $FFFE -> $FF48: PHA/TXA/PHA/TYA/PHA, TSX, LDA $0104,X AND #$10; B set -> JMP ($0316) (BRK, default $FE66), else JMP ($0314).
+$0314/$0315 CINV defaults to $EA31: JSR $FFEA UDTIM, cursor blink, tape motor interlock, SCNKEY ($EA87), LDA $DC0D ack, pull Y/X/A, RTI.
+KERNAL tick is CIA1 timer A, continuous, latch $4025 PAL / $4295 NTSC = ~60 Hz on both; it keeps jiffy clock $A0-$A2, STOP ($91), $C5, tape $C0, cursor $CC/$CD.
+Cursor blinks every 20 jiffies ($CD reload $14) by EOR #$80 on the char under the cursor, saving/restoring its colour in $0287.
+Level-sensitive: the line stays low until every enabled source is acked; leaving a flag set re-enters the handler right after RTI.
+more: rc64 kb topic irq-handling (3 more items)
+
+[topic:raster-irq how_it_works] Raster interrupts
+Four VIC IRQ sources latch in $D019 (bit0 raster, bit1 sprite-bg, bit2 sprite-sprite, bit3 light pen); $D01A enables which of them drive /IRQ.
+Writing $D012 (low byte) and $D011 bit 7 (bit 8) sets the compare line; reading them gives the current beam line instead.
+On match the raster latch $D019 bit 0 sets; if $D01A bit 0 is set, $D019 bit 7 sets and /IRQ goes low. A disabled source still latches and can be polled.
+VIC IRQ shares the CPU IRQ line and $0314 with CIA1; $D019 bit 7 tells the handler the VIC was the source. CIA timers drift against the frame, so splits use the raster source.
+/IRQ is level-sensitive and the VIC never clears the latch itself: the handler must write 1 to the bit or the IRQ re-fires as soon as RTI unmasks it.
+The CPU finishes the current instruction, then takes 7 cycles to push PC/P and vector, so entry is not cycle-exact (see stable-raster).
+ROMs on: $FFFE -> KERNAL stub at $FF48 pushes A/X/Y, checks BRK, JMP ($0314). ROMs off ($01=$35): CPU vectors straight through RAM $FFFE/$FFFF, handler saves regs itself.
+more: rc64 kb topic raster-irq (2 more items)

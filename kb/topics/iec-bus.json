@@ -1,0 +1,464 @@
+{
+ "id": "iec-bus",
+ "title": "IEC serial bus",
+ "group": "io",
+ "keywords": [
+  "serial bus",
+  "iec",
+  "cbm serial",
+  "atn",
+  "clock",
+  "data",
+  "srq",
+  "eoi",
+  "listen",
+  "talk",
+  "unlisten",
+  "untalk",
+  "second",
+  "tksa",
+  "ciout",
+  "acptr",
+  "device not present",
+  "$DD00",
+  "bit-banging",
+  "handshake",
+  "secondary address",
+  "1541",
+  "fast loader"
+ ],
+ "summary": "Commodore's bit-serial, open-collector IEEE-488 derivative (ATN, CLK, DATA, SRQ) linking the C64 to drives and printers; bit-banged by KERNAL on CIA2 $DD00.",
+ "how_it_works": [
+  "CLK and DATA are open-collector: a line is true (low) if any device pulls it, false (high) only when all release.",
+  "C64 is the only controller; one talker at a time, any number of listeners; devices 4-30 (printer 4-5, plotter 6-7, disk 8-11, 12-30 other); docs cite max 5.",
+  "$DD00: bit 3 ATN out, 4 CLK out, 5 DATA out (outputs inverted: 1 = line low), bit 6 CLK in, 7 DATA in (1 = line high). SRQ in goes to CIA1 FLAG (shared with cassette read, IRQ side), not CIA2.",
+  "Bits 0-1 of $DD00 are VIC bank, bit 2 RS-232 TXD: all bus and bank code must read-modify-write $DD00.",
+  "ATN true: every device becomes a listener and must pull DATA within 1 ms; bytes sent under ATN are commands, then ATN released and data/filename follow.",
+  "Commands under ATN: $20+dev LISTEN, $3F UNLISTEN, $40+dev TALK, $5F UNTALK, $60+sa data/reopen, $E0+sa CLOSE, $F0+sa OPEN (sa 0-15).",
+  "Idle: talker holds CLK, listeners hold DATA. Talker releases CLK = ready to send; listener releases DATA = ready for data (all must release).",
+  "EOI: talker withholds CLK >200 us after DATA released; listener acks by pulling DATA >=60 us then releasing; talker resumes within 60 us. Last byte of every stream.",
+  "Bits: 8, LSB first; talker sets DATA then releases CLK (data valid), then pulls CLK and releases DATA. No per-bit handshake; listener acks byte by pulling DATA within 1 ms.",
+  "Turnaround after TALK+secondary: C64 pulls DATA, releases ATN and CLK; device releases DATA and pulls CLK, then becomes talker.",
+  "KERNAL CIOUT defers one byte ($94 C3P0 flag, $95 BSOUR) so the final byte can be sent with EOI ($A3 R2D2 bit 7) when UNLISTEN/UNTALK flushes it.",
+  "6-pin DIN, two sockets for daisy-chaining: 1 SRQ (mostly unused), 2 GND, 3 ATN, 4 CLK, 5 DATA, 6 RESET. Controller (C64) has no address.",
+  "Slow by history: VIC-20 VIA shift-register bug forced bit-banging; C64 badlines (~42 us stall) forced 60 us bit holds instead of 20 us.",
+  "CHKIN/CHKOUT on a serial file send TALK+TKSA / LISTEN+SECOND; CLRCHN sends UNLSN if DFLTO ($9A) >= 4 and UNTLK if DFLTI ($99) >= 4."
+ ],
+ "steps": [
+  "Send: LISTEN dev ($FFB1), SECOND sa|$60 ($FF93), CIOUT bytes ($FFA8), UNLSN ($FFAE).",
+  "Receive: TALK dev ($FFB4), TKSA sa|$60 ($FF96), ACPTR ($FFA5) until ST bit 6 (EOI), UNTLK ($FFAB).",
+  "Open named file: LISTEN, SECOND sa|$F0, name bytes (last with EOI), UNLSN. Close: LISTEN, (sa&$EF)|$E0, UNLSN.",
+  "Raw byte send ($ED40): SEI, release DATA, DATA still high -> device not present; release CLK, optional EOI wait, pull CLK, 8 bits, wait DATA low within ~1 ms.",
+  "Device to device: $24 (LISTEN 4), $48 (TALK 8), $62 (SECOND 2); drive streams to printer with no CPU work; end with $5F, $3F."
+ ],
+ "gotchas": [
+  "Forgetting UNLSN/UNTLK loses the last CIOUT byte, which is only flushed (with EOI) by the next ATN command; raw code bypassing this does the same.",
+  "Device-not-present is detected only if no device answers ATN; OPEN 6,6 succeeds when another device is on the bus, error appears on data transfer.",
+  "ST ($90): bit 7 device not present, bits 0/1 write/read timeout ($03 framing/write, $02 read), bit 6 EOI. Test BIT $90/BMI after LISTEN/TALK.",
+  "ACPTR: one timer timeout = EOI (ST |= $40), a second = read timeout ST $02. EOI is the only end marker; custom loaders must know the length.",
+  "BASIN from serial returns $0D with C clear once ST is nonzero, so reading past EOF yields CRs instead of hanging.",
+  "Every serial/tape KERNAL call runs RSP232 ($F0A4): waits for RS-232 idle, disables FLAG NMI, zeroes $02A1; receiver is not re-armed. RS-232 and IEC can't overlap.",
+  "A C64 listening needs talker bit hold >=60 us, not 20 us: a badline can stall the C64 ~40 us. External talkers must meet the 60 us Tv/Tpr minimum.",
+  "Output goes to every active listener; CLRCHN before sending to one device (or skip it deliberately to copy a stream, e.g. disk TALK to printer LISTEN).",
+  "Any normal KERNAL disk call asserts ATN, which makes custom drive code exit to ROM; fast loaders must be re-initialised after it.",
+  "2-bit ATN protocols need the target drive alone on the bus: other drives react to the ATN toggles.",
+  "Probing some devices (one author: device 14) can hang; some drives misbehave on polling.",
+  "On 'device not present', the OPEN name-send path ($F3D5) drops two stack bytes, discarding the caller's return address.",
+  "Disk drives ignore bit 4 of the secondary address: channels 16-31 alias 0-15.",
+  "Device 31 turns LISTEN/TALK into $3F/$5F (UNLISTEN/UNTALK): a bad command that hangs the bus and the KERNAL serial code.",
+  "A serial printer switched offline can hang 1541 loads; putting it online frees the bus.",
+  "Do not leave CHKIN and CHKOUT both active on serial devices: the KERNAL copes but the bus does not. CLRCHN between directions.",
+  "LOAD: ST bit 1 (read timeout) right after the first byte means file not found (#4); SA 0 replaces the file's load address with $C3/$C4.",
+  "Very early 1540/1541 ROMs at reset called $E780: if CLK and DATA were both held low it waited for both to be released, then ran '&*' (load and run USR file). Later ROMs dropped it."
+ ],
+ "tips": [
+  "Safe presence probe: STA $90 (0), LISTEN, SECOND $6F (or $FF), UNLSN, test $90; nonzero = absent. Avoids the hang of opening a missing device.",
+  "Identify drive by M-R on channel 15: $E5C5 '54'=1541/'57'=1571, $A6E8 '58'=1581, $FEA4 'FD'/'HD'/'RD'/'RL' on CMD.",
+  "KERNAL TALK/LISTEN and UNTLK/UNLSN share bodies via $2C (BIT abs) skip bytes; same trick in NODEV/FRMERR.",
+  "Code may call inner ROM entries directly: $ED0C LISTEN, $ED09 TALK, $EDB9 SECOND, $EDC7 TKSA, $EDDD CIOUT, $EE13 ACPTR, $EDFE UNLSN, $EDEF UNTLK.",
+  "Load via ROM: SETNAM, $B8/$BA=8, $B9=$60, JSR $F3D5 (send name), TALK/TKSA, ACPTR loop to ST bit 6; first 2 bytes = load address. Save forces $61, sends $AC/$AD first.",
+  "Drive code semaphore: drive drives a $1800 line; C64 tests BIT $DD00 / BPL (DATA in) to see if its code is already running.",
+  "Drive number in software: M-W $0077, 2 bytes, dev+$20 (listen) and dev+$40 (talk); hardware: cut jumper 1 for 9, 2 for 10, both for 11.",
+  "Drive command UI- selects VIC-20 bus timing, UI+ the C64 default (power-on).",
+  "Drive and C64 clocks differ slightly: a mostly asynchronous fast transfer must compensate for the drift and resync with minimal handshakes."
+ ],
+ "variants": [
+  "Custom 1-bit async (C64->drive): wait CLK&DATA high, pull CLK for 0 or DATA for 1, wait for drive to pull the other, release both; LSB first.",
+  "Drive->C64 1-bit: drive puts bit on DATA, releases CLK; C64 waits CLK high, reads, toggles its CLK to ask for the next.",
+  "2-bit synchronous: CLK+DATA both carry data; C64 reads 4 bit pairs at fixed cycle spacing after a sync, interrupts off, badlines avoided.",
+  "2-bit ATN: C64 toggles ATN by writing $37/$3F to $DD02 (DDR bit 3) once per bit pair; drive presents next pair on each toggle.",
+  "Nibble encoding via lookup tables (C64 TABKON, drive BIN2SER) because line wiring scrambles bit order; drive sets $1802=$7A for its outputs.",
+  "Drive side port is 1541 VIA1 $1800: bit 0 DATA in, 1 DATA out, 2 CLK in, 3 CLK out, 4 ATN ack, 7 ATN in; writing $02/$08 pulls DATA/CLK.",
+  "Custom loaders upload drive code with M-W (32-byte chunks) and start it with M-E or U-commands.",
+  "JiffyDOS: replacement C64 KERNAL and drive ROM with a faster serial byte protocol over the same wires.",
+  "Burst (1570/71/81): CIA shift register on DATA, SRQ as fast clock, old CLK toggled by host as per-byte ack. C64 needs SP/CNT wired to IEC pins 5 and 1.",
+  "Burst detection: drive sends a fast byte when it receives a secondary address; host may send its fast byte any time after drive reset.",
+  "Parallel cable from 1541 VIA to the user port: common copier/loader mod; a 35-track disk transferred in about 15 s."
+ ],
+ "timing": [
+  "ATN response <=1000 us else device not present; listener RFD typ 40 us max 200 us; byte ack <=1000 us else frame error; between bytes >=100 us.",
+  "Bit setup talker min 20 typ 70 us; data valid min 20 us; EOI response 200-250 us; EOI hold min 60 us; talker response 0-60 us; ATN release 20-100 us.",
+  "KERNAL: W1MS ($EEB3) ~1 ms busy loop X=$B8 after ATN; bit clock high ~26 cycles (~26 us); ack wait via CIA1 timer B hi=$04 (~1 ms), $DC0F=$19.",
+  "ACPTR EOI detection: CIA1 timer B hi=$01 (~256 us) while waiting for CLK release.",
+  "DLADLH ($EE06) waits ~60 us before releasing CLK then DATA at end of UNLSN/UNTLK; 1541 needs this gap.",
+  "Custom fast transfers run only in border rasters (or with badlines off): drive runs a steady 1 MHz, C64 loses cycles to badlines, so clocks skew.",
+  "KERNAL transfer ~400 bytes/s with IRQs off per byte, so IRQ music stalls during ROM loads; 2-bit lockstep loaders reach ~28 cycles/byte (~20 KB/s theory).",
+  "ACPTR: no CLK within 256 us = EOI; another 256 us (512 total) = read timeout ST $02, e.g. empty stream.",
+  "Lockstep loaders: drive polls $1800 with LDX/BNE (worst case 10 cycles), so the C64 pads exactly 10 cycles (PHA/PLA/BIT $00) after signalling ready."
+ ],
+ "re_signals": [
+  "LDA $DD00 / CMP $DD00 / BNE loop then ASL (DATA->C, CLK->N): KERNAL DEBPIA ($EEA9) style debounced bus read.",
+  "ORA #$10 / AND #$EF, ORA #$20 / AND #$DF, ORA #$08 on $DD00: pull/release CLK, DATA, ATN (KERNAL $EE8E/$EE85/$EEA0/$EE97).",
+  "BIT $DD00 / BVC or BPL busy-wait: waiting on CLK in (V) or DATA in (N): custom drive protocol or loader.",
+  "LDA #$FF... EOR $DD00 / LSR / LSR unrolled 4x, SEI and $D012 compare before it: 2-bit fast loader receive.",
+  "Alternating STX/STA $DD02 with $37/$3F: 2-bit ATN loader.",
+  "JSR $FFB1/$FF93/$FFA8/$FFAE with 'M-W'/'M-E' strings or SA $6F: drive code upload or DOS command; $FFB4/$FF96/$FFA5 loop reads status or data.",
+  "STA $90 then LISTEN/SECOND/UNLSN and LDA $90: device presence probe; loop over $BA 8-30 = drive scanner.",
+  "Byte tables indexed by nibble written to $DD00 (or $1800 on drive side): bit-pair encoding tables of a fast loader.",
+  "Literal $28/$48 then $6F/$62 or $F0+ch, name bytes, $3F sent byte-wise: raw IEC command traffic (OPEN of a named channel, read channel 2).",
+  "Loop polling $DC0D bit 3, reading $DC0C, EOR #$10 on $DD00: 1570/71/81 burst-mode receive.",
+  "Save $D015, store 0, drive I/O, restore: hides sprite DMA during timing-critical loading."
+ ],
+ "addresses": [
+  {
+   "addr": "$DD00",
+   "role": "CIA2 port A: ATN/CLK/DATA out (bits 3-5), CLK/DATA in (6-7)"
+  },
+  {
+   "addr": "$DD02",
+   "role": "CIA2 DDRA: $3F default; toggling bit 3 drives ATN in 2-bit loaders"
+  },
+  {
+   "addr": "$DD0D",
+   "role": "CIA2 ICR (NMI): FLAG is RS-232 RXD (user port B); RS-232 NMI disabled before bus I/O"
+  },
+  {
+   "addr": "$0090",
+   "role": "ST status: $80 not present, $40 EOI, $02 read / $03 write timeout"
+  },
+  {
+   "addr": "$0094",
+   "role": "C3P0: byte deferred in $95 awaiting send"
+  },
+  {
+   "addr": "$0095",
+   "role": "BSOUR: deferred output byte, rotated out LSB first"
+  },
+  {
+   "addr": "$00A3",
+   "role": "R2D2: bit 7 = send next byte with EOI"
+  },
+  {
+   "addr": "$00A4",
+   "role": "BSOUR1: ACPTR receive shift byte"
+  },
+  {
+   "addr": "$00B9",
+   "role": "SA secondary address"
+  },
+  {
+   "addr": "$00BA",
+   "role": "FA device number"
+  },
+  {
+   "addr": "$0285",
+   "role": "TIMOUT flag set by SETTMO"
+  },
+  {
+   "addr": "$FFB1",
+   "role": "LISTEN -> $ED0C"
+  },
+  {
+   "addr": "$FFB4",
+   "role": "TALK -> $ED09"
+  },
+  {
+   "addr": "$FF93",
+   "role": "SECOND -> $EDB9 (clears ATN after)"
+  },
+  {
+   "addr": "$FF96",
+   "role": "TKSA -> $EDC7 (turnaround)"
+  },
+  {
+   "addr": "$FFA8",
+   "role": "CIOUT -> $EDDD (one-byte deferred)"
+  },
+  {
+   "addr": "$FFA5",
+   "role": "ACPTR -> $EE13"
+  },
+  {
+   "addr": "$FFAE",
+   "role": "UNLSN -> $EDFE ($3F, flushes byte with EOI)"
+  },
+  {
+   "addr": "$FFAB",
+   "role": "UNTLK -> $EDEF ($5F)"
+  },
+  {
+   "addr": "$ED40",
+   "role": "ISOUR: transmit byte with EOI and NODEV/timeout"
+  },
+  {
+   "addr": "$ED11",
+   "role": "send command byte under ATN (LIST1)"
+  },
+  {
+   "addr": "$EEA9",
+   "role": "DEBPIA debounced $DD00 read"
+  },
+  {
+   "addr": "$F0A4",
+   "role": "RSP232: shut RS-232 NMIs before bus I/O"
+  },
+  {
+   "addr": "$F3D5",
+   "role": "send SA|$F0 and filename on OPEN"
+  },
+  {
+   "addr": "$1800",
+   "role": "1541 VIA1 port B: drive side of the bus"
+  },
+  {
+   "addr": "$EDBE",
+   "role": "clear ATN (AND #$F7 on $DD00); SECOND falls into it"
+  },
+  {
+   "addr": "$EDCC",
+   "role": "wait for clock: TKSA turnaround until talker pulls CLK"
+  },
+  {
+   "addr": "$EEB3",
+   "role": "W1MS 1 ms delay (X=$B8 loop, A clobbered)"
+  },
+  {
+   "addr": "$DC0C",
+   "role": "CIA1 SDR: burst-mode serial data with an SP/CNT mod"
+  }
+ ],
+ "related_topics": [
+  "fastloaders",
+  "irq-loaders",
+  "1541-dos",
+  "1541-internals",
+  "kernal-io",
+  "kernal-api",
+  "cia-serial-port",
+  "vic-banks",
+  "rs232",
+  "nmi",
+  "raster-timing",
+  "sprites"
+ ],
+ "model_notes": [
+  "C64 KERNAL serial routines never read TIMOUT ($0285); SETTMO's 64 ms timeout is an IEEE-488 cartridge leftover.",
+  "$DD00 bit 6/7 inputs read 1 when the line is high (released); idle after IOINIT is $DD00=$07, DDRA $3F.",
+  "After UI- the 1541 uses VIC-20 timing, which a C64 can follow only with badlines off (screen blanked)."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$DD00"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFB1",
+    "$FFB4",
+    "$FF93",
+    "$FF96",
+    "$FFA8",
+    "$FFA5",
+    "$FFAE",
+    "$FFAB"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$EE85-$EEA9"
+   ],
+   "access": "any",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "fastloaders/c64-side-of-a-2-bit-per-clock-fast-byte-receive"
+  },
+  {
+   "ref": "fastloaders/1541-side-of-the-2-bit-send-with-a-nibble-lookup-table"
+  },
+  {
+   "ref": "fastloaders/1541-asynchronous-bit-by-bit-receive-from-the-c64"
+  },
+  {
+   "ref": "fastloaders/c64-asynchronous-send-of-a-byte-over-clk-and-data"
+  },
+  {
+   "ref": "fastloaders/upload-drive-code-with-memory-write-in-32-byte-chunks"
+  },
+  {
+   "ref": "1541-dos/start-uploaded-drive-code-with-memory-execute"
+  },
+  {
+   "ref": "irq-loaders/c64-sends-a-byte-to-the-drive-bit-by-bit-on-clk-data"
+  },
+  {
+   "ref": "irq-loaders/c64-receives-a-byte-from-the-drive-one-bit-per-clk-toggle"
+  },
+  {
+   "ref": "irq-loaders/drive-side-byte-send-on-the-serial-port"
+  },
+  {
+   "ref": "irq-loaders/drive-side-byte-receive-with-atn-exit"
+  },
+  {
+   "id": "poll-the-serial-bus-for-present-drives",
+   "title": "Poll the serial bus for present drives",
+   "shows": "Loops device numbers 8 to 30, sends LISTEN and a secondary address, and checks the KERNAL status byte: a clear negative flag means a device answered and it is recorded in a table indexed by device number.",
+   "code": "  lda #$08; start with device #8 and finish at #30\n  sta dv; create a new device number\n- ldy #$00\n  sty status; clear the status register\n  jsr listen; opens the device for listening\n  lda #$ff; Secondary address - $0f OR'ed with $f0 to open\n  jsr second; opens the channel with sa of 15\n  lda status; check the status byte\n  bpl +; branch if there is a device present\n    ...\n- jsr unlstn; severs the serial bus control\n    ...\n  inc dv; increment device number\n  lda dv\n  cmp #31; is it device 31? if so, finish drive polling\n  bne --\n  beq ++; relative JMP\n+ ldy dv\n  tya\n  sta drives,y; store in successful device number\n              ; remember, .Y is the device index\n  bne -; relative JMP",
+   "addresses": [
+    "$FFB1",
+    "$FF93",
+    "$FFAE",
+    "$90",
+    "$BA"
+   ],
+   "notes": "Unlisten is sent after every probe. Status bit 7 set means device not present.",
+   "also": [
+    "kernal-io"
+   ]
+  },
+  {
+   "ref": "fastloaders/c64-side-of-a-2-bit-pair-byte-send-to-the-drive"
+  },
+  {
+   "ref": "fastloaders/drive-side-fast-byte-receive-loop"
+  },
+  {
+   "ref": "fastloaders/raster-synced-byte-receive-macros-on-dd00"
+  },
+  {
+   "ref": "fastloaders/drive-side-byte-send-macro-with-nybble-table"
+  },
+  {
+   "ref": "kernal-io/send-a-drive-command-string-with-listen-second-ciout-unlsn"
+  },
+  {
+   "ref": "kernal-io/read-a-256-byte-block-with-talk-tksa-acptr-and-check-the-sta"
+  },
+  {
+   "ref": "fastloaders/receive-a-byte-as-two-bit-pairs-with-atn-toggles"
+  },
+  {
+   "id": "read-the-error-channel-with-low-level-iec-kernal-calls",
+   "title": "Read the error channel with low-level IEC KERNAL calls",
+   "shows": "Uses LISTEN/SECOND/UNLSN to address the command channel then TALK/TKSA/IECIN to read the status message, checking $90 for device-not-present.",
+   "code": "        LDA #$00\n        STA $90       ; clear STATUS flags\n\n        LDA $BA       ; device number\n        JSR $FFB1     ; call LISTEN\n        LDA #$6F      ; secondary address 15 (command channel)\n        JSR $FF93     ; call SECLSN (SECOND)\n        JSR $FFAE     ; call UNLSN\n        LDA $90       ; get STATUS flags\n        BNE .devnp    ; device not present\n\n        LDA $BA       ; device number\n        JSR $FFB4     ; call TALK\n        LDA #$6F      ; secondary address 15 (error channel)\n        JSR $FF96     ; call SECTLK (TKSA)\n\n.loop   LDA $90       ; get STATUS flags\n        BNE .eof      ; either EOF or error\n        JSR $FFA5     ; call IECIN (get byte from IEC bus)\n        JSR $FFD2     ; call CHROUT (print byte to screen)\n        JMP .loop     ; next byte\n.eof\n        JSR $FFAB     ; call UNTLK\n        RTS",
+   "addresses": [
+    "$FFB1",
+    "$FF93",
+    "$FFAE",
+    "$FFB4",
+    "$FF96",
+    "$FFA5",
+    "$FFAB",
+    "$FFD2",
+    "$90",
+    "$BA"
+   ],
+   "notes": "No file is opened; STATUS at $90 is cleared first.",
+   "also": [
+    "kernal-api",
+    "1541-dos"
+   ]
+  },
+  {
+   "ref": "kernal-io/send-a-command-string-to-the-drive-command-channel"
+  },
+  {
+   "id": "iec-serial-bus-byte-output-lsb-first",
+   "title": "IEC serial bus byte output, LSB first",
+   "shows": "Clocks eight data bits out on the serial bus via $DD00 using ROR of the buffered byte, then arms CIA1 timer B as a one-shot timeout while waiting for the listener to acknowledge.",
+   "code": ".,ED62 A9 08    LDA #$08        output 8 bits\n.,ED64 85 A5    STA $A5\n.,ED66 AD 00 DD LDA $DD00\n.,ED69 CD 00 DD CMP $DD00\n.,ED6C D0 F8    BNE $ED66\n.,ED6E 0A       ASL\n.,ED6F 90 3F    BCC $EDB0\n.,ED71 66 95    ROR $95         BSOUR, buffered character for bus\n.,ED73 B0 05    BCS $ED7A       prepare to output 1\n.,ED75 20 A0 EE JSR $EEA0       else, serial output 0\n.,ED78 D0 03    BNE $ED7D\n.,ED7A 20 97 EE JSR $EE97\n.,ED7D 20 85 EE JSR $EE85\n.,ED80 EA       NOP\n.,ED81 EA       NOP\n.,ED82 EA       NOP\n.,ED83 EA       NOP\n.,ED84 AD 00 DD LDA $DD00\n.,ED87 29 DF    AND #$DF\n.,ED89 09 10    ORA #$10\n.,ED8B 8D 00 DD STA $DD00\n.,ED8E C6 A5    DEC $A5         decrement bit counter\n.,ED90 D0 D4    BNE $ED66       next bit till all 8 are done\n.,ED92 A9 04    LDA #$04\n.,ED94 8D 07 DC STA $DC07       CIA timer B, high byte\n.,ED97 A9 19    LDA #$19\n.,ED99 8D 0F DC STA $DC0F       set 1 shot, load and start CIA timer B\n.,ED9C AD 0D DC LDA $DC0D       CIA ICR\n.,ED9F AD 0D DC LDA $DC0D\n.,EDA2 29 02    AND #$02        timeout\n.,EDA4 D0 0A    BNE $EDB0       yep, flag write timeout",
+   "addresses": [
+    "$DD00",
+    "$DC07",
+    "$DC0F",
+    "$DC0D",
+    "$95",
+    "$A5"
+   ],
+   "notes": "Calls EE85/EE97/EEA0 helpers to drive CLK and DATA lines.",
+   "also": [
+    "kernal-io",
+    "cia-timers"
+   ]
+  },
+  {
+   "ref": "fastloaders/c64-side-one-bit-per-ack-receive"
+  },
+  {
+   "ref": "1541-dos/upload-drive-code-with-m-w-through-the-kernal-byte-sender"
+  },
+  {
+   "id": "drive-side-atn-service",
+   "title": "Drive side ATN service",
+   "shows": "The ATN interrupt sets a pending flag; the service routine then acknowledges on DATA, reads command bytes and sorts out UNLISTEN, UNTALK and own talk or listen address.",
+   "code": "ATNIRQ\tLDA PA1         ; CLEAR IRQ (CA1)\n\tLDA #1\n\tSTA ATNPND\n\tRTS\n    ...\n\tJSR CLKHI\n\tJSR DATLOW      ; SET DATA LINE LOW AS RESPONSE\n;\n\tLDA PB          ; SET ATN ACK TO GET HARDWARE CONTROLL OF DATA LINE\n\tORA #ATNA\n\tSTA PB\n;\nATNS15\tLDA PB          ; TEST ATN STILL HERE\n\tBPL ATNS20      ; GONE !\n\tAND #CLKIN      ; CLOCK STILL LOW\n\tBNE ATNS15\n;\n    ...\nATN30\tJSR ACPTR       ; GET A COMMAND BYTE\n;\n\tCMP #UNLSN\n\tBNE ATN35\n;\n\tLDA #0          ; GENERAL UNLISTEN COMMAND\n\tSTA LSNACT\n\tBEQ ATN122      ; JMP\n;\nATN35\tCMP #UNTLK\n\tBNE ATN40\n;\n\tLDA #0\n\tSTA TLKACT      ; UNTALK NOW\n\tBEQ ATN122      ; JMP\n;\nATN40\tCMP TLKADR      ; OUR TALK ADDRESS?\n\tBNE ATN45       ; NOPE\n;\n\tLDA #1          ; YES\n\tSTA TLKACT      ; SET ACTIVE TALKER FLAG\n\tLDA #0\n\tSTA LSNACT      ; UNLISTEN\n\tBEQ ATN95       ;JUMP",
+   "drive": [
+    "$1800",
+    "$180F"
+   ],
+   "notes": "Secondary addresses are recognised by the high bits being $60 and a close by $E0.",
+   "also": [
+    "1541-internals",
+    "1541-dos"
+   ]
+  },
+  {
+   "ref": "fastloaders/1541-side-bit-receive-routine-for-a-custom-serial-protocol"
+  },
+  {
+   "ref": "fastloaders/1541-sends-a-byte-as-nibbles-over-the-serial-lines"
+  },
+  {
+   "ref": "fastloaders/drive-sends-a-sector-byte-using-a-nibble-encoding-table"
+  },
+  {
+   "ref": "fastloaders/receive-a-byte-as-2-bit-groups-from-the-serial-port"
+  },
+  {
+   "ref": "fastloaders/drive-sends-a-byte-as-2-bit-groups"
+  },
+  {
+   "ref": "fastloaders/wait-for-a-raster-line-safe-from-badlines"
+  },
+  {
+   "ref": "fastloaders/fast-loader-clk-data-handshake"
+  },
+  {
+   "ref": "fastloaders/fast-serial-byte-receive-loop-reading-two-bits-per-dd00-read"
+  },
+  {
+   "ref": "1541-dos/start-a-drive-side-routine-with-m-w-parameters-m-e-and-a-bus"
+  },
+  {
+   "ref": "1541-dos/poll-a-drive-ram-byte-with-m-r-until-it-changes"
+  },
+  {
+   "ref": "kernal-io/read-a-directory-through-talk-tksa-and-acptr"
+  },
+  {
+   "ref": "1541-dos/upload-a-block-to-drive-ram-with-chunked-m-w-commands"
+  }
+ ]
+}

@@ -1,0 +1,96 @@
+{
+ "id": "game-design",
+ "title": "Arcade game design",
+ "group": "game",
+ "keywords": [
+  "game design",
+  "maze",
+  "score digits",
+  "enemy ai",
+  "patterns",
+  "colour contrast",
+  "sprite editor",
+  "collision"
+ ],
+ "summary": "Design conventions for C64 arcade games: char-based playfields, sprite actors, hardware collisions, score and enemy behaviour.",
+ "how_it_works": [
+  "Playfield/maze drawn in multicolour characters; player and enemies are sprites.",
+  "Hit detection via sprite-sprite ($D01E) and sprite-background ($D01F) collision registers."
+ ],
+ "tips": [
+  "Give the score enough digits that a top player never rolls over from all 9s to 0.",
+  "Mostly deterministic enemy moves let players learn patterns; mix in occasional random moves.",
+  "High-contrast colour pairs (black on white) stay sharp on TVs; red on blue smears.",
+  "Sprite editors typically cycle $D027 (sprite colour), $D021, $D025, $D026 by incrementing on function keys."
+ ],
+ "re_signals": [
+  "Reads of $D01E/$D01F in the main loop or IRQ with bit tests per sprite: collision-driven game logic.",
+  "BCD digit strings incremented with SED/ADC and carried across bytes: score counter."
+ ],
+ "addresses": [
+  {
+   "addr": "$D01E",
+   "role": "sprite-sprite collisions"
+  },
+  {
+   "addr": "$D01F",
+   "role": "sprite-background collisions"
+  },
+  {
+   "addr": "$D021",
+   "role": "background colour"
+  },
+  {
+   "addr": "$D025",
+   "role": "sprite multicolour 0"
+  },
+  {
+   "addr": "$D026",
+   "role": "sprite multicolour 1"
+  },
+  {
+   "addr": "$D027",
+   "role": "sprite 0 colour"
+  }
+ ],
+ "related_topics": [
+  "sprites",
+  "sprite-collisions",
+  "game-loop",
+  "game-engines",
+  "charsets"
+ ],
+ "model_notes": [
+  "Collision registers latch and clear on read: read each once per frame into a variable."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D01E-$D01F"
+   ],
+   "access": "read",
+   "strength": "weak"
+  },
+  {
+   "kind": "opcode",
+   "class": "sed",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "multi-byte-score-compare-with-sbc",
+   "title": "Multi-byte score compare with SBC",
+   "shows": "Compares a 6-byte score against the high score by subtracting from the most significant side down with one carry chain and branching on the final sign; no result is stored.",
+   "code": "\t\t\tsec\n\t\t\tlda hiscore1+5\n\t\t\tsbc playerscore+5\n\t\t\tlda hiscore1+4\n\t\t\tsbc playerscore+4\n\t\t\tlda hiscore1+3\n\t\t\tsbc playerscore+3\n\t\t\tlda hiscore1+2\n\t\t\tsbc playerscore+2\n\t\t\tlda hiscore1+1\n\t\t\tsbc playerscore+1\n\t\t\tlda hiscore1+0\n\t\t\tsbc playerscore+0\n\t\t\tbpl nohiscore\n                        jmp newhiscore",
+   "notes": "Score bytes are stored most significant first, indexes count down. Only the sign flag of the last SBC is tested.",
+   "also": [
+    "maths"
+   ]
+  },
+  {
+   "ref": "maths/score-addition-in-decimal-mode"
+  }
+ ]
+}

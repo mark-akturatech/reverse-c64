@@ -1,0 +1,347 @@
+{
+ "id": "screen-editor",
+ "title": "KERNAL screen editor",
+ "group": "kernal",
+ "keywords": [
+  "screen editor",
+  "logical line",
+  "line link table",
+  "LDTB1",
+  "quote mode",
+  "insert mode",
+  "reverse mode",
+  "cursor blink",
+  "PLOT",
+  "CHROUT",
+  "CHRIN",
+  "clear screen",
+  "scroll",
+  "HIBASE",
+  "PNT",
+  "PNTR",
+  "TBLX",
+  "SHIFT+C=",
+  "colour RAM",
+  "$E544",
+  "SCREEN",
+  "push-wrap-crash",
+  "colour code"
+ ],
+ "summary": "KERNAL code ($E500-$ED08) behind device 3: prints PETSCII via CHROUT, edits 80-char logical lines, blinks the cursor in IRQ and feeds typed or on-screen lines to CHRIN.",
+ "how_it_works": [
+  "Screen = 25 rows of 40 cols; a logical line is 1 or 2 physical rows (max 80 chars, NWRAP=2). LNMX $D5 holds length-1: $27 or $4F.",
+  "Link table LDTB1 $D9-$F2 (26 bytes: 25 rows plus one spare entry; CLSR writes a $FF just past it, into $F3, which the colour pointer later overwrites): bit 7 set = row starts a logical line, clear = second half; low bits select the row's screen page.",
+  "Row address: SETPNT $E9F0 with X=row sets PNT $D1/$D2 = low byte from ROM table $ECF0,X and high = ($D9,X AND $03) OR HIBASE $0288.",
+  "Colour pointer USER $F3/$F4 mirrors PNT in colour RAM: $EA24 sets low = $D1, high = ($D2 AND 3) OR $D8. Must re-run whenever PNT changes, before colour writes.",
+  "Cursor: TBLX $D6 row (0-24), PNTR $D3 column within logical line (0-79, can exceed 39 on a wrapped line; this is BASIC POS).",
+  "STUPT $E56C walks LDTB1 back to the logical-line start (adding 40 to PNTR per row), calls SETPNT, recomputes LNMX and the colour pointer. PLOT and HOME $E566 end here.",
+  "CHROUT screen path $E716: CR -> $E891, bit 7 set -> shifted path $E7D4, <$20 -> control codes, else print via $E691 (screen code from PETSCII, ORA #$80 if RVS $C7).",
+  "Print $EA13 (DSPP) writes A to (PNT),PNTR and colour X to (USER),PNTR, and sets BLNCT $CD=2 so the cursor reappears quickly; $EA1C skips that setup.",
+  "WLOGIC $E6B6 after each char: bumps PNTR; at col 39 extends the logical line (inserts a blank row via NEWLIN $E965 or scrolls); at col 79 forces a newline.",
+  "CR $E891 clears INSRT $D8, RVS $C7, QTSW $D4 and PNTR, then NXLN $E87C: next row, scroll at row 25, skip continuation rows.",
+  "SCROL $E8EA moves rows up via SCRLIN $E9C8 (40 chars from ($AC) to ($D1), 40 colours from ($AE) to ($F3)), clears the last row; repeats if top row was a continuation.",
+  "Clear screen CLSR $E544 rebuilds LDTB1 from HIBASE (+$28 per row, all bit 7), clears rows via CLRLN $E9FF (spaces plus colour via $E4DA), then homes.",
+  "Cursor blink in IRQ $EA31: if BLNSW $CC=0, BLNCT $CD counts down; at 0 reload 20 and EOR #$80 the char under the cursor. $CE holds original char, $0287 its colour, $CF phase.",
+  "Keyboard CHRIN: wait loop $E5CA spins while NDX $C6=0, copying $C6 into $CC and AUTODN $0292; blinks until RETURN, then hands the logical line out one char per call.",
+  "On RETURN: scan back from (PNT),LNMX over trailing spaces to set INDX $C8, set CRSW $D0, clear $0292/$D3/$D4; $E632 returns screen codes converted to PETSCII, then CR.",
+  "Input start position saved in LSXP $C9 (row; negative = no input line) and LSTP $CA (column); TRMPOS $09 saves $D3 for TAB/SPC.",
+  "Shifted path $E7D4: AND #$7F, $7F becomes $5E (so CHR$(255) prints pi), codes >=$20 print; else shift-RETURN, INST, CRSR UP, RVS OFF, CRSR LEFT, CLR.",
+  "Colour code check $E8CB: scans the 16-byte PETSCII table at $E8DA for A; on a hit stores the index 0-15 in COLOR $0286, else returns unchanged."
+ ],
+ "gotchas": [
+  "Quote mode (QTSW $D4, toggled by each $22 via $E684) and insert mode (INSRT $D8>0) make control codes print as reverse glyphs; DEL still deletes in quote mode.",
+  "In insert mode DELETE prints a glyph but INST still inserts; INSRT decrements per char typed. Leaving with inserts pending clears quote flag (LSR $D4).",
+  "RVS $C7 is cleared by CHR$(146) and by every carriage return; any nonzero value reverses output.",
+  "Moving the screen needs $D018, $DD00 and HIBASE $0288 all updated, or PRINT/CHROUT writes to the old page. RUN/STOP-RESTORE resets VIC but not $0288 (typing invisible).",
+  "Colour RAM fill on clear depends on KERNAL revision: 901227-01 uses white, -02 uses the background colour $D021 (so chars POKEd to a cleared screen are invisible), -03 uses the current text colour $0286 (via $E4DA).",
+  "For colour RAM clear across ROM revisions, STA $D021 then JSR $E536 rather than relying on JSR $E544 alone.",
+  "POKEing TBLX $D6 alone leaves PNT/LNMX stale; follow with a PRINT or use PLOT $FFF0 (which calls $E56C).",
+  "PLOT register order: X = row, Y = column (reverse of the usual x,y).",
+  "Keyboard input keeps only the last logical line (80 chars) before RETURN; earlier text on longer input is lost.",
+  "SCROL uses $AC-$AF (load/save pointers) as temps for line copies, but pushes them on entry and restores them on exit.",
+  "Cursor up from row 0 does nothing; BKLN $E701 at row 0 pops the caller's return (PLA PLA).",
+  "FINPUT patch $E591 (rev 901227-03) fixes INPUT of text wrapping to a second row; layout is NOP-padded.",
+  "INST does nothing if the last cell (col $4F) of an 80-col logical line is non-space; otherwise it shifts chars and colours right and bumps $D8.",
+  "Push-wrap-crash (early KERNALs): on bottom row, link two rows with 82 chars, delete back past the link; a colour write lands on $DC00 and jams the keyboard.",
+  "VIC default table at $ECB9 is one byte short: the 47th byte copied (to $D02E, sprite 7 colour) is $4C, the 'L' of the LOAD/RUN text at $ECE7."
+ ],
+ "tips": [
+  "Poke 0 to $D4 (and $D8, $C7) to escape quote/insert/reverse mode without a newline; a keyscan-vector ($028F) hook can do it on F1.",
+  "$0291 = $80 (CHR$(8)) locks SHIFT+C= charset switching; $00 (CHR$(9)) unlocks. CHR$(14)/CHR$(142) set lower/upper case via $D018 bit 1.",
+  "Fill colour RAM cheaply on a 901227-02 KERNAL: set $D021 to the wanted colour, clear screen (CHR$(147) or $E544), restore $D021. On -03 set $0286 instead.",
+  "On a 901227-03 KERNAL, set COLOR $0286 then JSR $E544 to clear the screen with colour RAM filled in that text colour.",
+  "Useful ROM entries: $E9F0 (X=row -> $D1/$D2), $EA24 (colour pointer), $EA0A with Y=39 (clear current line), $E9C8 (copy one line), $E8EA (scroll up).",
+  "POKE 204,0 shows a blinking cursor in a GET loop; nonzero hides it. Erase a leftover cursor by printing a space or waiting until (PNT),PNTR bit 7 clears.",
+  "SCREEN $FFED/$E505 returns X=40 columns, Y=25 rows.",
+  "Holding CTRL slows scrolling: after each scroll SCROL writes $7F to $DC00, tests $DC01 for $FB, runs a delay loop and zeroes NDX $C6, flushing queued keys.",
+  "JSR $E8EA returns A = the restored byte in $AC and X = TBLX $D6 (the cursor row, so 0 only when the cursor is on the top row); a line-write loop can use them straight after it. Calling it twice scrolls two rows.",
+  "To print control codes as literal glyphs from code, set $D4 or $D8 nonzero before CHROUT; the next RETURN clears both.",
+  "Silence KERNAL messages the $9D flag cannot stop: set HIBASE $0288 to $A0 so they print into RAM under BASIC ROM, then restore $04.",
+  "Other ROM entries: $E50A PLOT body, $E5B4 get key from buffer, $E632 screen-line input, $E6ED cursor back a line, $E965 open line, $EA13 print at cursor."
+ ],
+ "variants": [
+  "Shifted RUN/STOP in the wait loop pushes 9 bytes from $ECE7 (LOAD, CR, RUN, CR) into the key buffer and sets $C6=9.",
+  "Device 3 CHRIN (DFLTN=3) fakes a CR (CRSW $D0 set) and reads the current screen line directly.",
+  "Shift-logic vector $028F/$0290 (default $EB48) selects the keyboard decode table; hooking it is a common way to add hotkeys."
+ ],
+ "timing": [
+  "Cursor toggles every 20 jiffies (BLNCT reload $14): about 3 toggles per second on PAL/NTSC.",
+  "CINT sets $CC=$CD=$0C; printing a char sets BLNCT to 2 for a fast reappearance."
+ ],
+ "steps": [
+  "Reset or JSR $FF81 CINT -> $E518: VIC defaults via $E5A0 (47 bytes from $ECB9 to $D000-$D02E), I/O devices keyboard/screen, $0291=0, $028F=$EB48, $0289=10, $028C=10, $0286=$0E, $028B=4, $CC/$CD=$0C.",
+  "Fall into CLSR $E544: build LDTB1, clear 25 rows and colour RAM, home cursor via $E566/$E56C.",
+  "CINT $FF81 then detects PAL/NTSC from the raster IRQ flag into $02A6 and sets CIA1 Timer A for the 1/60 s jiffy IRQ."
+ ],
+ "re_signals": [
+  "LDA $D1/$D2 with LDY $D3, or STA ($D1),Y with ($F3),Y: program writes at the KERNAL cursor.",
+  "JSR $E544 or JSR $E536 at program start: clear screen before custom setup.",
+  "LDA #$80 STA $0291: loader or intro locking the charset switch.",
+  "STA $CC with nonzero / zero: hiding or showing the KERNAL cursor around custom input.",
+  "STA $0288 alongside $D018/$DD00 writes: screen relocation or double buffering kept in sync with PRINT.",
+  "CLC/SEC then JSR $FFF0 (65520): get/set cursor position wrappers.",
+  "JSR $E9F0 then JSR $E9C8/$E9CF in a row loop, then $EA0A: hand-rolled scroll reusing ROM line routines.",
+  "Zeroing $D4/$D8/$C7: escaping quote, insert and reverse mode.",
+  "LDA/LDX $0288 stored as high byte of a zero-page pointer with low byte $00: code that follows the OS screen wherever it lives.",
+  "LDX #250 loop with STA $03FF,X / $04F9,X / $05F3,X / $06ED,X: custom 1000-byte clear that spares sprite pointers at $07F8.",
+  "Stores to $0277+ and $C6 before exit: loader stuffing the 10-byte key buffer to auto-type commands such as RUN."
+ ],
+ "addresses": [
+  {
+   "addr": "$00C7",
+   "role": "RVS reverse flag"
+  },
+  {
+   "addr": "$00C8",
+   "role": "INDX end of input logical line"
+  },
+  {
+   "addr": "$00C9",
+   "role": "LSXP input start row"
+  },
+  {
+   "addr": "$00CA",
+   "role": "LSTP input start column"
+  },
+  {
+   "addr": "$00CC",
+   "role": "BLNSW cursor blink enable (0 = on)"
+  },
+  {
+   "addr": "$00CD",
+   "role": "BLNCT blink countdown"
+  },
+  {
+   "addr": "$00CE",
+   "role": "GDBLN char under cursor"
+  },
+  {
+   "addr": "$00CF",
+   "role": "BLNON blink phase"
+  },
+  {
+   "addr": "$00D0",
+   "role": "CRSW input from screen flag"
+  },
+  {
+   "addr": "$00D1",
+   "role": "PNT current screen line pointer"
+  },
+  {
+   "addr": "$00D3",
+   "role": "PNTR cursor column in logical line"
+  },
+  {
+   "addr": "$00D4",
+   "role": "QTSW quote mode"
+  },
+  {
+   "addr": "$00D5",
+   "role": "LNMX logical line length-1"
+  },
+  {
+   "addr": "$00D6",
+   "role": "TBLX cursor row"
+  },
+  {
+   "addr": "$00D8",
+   "role": "INSRT pending inserts"
+  },
+  {
+   "addr": "$00D9",
+   "role": "LDTB1 line link table $D9-$F2"
+  },
+  {
+   "addr": "$00F3",
+   "role": "USER colour RAM line pointer"
+  },
+  {
+   "addr": "$0286",
+   "role": "COLOR current text colour"
+  },
+  {
+   "addr": "$0287",
+   "role": "GDCOL colour under cursor"
+  },
+  {
+   "addr": "$0288",
+   "role": "HIBASE screen page for editor"
+  },
+  {
+   "addr": "$0291",
+   "role": "SHIFT+C= lock flag"
+  },
+  {
+   "addr": "$0292",
+   "role": "AUTODN auto scroll-down flag"
+  },
+  {
+   "addr": "$02A5",
+   "role": "LINTMP scroll/insert temp row"
+  },
+  {
+   "addr": "$E518",
+   "role": "CINT body"
+  },
+  {
+   "addr": "$E544",
+   "role": "clear screen"
+  },
+  {
+   "addr": "$E56C",
+   "role": "recompute cursor pointers"
+  },
+  {
+   "addr": "$E716",
+   "role": "CHROUT screen entry"
+  },
+  {
+   "addr": "$E8EA",
+   "role": "scroll screen up"
+  },
+  {
+   "addr": "$E9F0",
+   "role": "set line pointer for row X"
+  },
+  {
+   "addr": "$E9FF",
+   "role": "clear line X"
+  },
+  {
+   "addr": "$EA31",
+   "role": "IRQ, cursor blink"
+  },
+  {
+   "addr": "$ECF0",
+   "role": "line address low-byte table"
+  },
+  {
+   "addr": "$FFF0",
+   "role": "PLOT"
+  },
+  {
+   "addr": "$00D7",
+   "role": "last char handled by CHROUT"
+  },
+  {
+   "addr": "$E632",
+   "role": "screen-line input for CHRIN"
+  },
+  {
+   "addr": "$E8CB",
+   "role": "colour code check, table $E8DA"
+  },
+  {
+   "addr": "$EA24",
+   "role": "sync colour pointer to PNT"
+  }
+ ],
+ "related_topics": [
+  "colour-ram",
+  "input-handling",
+  "irq-handling",
+  "vectors",
+  "smooth-scrolling",
+  "chip-revisions"
+ ],
+ "model_notes": [
+  "CLSR stores the full line high byte OR $80 in LDTB1 (e.g. $84-$87 for screen $0400); SETPNT uses only bits 0-1 of it plus HIBASE.",
+  "A full cursor on/off cycle is 40 jiffies, so the visible blink rate is about 1.5 Hz."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$E500-$ED08"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$00C6-$00D9"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFF0"
+   ],
+   "access": "any",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "text-output/byte-to-hex-digits-written-into-memory-via-a-lookup-table"
+  },
+  {
+   "ref": "optimisation/scroll-screen-down-with-screen-editor-routines"
+  },
+  {
+   "ref": "irq-handling/stock-kernal-irq-with-cursor-blink"
+  },
+  {
+   "id": "build-the-screen-line-link-table-and-clear-all-lines",
+   "title": "Build the screen line-link table and clear all lines",
+   "shows": "Fills a per-line table with the high byte of each screen row address, stepping by the line length with carry into the high byte, tags the end with $FF, then clears lines from the bottom up.",
+   "code": "clsr\tlda hibase      ;fill hi byte ptr table\n\tora #$80\n\ttay\n\tlda #0\n\ttax\nlps1\tsty ldtb1,x\n\tclc\n\tadc #llen\n\tbcc lps2\n\tiny             ;carry bump hi byte\nlps2\tinx\n\tcpx #nlines+1   ;done # of lines?\n\tbne lps1        ;no...\n\tlda #$ff        ;tag end of line table\n\tsta ldtb1,x\n\tldx #nlines-1   ;clear from the bottom line up\nclear1\tjsr clrln       ;see scroll routines\n\tdex\n\tbpl clear1",
+   "notes": "Top bit of each table entry marks a line that continues the previous one (wrapped logical line).",
+   "also": [
+    "text-output"
+   ]
+  },
+  {
+   "id": "locate-logical-line-start-and-end-from-cursor-row",
+   "title": "Locate logical line start and end from cursor row",
+   "shows": "Walks the line-link table upward to find where a wrapped logical line starts, adjusting the column pointer, then walks downward to find its end and stores the maximum column.",
+   "code": "stupt\n\tldx tblx        ;get curent line index\n\tlda pntr        ;get character pointer\nfndstr\tldy ldtb1,x     ;find begining of line\n\tbmi stok        ;branch if start found\n\tclc\n\tadc #llen       ;adjust pointer\n\tsta pntr\n\tdex\n\tbpl fndstr\n;\nstok\tjsr setpnt      ;set up pnt indirect 901227-03**********\n;\n\tlda #llen-1\n\tinx\nfndend\tldy ldtb1,x\n\tbmi stdone\n\tclc\n\tadc #llen\n\tinx\n\tbpl fndend\nstdone\n\tsta lnmx\n\tjmp scolor      ;make color pointer follow 901227-03**********",
+   "notes": "Uses the high bit of the link table entries as the start-of-line flag; line length per physical row is a constant.",
+   "also": [
+    "text-output"
+   ]
+  },
+  {
+   "ref": "keyboard-matrix/keyboard-matrix-scan-loop"
+  },
+  {
+   "id": "screen-line-pointer-setup-and-line-copy",
+   "title": "Screen line pointer setup and line copy",
+   "shows": "Builds the screen line pointer from line link tables, then copies 40 characters and their colour-RAM bytes by indirect indexed copy with a downward Y loop.",
+   "code": "scrlin\n\tand #$03        ;clear any garbage stuff\n\tora hibase      ;put in hiorder bits\n\tsta sal+1\n\tjsr tofrom      ;color to & from addrs\n\tldy #llen-1\nscd20\n\tlda (sal),y\n\tsta (pnt),y\n\tlda (eal),y\n\tsta (user),y\n\tdey\n\tbpl scd20\n\trts\n    ...\nsetpnt\tlda ldtb2,x\n\tsta pnt\n\tlda ldtb1,x\n\tand #$03\n\tora hibase\n\tsta pnt+1\n\trts",
+   "addresses": [
+    "$D1",
+    "$D2",
+    "$F3",
+    "$D800"
+   ],
+   "notes": "Colour pointer is derived from the screen pointer by masking the high byte and ORing in the colour RAM page.",
+   "also": [
+    "text-output"
+   ]
+  }
+ ]
+}

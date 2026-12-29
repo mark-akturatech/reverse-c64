@@ -1,0 +1,119 @@
+{
+ "about": "Chip registers a KERNAL jump-table entry may change, applied after a call that runs the ROM: `writes` maps a register to the mask of the bits that may change (the rest keep their value). The serial-bus entries set ATN, CLK and DATA out by read-modify-write of $DD00 and store back the CLK and DATA in bits they read; the VIC bank bits are kept. RS-232 effects are not listed.",
+ "entries": {
+  "$FF93": {
+   "symbol": "SECOND",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  },
+  "$FF96": {
+   "symbol": "TKSA",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  },
+  "$FFA5": {
+   "symbol": "ACPTR",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  },
+  "$FFA8": {
+   "symbol": "CIOUT",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  },
+  "$FFAB": {
+   "symbol": "UNTLK",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  },
+  "$FFAE": {
+   "symbol": "UNLSN",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  },
+  "$FFB1": {
+   "symbol": "LISTEN",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  },
+  "$FFB4": {
+   "symbol": "TALK",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  },
+  "$FFC0": {
+   "symbol": "OPEN",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  },
+  "$FFC3": {
+   "symbol": "CLOSE",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  },
+  "$FFC6": {
+   "symbol": "CHKIN",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  },
+  "$FFC9": {
+   "symbol": "CHKOUT",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  },
+  "$FFCC": {
+   "symbol": "CLRCHN",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  },
+  "$FFCF": {
+   "symbol": "CHRIN",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  },
+  "$FFD2": {
+   "symbol": "CHROUT",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  },
+  "$FFD5": {
+   "symbol": "LOAD",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  },
+  "$FFD8": {
+   "symbol": "SAVE",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  },
+  "$FFE4": {
+   "symbol": "GETIN",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  },
+  "$FFE7": {
+   "symbol": "CLALL",
+   "writes": {
+    "$DD00": "$F8"
+   }
+  }
+ }
+}

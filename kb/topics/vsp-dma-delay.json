@@ -1,0 +1,206 @@
+{
+ "id": "vsp-dma-delay",
+ "title": "VSP / DMA delay (hardware horizontal scroll)",
+ "group": "vic",
+ "keywords": [
+  "vsp",
+  "hsp",
+  "dma delay",
+  "variable screen position",
+  "horizontal screen position",
+  "agsp",
+  "any given screen position",
+  "late bad line",
+  "hardware sideways scroll",
+  "dec inc d011",
+  "nop sled",
+  "53265"
+ ],
+ "summary": "Trigger a Bad Line late (after cycle 14) by rewriting YSCROLL mid-line: c-accesses start late, VC ends misaligned and the whole screen shifts right by whole characters without moving memory.",
+ "how_it_works": [
+  "VC (10 bit) and VCBASE address the matrix/bitmap; at cycle 14 VC<-VCBASE, VMLI=0; at cycle 58 with RC=7 VCBASE<-VC.",
+  "Bad Line = RASTER low 3 bits equal YSCROLL ($D011 bits 0-2) in lines $30-$F7; rewriting YSCROLL mid-line can create a Bad Line at any cycle.",
+  "Make the condition true in cycles 15-53 of an idle-state line: c-accesses start late, so fewer than 40 happen and VC advances by less than 40.",
+  "The VC misalignment carries into every following row: screen shifts right by as many chars as cycles past 14 the write landed (0-39).",
+  "VC also addresses bitmap data, so text and bitmap screens both scroll; the matrix behaves as a ring, wrapping within the 1K screen.",
+  "VSP is the horizontal counterpart of FLD: the $D011 trick makes the VIC start a row's fetches as if a new line began when it did not."
+ ],
+ "steps": [
+  "Get a cycle-exact stable raster (double IRQ, TXS unwind) on a line just above the first Bad Line, e.g. lines 45-47 PAL.",
+  "Set $D011 to a value whose YSCROLL is not yet matching (e.g. $11, or $3B in bitmap screens); use an ECM+BMM value such as $7B to blank the garbage line.",
+  "Waste a variable number of cycles: computed branch into a NOP sled, low bit of the offset adds 1 cycle.",
+  "At the target cycle DEC $D011 / INC $D011 (or STA) so YSCROLL matches RASTER&7 and the Bad Line starts late.",
+  "Restore the normal $D011 value ($1B) and continue; set $D016 bits 0-2 for the 0-7 pixel fine part."
+ ],
+ "gotchas": [
+  "Late Bad Line: BA drops at once but AEC stays high 3 cycles; VIC reads $FF as char pointer and colour = low nybble of the CPU's next opcode byte.",
+  "Those first junk c-accesses make one garbage line; demos blank it with an invalid mode (ECM+BMM) around the trick.",
+  "Timing is PAL-specific in typical code; NTSC (64/65-cycle lines) needs every delay recalculated.",
+  "Max shift is 40 chars: with open side borders the visible picture is only 78 chars wide; an 80-char wide scroller needs a second displaced screen.",
+  "Colour RAM $D800 is not banked: switching to a displaced screen means physically copying colour data each switch.",
+  "AGSP: each crunched line moves the picture 7 pixels, not 8, so vertical positioning is off by 1/8 per line unless compensated.",
+  "Linecrunch wraps VC, the graphics counter and colour RAM together: the display runs past matrix byte 999, shows sprite pointers 1016-1023 as chars and wraps shifted 24 columns.",
+  "Linecrunch cannot start until row 0 and half of row 1 are shown, so the first two rows are lost; BFLI stores their colour data as an extension at the end."
+ ],
+ "tips": [
+  "Cycle delay: target = 39 - xchar; (target)/2 picks the NOP count (patched BVC/BPL operand after CLV), bit 0 adds a cycle via BCC *+2.",
+  "1-cycle granular waste: branch into a chain of CPX #$E0 so landing on an operand byte runs $E0/$24/$EA as CPX/BIT zp/NOP; end in BIT $EA.",
+  "DEN variant: YSCROLL=0 so line $30 is a Bad Line, with DEN clear, then set DEN mid-line ($30 needs DEN set for one cycle to allow Bad Lines).",
+  "Coarse shift from VSP plus $D016 fine X scroll gives a full-screen pixel-smooth horizontal scroller with no character copying.",
+  "Changing an FLI routine's initial cycle delay shifts the whole picture sideways; VSP appears naturally there."
+ ],
+ "variants": [
+  "AGSP (any given screen position): VSP for X (0-39 chars) plus linecrunch (0-25 lines) for Y; the first ~5 screen lines are lost to the crunch.",
+  "AGSP IRQ order: stable raster at 45-47, $D011=$11-ish, VSP via DEC/INC/STA $D011, linecrunch table from line 67, wait to line 93, $D011 AND $1F, re-arm.",
+  "AGSP linecrunch: write $D011 values cycling $7C-$7F,$78-$7B on consecutive lines (invalid mode hides junk), then value AND $1F to show the picture.",
+  "Combined with FLD and linecrunch, DMA delay gives cheap scrolling in all directions of whole text or bitmap screens.",
+  "Often called HSP; VSP in scene usage means this horizontal trick, not vertical.",
+  "History: first VSP JCB/Meanteam 'VSP&IK+' (1987-10); first AGSP Exilon/MDT/Horizon 'Bonanza' (1988-11).",
+  "Linecrunch: write YSCROLL = previous line's low bits so the VIC thinks the badline passed; VC jumps 40 with no row shown; crunches can run on consecutive lines.",
+  "Late-badline linecrunch: make the badline condition true just after cycle 58 of an RC=7 line; the next line stays in display state with RC held at 7. Pick by sprite DMA fit.",
+  "BFLI vertical scroll: crunch C rows and delay the badline R lines (position 8C+R), keeping crunched rows plus delayed lines constant so graphics start on a fixed line."
+ ],
+ "timing": [
+  "c-accesses normally run cycles 15-54; BA goes low 3 cycles before the first c-access (cycle 12 for a normal Bad Line).",
+  "Effective window for the late write: cycles 15-53 of the line; shift in chars = write cycle - 14.",
+  "Linecrunch stores in AGSP are critical: preload the next $D011 value in A before the raster wait so only STA follows the compare.",
+  "BFLI scroll budget: crunch can start after 12 lines, soft scroll needs 7, leaving 181; showing 400 lines settles at 32 crunched rows and 149 visible lines."
+ ],
+ "re_signals": [
+  "Stable double IRQ, then CLV + self-modified BVC into a NOP run (or LSR + BCC *+2), then DEC $D011 / INC $D011 on one raster line.",
+  "$D011 written as $11 or $3B then DEC/INC/STA #$1B at a fixed cycle near lines $2E-$30: VSP/HSP.",
+  "Per-frame xchar/39-x table feeding the sled offset, plus $D016 fine scroll and $D800 copy routines: VSP scroller.",
+  "VSP followed by a per-line $D011 table loop ($7x values) for ~25 lines: AGSP engine.",
+  "LDA tab,X / INC dummy / STA $D011 per row padded with NOPs to 63 cycles, table holding YSCROLL = line-1: linecrunch loop."
+ ],
+ "addresses": [
+  {
+   "addr": "$D011",
+   "role": "YSCROLL rewrite mid-line triggers the late Bad Line; DEN variant; ECM+BMM blanking of the junk line"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster compare for the stable IRQ that the delay is timed from"
+  },
+  {
+   "addr": "$D016",
+   "role": "fine X scroll (0-7 pixels) complementing the char-step VSP shift"
+  },
+  {
+   "addr": "$D800",
+   "role": "colour RAM, not banked; copied when switching displaced screens"
+  },
+  {
+   "addr": "$D018",
+   "role": "screen/charset pointer swapped per frame in double-screen VSP scrollers"
+  },
+  {
+   "addr": "$DD00",
+   "role": "VIC bank swapped with $D018 for the extra displaced screen"
+  },
+  {
+   "addr": "$3FFF",
+   "role": "idle-state graphics byte (bank 0) shown in AGSP crunch/idle areas; set a pattern to debug"
+  }
+ ],
+ "related_topics": [
+  "linecrunch",
+  "fld",
+  "stable-raster",
+  "raster-timing",
+  "smooth-scrolling",
+  "pal-ntsc",
+  "colour-ram",
+  "self-modifying-code",
+  "fli"
+ ],
+ "model_notes": [
+  "VSP crash: on many C64s the trick can corrupt RAM bytes (addresses ending $x7/$xF) due to DRAM refresh/address-line glitches; robust code keeps safe bytes there.",
+  "AGSP was used in commercial scrollers such as Mayhem in Monsterland and Fred's Back for full-screen 8-way scrolling."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D011"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D016"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "irq_cells",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "variable-cycle-delay-by-branching-into-a-nop-slide",
+   "title": "Variable cycle delay by branching into a NOP slide",
+   "shows": "An x offset is halved and patched into a branch operand so execution lands inside a row of NOPs, with the carry bit adding one extra cycle.",
+   "code": "\t; Calculate a variable offset to delay by branching over nops\n\tlda #39\n\tsec\n\tsbc .xPosOffset\n\t; divide by 2 to get the number of nops to skip\n\tlsr\n\tsta .sm1+1\n\t; Force branch always\n\tclv\n\n\t; Line 48\n\n\t; Introduce a 1 cycle extra delay depending on the least significant bit of the x offset\n\tbcc .sm1\n.sm1\n\tbvc *\n\t; The above branches somewhere into these nops depending on the x offset position",
+   "notes": "CLV plus BVC makes the branch always taken; BCC to the next instruction costs the odd extra cycle.",
+   "also": [
+    "stable-raster",
+    "self-modifying-code"
+   ]
+  },
+  {
+   "ref": "linecrunch/vsp-trigger-and-line-crunch-via-d011-writes"
+  },
+  {
+   "id": "vsp-with-computed-branch-cycle-delay",
+   "title": "VSP with computed-branch cycle delay",
+   "shows": "After a stable raster, a self-modified branch offset lands in a field of NOPs so the delay varies with scroll position, with a BCC on the low bit for a single extra cycle; then $D011 is poked DEC/INC/STA to trigger the VSP at the right cycle.",
+   "code": "\tlda dmaDelay\n\tlsr \t//divide by 2 to get the number of nops to skip\n\tsta branch+1\n\tclv \t//force branch always\n\n\t//@ line 48\n\n\tbcc branch\t//1 cycle extra delay depending on the least significant bit of the x offset\nbranch:\tbvc *\t//branch somewhere into the nops depending on the x offset position\n    ...\n\t//do the VSP by tweaking d011 at the correct time\n\tlda #$3b\n\tdec $d011\n\tinc $d011\n\tsta $d011",
+   "addresses": [
+    "$D011"
+   ],
+   "notes": "The CLV followed by BVC makes the branch always taken; the branch target operand is rewritten each frame.",
+   "also": [
+    "stable-raster",
+    "smooth-scrolling"
+   ]
+  },
+  {
+   "id": "hsp-by-a-variable-nop-slide-then-d011-tweak",
+   "title": "HSP by a variable NOP slide then $D011 tweak",
+   "shows": "From a stable raster, computes a delay from the X offset, halves it into a self-modified branch offset and uses the carry for a one-cycle extra, branches into a field of NOPs, then writes $D011 at an exact cycle with DEC/INC to trigger a bad line early.",
+   "code": "\tlda #39\n\tsec\n\tsbc .xPosOffset\n\t; divide by 2 to get the number of nops to skip\n\tlsr\n\tsta .sm1+1\n\t; Force branch always\n\tclv\n\n\t; Line 48\n\n\t; Introduce a 1 cycle extra delay depending on the least significant bit of the x offset\n\tbcc .sm1\n.sm1\n\tbvc *\n\t; The above branches somewhere into these nops depending on the x offset position\n\tnop\n    ...\n\tlda #$1b\n\tdec VIC2ScreenControlV\n\tinc VIC2ScreenControlV\n\tsta VIC2ScreenControlV",
+   "addresses": [
+    "$D011"
+   ],
+   "notes": "Stable raster required first. The BVC after CLV is a forced branch.",
+   "also": [
+    "stable-raster",
+    "open-borders"
+   ]
+  },
+  {
+   "ref": "raster-irq/irq-that-forces-a-badline-with-d011"
+  },
+  {
+   "id": "variable-delay-by-branching-into-a-nop-sled-then-line-crunch",
+   "title": "Variable delay by branching into a NOP sled, then line crunch",
+   "shows": "A stable raster is followed by a computed self-modified branch offset into a sled of NOPs to shift the x position, then $D011 is rewritten during the badline to start the VSP, and a table loop writes a new $D011 every line to crunch lines.",
+   "code": "\t; Calculate a variable offset to delay by branching over nops\n\tlda #39\n\tsec\n\tsbc .xPosOffset\n\t; divide by 2 to get the number of nops to skip\n\tlsr\n\tsta .sm1+1\n\t; Force branch always\n\tclv\n\n\t; Line 48\n\n\t; Introduce a 1 cycle extra delay depending on the least significant bit of the x offset\n\tbcc .sm1\n.sm1\n\tbvc *\n    ...\n\t; Do the VSP by tweaking the VIC2ScreenControlV register at the correct time\n\tlda #%01111011\t; Plus ECM/Bitmap to disable the screen output\n;\tlda #%00011011\t; Enable this line to see what is going on at the top of the screen\n\tdec VIC2ScreenControlV\n\tinc VIC2ScreenControlV\n\tsta VIC2ScreenControlV\n    ...\n\tldy .yPosOffset\n\tbeq .s3\n\n\t; The raster line to start crunching on\n\tldx #67\n.crunchLoop\n\t; Load the next screen value\n\tlda .table-67,x\n\t; Wait for the line...\n\tcpx VIC2Raster\n\tbne *-3\n\t; Produces a one line crunch\n\t; The timing of this store is quite critical, hence why the load is done before the raster line test\n\tsta VIC2ScreenControlV\n\tinx\n\tdey\n\tbne .crunchLoop",
+   "addresses": [
+    "$D011",
+    "$D012"
+   ],
+   "notes": "The extra bcc line adds one cycle for odd offsets. PAL timing.",
+   "also": [
+    "linecrunch",
+    "stable-raster"
+   ]
+  }
+ ]
+}

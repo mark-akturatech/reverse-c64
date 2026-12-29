@@ -1,0 +1,191 @@
+{
+ "id": "sorting",
+ "title": "Sorting routines",
+ "group": "algorithms",
+ "keywords": [
+  "sort",
+  "selection sort",
+  "bubble sort",
+  "quicksort",
+  "shell sort",
+  "insertion sort",
+  "16-bit sort",
+  "split lo/hi arrays",
+  "recursion",
+  "stack depth",
+  "high score table"
+ ],
+ "summary": "Common 6502 in-memory sorts: selection sort over 8-bit or split lo/hi 16-bit arrays, and a recursive 16-bit quicksort that keeps its bounds on the hardware stack.",
+ "how_it_works": [
+  "Selection sort (Mats Rosengren): each outer pass scans the unsorted part for the maximum, swaps it into the last slot, then shrinks the range by one; result ascending.",
+  "8-bit version: Y runs NVAL..1 as both counter and index into (ZPADD),Y; 3 work bytes.",
+  "16-bit version keeps low and high bytes in two separate arrays via pointers ZPADL/ZPADH; compares high bytes first, low only when equal; 9 work bytes.",
+  "16-bit selection sort steps across pages by DEC of the pointer high bytes (ZPADL+1/ZPADH+1) whenever Y wraps; X counts the remaining pages.",
+  "Quicksort: (lb,ub) pushed on the stack before JSR and read back via TSX / LDA $103,X..$106,X; i/j are zero-page pointers into a 2-byte-element array.",
+  "Pivot address is (i+j)/2 via ADC then ROR high / ROR low, with the low sum ANDed #$FC so the halved address stays even (element aligned)."
+ ],
+ "steps": [
+  "Selection sort 8-bit: point ZPADD one byte before the first element, put element count (1-255) in NVAL, JSR SORT.",
+  "Selection sort 16-bit: point ZPADL/ZPADH at the first low/high byte, set NVALL/NVALH to count-1 (count = 1+NVALL+256*NVALH), JSR SORT.",
+  "Quicksort: push ub then lb (16-bit addresses, hi then lo) on the stack, JSR quicksort, pull the 4 bytes afterwards."
+ ],
+ "gotchas": [
+  "The selection sort listings use BRA (65C02 only); on a 6510 replace with JMP or an always-taken branch (CLV/BVC, or a flag known set).",
+  "8-bit selection sort destroys NVAL (zero on return).",
+  "16-bit selection sort prose swaps the count names: code loads Y from NVALL (low/inner) and X from NVALH (high/outer); trust the code.",
+  "Recursive quicksort can hang on low stack: reserves 16 bytes for IRQs, needs ~176 bytes minimum, ~240 for >32KB of data; leave ~30 more if NMIs fire.",
+  "Quicksort array must sit at an even address above $0200 with 2-byte elements; the $FC pivot mask breaks on odd alignment.",
+  "Quicksort degrades worst on all-equal data (e.g. an array of zeros).",
+  "All compares are CMP/SBC carry tests, so ordering is unsigned; signed data needs the sign bit flipped first."
+ ],
+ "tips": [
+  "Selection sort was ~3.6x faster than bubble sort on 255 bytes in the author's test.",
+  "Quicksort with tail-call elimination (explicit lb/ub bytes, loop instead of the second JSR) uses over 50% less stack and runs 3-4% faster; 128 free stack bytes then cover 60KB.",
+  "Shell sort is the stack-free alternative: ~250 bytes, up to 14 zero-page bytes, only ~2x slower than quicksort."
+ ],
+ "variants": [
+  "Bubble sort: simplest, slowest; adjacent compare-and-swap with a swapped flag.",
+  "Insertion sort: fine for tiny lists, quadratic (21.4 s for 1024 ints at 1.14 MHz).",
+  "Shell sort: no recursion, good size/speed compromise.",
+  "Quicksort: fastest on random data; recursive or tail-call-optimised."
+ ],
+ "timing": [
+  "Selection sort, 255 8-bit values: ~0.064 s vs bubble 0.233 s; 10000 16-bit values ~138 s (8 MHz 65C02-class machine).",
+  "Plus/4 (1.14 MHz), 1024 random ints: insertion 21.4 s, shell 1.75 s, quick 0.75 s; 4096 ints: 318 / 8.1 / 3.7 s.",
+  "Quicksort size: 259 bytes with wrapper, 6 zero-page bytes plus 2 anywhere."
+ ],
+ "re_signals": [
+  "Nested loop doing LDA (zp),Y / CMP work / BCC, storing a running max and its index, then two STA (zp),Y swaps: selection sort.",
+  "Two parallel (zp),Y pointers advanced together with DEC ptr+1 on Y wrap: 16-bit sort over split lo/hi tables.",
+  "TSX then LDA $103,X / $104,X / $105,X / $106,X to read caller-pushed arguments, PHA x4 (x6 when i is also saved across the call) then JSR to itself: recursive quicksort.",
+  "TSX / CPX #small / BCS guard at routine entry: recursion stack-depth limit.",
+  "ADC / AND #$FC / ROR / ROR on two pointer sums: midpoint of a 2-byte-element range (quicksort pivot).",
+  "In games, a short sort over a handful of entries usually means high-score insertion or sprite Y-ordering for a multiplexer."
+ ],
+ "addresses": [
+  {
+   "addr": "$0100",
+   "role": "hardware stack; recursive quicksort keeps lb/ub here and is limited by free stack depth"
+  }
+ ],
+ "related_topics": [
+  "6502-instructions",
+  "optimisation",
+  "zeropage-usage",
+  "sprite-multiplexing"
+ ],
+ "model_notes": [
+  "Quicksort entry: if TSX gives X < 16 it reloads a saved SP (qs_csp LDX #0, likely self-modified) to recover rather than overflow.",
+  "BNE used as JMP after INC i2hi / DEC j2hi relies on the pointer high byte never reaching zero, true for arrays above $0200.",
+  "Sprite multiplexers are the most common C64 sort in practice; they favour fast nearly-sorted methods (insertion, ocean/bucket sort) over quicksort."
+ ],
+ "pull_only": true,
+ "snippets": [
+  {
+   "id": "radix-sort-of-actors-by-y-with-linked-lists-in-code",
+   "title": "Radix sort of actors by y with linked lists in code",
+   "shows": "Sorting stage that builds per-bucket list heads by writing operands of later instructions, then distributes each actor into a bucket via (zp,x) pointer tricks using the low nibble of its y position.",
+   "code": "        ldx     #$fb\n.for(var i = 0; i < 8; i++) {\n        lda     #<join_lo+1+i*8+4\n        sax     loptr+(15-i*2)*2\n        sta     loptr+(14-i*2)*2\n        .if(i != 7) {\n        sax     hiptr+(13-i*2)*2\n        sta     hiptr+(12-i*2)*2\n        }\n}\n    ...\n.for(var i = 0; i < N_ACTOR; i++) {\n        ldy     ypos+i\n        ldx     lobits,y\n        lda     #i\n        sta     (loptr,x)\n        sta     loptr,x\n}\n        ldy     #0\n        jmp     join_lo",
+   "addresses": [
+    "$FB"
+   ],
+   "notes": "sax is used to write two operands at once; list heads live in instruction operands, so the code is self-modifying.",
+   "also": [
+    "sprite-multiplexing",
+    "self-modifying-code"
+   ]
+  },
+  {
+   "id": "bubble-sort-of-a-byte-list-with-an-exchange-flag",
+   "title": "Bubble sort of a byte list with an exchange flag",
+   "shows": "Walks a list through a zero-page pointer, swaps neighbours that are out of order using the stack for one byte, and repeats until a full pass swaps nothing.",
+   "code": "SORT8    LDY #$00      ;TURN EXCHANGE FLAG OFF (= 0)\n         STY $32\n         LDA ($30),Y   ;FETCH ELEMENT COUNT\n         TAX           ; AND PUT IT INTO X\n         INY           ;POINT TO FIRST ELEMENT IN LIST\n         DEX           ;DECREMENT ELEMENT COUNT\nNXTEL    LDA ($30),Y   ;FETCH ELEMENT\n         INY\n         CMP ($30),Y   ;IS IT LARGER THAN THE NEXT ELEMENT?\n         BCC CHKEND\n         BEQ CHKEND\n                       ;YES. EXCHANGE ELEMENTS IN MEMORY\n         PHA           ; BY SAVING LOW BYTE ON STACK.\n         LDA ($30),Y   ; THEN GET HIGH BYTE AND\n         DEY           ; STORE IT AT LOW ADDRESS\n         STA ($30),Y   \n         PLA           ;PULL LOW BYTE FROM STACK\n         INY           ; AND STORE IT AT HIGH ADDRESS\n         STA ($30),Y \n         LDA #$FF      ;TURN EXCHANGE FLAG ON (= -1)\n         STA $32\nCHKEND   DEX           ;END OF LIST?\n         BNE NXTEL     ;NO. FETCH NEXT ELEMENT\n         BIT $32       ;YES. EXCHANGE FLAG STILL OFF?\n         BMI SORT8     ;NO. GO THROUGH LIST AGAIN\n         RTS           ;YES. LIST IS NOW ORDERED",
+   "addresses": [
+    "$30",
+    "$31",
+    "$32"
+   ],
+   "notes": "The first byte of the list is its length. Uses BIT on the flag to test bit 7.",
+   "also": [
+    "6502-instructions"
+   ]
+  },
+  {
+   "id": "flagged-bucket-sort-insert-and-drain",
+   "title": "Flagged bucket sort insert and drain",
+   "shows": "Each entry is pushed on a per-Y linked bucket while setting a bit in a flag byte; the drain then walks only set bits using lookup tables for lowest-bit index and bit clearing, pushing indices onto the stack.",
+   "code": "    ldy SORT_BY+.sid          ;\n    lda flagset_bit,y         ;   8\n    ;beq +                    ;  leave this out, it slows down the worst case.\n    ldx flagset_index,y       ;\n    ora sort_flagset,x        ;\n    sta sort_flagset,x        ;  12\n\n    lda#.sid                  ;\n    ldx bucket,y              ;\n    sta bucket,y              ;\n    stx sort_next+.sid        ;  14   34\n    ...\n    ldx sort_flagset+flagindex                ;\n    beq .noflags                              ;          5     *27\n.nextflag\n\n    stx .get_remaining_flags+1                ;\n    ldy log_least_bit,x                       ;  8\n    lda bucket+YBASE+flagindex*8,y            ;\n.pn\n    pha                                       ;  7\n    tax                                       ;\n    lda sort_next,x                           ;\n    bpl .pn                                   ;  8\n\n    sta bucket+YBASE+flagindex*8,y            ;  5\n.get_remaining_flags\n    ldx least_one_cleared                     ;\n    bne .nextflag                             ;  6      36      *32\n\n    stx sort_flagset+flagindex                ;          3      *27",
+   "notes": "Insertion is unrolled per actor by the assembler. The stack pointer is temporarily redirected to build the output list at $0160-$017F; sort order is read back off the stack page.",
+   "also": [
+    "sprite-multiplexing"
+   ]
+  },
+  {
+   "id": "unrolled-insertion-sort-of-the-sprite-index-table-with-a-sel",
+   "title": "Unrolled insertion sort of the sprite index table with a self-patched RTS",
+   "shows": "Sorts an index table by sprite Y using a chain of unrolled compare-and-swap steps that start from last frame's order, so a nearly sorted list is cheap. The routine plants an RTS into its own code at the step matching the sprite count, runs, then restores the original opcode.",
+   "code": "Multiplex_sort\t\n\tlda Multiplex_MaxSpr\n\tcmp #$02\n\tbcc .exit\n\tsbc #$02\n\ttay\n\tlda Multiplex_sortlo,y\n\tsta Multiplex_bal\n\tlda Multiplex_sorthi,y\n\tsta Multiplex_bah\n\tldy #$00\n\tlda #$60\n\tsta (Multiplex_bal),y\n\tjsr .over0\n\tldy #$00\n\tlda #$a4\n\tsta (Multiplex_bal),y\n.exit\trts\n\n.over0\tldy Multiplex_indextable+1\n.back0\tldx Multiplex_indextable\n\tlda Multiplex_YTable,y\n\tcmp Multiplex_YTable,x\n\tbcs .over1\n\tstx Multiplex_indextable+1\n\tsty Multiplex_indextable\n\nsortstart\n.over1\tldy Multiplex_indextable+2\n.back1\tldx Multiplex_indextable+1\n\tlda Multiplex_YTable,y\n\tcmp Multiplex_YTable,x\n\tbcs .over2\n\tstx Multiplex_indextable+2\n\tsty Multiplex_indextable+1\n\tbcc .back0",
+   "notes": "The patched bytes are $60 (RTS) and $A4 (LDY zp) written through a pointer taken from a table of step addresses. Each .backN branch bounces a swapped element down the list.",
+   "also": [
+    "sprite-multiplexing",
+    "self-modifying-code"
+   ]
+  },
+  {
+   "id": "quicksort-partition-scan-for-16-bit-elements",
+   "title": "Quicksort partition scan for 16-bit elements",
+   "shows": "Two scanning pointers walk inward over an array of words through zero-page indirect addressing, comparing each element to the pivot with a multi-byte CMP/SBC sequence.",
+   "code": "qsloop1   ldy #0         ;compare array[i] and x\n          lda (i2lo),y\n          cmp x_lo\n          iny\n          lda (i2lo),y\n          sbc x_hi\n          bcs qs_l1\n\n          lda #2\n          adc i2lo\n          sta i2lo\n          bcc qsloop1\n\n          inc i2hi\n          bne qsloop1 ;=jmp\n\nqs_l1     ldy #0       ;compare array[j] and x\n          lda x_lo\n          cmp (j2lo),y\n          iny\n          lda x_hi\n          sbc (j2lo),y\n          bcs qs_l3\n\n          lda j2lo\n          sbc #1\n          sta j2lo\n          bcs qs_l1\n\n          dec j2hi\n          bne qs_l1 ;=jmp",
+   "notes": "Uses the carry from SBC for the unsigned 16-bit comparison; the BNE after INC acts as an unconditional jump.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "id": "shell-sort-inner-loop-on-16-bit-words",
+   "title": "Shell sort inner loop on 16-bit words",
+   "shows": "The j loop steps back by gap h, compares 16-bit elements through zero-page pointers and shifts larger ones up, then stores the held value.",
+   "code": "j_loop          lda j\n                sta j_plus_h\n                sec\n                sbc h\n                sta j\n                tax\n                lda j + 1\n                sta j_plus_h + 1\n                sbc h + 1\n                sta j + 1\n\n; Check if we've reached the bottom of the array\n\n                bcc exit_j_loop\n                cpx arr_start\n                sbc arr_start + 1\n                bcc exit_j_loop\n                \n; Do the actual comparison:  arr[j] > v\n\n                lda (j),y\n                tax\n                iny                   ; Set y=1\n                lda (j),y\n                cpx v_plus_1\n                sbc v_plus_1 + 1\n                bcc exit_j_loop\n    ...\n                lda (j),y\n                sta (j_plus_h),y\n                dey                   ; Set y=0\n                txa\n                sta (j_plus_h),y\n                bcs j_loop            ; Always branch\n    ...\nexit_j_loop     lda v\n                ldy #0\n                sta (j_plus_h),y\n                iny\n                lda v + 1\n                sta (j_plus_h),y\n                jmp i_loop",
+   "notes": "Word offsets are doubled since elements are two bytes; uses (zp),y pointers throughout."
+  },
+  {
+   "ref": "sprite-multiplexing/index-list-bubble-sort-of-sprites-by-y"
+  },
+  {
+   "ref": "sprite-multiplexing/copy-sprite-data-into-sorted-raster-buffers"
+  },
+  {
+   "id": "sprite-order-sort-with-restart-index",
+   "title": "Sprite order sort with restart index",
+   "shows": "Sorts an index table by sprite Y; after a swap it walks back and then resumes from a remembered position held in a patched ldx operand.",
+   "code": "\t\tldx #$00\nsortloop:  \tldy sortorder+1,x\n\t        lda spry,y\n                ldy sortorder,x\n                cmp spry,y\n                bcs sortskip\n                stx sortreload+1\nsortswap:  \tlda sortorder+1,x\n                sta sortorder,x\n                sty sortorder+1,x\n                cpx #$00\n                beq sortreload\n                dex\n                ldy sortorder+1,x\n                lda spry,y\n                ldy sortorder,x\n                cmp spry,y\n                bcc sortswap\nsortreload:\tldx #$00\nsortskip:  \tinx\n                cpx #MAXSPR-1\n                bcc sortloop",
+   "notes": "MAXSPR is the sprite count constant. Cheap for nearly sorted data, which is typical frame to frame.",
+   "also": [
+    "sprite-multiplexing"
+   ]
+  },
+  {
+   "id": "insertion-sort-of-sprite-order-by-y",
+   "title": "Insertion sort of sprite order by Y",
+   "shows": "Keeps the running compare value in A and only enters the shifting loop when an element is out of order, working on an index list rather than the data.",
+   "code": "                ldx #$00\n                txa\nsortloop:       ldy sortorder,x\n                cmp spry,y\n                beq noswap2\n                bcc noswap1\n                stx temp1\n                sty temp2\n                lda spry,y\n                ldy sortorder-1,x\n                sty sortorder,x\n                dex\n                beq swapdone\nswaploop:       ldy sortorder-1,x\n                sty sortorder,x\n                cmp spry,y\n                bcs swapdone\n                dex\n                bne swaploop\nswapdone:       ldy temp2\n                sty sortorder,x\n                ldx temp1\n                ldy sortorder,x\nnoswap1:        lda spry,y\nnoswap2:        inx\n                cpx #MAX_SPR\n                bne sortloop",
+   "notes": "MAX_SPR is the sprite count.",
+   "also": [
+    "sprite-multiplexing"
+   ]
+  },
+  {
+   "id": "linked-list-insertion-sort-of-16-bit-values",
+   "title": "Linked-list insertion sort of 16-bit values",
+   "shows": "Inserts each item into an 8-bit link array ordered by 16-bit depth, using compare-with-subtract to walk the list.",
+   "code": "         LDY #$80         ;Head of list\n:l1      LDA VISOBJS,Y    ;Linked list of objects\n         BMI :link\n         STY TEMPY\n         TAY              ;Next object\n         LDA CZ,Y         ;If farther, then\n         CMP TEMP         ;move down list\n         LDA HCZ,Y\n         SBC TEMP+1\n         BCS :l1\n         TYA\n         LDY TEMPY        ;Insert into list\n:link    STA VISOBJS,X    ;X -> rest of list\n         TXA\n         STA VISOBJS,Y    ;beginning of list -> X\n         DEX\n         BPL :loop\n:rts     RTS",
+   "notes": "Head of list lives at index $80.",
+   "also": [
+    "3d-graphics"
+   ]
+  },
+  {
+   "ref": "sprite-multiplexing/radix-sort-of-sprite-y-values-with-linked-lists-in-zero-page"
+  }
+ ]
+}

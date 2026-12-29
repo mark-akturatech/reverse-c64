@@ -1,0 +1,314 @@
+{
+ "space": "c64",
+ "region": "stack",
+ "records": [
+  {
+   "key": "0100",
+   "addr": "$0100",
+   "end": "$01FF",
+   "symbol": "BAD",
+   "name": "Stack page start / tape error log / FAC string buffer",
+   "group": "stack",
+   "summary": "Bottom of the 6502 stack page ($0100-$01FF); low bytes are reused by tape error log and number-to-string conversion.",
+   "usage": [
+    "FAC1-to-string (STR$, PRINT of numbers, via $BDDD) builds zero-terminated text from $0100; first char is space or '-'; A/Y return $00/$01 pointer.",
+    "BDDF entry assumes Y already holds the start index; trailing zeros are stripped, exponent written as E, sign, two digits (max about 15 chars).",
+    "Tape LOAD error table BAD: 2-byte addresses of mis-read bytes, max 30 entries (PTR1 $9E logs, PTR2 $9F patches in pass 2); every block is recorded twice.",
+    "BASIC stack frames: FOR 18 bytes (marker $81), GOSUB 5 bytes (marker $8D: text pointer, line number), DEF 5 bytes; BASIC needs at least 62 bytes free stack before pushing.",
+    "FOR evaluates TO once, so changing the limit variable inside the loop has no effect; changing the loop variable does.",
+    "FOR pushes FORPNT ($49/$4A, loop variable pointer); FNDFOR ($A38A) scans the stack for FOR frames for NEXT and RETURN-style unwinding."
+   ],
+   "gotchas": [
+    {
+     "text": "Stack use during tape load or number printing must stay clear of $0100-$013E or the log/string is corrupted.",
+     "when": []
+    },
+    {
+     "text": "Recursive routines (e.g. quicksort) need ~176-240 bytes of stack plus 16 for IRQs; NMI systems about 30 more, or they hang.",
+     "when": []
+    },
+    {
+     "text": "Stack dispatch handlers using TAX/TXS/RTS must not use the stack themselves or must relocate it.",
+     "when": []
+    },
+    {
+     "text": "With one 6502 stack, threads need per-thread slices of $0100-$01FF, limiting each thread's depth.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "Use the stack page as a 256-byte write buffer: TSX/STX save SP, LDX #$80/TXS, PHA fills downward without an index register; IRQs push below SP so data is safe (keep 3 bytes plus 2 per JSR spare); read back with LDA $0100,X.",
+    "Stack dispatch via TAX/TXS/RTS with a vector table at $0100: 8-10 cycles, max 128 entries.",
+    "PHA stores then decrements SP; PLA increments then loads; TXS with X=$FF resets the stack."
+   ],
+   "scene": [
+    "Cart and crunch launchers copy a small mover or depacker into the stack page (e.g. the ~$100-byte Bytesmasher depacker, RGCD bank copier), then jump to it so it survives ROM/cart banking.",
+    "Typical cart launcher: STX $D016, JSR $FDA3/$FD50/$FD15/$FF5B (reset init), LDX #$FB/TXS, copy mover to stack, jump."
+   ],
+   "re_signals": [
+    "JSR $BDDD followed by reading $0100 onward is number-to-text printing.",
+    "Code writing a block of code to $0100 then JMP $0100 is a launcher/depacker stub.",
+    "TXS with unusual X followed by PHA runs is a stack-as-buffer trick."
+   ],
+   "related": [
+    {
+     "addr": "$0100-$013E",
+     "why": "tape input error log range"
+    },
+    {
+     "addr": "$0100-$010A",
+     "why": "float-to-string work area"
+    },
+    {
+     "addr": "$BDDD",
+     "why": "FAC1 to string"
+    },
+    {
+     "addr": "$0049-$004A",
+     "why": "FORPNT, pushed on stack by FOR"
+    },
+    {
+     "addr": "$FA70",
+     "why": "tape block two-pass read"
+    }
+   ],
+   "topics": [
+    "basic-internals",
+    "tape",
+    "decrunching",
+    "dispatch-tables",
+    "optimisation",
+    "cartridge-exrom-game"
+   ],
+   "model_notes": [
+    "Stack page runs $0100-$01FF; SP starts at $FF after reset."
+   ],
+   "space": "c64",
+   "part_of": "0100-010A",
+   "snippets": [
+    "cartridge-exrom-game/16k-cartridge-boot-header-and-copy-to-ram-starter",
+    "cartridge-exrom-game/generic-16k-cartridge-boot-frame-that-copies-a-packed-progra",
+    "dispatch-tables/stack-dispatch-tax-txs-rts"
+   ]
+  },
+  {
+   "key": "0100-010A",
+   "addr": "$0100",
+   "end": "$010A",
+   "name": "Float-to-string work area",
+   "group": "stack",
+   "summary": "Bottom of the stack page doubles as the FAC-to-string conversion buffer.",
+   "gotchas": [
+    {
+     "text": "Same bytes also serve as the tape error log ($0100-$013E); do not rely on contents across number printing or tape loads.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$0100-$013E",
+     "why": "tape input error log overlapping this area"
+    },
+    {
+     "addr": "$0100",
+     "why": "full stack page entry, incl. FAC1 string output"
+    }
+   ],
+   "topics": [
+    "zeropage-usage"
+   ],
+   "space": "c64",
+   "members": [
+    "0100"
+   ],
+   "part_of": "00FF-010A",
+   "snippets": [
+    "irq-handling/irq-entry-that-separates-brk-from-irq",
+    "zeropage-usage/inline-parameters-after-jsr-fetched-via-the-stack-return-add"
+   ]
+  },
+  {
+   "key": "0100-013E",
+   "addr": "$0100",
+   "end": "$013E",
+   "symbol": "BAD",
+   "name": "Tape input error log",
+   "group": "stack",
+   "summary": "Cassette read-error log: indexes of bytes mis-read in the first copy of a tape block, patched from the second copy.",
+   "usage": [
+    "Tape blocks are recorded twice; pass 1 logs bad byte positions here, pass 2 re-reads only those to correct them.",
+    "Log holds up to 62 bytes: positions of bytes of the first copy of a block read wrong, to be corrected from the second copy."
+   ],
+   "gotchas": [
+    {
+     "text": "Sits in the stack page, so deep stack use during tape LOAD can corrupt the log.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$0100",
+     "why": "stack page start, same bytes"
+    },
+    {
+     "addr": "$0100-$010A",
+     "why": "float-to-string work area overlap"
+    }
+   ],
+   "topics": [
+    "tape"
+   ],
+   "space": "c64",
+   "part_of": "0100-01FF"
+  },
+  {
+   "key": "0100-01FF",
+   "space": "c64",
+   "addr": "$0100",
+   "end": "$01FF",
+   "name": "Microprocessor stack area",
+   "group": "stack",
+   "keywords": [
+    "stack",
+    "6510 stack",
+    "SP",
+    "page one",
+    "PHA",
+    "PLA",
+    "JSR",
+    "RTS",
+    "RTI",
+    "BRK",
+    "TSX",
+    "TXS",
+    "256"
+   ],
+   "summary": "6510 hardware stack, 256 bytes in page one, growing downward from $01FF; SP is an 8-bit offset into it.",
+   "access": {
+    "read": "PLA/PLP/RTS/RTI pull; TSX reads SP; absolute,X reads at $0100+SP via $0100,X",
+    "write": "PHA/PHP/JSR/IRQ/NMI/BRK push; TXS sets SP"
+   },
+   "usage": [
+    "Push stores at $0100+SP then decrements SP; pull increments SP then reads. SP points at the next free slot.",
+    "PHA/PLA move A, PHP/PLP move P; JSR/RTS and interrupts use it for return addresses.",
+    "BASIC pushes GOSUB, FOR and DEF frames here; GOSUB = 5 bytes (marker $8D, line number, text pointer); DEF = 5 bytes with dummy marker.",
+    "FOR frame = 18 bytes: marker $81, 2-byte loop variable pointer, 5-byte TO value, STEP value and sign, line number, text pointer.",
+    "$0100-$010A doubles as the floating-point-to-string work area; $0100-$013E as the tape input error log (both below normal stack depth).",
+    "Only X can copy S (TSX) or set it (TXS); Y cannot. Under BASIC, S starts near $FA.",
+    "BASIC reports OUT OF MEMORY once S falls below about $40."
+   ],
+   "gotchas": [
+    {
+     "text": "SP wraps within the page on over/underflow; no overflow detection in hardware, only 256 bytes in total.",
+     "when": []
+    },
+    {
+     "text": "BASIC requires about 62 free stack bytes before pushing, else OUT OF MEMORY; deep FOR/GOSUB nesting triggers it.",
+     "when": []
+    },
+    {
+     "text": "JSR pushes return address minus 1 (PCH first, then PCL); RTS pulls and adds 1. Interrupts push PCH, PCL, then P; RTI pulls P then exact PC (no +1).",
+     "when": [
+      "indexed"
+     ]
+    },
+    {
+     "text": "Bit 4 (B) exists only in the pushed copy of P: 1 for BRK/PHP, 0 for IRQ/NMI. Bit 5 is always pushed as 1. PLP/RTI ignore bits 4 and 5.",
+     "when": [
+      "indexed"
+     ]
+    },
+    {
+     "text": "Over-pushing silently overwrites older stack data: S wraps within the page.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "In a VICE monitor, after breaking in a keyboard wait, the JSR return address minus 1 is at SP+1; add 1 then subtract 3 to find the calling JSR.",
+    "After a stack-smash autostart the stack is garbage: LDX #$FF / TXS before returning to BASIC."
+   ],
+   "scene": [
+    "RTS dispatch: push target-1 (hi then lo) and RTS to jump; used for jump tables.",
+    "RTI trick: push PCH, PCL, P by hand then RTI jumps to the exact address (no -1) and loads P.",
+    "Autoboot via RTS-to-stack: boot code at $0102 with $01 fill up to $01FF; a later RTS pops $0101 and lands at $0102, which loads the real program using $FFBD/$FFBA/$FFD5. Main program must be a separate file.",
+    "Decrunch stubs copy their main block into zero page from $F7 up through the low stack area (to ~$1E0), as nothing needs the stack yet.",
+    "Stack-smash autostart: a file loaded at $0100 filled with $02 turns every return address into $0202; the last RTS of the LOAD chain (from $FFD5) lands at $0203 and runs the file's code.",
+    "Stub at $0203 can load the real program (SETLFS/SETNAM/LOAD), set $2D/$2E, reset SP, then start RUN via $7A/$7B and JMP ($0308); no BASIC stub needed."
+   ],
+   "re_signals": [
+    "TSX/TXS are the only SP access; TXS means stack reset or stack switch, TSX often precedes stack-relative reads.",
+    "IRQ handler testing bit 4 of the pushed P at $0104,X after TSX is distinguishing BRK from IRQ (seldom used).",
+    "LDA #hi/PHA, LDA #lo/PHA then RTS or RTI is an indirect jump, not a stray return.",
+    "A file loading at $0100 whose body is repeated $02 with code at $0203 is a stack-smash autostart.",
+    "Code scanning the stack for $81 or $8D is walking BASIC FOR/GOSUB frames (POP, loop exits)."
+   ],
+   "related": [
+    {
+     "addr": "$FFFA",
+     "why": "NMI vector; entry pushes PCH, PCL, P"
+    },
+    {
+     "addr": "$FFFE",
+     "why": "IRQ/BRK vector; same push sequence"
+    },
+    {
+     "addr": "$FFD5",
+     "why": "LOAD, used by RTS-to-stack autoboot"
+    }
+   ],
+   "topics": [
+    "6502-instructions",
+    "irq-handling",
+    "dispatch-tables",
+    "basic-internals",
+    "copy-protection",
+    "memory-map"
+   ],
+   "model_notes": [
+    "The pushed-P note: PHP of a P set up as $33 reads back as $03 after PLP due to bits 4/5 being ignored (source example)."
+   ],
+   "members": [
+    "0100-013E",
+    "01ED-01F7"
+   ],
+   "snippets": [
+    "optimisation/stack-as-a-fast-write-pointer"
+   ]
+  },
+  {
+   "key": "01ED-01F7",
+   "space": "c64",
+   "addr": "$01ED",
+   "end": "$01F7",
+   "name": "Stack-page autostart loader area",
+   "group": "stack",
+   "keywords": [
+    "autostart",
+    "stack page",
+    "loader",
+    "return address",
+    "ROM LOAD return"
+   ],
+   "summary": "Top of the stack page; autostart loaders are loaded here so the KERNAL LOAD returns straight into them.",
+   "usage": [
+    "Autostart trick: loader code is loaded over $01ED-$01F7 so the ROM loader RTSes into it, with no BASIC vector patching."
+   ],
+   "re_signals": [
+    "A PRG loading at $01ED or into the $0100-$01FF range is an autostart that hijacks the LOAD return address."
+   ],
+   "related": [
+    {
+     "addr": "$0203",
+     "why": "catch-all JMP target reached when the return addresses on the stack are overwritten"
+    }
+   ],
+   "topics": [
+    "fastloaders",
+    "relocation"
+   ],
+   "part_of": "0100-01FF"
+  }
+ ]
+}

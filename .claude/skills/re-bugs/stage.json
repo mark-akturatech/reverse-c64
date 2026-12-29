@@ -1,0 +1,76 @@
+{
+ "schema": 1,
+ "name": "bug-hunt",
+ "row": "A9a",
+ "title": "the bug hunt, every bug tried on VICE (/re-bugs in batches)",
+ "needs": [
+  "architecture"
+ ],
+ "after": [
+  "rewrite",
+  "deep",
+  "answers"
+ ],
+ "makes": [
+  "bugs"
+ ],
+ "run": {
+  "batch": "bugs",
+  "then": [
+   {
+    "argv": [
+     "ai",
+     "bugs",
+     "test",
+     "-w",
+     "{ws}",
+     "--run",
+     "{run}"
+    ],
+    "ok": [
+     0,
+     1
+    ]
+   }
+  ],
+  "hit": [
+   {
+    "argv": [
+     "ai",
+     "bugs",
+     "write",
+     "{name}",
+     "-w",
+     "{ws}",
+     "--run",
+     "{run}"
+    ]
+   },
+   {
+    "argv": [
+     "ai",
+     "bugs",
+     "test",
+     "{name}",
+     "-w",
+     "{ws}",
+     "--run",
+     "{run}"
+    ],
+    "ok": [
+     0,
+     1
+    ]
+   }
+  ]
+ },
+ "estimate": {
+  "tasks": [
+   "bugs"
+  ],
+  "per_unit": {
+   "calls": 1.2,
+   "output": 13500
+  }
+ }
+}

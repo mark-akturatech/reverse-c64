@@ -1,0 +1,372 @@
+{
+ "id": "irq-loaders",
+ "title": "IRQ loaders (disk and tape)",
+ "group": "io",
+ "keywords": [
+  "irq loader",
+  "fastloader",
+  "2-bit transfer",
+  "1-bit transfer",
+  "drive code",
+  "M-W",
+  "M-E",
+  "IFFL",
+  "tape turbo",
+  "FLAG IRQ",
+  "loading with music",
+  "badline avoidance",
+  "ATN protocol",
+  "IRQ-driven 2-bit loader",
+  "Novaload",
+  "Cult loader"
+ ],
+ "summary": "Loaders that run from the main loop while raster IRQs (music, effects) keep running: custom drive code or tape pulse decoding feeds bytes to the C64 with minimal interrupt-off windows.",
+ "how_it_works": [
+  "Init (often disposable) uploads drive code via M-W, starts it via M-E; resident part does GETBYTE/SENDBYTE over CLK/DATA at $DD00 / drive $1800.",
+  "Idle: CLK and DATA high. C64 pulls CLK low to request a byte; drive answers DATA low only when truly ready, then C64 starts a strictly timed read.",
+  "2-bit: after handshake, drive puts two bits per CLK/DATA pair with no further handshake; C64 reads $DD00 four times 8 cycles apart, merging pairs with LSR/EOR.",
+  "Only the byte read runs with SEI; the rest of the loader runs with IRQs on, so a raster IRQ can play music during the load.",
+  "1-bit: handshaked per bit; IRQs and sprites may stay active during transfer, at lower speed (~3.3x KERNAL vs ~5x for 2-bit).",
+  "ATN-synced 2-bit (DreamLoad style): C64 toggles ATN after each bit pair to clock the drive; tolerant of 2 MHz drives and C64 jitter.",
+  "C64-to-drive (filename, file number) is sent async bit by bit, LSB first: set CLK or DATA per bit, wait both low (drive ack), release, wait both high. No timing needs.",
+  "Drive exits its code when ATN goes low (LDA #$85 / AND $1800, N set): PLA twice to drop the return address, then JMP $D00E (DOS initialize); any KERNAL disk call therefore detaches the loader.",
+  "Tape IRQ loaders: CIA1 FLAG IRQ on each pulse; a one-shot timer B started each pulse; whether it expired gives the bit, ROLed into a shift byte.",
+  "Some IRQ loaders decrunch on the fly; IFFL variants pack all data files into one disk file and seek by file number.",
+  "Load speed scales with the raster time the IRQs leave free; heavy effects slow the loader. Init code may be overwritten after setup, the resident part must stay."
+ ],
+ "steps": [
+  "Detect PAL/NTSC (max $D012 value after $D011 bit 7 set); patch the read delay (BPL->BMI, opcode $30, on PAL).",
+  "Defuse RESTORE: set $0318/$FFFA to an RTI, fire one CIA2 timer A NMI ($DD0D=$81, timer A=1, $DD0E=$19) and never acknowledge it.",
+  "Upload drive code with M-W in 32-byte packets (LISTEN, SECOND $6F, CIOUT..., UNLSN), then M-E to start it.",
+  "Per file: send filename (or IFFL file number) async; drive scans directory and streams sectors.",
+  "Per byte: CLK low, wait DATA low, SEI, wait until no badline is near, release CLK, delay, read 4 bit pairs, CLI.",
+  "Stream: count byte per block ($00 end OK, $01 error, else count+1 data bytes); data per sector sent reversed; first block carries load address.",
+  "After any KERNAL disk I/O call the loader init (e.g. INITFASTLOAD) again.",
+  "Tape IRQ loader: SEI, $DC0D=$1F, read $DC0D, set the timer threshold latch, $DC0D=$90 (FLAG only), $01=$05, ISR into $FFFE/$FFFF, CLI."
+ ],
+ "gotchas": [
+  "C64/drive sync cannot be cycle exact: the drive waits in a loop, so jitter up to that loop's length remains and the read window must tolerate it.",
+  "Drive clock 1 MHz vs C64 0.985 MHz PAL / 1.023 MHz NTSC: timed 2-bit reads need one-cycle different delays (14 cycles PAL, 15 NTSC after CLK release).",
+  "2-bit transfer: sprites must be off (sprite DMA steals cycles), badlines must be dodged, and IRQs are delayed by a few lines (raster effects shift).",
+  "A RESTORE NMI inside a 2-bit byte read breaks timing and corrupts the load.",
+  "Badline dodge: loop while (($D011 - $D012 - 1) AND 7) == 0 (LDA $D011 / CLC / SBC $D012 / AND #7 / BEQ) before the timed read.",
+  "1581, CMD FD and CMD HD run at 2 MHz: classic 2-bit delays need adjusting, or use 1-bit or ATN-synced transfer.",
+  "ATN-synced protocols require that no other active drive is on the bus; it would react to the ATN toggles.",
+  "Drive side: CLI only once the read job is already in the job queue; a pending drive IRQ then runs it at once, key to speed.",
+  "Interleave matters: a 2-bit loader at the standard interleave 10 is ~5x KERNAL; lower interleave can miss a rotation per sector.",
+  "CMD FD firmware bug: JSR $FF54 does not return the job result in A; read zero page $03 instead.",
+  "Flexloader-style loaders are stable only with IRQs off and screen off ($D011=0); its raster-wait hook ($D012 vs $31) for IRQ use slows loading.",
+  "Tape: badlines disturb pulse timing; blank the screen ($D011 bit 4 clear) or use IRQ-tolerant pulse lengths.",
+  "Tape save: per-byte time constants differ because opcode cycles differ; an extra INC of a pointer high byte must be compensated (TC reduced by 2).",
+  "Tape checksum: use EOR, not ORA, which saturates at $FF.",
+  "Playing music from one $D012 compare in a tape loader misses lines because pulse IRQs delay polling; use a window."
+ ],
+ "tips": [
+  "RESTORE-safe alternative to the unacked NMI: let the NMI set a flag and resend the affected block.",
+  "Drive serial port bits are identical on all drives; only the address differs: 1541/1570/1571 $1800, 1581/CMD FD $4001, CMD HD $8000.",
+  "Drive RAM $0300-$06FF is usable buffer space on 1541/1571/1581/CMD FD/HD, so one drive-code design can be ported.",
+  "1581/CMD FD execute-job: X=buffer, A=job ($80 read), JSR $FF54; CMD HD uses JSR $FF4E; result in A.",
+  "1541 job idiom: store job code in buffer slot (e.g. $01), CLI, poll until bit 7 clear; copy disk ID $16/$17 to $12/$13 to accept a changed disk.",
+  "Drive LED: $1C00 bit 3 (ORA #$08 on, AND #$F7 off).",
+  "Drive detection: either detect in drive code and patch port address, zp temps, dir T/S, job routine (one common approach), or M-R ROM bytes from the C64 and upload per-drive code (DreamLoad).",
+  "Directory lookup in small loaders: match only the first two name characters, type AND #$83 = $82 (PRG); name padded with $A0.",
+  "Drive 2-bit send uses a 16-entry nybble table to CLK/DATA pairs: $0F,$07,$0D,$05,$0B,$03,$09,$01,$0E,$06,$0C,$04,$0A,$02,$08,$00.",
+  "Wait idioms: drive LDA #$04 / BIT $1800 loop for CLK; C64 BIT $DD00 gives V=CLK in, N=DATA in (inputs read 0 = line low, so BMI loops until DATA is pulled); outputs bit 4 CLK, bit 5 DATA (written 1 = line low).",
+  "Drive acks with STA $1800 of #$02 (DATA low) or #$08 (CLK low).",
+  "SuperCPU: write $D07A (1 MHz) before fastloading, $D07B (fast) after.",
+  "Music during disk load: $0314 raster IRQ calls play; INC/DEC $D020 around it shows CPU use; DEC $D019 then JMP $EA31.",
+  "Tape loader music: call play from the main loop while $D012 is in a window like $7C-$84; narrow it if music runs too fast.",
+  "Tape picture loaders blank with $D011=0 while the bitmap loads, then set $DD00/$D018/$D016/$D011 once that part arrives.",
+  "After a tape load: turn the motor off via $01 bit 5 and set CAS1 interlock flag $C0 to 1 so the KERNAL IRQ does not switch it back on, restore $01, choose VIC bank via $DD00 ($94 = $C000, $97 = $0000).",
+  "$01=$05 maps KERNAL and BASIC out with I/O in (writes to $FFFA-$FFFF hit RAM) and leaves bit 5 clear, so the cassette motor stays on.",
+  "Pulse test via EOR #$02 / LSR / LSR on the timer high byte puts 'longer than threshold' in carry: cheaper than CLC/SBC and leaves V alone (EOR and LSR still set N and Z).",
+  "Byte-complete flag: reset the shift byte to $FE after each byte; ROLs shift out 1s until the 8th bit, when a 0 lands in carry and marks a full byte.",
+  "Tape ISR load feedback: EOR #$05 on $D020 per pulse, INC $D020 per page; on checksum mismatch it jumps to $FCE2 (reset).",
+  "Self-modified branch operand dispatch (state per BCS target) avoids JMP and keeps the ISR relocatable.",
+  "Converting a multi-file game: find and remove its loader, learn how it maps the level counter to files, then substitute own loader plus decruncher."
+ ],
+ "variants": [
+  "2-bit CLK/DATA, one sync per byte: fastest classic, needs SEI per byte, no sprites, badline dodge.",
+  "1-bit (CovertBitops 1-bit): IRQs and sprites allowed during transfer, ~3.3x KERNAL at interleave 15 with screen and music on.",
+  "ATN-clocked 2-bit (DreamLoad): drive-speed independent, single drive on bus only.",
+  "Early demo IRQ loaders tied each transfer start to fixed $D012 positions to avoid badlines; plain loaders instead run IRQs/screen off and resync periodically.",
+  "IFFL: one file holds all data files packed back to back (may start mid-sector); the loader needs each file's start track/sector/offset.",
+  "IFFL: first sector = 127 length LSBs + 127 MSBs (max 127 files, 64K each, length 0 ends); startup scan builds T/S/offset tables over the length tables, 127+1 entries with endmark.",
+  "Robust IFFL scans the T/S chain at startup rather than storing T/S, so the file survives copying.",
+  "Fast IFFL scan via job $E0 (T/S in $0A/$0B, code at $0500): per revolution read sync + 5 GCR header bytes ($52 first) + 5 GCR data bytes per sector, decode via ROM, follow links virtually.",
+  "IFFL offsets: 16-bit counter; at each sector while counter<254 a file starts at offset=counter, add its length; subtract 254 per sector.",
+  "IFFL on IDE64 can seek; with KERNAL-only fallback seeking means read-and-discard (slow). Luigi Di Fraia fork adds compression and multi-drive.",
+  "Berzerk Redux disk IRQ loader: immune to badlines/NMI/sprites; can rewrite data of an existing file in place (no new files or length change).",
+  "Martin Piper archive: IRQ disk loader, IRQ tape turbo, and a boot loader that fills the stack with one value so the KERNAL LOAD RTS lands at a known address.",
+  "Tape turbos: FLAG IRQ + CIA1 timer B pulse measurement (Cult: timer B latch $03A0 via $DC06=$A0/$DC07=$03; IRQ reads $DC07, restarts with $DC0F=$11, EOR #$02 / LSR LSR moves bit 1 to carry, ROR into $A9).",
+  "Novaload: decoder state machine via self-modified branch operand selecting the next handler per IRQ (sync, id, name length, data, checksum).",
+  "NMI as a jump: $FFFA aims at the load loop, a CIA2 one-shot (timer A hi $01, $DD0D=$81, $DD0E=$99) fires in a BNE-to-self spin; a NOP is patched to CLI.",
+  "Tape main loop is just LDA flag / BEQ: FLAG IRQs do all the work and the ISR sets the flag at block end."
+ ],
+ "timing": [
+  "2-bit read: release CLK, wait 14 cycles (PAL) / 15 (NTSC), then four $DD00 samples 8 cycles apart; drive writes $1800 bit pairs 8 cycles apart.",
+  "PAL/NTSC one-cycle difference implemented as BPL taken (3 cycles, NTSC) patched to BMI not taken (2 cycles, PAL); drive code identical.",
+  "IRQ-tolerant tape pulses: bit 0 = 446 cycles, bit 1 = 668, threshold timer 576 ($0240); written as two half-pulses (e.g. 2x223)."
+ ],
+ "re_signals": [
+  "Long table written to the drive with M-W ($4D,$2D,$57) 32-byte chunks then M-E: drive code upload.",
+  "LDA $DD00 / ORA #$10 / STA $DD00 then BIT $DD00 / BMI loop: C64 requesting a byte from a fastloader drive.",
+  "LDA $D011 / CLC / SBC $D012 / AND #$07 / BEQ: badline dodge before a timed serial read.",
+  "SEI, then LDA $DD00 / LSR / LSR / EOR $DD00 repeated, then CLI / RTS: 2-bit GETBYTE.",
+  "Self-modified branch opcode ($10 vs $30) near the read: PAL/NTSC delay patch.",
+  "$0318/$FFFA pointed at an RTI plus $DD0D=$81, $DD04=1, $DD0E=$19: RESTORE defused for loading.",
+  "Code assembled for $0300-$06FF using $1800, $1C00, $1C01, job slots $00-$05 and LDA #$85 / AND $1800 / BMI (ATN check): drive-side loader.",
+  "$DC0D=$90 (FLAG IRQ), $DC06/$DC07 set, $DC0F=$19 in the IRQ, LSR LSR / ROL buffer: tape turbo bit receiver.",
+  "Writes to $D07A/$D07B around loading: SuperCPU-aware loader.",
+  "$DC0D=$1F, read $DC0D, $DC0D=$90, $01=$05 and a handler stored at $FFFE/$FFFF: IRQ-driven tape loader.",
+  "CIA2 timer A one-shot ($DD0E=$99) with $FFFA set and a BNE-to-self wait: NMI used to enter the load loop."
+ ],
+ "addresses": [
+  {
+   "addr": "$DD00",
+   "role": "C64 serial lines: bit 4 CLK out, bit 5 DATA out, bit 6 CLK in, bit 7 DATA in; VIC bank bits 0-1 must be preserved"
+  },
+  {
+   "addr": "$D011",
+   "role": "Badline dodge input (YSCROLL); raster bit 8 for PAL/NTSC detect; blanking for tape and flexloaders"
+  },
+  {
+   "addr": "$D012",
+   "role": "Badline dodge, PAL/NTSC detect, music windows in tape loaders"
+  },
+  {
+   "addr": "$DD0D",
+   "role": "CIA2 ICR: one-shot unacked timer A NMI defuses RESTORE"
+  },
+  {
+   "addr": "$DD0E",
+   "role": "CIA2 timer A control, $19 = one-shot force-load start for the NMI trick"
+  },
+  {
+   "addr": "$0318",
+   "role": "NMI vector pointed to RTI during loading"
+  },
+  {
+   "addr": "$FFFA",
+   "role": "Hardware NMI vector set to RTI when ROMs are out"
+  },
+  {
+   "addr": "$0314",
+   "role": "IRQ vector hooked for music during load"
+  },
+  {
+   "addr": "$DC0D",
+   "role": "CIA1 ICR: FLAG IRQ ($90) for tape pulses; timer B flag gives the bit"
+  },
+  {
+   "addr": "$DC06",
+   "role": "CIA1 timer B latch: tape bit threshold (e.g. $0240)"
+  },
+  {
+   "addr": "$DC0F",
+   "role": "CIA1 timer B control, $19 restarts one-shot each pulse"
+  },
+  {
+   "addr": "$1800",
+   "role": "1541/1571 serial port in drive code; $4001 on 1581/CMD FD, $8000 on CMD HD"
+  },
+  {
+   "addr": "$1C00",
+   "role": "1541 drive control: LED bit 3"
+  },
+  {
+   "addr": "$D07A",
+   "role": "SuperCPU slow mode during load ($D07B restores fast)"
+  },
+  {
+   "addr": "$00C0",
+   "role": "Tape motor flag CAS1, set to 1 after a tape load"
+  },
+  {
+   "addr": "$FFFE",
+   "role": "Hardware IRQ vector set to the FLAG-line ISR with $01=$05"
+  },
+  {
+   "addr": "$0001",
+   "role": "$05 for tape loading: ROMs out, I/O in, motor on"
+  },
+  {
+   "addr": "$FCE2",
+   "role": "KERNAL reset, target on tape checksum failure"
+  }
+ ],
+ "related_topics": [
+  "fastloaders",
+  "iec-bus",
+  "1541-internals",
+  "1541-dos",
+  "tape",
+  "nmi",
+  "raster-irq",
+  "pal-ntsc",
+  "raster-timing",
+  "sid-music-players",
+  "self-modifying-code",
+  "disk-format"
+ ],
+ "model_notes": [
+  "PAL/NTSC delay patch value $30 is the BMI opcode replacing BPL ($10); the note 'getbyte delay $30' refers to that patch.",
+  "Drive buffer mapping used by the job idioms: buffer 0 $0300 (job $00, T/S $06/$07), 1 $0400 ($01, $08/$09), 2 $0500 ($02, $0A/$0B)."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$DD00"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFB1",
+    "$FF93",
+    "$FFA8",
+    "$FFAE"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "irq_chain",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "raster-irq/raster-irq-install-through-0314-with-cia-timer-off"
+  },
+  {
+   "ref": "tape/setting-up-a-cia1-flag-line-interrupt-for-tape-reading"
+  },
+  {
+   "ref": "tape/tape-bit-decoding-in-an-irq-with-a-timer-b-underflow-flag"
+  },
+  {
+   "id": "playing-music-from-a-main-loop-only-inside-a-raster-window",
+   "title": "Playing music from a main loop only inside a raster window",
+   "shows": "A wait loop reads $D012 and calls the music player only when the raster is within a window of several lines, gated by a flag, while it waits for the part-loaded flag.",
+   "code": "WAIT\tLDA $D012\t; A routine for playing the music\n\tCMP #$7C\n\tBMI NOMUSIC\n\tCMP #$84\n\tBPL NOMUSIC\n\tLDA $FE\t\t; MUSIC PLAY Flag (1-play, 0-no)\n\tBEQ NOMUSIC\n\tJSR $7003\t; The play add. of the music I'm using\nNOMUSIC LDA $FD\t\t; Is the part loaded ?\n\tBEQ WAIT\n\tRTS",
+   "addresses": [
+    "$D012"
+   ],
+   "notes": "A window rather than a single line is needed because the loading IRQ can delay the exact line, which would skip frames and slow the music.",
+   "also": [
+    "raster-timing",
+    "sid-music-players"
+   ]
+  },
+  {
+   "id": "c64-sends-a-byte-to-the-drive-bit-by-bit-on-clk-data",
+   "title": "C64 sends a byte to the drive bit by bit on CLK/DATA",
+   "shows": "Waits for both serial lines high, pulls CLK low for a 0-bit or DATA low for a 1-bit, waits for the drive's acknowledgement, then releases both lines. Fully asynchronous, so interrupts may run.",
+   "code": "                ldx #$01                ;Byte counter.\nfastload_sendouter:\n                ldy #$08                ;Bit counter\nfastload_sendinner:\n                bit $dd00               ;Wait for CLK & DATA high\n                bvc fastload_sendinner\n                bpl fastload_sendinner\n                lsr filename,x          ;Rotate byte to be sent\n                lda $dd00\n                and #$ff-$30\n                ora #$10\n                bcc fastload_zerobit\n                eor #$30\nfastload_zerobit:\n                sta $dd00\n                lda #$c0                ;Wait for CLK & DATA low\nfastload_sendack:\n                bit $dd00\n                bne fastload_sendack\n                lda $dd00\n                and #$ff-$30            ;Set DATA and CLK high\n                sta $dd00\n                dey\n                bne fastload_sendinner\n                dex                     ;All bytes sent?\n                bpl fastload_sendouter",
+   "addresses": [
+    "$DD00"
+   ],
+   "notes": "Bits are read via BIT $DD00 (V = CLK in, N = DATA in); port bits 4 and 5 are CLK and DATA out.",
+   "also": [
+    "iec-bus",
+    "fastloaders",
+    "cia-serial-port"
+   ]
+  },
+  {
+   "id": "c64-receives-a-byte-from-the-drive-one-bit-per-clk-toggle",
+   "title": "C64 receives a byte from the drive, one bit per CLK toggle",
+   "shows": "Waits for the drive to raise CLK, then loops 8 times flipping its own CLK output while shifting in the DATA bit; timing between toggles is loose but must not be too fast.",
+   "code": "fastload_get:   bit $dd00               ;Wait until 1541 is ready to send\n                bvc fastload_get        ;(CLK=high)\n                lda #$0f\n                and $dd00\n                sta $dd00\n                nop\n                ldy #$08                ;Bit counter\nfastload_bitloop:\n                nop\n                nop\n                lda #$10\n                eor $dd00               ;Take databit from serialport and\n                sta $dd00               ;store reversed clockbit\n                asl\n                rol temp1\n                lda temp1\n                dey\n                bne fastload_bitloop    ;All bits done?\n                rts",
+   "addresses": [
+    "$DD00"
+   ],
+   "notes": "Needs a few NOPs between accesses to give the drive time; the 1-bit protocol leaves interrupts enabled.",
+   "also": [
+    "iec-bus",
+    "fastloaders"
+   ]
+  },
+  {
+   "id": "drive-side-byte-send-on-the-serial-port",
+   "title": "Drive-side byte send on the serial port",
+   "shows": "Releases CLK, then for each bit pair waits for the C64 to toggle CLK and answers on DATA/CLK through $1800; bits are sent two at a time using the inverted carry from ASL.",
+   "code": "sendbyte:       sta datbf       ;Store the byte to a temp variable\n                tya             ;Store Y-register contents\n                pha\n                ldy #$04\n                lda $1800\n                and #$f7\n                sta $1800\n                tya\ns1:             asl datbf       ;Rotate bit to carry and \"invert\"\n                ldx #$02\n                bcc s2\n                ldx #$00\ns2:             bit $1800\n                bne s2\n                stx $1800\n                asl datbf\n                ldx #$02\n                bcc s3\n                ldx #$00\ns3:             bit $1800\n                beq s3\n                stx $1800\n                dey\n                bne s1\n                txa\n                ora #$08\n                sta $1800\n                pla\n                tay\n                rts",
+   "drive": [
+    "$1800"
+   ],
+   "notes": "Counterpart of the C64 receive loop. Y is saved and restored on the stack.",
+   "also": [
+    "iec-bus",
+    "1541-internals"
+   ]
+  },
+  {
+   "id": "drive-side-byte-receive-with-atn-exit",
+   "title": "Drive-side byte receive with ATN exit",
+   "shows": "Waits for CLK or DATA to go low, decodes which one, acknowledges by pulling the other, then shifts the bit into a buffer. If ATN is asserted it exits to the drive ROM.",
+   "code": "getbyte:        ldy #8\t        ;Counter: receive 8 bits\nrecvbit:\n                lda #$85\n                and $1800\t;Wait for CLK==low || DATA==low\n                bmi gotatn\t;Quit if ATN was asserted\n                beq recvbit\n                lsr\t\t;Read the data bit\n                lda #2\t        ;Prepare for CLK=high, DATA=low\n                bcc rskip\n                lda #8\t        ;Prepare for CLK=low, DATA=high\nrskip:          sta $1800\t;Acknowledge the bit received\n                ror datbf\t;and store it\nrwait:          lda $1800\t;Wait for CLK==high || DATA==high\n                and #5\n                eor #5\n                beq rwait\n                lda #0\n                sta $1800\t;Set CLK=DATA=high\n                dey\n                bne recvbit\t;Loop until all bits have been received\n                lda datbf\t;Return the data to A\n                rts",
+   "drive": [
+    "$1800"
+   ],
+   "notes": "Mask $85 selects ATN-in, CLK-in and DATA-in bits; the N flag from AND signals ATN. The two PLAs at the exit discard the caller's return address.",
+   "also": [
+    "iec-bus",
+    "1541-internals"
+   ]
+  },
+  {
+   "id": "autostart-loader-that-lives-on-the-stack-page",
+   "title": "Autostart loader that lives on the stack page",
+   "shows": "A tiny loader at $0102 silences CIA interrupts, prints a message, sets name and device, loads a file and jumps to it.",
+   "code": "* = $102\t;this MUST BE the autostart address \n\n\tlda #$7f\t;suppress any irq&nmi\n\tsta $dc0d\t;to disallow abort load by R/S\n\tsta $dc0e\n\tjsr $ff8a\t;restore i/o-vex (just for sure...)\n\n\tlda #<msg\t;print funky message (optional)\n\tldy #>msg\n\tjsr $ab1e\n\n\tlda #namelen\n\tldx #<name\n\tldy #>name\n\tjsr $ffbd\t;set name of file to load\n\n\tlda #8\n\ttax\n\ttay\n\tjsr $ffba\t;open8,8,8\n\n\tlda #0\t;load... (lda #1 would verify)\n\tsta $9d\t;flag progam mode (to suppress 'searching for...' msg)\n\tjsr $ffd5\t;...filename,8,8\n\n\tjmp execaddr\t;start it\n\nmsg  .text \"autoboot demo by tfg\",0 \t;enter your (short!) text here\nname .text \"superprg\"\t\t;enter name of prg-to-load here\nnamelen\t= *-name\nexecaddr \t= 2064\t;set to the 1st instruction's address of prg-to-load",
+   "addresses": [
+    "$DC0D",
+    "$DC0E",
+    "$FF8A",
+    "$AB1E",
+    "$FFBD",
+    "$FFBA",
+    "$FFD5",
+    "$9D"
+   ],
+   "notes": "The padding of $01 bytes up to $1FF is what makes the load overwrite the return address.",
+   "also": [
+    "kernal-io",
+    "kernal-api"
+   ]
+  },
+  {
+   "ref": "vectors/autostart-via-keyboard-decode-vector-then-raster-wedge"
+  },
+  {
+   "ref": "tape/tape-flag-line-isr-classifying-pulses-into-bits"
+  },
+  {
+   "id": "autostart-via-keyboard-decode-vector-then-raster-irq-setup",
+   "title": "Autostart via keyboard-decode vector then raster IRQ setup",
+   "shows": "Code loaded over the $028F vector runs on the first interrupt after load; it disables CIA IRQs, points the $0314 IRQ vector at its own handler, restores the keyboard-decode vector and enables a VIC raster interrupt.",
+   "code": ".word setupirq\t;keyboard setup vector will point to irq-setup routine after loading these\n.byte 0,0,0,0\t;fillbytes to skip some randomly changing bytes\n\nsetupirq = *\t;this is done on the first irq after loading is done:\n\n\tlda #$7f\n\tsta $dc0d\t;disable CIA irq\n\n\tlda #<wedge\t;change irq-veccy to our final irq-wedge\n\tsta $314\n\tlda #>wedge\n\tsta $315\n\n\tlda #$48\t;IMPORTANT: restore old key-decode vector\n\tsta $28f\n\tlda #$eb\t;or any keypress will crash the machine!\n\tsta $290\n\n\tlda #$1b\t;set up raster compare at line $030 (#48)\n\tsta $d011\t;(just above visible screen)\n\tlda #$30\n\tsta $d012\n\n\tlda #1\n\tsta $d01a\t;enable VIC-irq",
+   "addresses": [
+    "$028F",
+    "$0290",
+    "$0314",
+    "$0315",
+    "$DC0D",
+    "$D011",
+    "$D012",
+    "$D01A"
+   ],
+   "notes": "Restoring $028F/$0290 to $EB48 is essential or the next keypress crashes.",
+   "also": [
+    "raster-irq",
+    "basic-vectors"
+   ]
+  }
+ ]
+}

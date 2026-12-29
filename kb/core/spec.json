@@ -1,0 +1,66 @@
+{
+ "title": "C64 core sheet",
+ "cap": 24576,
+ "line_width": 96,
+ "signals": 36,
+ "signal_width": 150,
+ "sections": [
+  {
+   "id": "memory_map",
+   "title": "Memory map (pages)",
+   "budget": 4096
+  },
+  {
+   "id": "port",
+   "title": "$01 configurations (areas as the CPU reads them)",
+   "budget": 3072
+  },
+  {
+   "id": "registers",
+   "title": "Chip registers",
+   "budget": 10240
+  },
+  {
+   "id": "kernal",
+   "title": "KERNAL jump table",
+   "budget": 9216
+  },
+  {
+   "id": "signals",
+   "title": "Signals in code",
+   "budget": 6144
+  }
+ ],
+ "full_sections": [
+  "kernal"
+ ],
+ "full": [],
+ "memory_map_skip_groups": [
+  "geos",
+  "lib3d",
+  "3d",
+  "program",
+  "reu",
+  "expansion",
+  "sprite",
+  "sprites"
+ ],
+ "register_ranges": [
+  [
+   "$D000",
+   "$D02E"
+  ],
+  [
+   "$D400",
+   "$D41C"
+  ],
+  [
+   "$DC00",
+   "$DC0F"
+  ],
+  [
+   "$DD00",
+   "$DD0F"
+  ]
+ ]
+}

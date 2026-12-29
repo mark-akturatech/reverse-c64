@@ -1,0 +1,774 @@
+{
+ "id": "optimisation",
+ "title": "6502 optimisation tricks",
+ "group": "cpu",
+ "keywords": [
+  "optimisation",
+  "speedcode",
+  "cycle counting",
+  "unrolling",
+  "self-modifying code",
+  "carry reuse",
+  "illegal opcodes",
+  "SBX",
+  "SAX",
+  "LAX",
+  "ARR",
+  "ASR",
+  "ANC",
+  "BIT skip",
+  ".byte $2C",
+  "size-coding",
+  "sizecoding",
+  "4k intro",
+  "ROM side effects",
+  "lookup table",
+  "page crossing",
+  "zero page",
+  "stack buffer",
+  "bit counter",
+  "range check",
+  "insertion sort",
+  "ocean sort",
+  "code injection",
+  "sparse tables",
+  "size optimisation",
+  "small code",
+  "tiny intro",
+  "byte saving",
+  "compact code"
+ ],
+ "summary": "Cycle and byte saving idioms for 6502/6510 code: carry and flag reuse, branches instead of jumps, indexing as addition, self-modified operands, unrolling, illegal opcodes, tables (stored or generated), and ROM side-effect calls for size-coding.",
+ "how_it_works": [
+  "Main levers: fewer instructions per hot iteration, cheaper addressing modes (zp < abs < abs,X), known flag state instead of CLC/SEC, and tables instead of maths.",
+  "Unrolling removes INX/CPX/BNE (~5-6 cycles/iteration) and lets code position encode the index; costs memory and branch reach.",
+  "Self-modifying code moves loop invariants and pointers into instruction operands: LDA #imm, abs,Y instead of (zp),Y, STA into a later LDX # operand.",
+  "Illegal opcodes (LAX, SAX, SBX, ANC, ASR, ARR, DCP, ISC, RLA) fuse two ops or bypass carry; common in demos, loaders and decrunchers.",
+  "Size-coding reverses the goal: JSR into stock KERNAL/BASIC ROM for side effects that set registers or zero page in 3 bytes.",
+  "Measure, do not guess: special-case paths add per-call decision cost that can eat the saving; benchmark each change."
+ ],
+ "tips": [
+  "Skip CLC/SEC when carry is known after BCC/BCS or a prior op; ADC #7 with C=1 adds 8, SBC #7 with C=0 subtracts 8.",
+  "CMP replaces SEC+SBC when A must survive; EOR/ORA/AND replace ADC/SBC when carry must survive (EOR #$80 flips a sign bias).",
+  "Bias with ORA #$80 so add/sub chains never overflow, then EOR #$80 at the end.",
+  "Postpone branches: CPX early sets C, then LDA/LDY/TAX leave it alone until BCC later.",
+  "If bit 7 is known set, SBC #$81 (C=1) does AND #$7F and minus 1 at once; ADC #$81 likewise sets/toggles bits.",
+  "ANC #imm with imm bit 7 clear always clears C: AND then ADC with no CLC. ANC #0 gives A=0, C=0.",
+  "Branch-free carry to value: LDA #0/ROL gives 0/1; ARR #0 gives $80/$00; LDY #1/BCS +/LDY #0 is the branchy form.",
+  "Range [x,y) in one compare: SEC/SBC #x/CMP #(y-x)/BCS fail; C clear means in range. Values below x wrap high and fail.",
+  "Range n..m destroying A: CLC/ADC #$FF-m/ADC #m-n+1 leaves C set if n<=A<=m (5 bytes, 6 cycles; drop CLC if C known clear). Needs 0<n<m<$FF.",
+  "number-A: EOR #$FF/SEC/ADC number; result and carry match a real subtraction. a-b keeping b (C=1): LDA b/STA t/EOR #$FF/ADC a.",
+  "Negate by state: A=$FF,C=1: EOR n/ADC #0; A=0,C=1: SBC n; A=$FF,C=0: ADC n/EOR #$FF; A=0,C=0: ADC #1/SBC n; C=1: SBC #1/EOR #$FF.",
+  "Zero-minus negate: drop SEC when C is known set; with C clear use LDA #1 instead (saves 1 byte, 2 cycles).",
+  "Clamp to 0..15: BPL/ADC #$10/BCS +/LDA #0; overflow clears high bits so no AND #$0F.",
+  "Indexing adds for free: LDA tab+off,X or (zp),Y with Y=offset replaces CLC/ADC/TAX and leaves carry intact.",
+  "Bias base addresses instead of loading a static index: LDX #$BF / LDA (<(ptr-$BF),X); zp indexing wraps in page 0. Same idea: <p-252,x with X counting up to 0.",
+  "Count down to zero to drop CPY: fold the end value into the (self-modified) base and loop Y with BNE.",
+  "(zp,X) lets one X select a zp pointer for both STA (ptr,X) and the pointer low-byte update; linked-list append is STA (tail,X)/STA tail,X.",
+  "Copy X to Y without touching A: LDY identity,X with a 256-byte identity table.",
+  "Out of registers: keep a value in an instruction operand (STY tgt+1 ... DEC tgt+1) instead of Y-indexing; ~5 cycles per use.",
+  "Zero page: 1 cycle less than absolute, allows STX zp,Y/STY zp,X; put hot accumulators, RNG seeds and loop variables there.",
+  "Code copied to zero page: operand writes (my_y = *+1) and reloads become 3/2 cycles; a self-modified loop in zp speeds setup and run.",
+  "Stack as write buffer: TSX/STX save, LDX #$80/TXS, PHA fills downward with no index; read back with LDA $0100,X. IRQ pushes go below SP.",
+  "SP as an extra register: LAX (tab),Y/TXS ... TSX; only with no live stack data and no RTS out of it.",
+  "Fastest IRQ entry: STA/STX/STY into the operands of closing LDA #/LDX #/LDY #, ack with LSR $D019 or INC $D019; no stack.",
+  "Sentinel bit counter: start byte at $01, ROL per input bit; the 1 reaches carry after 8 bits, ending the loop with no counter (loaders, serial).",
+  "Marker variant: STA t/LDA #1/loop ROR t/ROL/BCC loop reverses A's bits in 84 cycles (72 doing two bits per pass).",
+  "Bit counter as mask: LDA #$80/STA zp, LSR zp/BCC loop, ROR zp restores; doubles as pixel mask. BMI/BPL/BVC/BVS give counts 1,2,6,7.",
+  "Per-bit action: ASL pat/BCC skip/INC pat/action; INC restores the shifted-out 1 so pat rotates, ready for reuse.",
+  "Bit reverse: 8x LSR/TAY/TXA/ROL/TAX/TYA with only 2-cycle ops; or 8x ASL/ROR zp (100 looped, 56 unrolled); a 256-byte table if frequent.",
+  "Flag non-zero without touching A/X/Y/C: INC flag (safe 255 times); INC flag/BEQ *-2 is fully safe. SEC/ROL flag also works but clobbers C.",
+  "Only STA/STX/STY write a flag byte while preserving N and Z.",
+  "INC var (6 cycles) beats LDX/INX/STX (10) when the value is not needed after.",
+  "SBX #n (opcode $CB): X=(A&X)-n, ignores C-in. TXA/SBX #n subtracts n from X in 4 cycles/3 bytes vs 8/5 for TXA/SEC/SBC/TAX.",
+  "LAX zp/SBX #$F8 replaces LDA/CLC/ADC #8/TAX (saves 4 cycles); SBX #-3 with LAX steps A and X by 3.",
+  "SAX masks without touching A: LDA v/LDX #mask/SAX out. LAX v/EOR #$0F/SAX hi leaves X=orig, A=inverted (Krill loader GCR lookups).",
+  "8-byte-object lookup: LAX idx,Y/AND #7/STA hi/LDA #$F8/SAX lo, 14 cycles, with index stored in bit order 43210765.",
+  "Clear lowest set bit: LAX a/DEX/SAX a; then EOR a isolates that bit.",
+  "Combine nibbles with AND: store unused bits as 1 ($CF & $F3 = $C3); LDA lo,Y/LDX hi,Y/SAX out (Coma Light 13 50 fps sphere mapper).",
+  "ASR #imm = AND then LSR; ARR = AND then ROR. LSR/ASR #$06 extracts bits 2-3; CPX #$10/ARR #0 moves X bit 4 into A bit 7 via C (only when X<$20; C really means X>=$10).",
+  "Bit 0 to offset: ASR #1/BCC +/LDA #$3F/+ ADC #n gives n or $40+n (C added by ADC).",
+  "11-bit x to char column: LDA xhi/LSR/ORA xlo/ROR/ROR/ROR gives x>>3 when xlo's low 3 bits are kept clear to hold the high bits.",
+  "Move bit 7 to bit 0 with ASL/ROL, not 7 LSRs; true 8-bit rotate via ASL/ADC #0, ANC #$FF/ROL or CMP #$80/ROL.",
+  "3-bit inverted counter: LAX val7/EOR x/SBX #0 gives (x^7)&7 in X; or LDA #$FF/SBC x/AND #7/TAX; x1|7 - x2 for distances.",
+  "Block count between 9-bit x1>x2: LDA x1lo/ORA #7/SEC/SBC x2lo/LSR x3; ORA #7 stops low-bit borrow. Distance must be <=$FF.",
+  "SHX abs,Y / SHY abs,X store X/Y indexed by the other register in 5 cycles vs 7 for TXA/STA abs,Y; the stored value is ANDed with (address high byte+1) and the high byte can glitch on a page cross, so use only where that AND is harmless.",
+  "Radix sort initialises tail pointers with LAX abs,Y and SAX (e.g. LDX #$FB).",
+  "8 sprite pointers: LDX/STX/INX chain is 42 cycles first to last; interleaving SAX (A=$FB) with STX makes it 34.",
+  "Pointer pair step (bmp+=8, scr+=1): test scr wrap only when bmp wraps; ISC bmp+1 leaves C clear free. 18 vs 21 cycles; DCP for decrement.",
+  "Self-modified abs,Y instead of (zp),Y saves 1 cycle per access on reads and stores alike; patch cost amortises over big blocks.",
+  "A self-modified loop (LDA #imm, ORA abs,Y) can beat full unrolling: 24 vs 25 cycles/pixel, 22 with SBX; setup ~4 cycles per value once.",
+  "Unroll INC tab,X loop (12 cycles/iter) into 256 INC abs (6 each): half the time for 768 bytes of code.",
+  "Run-length unrolling: split the test chain (SBC dy/BCC n_times) from the store chain (STA (bmp),Y/INY); drops X save/restore.",
+  "Hot path on the not-taken side (2 vs 3 cycles); fold loop exit tests into one backward branch at the end.",
+  "Tail-call elimination (loop instead of second JSR) cut a quicksort's stack use >50% and ran 3-4% faster.",
+  "Avoid JSR/RTS (12 cycles) in hot code; accepted for once-per-frame calls such as the music player.",
+  "Tables over maths: screen row lo/hi ($0400+row*40, built with assembler repeat), bitmap ytab/xtab/mask for plotting, sine, shifts.",
+  "Split lo/hi tables and page-align them so indexed reads never cross a page (raster colour table at $1100, frequency tables).",
+  "Note tables: store only the top octave and LSR/ROR down; octaves are exact powers of 2.",
+  "One table for chars and colours in dithered patterns: the char byte's low nibble serves as colour.",
+  "Square-table multiply a*b = sq(a+b)-sq(a-b), sq=x*x/4 (3D source scales to x*x/256); table copies offset $40/$80 and (zp),Y with ptr lo = multiplier avoid carry fixes.",
+  "Multiply by 10: ASL/STA t/ASL/ASL/ADC t (12 cycles, 7 bytes), no CLC because A<=25; TAX/LDA tab,X is faster.",
+  "BCD to binary with no loop: tens*10 = tens*8 + tens*2 from AND #$F0 then LSRs, plus low nibble.",
+  "hex2dec (Karoshier): three 1-byte-indexed tables let X step by 1, saving 4 cycles/iteration; patch ROL to BIT for 8-bit input.",
+  "Division by constants 2-32: constant-time, A in/out, one temp. /3 and /5 18B 30cy, /7 15B 27cy, /15 14B 24cy, /32 5B 10cy.",
+  "Decruncher design: ADC fields,Y with C set replaces LDA/CLC by pre-subtracting node number+1 from the table.",
+  "BIT skip: .BYTE $2C (BIT abs) hides the next 2-byte op, $24 (BIT zp) the next 1 byte; several entries share one exit with no JMP.",
+  "Undocumented NOPs read but change no flags; $0C (TOP abs) skips 2 bytes and is a cheaper branch-always replacement.",
+  "Align sprite/charset data by placing it first in the program, preceded by BVC + (<128 bytes) or JMP +.",
+  "Pack 1/2/4/8-bit tokens without spanning bytes: keep separate 1-, 2-, 4-bit buffer bytes in the stream, new byte at stream end when full.",
+  "BIT addr with A=mask sets Z from addr&mask and N,V from bits 7,6; PHP keeps them for later quadrant branching.",
+  "Sprite cache (Hessian): 3x3 slices of 1x7 bytes plus 9-bit mask; 64 depacked frames cached under I/O, round-robin reuse with 2-state age.",
+  "Multiplexer IRQ: separate code per physical sprite, precalculated $D010, patch STA high byte to write one screen buffer.",
+  "Music players: spread note init over frames, avoid JSRs, skip effects on note-fetch frames.",
+  "Sprite Y sort: Insertion sort on last frame's order is near-free in games; hybrid aborts to bucket sort when swaps exceed i/2+10.",
+  "Bucket sort (128 buckets for 32 sprites, 64 if tight) is steady on any pattern; find-next-lowest has a clean reject point, bubble sort none.",
+  "Comb sort: gap*0.75 per pass via LSR/ADC (min 1) until gap 1 and no swaps; ~10x bubble sort on 255 bytes.",
+  "Cycle waster: JSR to DEY/BNE costs 5*Y+13 cycles including JSR/RTS and INX, so one routine serves all delays.",
+  "Shortest PAL/NTSC test (Copyfault): LDX #$AA/LDA $D012/BNE chk+1/TXA/BMI chk; X ends $37 PAL, $06 NTSC, $05 old NTSC.",
+  "BASIC: variable lookup is linear, so define hot variables first, and scalars before arrays (a new scalar moves arrays up 7 bytes).",
+  "LSR then ADC #0 adds the shifted-out bit to an index; with small A the ADC also clears V for a following BVC wait, replacing a CLV (GCR decoders).",
+  "Sparse lookup: mask-and-OR bit groups into indices instead of shifting; unused index patterns let several tables share pages (GCR: 8 tables in two pages, odd/even split).",
+  "Size-coding: reuse known register values (STX zp where X=0 for a clear, Y=$28 left by a loop as a colour) and power-on zp contents instead of init code.",
+  "Injection: put an unrelated store where A already holds its value (STA $028A with A=$80 beside SID setup; STA $D020/$D021 with A=0 in another init).",
+  "Overlap data with code: start a table on an RTS byte when entry 0 is never read; overlapping tables share bytes too. Fall-through entry points drop branches.",
+  "Pick a load address so derived values (e.g. the end address pointer) land as usable constants.",
+  "Self-modify INX<->INY ($E8/$C8) so one line routine steps either axis; small inline copy loops can beat a generic print routine for a few strings.",
+  "Long calculations: SEI to skip the KERNAL IRQ cost, CLI again before GETIN (keyboard scan runs in the IRQ). Blanking the screen ($D011 bit 4=0) removes Bad Line steals.",
+  "Clear the screen but spare sprite pointers $07F8: four STA $0400-1+n*250,X with X from 250 down to 1.",
+  "Memory clear: 16 STA abs,Y 128 bytes apart with INY/BPL clears 2K in about 10880 cycles (128 x (16x5 + INY 2 + BPL 3)) vs 8192 fully unrolled; full unroll rarely pays for its RAM.",
+  "Line drawers: plot runs in one 8-px column as one mask from a page-aligned $FF,$7F..$01 table, write only on column or Y change, inline the plot, cache the row pointer.",
+  "Clear less: track the min/max column and row drawn per frame (dirty rectangle) or per-line status, and clear or fill only ymin..ymax.",
+  "Signed /2: CMP #$80 copies bit 7 to C, then ROR (or CLC/BPL/SEC/ROR). Signed *2 is a plain ASL.",
+  "Signed table multiply: g(x)=x*x/256, A*Y/64 = g(Y+A)-g(Y-A) via two (zp),Y pointers, ~24-26 cycles; a second table of (x+1)^2/4 removes the negation fix-up.",
+  "9-by-8-bit divide: log-table quotient estimate (always low), remainder by multiply, add back while remainder >= divisor; 52 cycles best case.",
+  "Tiny-program packing: per-byte bit codes for the few commonest bytes beat LZ at 512 bytes; choose zp addresses equal to common opcodes ($8D) to boost them.",
+  "KickAss: .align $100 for tables; .errorif (>*) != (>label), \"Page crossed!\" asserts a branch target stays in the page.",
+  "Size-coding: use BNE/BCS/BCC instead of JMP (2 bytes vs 3) whenever a flag is known to be set or clear at that point.",
+  "Size-coding: generate tables (sine, row addresses, colours) at run time with a short loop instead of storing them as data."
+ ],
+ "variants": [
+  "Size-coding ROM clears: $F345 A,$99; $E6FC A,$D3; $FB9B A,$9B,$A4,$A8,$A9; $ABBA X,$13; $B785 X,$0D (+TAY); $F498 Y,$02A1.",
+  "More ROM clears: $B8F7 $61,$66; $A687 $10,$3E; $AF87 (after LAX #0/TAY) $62-$65; $BF0C A=0,Y=1; $A60E A=$FF and $7A=$FF.",
+  "ROM ops: $FE0D returns $0297 in A and zeroes it; $BCE9 A to $62-$65 +TAY; $A826 DEY, Y->$42, A->$41; $BFB8 NOT $66; $FE1C ORA $90.",
+  "$E688 EORs $D1 with 1 and leaves A=$22; $FB8E copies $C1/$C2 to $AC/$AD; $FCDB increments $AC/$AD.",
+  "$BC0F copies $61-$66 to $69-$6E, $BC00 copies $69-$6D back to $61-$65: a multi-byte push/pop.",
+  "$B977 is a 16-bit counter at $62/$63 but hi/lo order, so not usable as a (zp),Y pointer.",
+  "ROM 16-bit adds of A: $A8FC to $7A/$7B; $B699 to $35/$36; $B5F8 to $22/$23 (X=$23,Y=0 after); $B6CB to $33/$34 (X=$22,Y=$23). $A8C5: $7A/$7B=$5F/$60-1.",
+  "ROM copies: $A3E8 backward block move (src end $5A/$5B, dst end $58/$59, X=pages); half-page loop JSR $B68C + JSR $B5F8 with A=$80 (Krill).",
+  "Bitmap clear: LDA #$18/STA $D018/STA $2C then JSR $E416 while $2C bit 7 clear clears $1800-$7FFF; $E419 with A=value, Y=0 fills.",
+  "Dot masks from ROM: AND X with 3 via SBX #0, EOR #$A9, RLA $BD36,X (bytes $60 $10 $0E $A9 give masks $80 $20 $08 $02); also at $E736.",
+  "ROM delays: JSR $EEB3 about 1 ms, JSR $FD68 about 2 seconds.",
+  "Clear <=256 bytes: DEY/STA (ptr),Y/BNE with Y as count beats INC/DEX versions and frees X; Y=0 clears 256.",
+  "Null-terminated string routines in FAC1 zp $62-$68: safe only without BASIC floats; strcat rebases src by dst length, max 255 chars.",
+  "$E8EA (scroll screen up) as game engine: tiny games draw only on row 23 and let scrolled-out content be state; score digits are screen chars changed with INC/DEC."
+ ],
+ "gotchas": [
+  "ROM side-effect tricks assume stock KERNAL/BASIC; other revisions, JiffyDOS or custom ROMs break them.",
+  "KERNAL routines in real-time code overrun: JSR $E544 takes over a frame, halving frame rate; graphics ones in IRQs glitch. Use own unrolled fills.",
+  "Indexed reads crossing a page cost +1 and do a dummy read one page low, which can hit I/O such as $DC0D; stores and RMW always pay.",
+  "Branch-always tricks (BCC/BNE) cost 4 when crossing a page; JMP may be cheaper. Assert loop alignment in the assembler.",
+  "ROL rotates through carry, so 8 ROLs is a 9-bit rotate with a 1-bit gap.",
+  "SBX/AXS equals X-n only when A has all of X's bits (after TXA or LAX); it sets C like CMP.",
+  "Stack buffer and SP tricks: IRQs still push 3 bytes at SP (plus 2 per JSR); keep spare room or data is trashed.",
+  "Depacked sprite frames need double buffering (a 24-sprite multiplexer needs 48 slots) unless depacking finishes before display.",
+  "Caching sprites under I/O means raster IRQs must bank I/O back in; flipped sprites need separate cache entries.",
+  "Per-char colour lookup (LDY scr,X/LDA ctab,Y/STA col,X) adds ~4 cycles/byte; it made NTSC scrolling infeasible in Nobby, Darkman, Cool World.",
+  "Ocean sort degrades to bubble-sort speed on large reshuffles or random data.",
+  "Data-dependent loops (one BCD routine loops per tens/hundreds digit) make cost vary; constant-time variants remove the loop.",
+  "A published comb sort uses 65C02 opcodes (PHX, PLY, STZ, LDA (zp)) that fail on the 6510.",
+  "Memory move: copy ascending only when dest < source or no overlap; dest > source with overlap must copy from the end backwards.",
+  "An assembler that emits absolute opcodes for zp operands changes cycle counts and breaks bit-banged RS-232 timing.",
+  "Code relying on default zero-page values can break on other machines or emulators (VICE vs a C128 in 64 mode); initialise for portability.",
+  "SBC after CLC instead of SEC subtracts one extra: a classic off-by-one in line and maths routines."
+ ],
+ "timing": [
+  "Branch 2 not taken, 3 taken, 4 taken across a page.",
+  "JSR 6, RTS 6, RTI 6, BRK 7, JMP abs 3, JMP (ind) 5, PHA/PHP 3, PLA/PLP 4.",
+  "zp is 1 less than abs; abs,X/abs,Y/(zp),Y reads +1 on page cross; RMW zp 5, zp,X 6, abs 6, abs,X 7; (zp,X) 6; (zp),Y 5+1.",
+  "Instructions not writing on their last cycle overlap it with the next opcode fetch; every instruction does at least 2 reads.",
+  "Profiling idiom: DEC $D020 at routine start, INC $D020 at end shows raster time as a band.",
+  "Padding delays for NTSC fixes, 2 bytes each: CMP #$EA 2, BIT $EA 3, NOP NOP 4, INC $EA 5, CMP ($EA,X) 6 cycles; mind flags. LDA abs -> abs,Y adds 1 on page cross."
+ ],
+ "re_signals": [
+  "$2C or $24 data byte between two LDA #/LDX # with branches into it: BIT-skip multi-entry; disassemble from each entry, not linearly.",
+  "Stray $0C/$04/$1C (NOP abs/zp/abs,X) before an instruction: skip trick; branch targets land inside its operand.",
+  "Writes into instruction operands (STA lbl+1) before a loop or at IRQ entry: self-modified invariants or saved registers.",
+  "Long runs of identical LDA/STA abs or INC abs: unrolled speedcode, often generated at runtime.",
+  "LAX/SAX/SBX/ANC/ARR/ASR/ISC/DCP in hot loops: deliberate cycle saving, not data mis-decoded as code.",
+  "TSX/STX save then LDX #imm/TXS, followed by PHA runs: stack used as fill buffer.",
+  "JSRs into odd mid-routine ROM addresses ($E416, $F345, $BC0F...) in tiny intros: size-coding side effects.",
+  "LDA #$01 then ROL zp/BCC loop: sentinel-bit byte receive in loaders.",
+  "Page-aligned lo/hi tables ($xx00) indexed by the same register: row address, mask or note tables.",
+  "Stores sharing one LDA # with unrelated registers ($028A next to SID or VIC writes) in tiny code: injection, not a logical grouping."
+ ],
+ "addresses": [
+  {
+   "addr": "$0100",
+   "role": "stack page used as a PHA fill buffer"
+  },
+  {
+   "addr": "$D020",
+   "role": "border colour, DEC/INC to profile raster time"
+  },
+  {
+   "addr": "$D019",
+   "role": "IRQ ack via LSR/INC in fast IRQ entry"
+  },
+  {
+   "addr": "$D018",
+   "role": "bitmap clear trick writes $18 here and to $2C"
+  },
+  {
+   "addr": "$E416",
+   "role": "ROM byte clear at ($2B), looped to clear a bitmap"
+  },
+  {
+   "addr": "$E544",
+   "role": "KERNAL clear screen, too slow for per-frame use"
+  },
+  {
+   "addr": "$F345",
+   "role": "size-coding call: clears A and $99"
+  },
+  {
+   "addr": "$BC0F",
+   "role": "FAC1 to FAC2 copy used as multi-byte push"
+  },
+  {
+   "addr": "$B5F8",
+   "role": "adds A to $22/$23, used in half-page copy loop"
+  },
+  {
+   "addr": "$A3E8",
+   "role": "BASIC backward block move"
+  },
+  {
+   "addr": "$BD36",
+   "role": "ROM bytes used as pixel mask table"
+  },
+  {
+   "addr": "$EEB3",
+   "role": "ROM ~1 ms delay"
+  }
+ ],
+ "related_topics": [
+  "illegal-opcodes",
+  "self-modifying-code",
+  "speedcode",
+  "6502-instructions",
+  "maths",
+  "sprite-multiplexing",
+  "kernal-api",
+  "raster-timing",
+  "stable-raster",
+  "decrunching",
+  "compression-packers"
+ ],
+ "model_notes": [
+  "For byte-identical rebuilds, keep zp operands in zp form; forcing absolute (or the reverse) changes length and timing. KickAss needs .abs where source did that.",
+  "$BC0F/$BC00 are the BASIC MOVAF/MOVFA FAC copy routines; $E416/$E419 are the tail of BASIC INIT ($E3BF): LDY #0/TYA/STA ($2B),Y/INC $2B/BNE/INC $2C/RTS, which zeroes the byte at start of BASIC."
+ ],
+ "pull_only": true,
+ "snippets": [
+  {
+   "ref": "relocation/decode-6502-instruction-length-from-the-opcode-with-a-packed"
+  },
+  {
+   "ref": "random-numbers/compact-8-bit-abc-random-generator-with-in-code-state"
+  },
+  {
+   "ref": "6502-instructions/unsigned-16-bit-compare-using-high-byte-then-low-byte"
+  },
+  {
+   "ref": "6502-instructions/16-bit-integer-square-root-by-subtracting-odd-numbers"
+  },
+  {
+   "ref": "random-numbers/16-bit-xorshift-random-generator"
+  },
+  {
+   "ref": "maths/32-bit-binary-to-decimal-by-repeated-division-by-10"
+  },
+  {
+   "ref": "maths/arithmetic-shift-right-macro-with-illegal-opcode-variant"
+  },
+  {
+   "ref": "3d-graphics/vertex-rotation-and-projection-with-square-table-multiplies"
+  },
+  {
+   "ref": "6502-instructions/16x16-to-32-bit-shift-and-add-multiply-2"
+  },
+  {
+   "id": "test-a-value-against-a-range-with-sec-sbc-cmp",
+   "title": "Test a value against a range with SEC/SBC/CMP",
+   "shows": "Subtracts the range start and then compares against the range length so a single unsigned compare decides membership; on pass the accumulator holds the offset and carry is clear.",
+   "code": "; Check .A for the range [10,100)\n sec\n sbc #10  ; start of the range\n cmp #90  ; length of the range\n bcs fail ; result needs to be 0-89 to pass the original 10-99 check\n ...      ; .A is in range here, and Carry is clear",
+   "notes": "Destroys A. The comparison relies on unsigned wrap-around of the subtract.",
+   "also": [
+    "6502-instructions"
+   ]
+  },
+  {
+   "ref": "maths/8-bit-atan2-using-a-log-table-and-an-octant-adjust-table"
+  },
+  {
+   "ref": "maths/divide-by-a-constant-using-shifts-and-adc-ror"
+  },
+  {
+   "ref": "maths/shift-and-add-8x8-to-16-bit-multiply"
+  },
+  {
+   "ref": "maths/unrolled-8x8-multiply-without-tables"
+  },
+  {
+   "id": "branchless-compare-results",
+   "title": "Branchless compare results",
+   "shows": "Three ways to turn a compare into a value: preset with a branch, rol the carry into A, or arr to put carry in bit 7.",
+   "code": "        ldy #$01\n        cmp $1000\n        bcs +\n        ldy #$00\n+\n    ...\n        cmp $1000\n        lda #$00\n        rol\n        tay\n    ...\n        cmp $1000\n        arr #$00\n        tay ",
+   "notes": "arr #$00 is an illegal opcode.",
+   "also": [
+    "6502-instructions"
+   ]
+  },
+  {
+   "ref": "self-modifying-code/save-restore-index-register-by-patching-an-operand"
+  },
+  {
+   "id": "count-y-down-to-zero-with-a-pre-biased-store-address",
+   "title": "Count Y down to zero with a pre-biased store address",
+   "shows": "Instead of cpy, the base address operand is patched so the loop index ends at zero and dey/bne terminates.",
+   "code": "        lda #start\n        sec\n        sbc #end\n        ;calc delta-y\n        tay\n        lda #end\n        ;add offset beforehand\n        sta tgt+1\n-\ntgt     sta $1000,y\n        dey\n        bne -",
+   "also": [
+    "self-modifying-code"
+   ]
+  },
+  {
+   "id": "stack-as-a-fast-write-pointer",
+   "title": "Stack as a fast write pointer",
+   "shows": "Saves S, points it into page 1 and uses pha as a store-and-increment, then restores S.",
+   "code": "        ;save stack pointer\n        tsx\n        stx $02\n        ;set to our target ($0180)\n        ldx #$80\n        txs\n        \n        lda #$00\n        clc\n-\n        pha\n        adc #$10\n        bcc -\n        \n        ;restore stackpointer\n        ldx $02\n        txs",
+   "addresses": [
+    "$0180"
+   ],
+   "notes": "No interrupts may run while S is repurposed.",
+   "also": [
+    "zeropage-usage"
+   ]
+  },
+  {
+   "ref": "illegal-opcodes/stepping-a-counter-by-3-with-sbx"
+  },
+  {
+   "ref": "self-modifying-code/computed-branch-into-a-ladder-of-shifts"
+  },
+  {
+   "ref": "illegal-opcodes/lax-load-then-sax-store"
+  },
+  {
+   "ref": "illegal-opcodes/arr-00-as-a-ror-of-a-with-carry"
+  },
+  {
+   "ref": "illegal-opcodes/decrement-both-bcd-style-nibbles-with-sbx"
+  },
+  {
+   "ref": "illegal-opcodes/sbx-as-a-mask-and-index-while-keeping-a"
+  },
+  {
+   "ref": "illegal-opcodes/dcp-as-decrement-and-compare-loop-test"
+  },
+  {
+   "ref": "illegal-opcodes/skip-the-next-instruction-with-byte-2c"
+  },
+  {
+   "id": "top-to-skip-a-two-byte-instruction",
+   "title": "TOP to skip a two-byte instruction",
+   "shows": "A TOP (absolute NOP) swallows the following LDY #$FF so one path falls through to a shared join point with only one byte spent.",
+   "code": "                bmi .lz_short         ;continue with y = $ff\n.lz_far\n                eor #$ff\n                tay                   ;y = - a - 1\n\n                lda $beef,x\n                inx\n                bne .lz_join\n                jsr .lz_next_sector\n                top                   ;one could also branch/jump to skip the ldy #$ff\n                                      ;but this way only one byte is needed\n.lz_short\n                ldy #$ff\n.lz_join",
+   "notes": "Disassemblers show the skipped LDY #$FF as the operand of a NOP-absolute; code that jumps into the middle of it is the other entry.",
+   "also": [
+    "illegal-opcodes"
+   ]
+  },
+  {
+   "id": "subtract-via-eor-ff-and-adc-with-carry-state-assumed",
+   "title": "Subtract via EOR #$FF and ADC, with carry state assumed",
+   "shows": "Two equivalent forms of an inverted subtraction that drop the SEC or CLC when the carry is already known.",
+   "code": "          ;with carry set:\n          lda num1\n          eor #$ff\n          ;sec\n          adc num2\n          \n          ;with carry clear:\n          lda num1\n          ;clc\n          sbc num2\n          eor #$ff",
+   "notes": "The commented-out SEC/CLC only holds if the carry is guaranteed by earlier code.",
+   "also": [
+    "maths"
+   ]
+  },
+  {
+   "ref": "illegal-opcodes/stash-a-value-in-the-stack-pointer-with-lax-and-sbx"
+  },
+  {
+   "id": "step-a-bitmap-pointer-and-screen-pointer-together",
+   "title": "Step a bitmap pointer and screen pointer together",
+   "shows": "Increment or decrement a 16-bit pointer by 8 with a skipped-over INC/DEC of the high byte, and a second pointer by 1 using DCP for the decrement.",
+   "code": "        ;increment\n        lda bmp\n        clc\n        adc #$08\n        sta bmp\n        bcc *+4\n        inc bmp+1\n        inc scr\n        bne *+4\n        inc scr+1\n        \n        ;decrement\n        lda bmp\n        sec\n        sbc #$08\n        sta bmp\n        bcs *+4\n        dec bmp+1\n        lda #$ff\n        dcp scr\n        bne *+4\n        dec scr+1",
+   "notes": "BCC/BCS *+4 skip a single two-byte instruction. DCP with A=$FF decrements memory and sets Z on zero.",
+   "also": [
+    "illegal-opcodes",
+    "maths"
+   ]
+  },
+  {
+   "ref": "speedcode/jump-into-an-unrolled-store-chain-via-patched-branch"
+  },
+  {
+   "ref": "maths/approximate-distance-from-absolute-differences"
+  },
+  {
+   "id": "clear-a-page-sized-block-through-a-zero-page-pointer",
+   "title": "Clear a page-sized block through a zero page pointer",
+   "shows": "Counts Y down from the entry value and stores zero through an indirect indexed pointer, so a count of 0 clears a full 256 bytes.",
+   "code": "CLRMEM  LDA #$00        ;Set up zero value\nCLRM1   DEY             ;Decrement counter\n        STA (TOPNT),Y   ;Clear memory location\n        BNE CLRM1       ;Not zero, continue checking\n        RTS             ;RETURN",
+   "notes": "Y holds the byte count on entry and the pointer in zero page holds the block start; the caller bumps the pointer for larger areas.",
+   "also": [
+    "zeropage-usage"
+   ]
+  },
+  {
+   "ref": "cia-timers/cycle-counting-with-a-one-shot-cia-timer"
+  },
+  {
+   "ref": "maths/packed-bcd-byte-to-binary"
+  },
+  {
+   "ref": "game-engines/expand-a-4x4-tile-from-a-map-into-screen-ram"
+  },
+  {
+   "id": "variable-cycle-delay-by-jumping-into-a-nop-field",
+   "title": "Variable cycle delay by jumping into a NOP field",
+   "shows": "Halves the count, uses the carry to burn an odd cycle, patches a branch operand, and branches into a run of NOPs so exactly the requested number of cycles is wasted.",
+   "code": "delay:            ;delay 84-accu cycles, 0<=accu<=65\n  lsr             ;2 cycles akku=akku/2 carry=1 if accu was odd, 0 otherwise\n  bcc waste1cycle ;2/3 cycles, depending on lowest bit, same operation for both\nwaste1cycle:\n  sta smod+1      ;4 cycles selfmodifies the argument of branch\n  clc             ;2 cycles \n;now we have burned 10/11 cycles.. and jumping into a nopfield \nsmod:\n  bcc *+10        ;3 cycles\n  .buf 32 $EA     ;just type 32x nop if your assembler doesnt support this command\n                  ;  or type \"!fill 32, $ea\" if you are using ACME\n  rts             ;6 cycles",
+   "notes": "Valid for a count of 0 to 65, burning 84 minus the argument cycles. The branch is always taken because carry is cleared.",
+   "also": [
+    "raster-timing",
+    "self-modifying-code"
+   ]
+  },
+  {
+   "ref": "bitmap-graphics/generate-the-bitmap-plot-lookup-tables"
+  },
+  {
+   "ref": "raster-timing/variable-cycle-delay-by-branching-into-an-instruction-operan"
+  },
+  {
+   "ref": "maths/32-bit-shift-and-add-multiply"
+  },
+  {
+   "id": "signed-8x8-multiply-with-a-table-of-quarter-squares",
+   "title": "Signed 8x8 multiply with a table of quarter squares",
+   "shows": "Multiplies using a*b = ((a+b)/2)^2 - ((a-b)/2)^2: sign taken from an EOR, magnitudes from an abs table, then two lookups in 16-bit square tables and a subtraction.",
+   "code": "MUL      STX XTMP     ;storing X for later use\n         TYA\n         EOR XTMP     ;getting the sign of the final product\n         BMI NEG      ;take another routine if the final product will be negative\n\n\n\n         LDA ABS,X    ;this is the (a+b) part, we strip a&b from their signs using the abs table.\n         CLC          ;it is safe to force both numbers to be positive knowing the final sign of the product which we will set later\n         ADC ABS,Y    ;this is done to avoid overflows, and the extra code/tables needed to handle them.\n         STA XTMP\n\n         LDA ABS,X    ;(abs(a)-abs(b)) \n         SEC\n         SBC ABS,Y\n         TAY\n\n         LDX ABS,Y   ;((a-b)/2)^2 will be always positive so its safe to do abs(a-b)\n         LDY XTMP    ;we do this since the sqr table can only handle positive numbers\n\n\n         ;now we have a+b in Y and a-b in X\n\n\n                     ;low 8 bits of the product calculated here\n         LDA SQRL,Y  ;((a+b)/2)^2\n         SEC\n         SBC SQRL,X  ;-((a-b)/2)^2\n         STA RL\n                     ;same as above for high 8 bits\n         LDA SQRH,Y\n         SBC SQRH,X\n         TAY\n         LDX RL\n         RTS",
+   "notes": "Needs prebuilt square tables and an abs table; X and Y are the inputs, result comes back in X (low) and Y (high).",
+   "also": [
+    "6502-instructions"
+   ]
+  },
+  {
+   "id": "generate-a-table-of-x-x-4-without-multiplying",
+   "title": "Generate a table of x*x/4 without multiplying",
+   "shows": "Builds low and high square tables incrementally, using a data byte that is a CMP opcode to skip an instruction and clear carry, and patching the high byte of the store addresses for the second page.",
+   "code": "      ldx #$00\n      txa\n      !by $c9   ; CMP #immediate - skip TYA and clear carry flag\nlb1:  tya\n      adc #$00\nml1:  sta sqrhi,x\n      tay\n      cmp #$40\n      txa\n      ror\nml9:  adc #$00\n      sta ml9+1\n      inx\nml0:  sta sqrlo,x\n      bne lb1\n      inc ml0+2\n      inc ml1+2\n      clc\n      iny\n      bne lb1",
+   "notes": "The adc #$00 operand at ml9+1 is rewritten each pass as the running low-byte accumulator.",
+   "also": [
+    "self-modifying-code"
+   ]
+  },
+  {
+   "id": "16x16-multiply-from-square-table-lookups-through-zero-page-p",
+   "title": "16x16 multiply from square-table lookups through zero page pointers",
+   "shows": "Sets zero page pointers to the square tables offset by the multiplier and its complement, then subtracts indirect-indexed lookups per partial product, storing low bytes into later adc operands.",
+   "code": "umult16\n    ; set multiplier as x1\n    lda x1\n    sta p_sqr_lo\n    sta p_sqr_hi\n    eor #$ff\n    sta p_neg_sqr_lo\n    sta p_neg_sqr_hi\n\n    ; set multiplicand as y0\n    ldy y0\n    \n    ;x1y0l =  low(x1*y0)\n    ;x1y0h = high(x1*y0)\n    sec\n    lda (p_sqr_lo),y\n    sbc (p_neg_sqr_lo),y\n    sta x1y0l+1\n    lda (p_sqr_hi), y\n    sbc (p_neg_sqr_hi),y\n    sta x1y0h+1\n\n    ; set multiplicand as y1\n    ldy y1\n\n    ; x1y1l =  low(x1*y1)\n    ; z3    = high(x1*y1)\n    lda (p_sqr_lo),y\n    sbc (p_neg_sqr_lo),y\n    sta x1y1l+1\n    lda (p_sqr_hi),y\n    sbc (p_neg_sqr_hi),y\n    sta z3",
+   "notes": "Relies on carry staying set after the first subtraction; tables must be page-aligned.",
+   "also": [
+    "self-modifying-code"
+   ]
+  },
+  {
+   "id": "16-bit-to-8-bit-integer-square-root-by-bit-testing",
+   "title": "16-bit to 8-bit integer square root by bit-testing",
+   "shows": "Builds the root one bit at a time, trial-subtracting (R<<8 | D<<7) from the shifted remainder, with a final iteration handled separately for the last bit.",
+   "code": "        LDY #$00    ; R = 0\n        LDX #$07\n.loop\n        TYA\n        ORA stab-1,X\n        STA THI     ; (R ASL 8) | (D ASL 7)\n        LDA MHI\n        CMP THI\n        BCC .skip1  ; T <= M\n        SBC THI\n        STA MHI     ; M = M - T\n        TYA\n        ORA stab,x\n        TAY         ; R = R OR D\n.skip1\n        ASL MLO\n        ROL MHI     ; M = M ASL 1\n        DEX\n        BNE .loop\n\n        ; last iteration\n\n        STY THI\n        LDA MLO\n        CMP #$80\n        LDA MHI\n        SBC THI\n        BCC .skip2\n        INY         ; R = R OR D (D is 1 here)\n.skip2\n        RTS\nstab:   .BYTE $01,$02,$04,$08,$10,$20,$40,$80",
+   "notes": "Input in MHI/MLO, result in Y; this variant assumes the input is below 65536 with no carry-out.",
+   "also": [
+    "6502-instructions"
+   ]
+  },
+  {
+   "ref": "zeropage-usage/inline-parameters-after-jsr-fetched-via-the-stack-return-add"
+  },
+  {
+   "ref": "game-loop/run-a-routine-every-other-frame-with-a-self-modified-counter"
+  },
+  {
+   "ref": "maths/sine-table-from-accumulated-parabola"
+  },
+  {
+   "ref": "maths/binary-to-decimal-with-sed-and-a-table-of-bcd-weights"
+  },
+  {
+   "id": "16-bit-binary-to-packed-bcd-with-decimal-mode-doubling",
+   "title": "16-bit binary to packed BCD with decimal-mode doubling",
+   "shows": "Shifts the 16-bit value out bit by bit and doubles the BCD result with ADC in SED mode; the first bits are unrolled and only touch the low byte, the later loops carry into the higher BCD bytes.",
+   "code": "        SED             ; Switch to decimal mode        2\n        LDA #0          ; Ensure the result is clear    2\n        STA bcd+0;                                      3\n        STA bcd+1;                                      3\n        STA bcd+2;                                      3       13\n    ...\nCBIT1   ASL int16       ; Shift out one bit             5\n        ROL int16+1     ;                               5\n;        LDA bcd+0      ;             \n        ADC bcd+0       ; And add into result           3\n        STA bcd+0       ;                               3\n        ASL int16       ;                               5\n        ROL int16+1     ;                               5\n        ADC bcd+0       ;                               3\n        STA bcd+0       ;                               3\n    ...\n        LDX #7;                                         2       2\nCBIT7   ASL int16       ; Shift out one bit             5\n        ROL int16+1     ;                               5\n        LDA bcd+0       ; And add into result           3\n        ADC bcd+0       ;                               3\n        STA bcd+0       ;                               3\n        LDA bcd+1       ; propagating any carry         3\n        ADC bcd+1       ;                               3\n        STA bcd+1       ;                               3\n        DEX             ; And repeat for next bit       2\n        BNE CBIT7       ;                               3       33*7-1=230\n    ...\n        LDX #3;                                         2       2\nCBIT13  ASL int16       ; Shift out one bit             5\n        ROL int16+1     ;                               5\n        LDA bcd+0       ; And add into result           3\n        ADC bcd+0       ;                               3\n        STA bcd+0       ;                               3\n        LDA bcd+1       ; propagating any carry         3\n        ADC bcd+1       ;                               3\n        STA bcd+1       ;                               3\n        LDA bcd+2       ; ... thru whole result         3\n        ADC bcd+2       ;                               3\n        STA bcd+2       ;                               3\n        DEX             ; And repeat for next bit       2\n        BNE CBIT13      ;                               3       42*3-1=125\n    ...\n        CLD             ; Back to binary                2       2; tot 470",
+   "notes": "Result is 3 packed-BCD bytes; roughly 470 cycles. Decimal mode is cleared with CLD at the end, so an IRQ arriving inside the loop must not use binary ADC unless it clears D itself.",
+   "also": [
+    "6502-instructions"
+   ]
+  },
+  {
+   "ref": "6502-instructions/reverse-subtraction-constant-minus-a"
+  },
+  {
+   "id": "three-decimal-digits-to-a-byte-with-multiply-by-10-helper",
+   "title": "Three decimal digits to a byte with multiply-by-10 helper",
+   "shows": "Multiplies the hundreds digit by 10 twice, the tens digit once, adds the units and reports overflow past 255 in the carry; the x10 helper is (x*2) plus (x*8) via shifts.",
+   "code": "dec2hex\n  lda A\n  jsr MULT10\n  jsr MULT10   ;x100\n  sta TMP0\n  lda B\n  jsr MULT10   ;x10\n  sta TMP1\n  lda C\n  sta TMP2     ;x1\n  \n  clc\n  lda #$00\n  adc TMP0\n  adc TMP1\n  adc TMP2\n  rts     ;Carry will be set if result was > 255\n    ...\nMULT10  ASL         ;multiply by 2\n        STA TEMP10  ;temp store in TEMP\n        ASL         ;again multiply by 2 (*4)\n        ASL         ;again multiply by 2 (*8)\n        CLC\n        ADC TEMP10  ;as result, A = x*8 + x*2\n        RTS",
+   "notes": "Needs the TMP0 to TMP2, A, B, C and TEMP10 variables; digits are already numeric values, not ASCII. The x100 step can itself overflow a byte unnoticed.",
+   "also": [
+    "6502-instructions"
+   ]
+  },
+  {
+   "ref": "floating-point/newton-square-root-on-fac-with-table-seeded-guess"
+  },
+  {
+   "ref": "kickassembler/cycle-exact-delay-pseudocommand"
+  },
+  {
+   "ref": "text-output/four-page-unrolled-screen-clear"
+  },
+  {
+   "ref": "line-drawing/flat-slope-line-sbc-chain-with-mask-collection"
+  },
+  {
+   "ref": "self-modifying-code/loop-with-operands-patched-in-place"
+  },
+  {
+   "ref": "maths/multiplication-by-logarithm-tables"
+  },
+  {
+   "ref": "maths/8-bit-shift-and-subtract-division"
+  },
+  {
+   "ref": "maths/multiply-a-by-10-using-shifts"
+  },
+  {
+   "ref": "keyboard-matrix/unrolled-full-keyboard-matrix-scan-into-zero-page"
+  },
+  {
+   "ref": "cia-timers/measuring-routine-cycle-cost-with-cia1-timer-a"
+  },
+  {
+   "id": "memory-move-downward-page-at-a-time-with-indirect-y",
+   "title": "Memory move downward, page at a time with indirect Y",
+   "shows": "Copies whole pages through two zero-page pointers with Y as the index, bumping the pointer high bytes after each page, then copies the leftover bytes; safe when the destination is below the source.",
+   "code": "MOVEDOWN LDY #0\n         LDX SIZEH\n         BEQ MD2\nMD1      LDA (FROM),Y ; move a page at a time\n         STA (TO),Y\n         INY\n         BNE MD1\n         INC FROM+1\n         INC TO+1\n         DEX\n         BNE MD1\nMD2      LDX SIZEL\n         BEQ MD4\nMD3      LDA (FROM),Y ; move the remaining bytes\n         STA (TO),Y\n         INY\n         DEX\n         BNE MD3\nMD4      RTS",
+   "notes": "Forward copy corrupts data when the ranges overlap and the destination is higher. Use the upward version for that case.",
+   "also": [
+    "zeropage-usage"
+   ]
+  },
+  {
+   "id": "memory-move-upward-from-the-end-backwards",
+   "title": "Memory move upward, from the end backwards",
+   "shows": "Starts at one past the end of both ranges and works backwards, decrementing the pointer high bytes page by page, handling Y=0 separately; safe for overlapping moves where the destination is higher.",
+   "code": "MOVEUP   LDY #$FF\n         LDX SIZEH\n         BEQ MU3\nMU1      DEC FROM+1\n         DEC TO+1\nMU2      LDA (FROM),Y ; move a page at a time\n         STA (TO),Y\n         DEY\n         BNE MU2\n         LDA (FROM),Y ; handle Y = 0 separately\n         STA (TO),Y\n         DEY\n         DEX\n         BNE MU1\nMU3      LDX SIZEL\n         BEQ MU5\n         DEC FROM+1\n         DEC TO+1\nMU4      LDA (FROM),Y ; move the remaining bytes\n         STA (TO),Y\n         DEY\n         DEX\n         BNE MU4\nMU5      RTS",
+   "notes": "Pointers must hold the end address plus one, not the start address.",
+   "also": [
+    "zeropage-usage"
+   ]
+  },
+  {
+   "ref": "sorting/quicksort-partition-scan-for-16-bit-elements"
+  },
+  {
+   "ref": "maths/split-a-screen-offset-into-row-and-column"
+  },
+  {
+   "ref": "reu/detect-reu-size-by-writing-and-verifying-bank-signatures"
+  },
+  {
+   "id": "unrolled-bit-reversal-using-lsr-rol",
+   "title": "Unrolled bit reversal using LSR/ROL",
+   "shows": "Shifts each bit out of A into carry and into X with ROL, using TAY/TXA/TAX to hold values without disturbing carry.",
+   "code": "        ldx #0\n.for(var i=0;i<8;i++)\n{\n        lsr // shift A down, bit 0 to C\n        tay // copy to Y doesn't change C\n        txa // pull x to a, doesn't change C\n        rol // shift left, C to bit 0\n        tax // stash a in x\n        tya // get start a back from y\n}\n        txa",
+   "notes": "Result is in X then copied to A.",
+   "also": [
+    "6502-instructions"
+   ]
+  },
+  {
+   "id": "compact-bit-reversal-with-a-sentinel-bit",
+   "title": "Compact bit reversal with a sentinel bit",
+   "shows": "A marker bit in A is shifted left with ROL while the source is shifted right with ROR; the loop ends when the marker falls out as carry.",
+   "code": "\tsta\t$02\t; 3\n\tlda\t#1\t; 2\nlp:\n\tror\t$02\t; 5\n\trol\t\t; 2\n\tbcc\tlp\t; 3(2)\n\t\t\t; =84",
+   "addresses": [
+    "$02"
+   ],
+   "notes": "Cycle count in comments: about 84.",
+   "also": [
+    "6502-instructions"
+   ]
+  },
+  {
+   "ref": "maths/quarter-square-8-bit-multiplication"
+  },
+  {
+   "id": "copy-pages-using-the-basic-block-move-routine",
+   "title": "Copy pages using the BASIC block-move routine",
+   "shows": "Sets BASIC's end-of-block pointers and calls $A3E8 (moves memory upwards) instead of writing a copy loop.",
+   "code": "   ldx #HOW_MANY_PAGES\n   lda #<(Source+(HOW_MANY_PAGES-1)*256)\n   sta $5a\n   lda #>(Source+(HOW_MANY_PAGES-1)*256)\n   sta $5b\n   lda #<(Destination+(HOW_MANY_PAGES-1)*256)\n   sta $58\n   lda #>(Destination+(HOW_MANY_PAGES-1)*256)\n   sta $59  \n   jsr $a3e8   ",
+   "addresses": [
+    "$5A",
+    "$5B",
+    "$58",
+    "$59",
+    "$A3E8"
+   ],
+   "notes": "Copies downward from the end pages.",
+   "also": [
+    "basic-internals"
+   ]
+  },
+  {
+   "id": "scroll-screen-down-with-screen-editor-routines",
+   "title": "Scroll screen down with screen-editor routines",
+   "shows": "Uses KERNAL screen-line pointer routines to copy each row down and clear the top/bottom line.",
+   "code": "   ldx #24\n-   \n   dex\n\n;get screen pointers\n;for line 23\n;and store them in $ac/$ad\n\n   jsr $e9f0\n\n   lda $d1\n   sta $ac\n   lda $d2\n   sta $ad \n   inx\n\n;get screen pointers\n;for line 24\n\n   jsr $e9f0\n\n;copy memory\n;chars from $ac/$ad->$d1/$d2\n;colors from $ae/$af->$f3/$f4\n\n   jsr $e9cf\n   dex\n   bpl -\n   \n;clear bottom line   \n\n   ldy #39\n   jsr $ea0a",
+   "addresses": [
+    "$E9F0",
+    "$E9CF",
+    "$EA0A",
+    "$D1",
+    "$D2",
+    "$AC",
+    "$AD"
+   ],
+   "notes": "Relies on undocumented ROM entry points.",
+   "also": [
+    "screen-editor"
+   ]
+  },
+  {
+   "ref": "speedcode/unrolled-store-sequence"
+  },
+  {
+   "id": "custom-screen-and-colour-ram-clear",
+   "title": "Custom screen and colour RAM clear",
+   "shows": "Replaces the Kernal screen-clear call with a single 256-iteration loop writing four pages of colour RAM and four pages of screen RAM per pass.",
+   "code": "        LDX #$00\nloop2   LDA #$01         ; Here is where we store our character colour\n        STA $D800,X      ; ...and now store it into colour memory ($d800-$dbe8)\n        STA $D900,X      ; \"\"\n        STA $DA00,X      ; \"\"\n        STA $DB00,X      ; \"\"\n\n        LDA #$20         ; Here we store our character to be placed on each part of the screen\n        STA $0400,X      ; ...and now store it into screen memory (typically $0400-$07e8)\n        STA $0500,X      ; \"\"      \n        STA $0600,X      ; \"\"\n        STA $0700,x      ; \"\"\n        \n        INX\n        BNE loop2",
+   "addresses": [
+    "$D800",
+    "$D900",
+    "$DA00",
+    "$DB00",
+    "$0400",
+    "$0500",
+    "$0600",
+    "$0700"
+   ],
+   "notes": "Writes a full 1024 bytes per page group, covering slightly more than the 1000 visible cells.",
+   "also": [
+    "colour-ram",
+    "speedcode"
+   ]
+  },
+  {
+   "ref": "illegal-opcodes/sax-to-set-two-sprite-pointers-at-once"
+  },
+  {
+   "ref": "zeropage-usage/swap-two-zero-page-blocks"
+  },
+  {
+   "ref": "maths/generate-a-square-table-for-fast-8-bit-multiplication"
+  },
+  {
+   "ref": "midi/midi-status-byte-dispatch-with-bit-skip-loads"
+  },
+  {
+   "ref": "text-output/convert-a-byte-to-three-ascii-digits-by-repeated-subtraction"
+  },
+  {
+   "id": "single-byte-as-bit-counter-and-value",
+   "title": "Single byte as bit counter and value",
+   "shows": "Seeds a buffer with 1 and shifts bits into it; the seed bit falls out into carry after 8 bits, ending the loop with no counter.",
+   "code": "getbyte:\n\tlda #$01   ;This bit will be rotated to carry when a complete byte is read.\n\tsta $bd\n\nloop:\n\tjsr getbit ;This subroutine reads one bit from the datastream and stores it in the carry flag.\n\trol $bd\n\tbcc loop   ;As long as the bit doesn't roll off the byte (after 8 loops), do the loop\n\tlda $bd\n\trts",
+   "addresses": [
+    "$BD"
+   ],
+   "notes": "Bit-reader returns each bit in carry.",
+   "also": [
+    "tape"
+   ]
+  },
+  {
+   "ref": "bitmap-graphics/bitmap-pixel-address-from-x-and-y-via-lookup-tables"
+  },
+  {
+   "ref": "sprite-stretching/self-modifying-plotter-that-builds-the-sprite-stretch-bit-ta"
+  },
+  {
+   "ref": "maths/8x8-unsigned-multiply-with-sentinel-bit-counter"
+  },
+  {
+   "ref": "maths/division-by-log-table-with-multiply-correction"
+  },
+  {
+   "id": "clear-the-1000-screen-bytes-with-four-stores-per-pass",
+   "title": "Clear the 1000 screen bytes with four stores per pass",
+   "shows": "One X-indexed loop of 250 iterations writes four quarters of the screen, so $07F8-$07FF are not part of what is cleared by a simple 1024-byte clear.",
+   "code": "        lda #$20\nclp     sta $0400-1,x\n        sta $0400+249,x\n        sta $0400+499,x\n        sta $0400+749,x\n        dex\n        bne clp",
+   "addresses": [
+    "$0400"
+   ],
+   "notes": "Spaces are $20.",
+   "also": [
+    "text-output"
+   ]
+  },
+  {
+   "ref": "maths/sin-times-radius-using-a-square-table"
+  },
+  {
+   "ref": "pal-ntsc/five-instruction-pal-ntsc-check-via-a-self-overlapping-opcod"
+  },
+  {
+   "ref": "dispatch-tables/stack-dispatch-tax-txs-rts"
+  },
+  {
+   "ref": "bitmap-graphics/hires-pixel-plot-with-lookup-tables"
+  },
+  {
+   "ref": "irq-handling/rti-planted-in-the-cia2-register-area-as-a-quick-irq-exit"
+  },
+  {
+   "id": "bit-skip-chain-byte-2c-hides-the-next-lda",
+   "title": "BIT skip chain: .BYTE $2C hides the next LDA",
+   "shows": "Three entry points share one JSR because $2C turns the following 2-byte LDA into a harmless BIT abs.",
+   "code": ".,AB3B A5 13    LDA $13         get current I/O channel\n.,AB3D F0 03    BEQ $AB42       if default channel go output [CURSOR RIGHT]\n.,AB3F A9 20    LDA #$20        else output [SPACE]\n.:AB41 2C       .BYTE $2C       makes next line BIT $1DA9\n.,AB42 A9 1D    LDA #$1D        set [CURSOR RIGHT]\n.:AB44 2C       .BYTE $2C       makes next line BIT $3FA9\n\n                                *** print \"?\"\n.,AB45 A9 3F    LDA #$3F        set \"?\"\n\n                                *** print character\n.,AB47 20 0C E1 JSR $E10C       output character to channel with error check\n.,AB4A 29 FF    AND #$FF        set the flags on A\n.,AB4C 60       RTS",
+   "addresses": [
+    "$E10C",
+    "$13"
+   ],
+   "notes": "A disassembler will show the skipped LDA as part of a BIT.",
+   "also": [
+    "basic-internals",
+    "6502-instructions"
+   ]
+  },
+  {
+   "ref": "6502-instructions/unsigned-16-bit-compare-with-branches"
+  },
+  {
+   "ref": "6502-instructions/range-test-n-m-in-two-adcs"
+  },
+  {
+   "ref": "cia-timers/cia1-timer-a-as-a-cycle-stopwatch"
+  }
+ ]
+}

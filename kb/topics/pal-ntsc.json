@@ -1,0 +1,416 @@
+{
+ "id": "pal-ntsc",
+ "title": "PAL and NTSC differences and detection",
+ "group": "vic",
+ "keywords": [
+  "pal",
+  "ntsc",
+  "pal-n",
+  "drean",
+  "6569",
+  "6567r8",
+  "6567r56a",
+  "6572",
+  "video standard detection",
+  "$02A6",
+  "cycles per line",
+  "312 lines",
+  "263 lines",
+  "50hz",
+  "60hz",
+  "frame timing",
+  "music speed",
+  "ntsc fix",
+  "8562",
+  "8565",
+  "non-interlaced",
+  "ntsc fixing"
+ ],
+ "summary": "Four VIC-II timings (PAL, NTSC, old NTSC, Drean PAL-N) differ in lines, cycles per line and CPU clock; cycle-exact and frame-timed code must detect which and adapt.",
+ "how_it_works": [
+  "6569 PAL: 312 lines x 63 cycles = 19656 cycles/frame, ~50.12 Hz, CPU 985248 Hz, 504 px per line incl. blanking.",
+  "6567R8 NTSC: 263 lines x 65 cycles = 17095 cycles/frame, ~59.83 Hz, CPU 1022727 Hz.",
+  "6567R56A old NTSC: 262 lines x 64 cycles = 16768 cycles/frame.",
+  "6572 Drean PAL-N: 312 lines x 65 cycles = 20280 cycles/frame, CPU ~1023440 Hz; same line count as PAL.",
+  "Crystal: PAL 17.734475 MHz (/18 for CPU), NTSC 14.31818 MHz (/14); 4x colour carrier. Dot clock is exactly 8x CPU (PAL 7881984 Hz).",
+  "VIC divides dot clock by 8 to make phi0, so CPU and VIC stay phase-locked on the shared bus; CIA timers tick at the same phi2.",
+  "Visible 320x200 window is the same on all; free lines after the 200 visible: 112 on PAL, 63 on NTSC.",
+  "PAL gives ~15% more CPU cycles per frame; NTSC gives ~20% more frames per second.",
+  "KERNAL CINT: JSR $E518 (its VIC init sets raster compare to 311, $D011=$9B/$D012=$37), then waits for $D012=0, stores $D019 bit 0 in $02A6 (1=PAL, 0=NTSC), then $FDDD sets CIA1 timer A.",
+  "KERNAL IRQ timer (1/60 s): $4025 on PAL, $4295 on NTSC, chosen by $02A6.",
+  "Colour: 22.5-degree hue steps, equal chroma; NTSC YIQ maps to PAL YUV by rotation, so both give about the same palette (Pepto values standard).",
+  "Later HMOS chips: 8562 NTSC and 8565 PAL, same line timing as 6567R8 and 6569.",
+  "Output is non-interlaced: every field is a whole picture (262/263 lines NTSC, 312 PAL), with dark gaps between scanlines."
+ ],
+ "steps": [
+  "SEI and point the NMI vector at an RTI (or otherwise block interrupts) so the measurement is not disturbed.",
+  "Line count: track the highest $D012 seen while $D011 bit 7 is set; >= $20 (max $37) is PAL/PAL-N, $05/$06 is NTSC.",
+  "If 312 lines, separate PAL from Drean by counting cycles per line (INX loop or CIA timer).",
+  "Store the result and patch timing-critical code (NOPs, delay constants, timer latches) before enabling IRQs."
+ ],
+ "variants": [
+  "Line-count loop: LDA $D012 / CMP $D012 / BEQ / BMI back; last value before wrap is $37 PAL, $06 NTSC, $05 old NTSC; AND #3 gives 3/2/1.",
+  "Copyfault 5-instruction test: ldx #$aa / lda $d012 / bne chk+1 (lands on TAX) / txa / bmi chk; X=$37 PAL, $06 NTSC, $05 old NTSC.",
+  "Ninja IRR test: at line 0 set compare to $137 ($D012=$37, $D011=$9B), ack $D019, wait one frame via $D011 bit 7; $D019 bit 0 set only on PAL. SuperCPU-safe.",
+  "Line $120 test: after $D011 bit 7 goes set, loop until $D012=$20 while bit 7 still set; reached only with 312 lines. C=1 PAL.",
+  "Sokrates: line count, then INX until $D012 bit 7 set; X>=$5E is PAL-N (VICE: PAL $50, PAL-N $6C). A: 1 old NTSC, 2 NTSC, 3 PAL, 4 Drean.",
+  "Krill cycle-wait: sync to a line, burn ~2500 cycles, read $D012 AND 3: $00 PAL, $01 old NTSC, $02 PAL-N, $03 NTSC (bit0 NTSC, bit1 65 cycles).",
+  "TLR cycles/line: CIA1 timer A one-shot from $FEFE started at line 0, read $DC05 at line 256; $FF-hi = cycles per line. Any timing with >256 lines.",
+  "TWW frame cycles: CIA1 timer B $FFFF one-shot ($DC0F=%00011001) for one frame; (A-$DC07)&3 = 0 PAL, 1 old NTSC, 2 NTSC, 3 Drean.",
+  "TOD method: cycles per TOD tenth in CIA2 timer A; hi byte vs $51 splits 50/60 Hz TOD, then $29 (50 Hz) or $78 (60 Hz) splits PAL/NTSC.",
+  "DTV detect (TLR): A=$7F C64, $FF C128, $7D DTV1 NTSC, $75 DTV2 PAL, $74 DTV3 PAL; X=0 NTSC, 1 PAL.",
+  "Line-311 poll: SEI, wait $D012=0, wait $D011 bit 7 set, wait $D012=$37, then $D011 bit 7 set means line 311, so PAL; on NTSC $37 comes with bit 7 clear."
+ ],
+ "gotchas": [
+  "$02A6 is set only at reset: POKEs change it and a SuperCPU at 20 MHz finishes CINT before line $137, reading NTSC. Prefer raster detection.",
+  "Line counting alone cannot tell PAL from Drean PAL-N (both 312 lines); also measure cycles per line.",
+  "Detection loops need interrupts and NMI blocked; an IRQ/NMI mid-loop corrupts the count.",
+  "Copyfault test: a last read of $FF means nothing (X bit 7 set, loop retries); the $AA init forces a retry when started on line 0.",
+  "Raster compare >= 263 (>= 262 on 6567R56A) never matches on NTSC: busy-waits hang and raster IRQs there never fire.",
+  "Cycle-exact code (FLI, stable raster, splits, open borders) assumes 63 cycles/line; on 64/65-cycle NTSC it drifts, e.g. PAL FLI degrades to FLD-like output.",
+  "Frame-timed music and movement run ~20% faster on NTSC; NTSC tunes play slow on PAL.",
+  "SID pitch and ADSR times scale with CPU clock: a PAL note table is ~3.8% sharp on NTSC; PAL tables are ~3.9% sharp on Drean too (1023440 vs 985248 Hz).",
+  "SID testbit hard restart is reliable only on PAL; the older hard restart method is norm-independent.",
+  "Sprite X past ~300 (wrapped to the left edge) sits 8 px further right on PAL than NTSC: side-border sprite rows gap or overlap by 8 on the other norm; tables differ by 8.",
+  "TOD frequency is not tied to video norm (mains can be either, SX-64 uses a 60 Hz crystal), and IOINIT always sets 60 Hz TOD.",
+  "Colour RAM updates in the off-screen time fit ~20-21 rows on PAL but much less on NTSC; split the shift around the visible display.",
+  "Sprites on lines past 263 wrap on NTSC and can appear twice; such code moves them up or truncates the images.",
+  "The 1541 runs at 1 MHz on both norms: cycle-exact fastloader transfer loops drift on the other C64 clock; fix by adding or removing cycles, easiest drive-side.",
+  "With sprites on, VIC steal time depends on the instruction running at the sprite fetch, so a PAL-to-NTSC fix may need only 1 added cycle instead of 2.",
+  "FLI fix: add the NOP at the end of the per-line loop, not the start, or the initial delay breaks; DEY/BNE delay loops step 5 cycles, too coarse to retune.",
+  "KERNAL jiffy clock ticks about 60 times a second on both norms (only the timer latch differs), so it is no frame counter on PAL.",
+  "6567R56A (64 cycles/line, a logic bug in the first NTSC VIC) also misaligns colour phase and has only 5 luma levels: yellow=cyan, green=grey=purple, red=blue."
+ ],
+ "tips": [
+  "Raster-based detection (max line seen) is more reliable than $02A6.",
+  "Play PAL music at PAL speed on NTSC: CIA timer IRQ latch $4FB2/$4FB3 (~20403 NTSC cycles per PAL frame).",
+  "PAL music on Drean: latch $4FC1 (20418 cycles); Drean/PAL clock ratio ~0.96267.",
+  "Timer B one-frame latches: old NTSC $417F, PAL $4CC7, NTSC $42C6, Drean $4F37 (cycles/frame - 1).",
+  "SID freq = Hz * 2^24 / clock: A4 440 Hz is $1D45 on PAL, $1C32 on NTSC.",
+  "RS-232 bit time = (clock/baud)/2 - 100; KERNAL picks the NTSC ($FEC2) or PAL ($E4EC) word table by $02A6, also for custom rate bytes in OPEN.",
+  "Loader 2-bit receive: wait 14 cycles after CLK release on PAL, 15 on NTSC; one patched branch (BPL taken vs BMI not taken) gives the extra cycle.",
+  "PAL tune on NTSC without timer change: skip the play call every 6th 60 Hz IRQ (NTSC tune on PAL: call twice every 5th).",
+  "Same-size delay swaps for NTSC fixes: CMP #$EA 2, BIT $EA 3, NOP NOP 4, INC $EA 5, CMP ($EA,X) 6 cycles, all two bytes; watch flags and the touched zp byte.",
+  "+1 cycle in place: STA abs to STA abs,X/Y with index 0, or a shifted base when the index is fixed (STA $1234 to STA $1135,Y with Y=$FF). FLI indexes 2 of its 3 STAs for +2.",
+  "Without source: edit the LDY #n count of the initial DEY/BNE delay until the FLI picture is clean, or JMP to a patch area and back."
+ ],
+ "timing": [
+  "Frame: PAL 19656, NTSC 17095, old NTSC 16768, Drean 20280 cycles. NTSC/PAL clock ratio 0.963353857.",
+  "Line rate PAL ~15.6 kHz; neither norm is exactly 50/60 Hz (50.12 / 59.83).",
+  "CMP $D012/BNE sync ends at cycle 4-10 of the target line (7 cycles jitter); start waiting from line 0.",
+  "NTSC fix usually adds 2 cycles per line (1 on 64-cycle R56A): NOP pairs, EOR #$EA vs NOPs, LDA #$EA to NOP NOP, $A9 to $EA.",
+  "TOD tenth at PAL clock: 98525 cycles at 60 Hz input, 118230 when 50 Hz is divided as 60 Hz.",
+  "FLI display loop: 23 cycles per line on PAL, 25 on NTSC (lengthen with a NOP before the BNE)."
+ ],
+ "re_signals": [
+  "Loop reading $D011 bit 7 and $D012 with CMP #$20 or AND #$03 at boot: PAL/NTSC detection; the result then drives code patching.",
+  "LDA $02A6 / BEQ: lazy norm check choosing timer values, delay NOPs or tables.",
+  "Stores of $EA/$A9 into code after detection: NTSC timing patch for raster, FLI or loader routines.",
+  "Timer latches $4025/$4295 = KERNAL 60 Hz IRQ; $4CC7/$42C6/$417F/$4F37 = one frame; $4FB2/$4FC1 = PAL-speed music on NTSC/Drean.",
+  "Two SID frequency tables, or a table scaled at runtime, indicate norm-aware music.",
+  "Write $D012=$37 with $D011 bit 7 set then test $D019 bit 0: line-311 PAL test.",
+  "SEI plus NMI vector pointed at an RTI around a raster loop: careful machine detection.",
+  "Distinctive HSP/stable-raster/FLI loops with separate PAL and NTSC branches or patch tables.",
+  "Loader or drive-code bytes patched after a norm check, e.g. NOP NOP (4 cycles) for PAL vs ASL zp (5) for NTSC: transfer-loop timing fix.",
+  "Raster compares at line 263 or above, or sprites placed low enough to reach past line 262 (Y above about $F2), mean PAL-only code; such programs hang or show wrapped sprites on NTSC."
+ ],
+ "addresses": [
+  {
+   "addr": "$02A6",
+   "role": "KERNAL PAL/NTSC flag, 1=PAL 0=NTSC, set at reset only"
+  },
+  {
+   "addr": "$D011",
+   "role": "bit 7 = raster bit 8; used to find line wrap and frame boundaries"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster line; max value before wrap identifies line count"
+  },
+  {
+   "addr": "$D019",
+   "role": "bit 0 raster IRQ flag; set after compare $137 only on PAL"
+  },
+  {
+   "addr": "$DC04",
+   "role": "CIA1 timer A: KERNAL $4025/$4295 or music-speed latches"
+  },
+  {
+   "addr": "$DC06",
+   "role": "CIA1 timer B: one-frame cycle count for type detection"
+  },
+  {
+   "addr": "$DD04",
+   "role": "CIA2 timer A: TOD-tenth measurement; RS-232 NMI bit timing"
+  },
+  {
+   "addr": "$DC0E",
+   "role": "CRA bit 7 TOD 50/60 Hz select, independent of video norm"
+  },
+  {
+   "addr": "$FF5B",
+   "role": "CINT: does the PAL/NTSC test and timer setup (tail at $FF6E)"
+  },
+  {
+   "addr": "$FDDD",
+   "role": "sets CIA1 timer A from $02A6"
+  },
+  {
+   "addr": "$E4EC",
+   "role": "PAL RS-232 baud table (300 baud $0606)"
+  },
+  {
+   "addr": "$FEC2",
+   "role": "NTSC RS-232 baud table (300 baud $0645)"
+  }
+ ],
+ "related_topics": [
+  "raster-timing",
+  "stable-raster",
+  "raster-irq",
+  "chip-revisions",
+  "cia-timers",
+  "cia-tod",
+  "fli",
+  "open-borders",
+  "sid-music-players",
+  "note-frequency-tables",
+  "irq-loaders",
+  "sid-hard-restart"
+ ],
+ "model_notes": [
+  "PAL-N clock: 14.328225 MHz crystal /14 = ~1023440 Hz, hence near-NTSC pitch with PAL line count."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$02A6"
+   ],
+   "access": "read",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D012"
+   ],
+   "access": "read",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "detect-pal-ntsc-and-pal-n-from-raster-wrap",
+   "title": "Detect PAL, NTSC and PAL-N from raster wrap",
+   "shows": "Waits for the raster counter to wrap to find its highest line bits, then for the 312-line case counts loop iterations during the second half of a frame to tell PAL from PAL-N.",
+   "code": "    SEI\n    LDX #$00\nw0  LDA $D012\nw1  CMP $D012\n    BEQ w1\n    BMI w0\n    AND #$03\n    CMP #$03\n    BNE detectionDone ; done for NTSC\n    TAY\ncountCycles\n    INX\n    LDA $D012\n    BPL countCycles\n    CPX #$5E  ; VICE values: PAL-N=$6C PAL=$50\n\t      ; so choose middle value $5E for check \n    BCC isPAL\n    INY ; is PAL-N\nisPAL\n    TYA\ndetectionDone",
+   "addresses": [
+    "$D012"
+   ],
+   "notes": "The threshold value was chosen between the PAL and PAL-N counts measured in an emulator. The compare-with-self wait on $D012 catches the wrap.",
+   "also": [
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "detect-video-model-by-counting-cycles-in-a-frame",
+   "title": "Detect video model by counting cycles in a frame",
+   "shows": "Runs CIA 1 timer B one-shot across one frame, synchronised on the $D011 raster bit 8, and masks the high byte of elapsed cycles to give a 2-bit model code for PAL, two NTSC variants and PAL Drean.",
+   "code": "DetectC64Model:\n\n    // Use CIA #1 Timer B to count cycled in a frame\n    lda #$ff\n    sta $dc06\n    sta $dc07  // Latch #$ffff to Timer B\n\n    bit $d011\n    bpl *-3    // Wait untill Raster > 256\n    bit $d011\n    bmi *-3    // Wait untill Raster = 0\n\n    ldx #%00011001\n    stx $dc0f  // Start Timer B (One shot mode (Timer stops automatically when underflow))\n\n    bit $d011\n    bpl *-3    // Wait untill Raster > 256\n    bit $d011\n    bmi *-3    // Wait untill Raster = 0\n\n    sec\n    sbc $dc07  // Hibyte number of cycles used\n    and #%00000011\n    rts",
+   "addresses": [
+    "$D011",
+    "$DC06",
+    "$DC07",
+    "$DC0F"
+   ],
+   "notes": "Result code relies on the table in the header comments; the subtraction expects the accumulator to hold the timer start high byte.",
+   "also": [
+    "cia-timers",
+    "raster-timing"
+   ]
+  },
+  {
+   "ref": "stable-raster/double-irq-stable-raster-with-nop-slide-pal-and-ntsc"
+  },
+  {
+   "id": "measure-cycles-per-raster-line-and-number-of-lines",
+   "title": "Measure cycles per raster line and number of lines",
+   "shows": "Starts a one-shot CIA timer at raster line 0 and reads it at line 256 to get cycles per line, then scans for the raster counter wrap to find the total line count.",
+   "code": "check_time:\n\tlda\t#0\n\tsta\t$dc0e\n\tjsr\twait_vb\n;--- raster line 0\n\tlda\t#$fe\n\tsta\t$dc04\n\tsta\t$dc05\t\t; load timer with $fefe\n\tlda\t#%00010001\n\tsta\t$dc0e\t\t; start one shot timer\nct_lp1:\n\tbit\t$d011\n\tbpl\tct_lp1\n;--- raster line 256\n\tlda\t$dc05\t\t; timer msb\n\teor\t#$ff\t\t; invert\n; Acc = cycles per line\n;--- scan for raster wrap\nct_lp2:\n\tldx\t$d012\nct_lp3:\n\tcpx\t$d012\n\tbeq\tct_lp3\n\tbmi\tct_lp2\n\tinx\n; X = number of raster lines (LSB)\ntwelve:\n\trts",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$DC04",
+    "$DC05",
+    "$DC0E"
+   ],
+   "notes": "Distinguishes PAL (63 cycles), old NTSC (64) and new NTSC (65) without depending on a fixed frame length.",
+   "also": [
+    "cia-timers",
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "reliable-pal-ntsc-detection-via-raster-latch",
+   "title": "Reliable PAL/NTSC detection via raster latch",
+   "shows": "Writes a test raster line of $137 to the compare latch, waits for the beam to leave then pass lines 0-255 and 256+, then reads the raster IRQ flag in $D019; set means the line exists (PAL), clear means NTSC. NMI vector is temporarily pointed at an RTI.",
+   "code": "palntsc:\n              sei                         ; disable interrupts\n              ldx nmivec\n              ldy nmivec+1                ; remember old NMI-vector\n              lda #lo(rti)\n              sta nmivec\n              lda #hi(rti)                ; let NMI-vector point to\n              sta nmivec+1                ; a RTI\nwait:\n              lda $d012\n              bne wait                    ; wait for rasterline 0 or 256\n              lda #$37\n              sta $d012\n              lda #$9b                    ; write testline $137 to the\n              sta $d011                   ; latch-register\n              lda #$01\n              sta $d019                   ; clear IMR-Bit 0\nwait1:\n              lda $d011                   ; Is rasterbeam in the area\n              bpl wait1                   ; 0-255? if yes, wait\nwait2:\n              lda $d011                   ; Is rasterbeam in the area\n              bmi wait2                   ; 256 to end? if yes, wait\n              lda $d019                   ; read IMR\n              and #$01                    ; mask Bit 0\n              sta $d019                   ; clear IMR-Bit 0\n              stx nmivec\n              sty nmivec+1                ; restore old NMI-vector\n              cli                         ; enable interrupts\n              rts                         ; return\n\nrti:          rti                         ; go immediately back after",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$D019",
+    "$0318"
+   ],
+   "notes": "Unlike reading $02A6 it cannot be fooled and works with SuperCPU. Returns A nonzero for PAL, 0 for NTSC.",
+   "also": [
+    "raster-timing",
+    "vic"
+   ]
+  },
+  {
+   "id": "vic-type-detection-by-cycle-counting",
+   "title": "VIC type detection by cycle counting",
+   "shows": "Waits for a raster line then runs a self-adjusting cycle-wait loop that reads $D012 at an offset X-indexed address, so the final raster value mod 4 identifies the VIC model/cycles per line.",
+   "code": "chk_victype:      \n                  sei\n                  ldy #$04\nld_DEY:           \n                  ldx #DEY     //DEY = $88\nwaitline:         \n                  cpy $d012\n                  bne waitline\n                  dex\n                  bmi ld_DEY + 1\ncycle_wait_loop:  \n                  lda $d012 - $7f,x\n                  dey\n                  bne cycle_wait_loop\n                  \n                  and #$03\n                  rts",
+   "addresses": [
+    "$D012"
+   ],
+   "notes": "The loop uses the DEY opcode ($88) as a loaded value with an indexed read to vary timing; result in A after AND #$03.",
+   "also": [
+    "chip-revisions",
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "pal-or-ntsc-detection-by-scanning-raster-lines",
+   "title": "PAL or NTSC detection by scanning raster lines",
+   "shows": "Syncs to the start of a frame via $D011 bit 7 and checks whether raster line $20 appears before the next high-bit change, clearing carry for NTSC.",
+   "code": "palntsc:\n\t\t\nlp4:\n        LDA $D011\n        BMI lp4\nlp5:\n        LDA $D011\n        BPL lp5\nlp6:\n        LDA $D012\n        CMP #$20\n        BEQ skp4\n\t\t\n        LDA $D011\n        BMI lp6\n        CLC \t\t; C=0 - ntsc\nskp4:\n        RTS",
+   "addresses": [
+    "$D011",
+    "$D012"
+   ],
+   "notes": "Carry set means PAL, carry clear means NTSC.",
+   "also": [
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "detect-pal-versus-ntsc-by-highest-raster-line",
+   "title": "Detect PAL versus NTSC by highest raster line",
+   "shows": "Waits for raster line 256, tracks the largest $D012 value seen until the line counter wraps, then compares to $20: below means NTSC, and the code patches timing placeholders to NOPs in place.",
+   "code": "ntscfix:\n\tbit $d011\n\tbmi *-3\n\tbit $d011      ; wait for rasterline 256\n\tbpl *-3\n\tlda #$00\ntest:\tcmp $d012\n\tbcs nt\n\tlda $d012      ; get rasterline low byte\nnt:\tbit $d011\n\tbmi test\n\tcmp #$20       ; PAL: $37, NTSC: $05 or $06\n\tbcs pal\n\n\tlda #$ea\n\tsta ntsc1\n\tsta ntsc2\n\tsta ntsc3\n\tdec ntsc4+1\npal:\trts",
+   "addresses": [
+    "$D011",
+    "$D012"
+   ],
+   "notes": "Highest low-byte value is about $37 on PAL and $05/$06 on NTSC.",
+   "also": [
+    "raster-timing",
+    "self-modifying-code"
+   ]
+  },
+  {
+   "ref": "raster-bars/cycle-exact-raster-bars-with-badline-timing"
+  },
+  {
+   "ref": "stable-raster/compact-stable-raster-by-repeated-cycle-trimming"
+  },
+  {
+   "id": "detect-pal-old-ntsc-ntsc-and-drean-by-raster-wrap",
+   "title": "Detect PAL, old NTSC, NTSC and Drean by raster wrap",
+   "shows": "Waits for the raster counter to stop rising to read the highest line bits, then times a CIA countdown to tell the Drean variant apart.",
+   "code": "; Determine PAL/NTSC/NTSCOLD and store in $42, 1 ntscold, 3 pal , 6 ntsc, 7 drean\n-\tlda $d011\n\tbpl -\n-\tlda $d012\n-\tcmp $d012\n\tbeq -\n\tbmi --\n\tand #$03\n\tsta $42\n\tlsr a\n\tsta $41\n; Is it the DREAN\t\n\tlda #$ff\n\tsta $dc04\n\tsta $dc05\n-\tlda $d011\n\tbpl -\n-\tlda $d011\n\tbmi -\n\tlda $dc0e\n\tora #%00011001\n\tsta $dc0e\n\tlda #$f0\n-\tcmp $d012\n\tbne -\n\tlda $dc05\n\tcmp #$c4\n\tbeq +\n\tbcs +\n; Yes, it is the drean\n\tlda #$04\n\tclc\n\tadc $42\n\tsta $42",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$DC04",
+    "$DC05",
+    "$DC0E"
+   ],
+   "notes": "Stores a system code in zero page: 1 old NTSC, 3 PAL, 6 NTSC, 7 Drean.",
+   "also": [
+    "raster-timing",
+    "cia-timers"
+   ]
+  },
+  {
+   "ref": "cia-tod/detect-tod-clock-frequency-with-a-cia-timer"
+  },
+  {
+   "ref": "cia-tod/measure-tod-frequency-by-counting-cycles-per-decisecond"
+  },
+  {
+   "ref": "cia-tod/calibrate-the-tod-prescaler-against-raster-lines"
+  },
+  {
+   "ref": "stable-raster/second-stage-cycle-exact-correction"
+  },
+  {
+   "ref": "note-frequency-tables/interleaved-lo-hi-sid-frequency-table-for-8-octaves"
+  },
+  {
+   "id": "pal-or-ntsc-detection-by-raster-line-count",
+   "title": "PAL or NTSC detection by raster line count",
+   "shows": "Waits for raster line 0, then for the bottom line, reads bit 9 of the raster counter from $D011 and rotates it into a 0 or 1 flag.",
+   "code": "0C20 78        SEI         ; disable interrupts\n0C21 AD 12 D0  LDA $D012   ; get current raster line\n0C24 D0 FB     BNE $0C21   ; wait for raster line 0 or 256\n0C26 AD 11 D0  LDA $D011   ; is raster beam in the area\n0C29 10 FB     BPL $0C26   ;   0-255? if yes, wait until we are at raster line 256\n0C2B AD 12 D0  LDA $D012\n0C2E C9 37     CMP #$37\n0C30 D0 F9     BNE $0C2B   ; wait for bottom PAL raster line (55d, 256+55=311)\n0C32 AD 11 D0  LDA $D011   ; most significant bit (MSB) is raster line bit 9\n0C35 2A        ROL         ; MSB -> carry flag\n0C36 2A        ROL         ;        carry flag -> bit 1\n0C37 29 01     AND #$01    ; zero out all but bit 1\n0C39 8D A6 02  STA $02A6   ;   and store to [$02A6] ($00 = NTSC, $01 = PAL)",
+   "addresses": [
+    "$D012",
+    "$D011",
+    "$02A6"
+   ],
+   "notes": "Stores 1 for PAL and 0 for NTSC in the KERNAL flag byte.",
+   "also": [
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "five-instruction-pal-ntsc-check-via-a-self-overlapping-opcod",
+   "title": "Five-instruction PAL/NTSC check via a self-overlapping opcode",
+   "shows": "A loop whose branch target is inside its own LDX operand so the same bytes act as a TAX, leaving a minimal raster-wrap test.",
+   "code": "chk:\n              ldx #$aa   //$aa = TAX\n              lda $d012\n              bne chk+1\n              txa\n              bmi chk",
+   "addresses": [
+    "$D012"
+   ],
+   "notes": "The $AA operand byte is also the TAX opcode; the byte layout is the trick.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "note-frequency-tables/ntsc-sid-note-frequency-tables-low-and-high-bytes"
+  },
+  {
+   "ref": "note-frequency-tables/pal-sid-note-frequency-tables-low-and-high-bytes"
+  },
+  {
+   "ref": "cia-tod/detect-50-or-60-hz-tod-input-by-counting-cia2-timer-ticks"
+  },
+  {
+   "ref": "cia-tod/tod-init-by-cycle-counting-a-loop-until-tenths-change"
+  },
+  {
+   "ref": "cia-tod/kick-start-the-tod-clock-and-set-50hz-mode"
+  },
+  {
+   "id": "pick-cia-timer-value-for-pal-or-ntsc-frame",
+   "title": "Pick CIA timer value for PAL or NTSC frame",
+   "shows": "Loads the CIA1 timer A latch with a 60Hz-ish count chosen by the detected video standard so the system IRQ ticks once per frame.",
+   "code": "iokeys\tlda palnts      ;pal or ntsc\n\tbeq i0010\t;ntsc\n\tlda #<sixtyp\n\tsta d1t1l\n\tlda #>sixtyp\n\tjmp i0020\ni0010\tlda #<sixty     ;keyboard scan irq's\n\tsta d1t1l\n\tlda #>sixty\ni0020\tsta d1t1h\n\tjmp piokey\n    ...\nsixty\t= 17045         ; ntsc\nsixtyp\t= 16421         ; pal",
+   "addresses": [
+    "$DC04",
+    "$DC05",
+    "$02A6"
+   ],
+   "notes": "NTSC latch is 17045, PAL is 16421.",
+   "also": [
+    "cia-timers",
+    "irq-handling"
+   ]
+  },
+  {
+   "ref": "chip-revisions/sid-model-probe-and-pal-ntsc-flag"
+  }
+ ]
+}

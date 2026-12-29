@@ -1,0 +1,136 @@
+{
+ "id": "backup-copy",
+ "title": "Disk backup copiers",
+ "group": "drive",
+ "keywords": [
+  "backup",
+  "disk copy",
+  "sector copy",
+  "job queue",
+  "m-r",
+  "m-w",
+  "job $80",
+  "job $90",
+  "sectors per track",
+  "multi-pass",
+  "file copy",
+  "single drive copy",
+  "disk swap",
+  "chkin",
+  "chrout",
+  "readst",
+  "eof",
+  "free blocks",
+  "m-r $02fa",
+  "blocks free"
+ ],
+ "summary": "Sector-image disk copy driven from the C64: drive reads sectors with job $80, the C64 pulls them via M-R, then writes them back to the target disk with M-W and job $90. Also covers single-drive file copy: buffer a file in C64 RAM via KERNAL channel I/O, swap disks, write it back.",
+ "how_it_works": [
+  "Put track/sector in a job-queue slot, issue read job $80; sector lands in a drive buffer.",
+  "Fetch the 256-byte buffer to C64 RAM with M-R; repeat for as many tracks as memory holds.",
+  "Swap disks; send each buffer back with M-W and issue write job $90.",
+  "Repeat passes until all 35 tracks are copied.",
+  "Read: OPEN, CHKIN, CHRIN loop into RAM until READST AND #$40 (EOI) is set; CLOSE.",
+  "Swap disks, OPEN a write file, CHKOUT, CHROUT the buffer, CLRCHN, CLOSE.",
+  "Capacity is bounded by free C64 RAM: about 125 blocks (125*254 bytes) in one pass."
+ ],
+ "steps": [
+  "Check target space first: M-R the drive's free-block count at $02FA and compare with file length/254.",
+  "Load source file to buffer via CHKIN/CHRIN, stop on ST bit 6.",
+  "Prompt disk swap, open destination with same type, write buffer with CHKOUT/CHROUT, close."
+ ],
+ "gotchas": [
+  "Simple copiers skip tracks flagged bad and do not recreate bad sectors, so error-based protection is lost.",
+  "Timing copy speed with the C64 clock is unreliable during drive I/O (M-R of 256 bytes looked ~10x slower than M-W)."
+ ],
+ "tips": [
+  "Sectors per track: 21 on tracks 1-17, 19 on 18-24, 18 on 25-30, 17 on 31-35 (683 total)."
+ ],
+ "re_signals": [
+  "C64 code sending M-R/M-W commands in 256-byte loops plus job codes $80/$90 into drive $0000-$0005 job slots: sector copier.",
+  "CHRIN loop storing via (zp),Y with JSR READST / AND #$40 exit, then a later CHROUT loop over the same buffer: a RAM-buffered file copier.",
+  "'M-R' with address $FA,$02 sent on channel 15: reading the 1541 free-block count."
+ ],
+ "addresses": [
+  {
+   "addr": "$0000",
+   "role": "1541 job queue (space 1541): $80 read, $90 write"
+  },
+  {
+   "addr": "$02FA",
+   "role": "1541 RAM: free-block count low byte (drive space), read via M-R"
+  },
+  {
+   "addr": "$FFC6",
+   "role": "CHKIN"
+  },
+  {
+   "addr": "$FFCF",
+   "role": "CHRIN"
+  },
+  {
+   "addr": "$FFC9",
+   "role": "CHKOUT"
+  },
+  {
+   "addr": "$FFD2",
+   "role": "CHROUT"
+  },
+  {
+   "addr": "$FFB7",
+   "role": "READST"
+  }
+ ],
+ "related_topics": [
+  "1541-dos",
+  "1541-internals",
+  "disk-format",
+  "copy-protection",
+  "kernal-io",
+  "file-recovery"
+ ],
+ "model_notes": [
+  "683 total sectors and job queue at 1541 $0000-$0005 with header T/S at $0006+ added from knowledge.",
+  "Clock unreliability is likely the jiffy clock stopping while interrupts are off during serial I/O.",
+  "Test ST after each CHRIN: the byte returned with EOI set is still valid data and must be stored.",
+  "In the 1541 the free-block count is split: $02FA/$02FB low bytes and $02FC/$02FD high bytes (drive 0/1); a full count needs $02FC too."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFB1",
+    "$FF93",
+    "$FFA8",
+    "$FFAE"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFC6",
+    "$FFC9"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFB7"
+   ],
+   "access": "any",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "1541-dos/read-drive-ram-with-m-r-over-the-command-channel"
+  },
+  {
+   "ref": "1541-dos/write-a-page-into-drive-ram-with-m-w-in-32-byte-chunks"
+  }
+ ]
+}

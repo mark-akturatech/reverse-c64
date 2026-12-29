@@ -1,0 +1,412 @@
+{
+ "id": "fli",
+ "title": "FLI (Flexible Line Interpretation)",
+ "group": "vic",
+ "keywords": [
+  "fli",
+  "flexible line interpretation",
+  "badline every line",
+  "fli bug",
+  "afli",
+  "ifli",
+  "ufli",
+  "nufli",
+  "shfli",
+  "xfli",
+  "mufli",
+  "fli graph",
+  "funpaint",
+  "gunpaint",
+  "d011 stretcher",
+  "4x4 fli",
+  "2nd line fli",
+  "sprites over fli",
+  "fpp",
+  "bfli",
+  "shifli",
+  "supercpu fli",
+  "line-interruptible fli"
+ ],
+ "summary": "Force a Bad Line on every raster line by rewriting YSCROLL in $D011, and switch the video matrix via $D018 each line, so bitmap colours (screen-matrix nybbles) change per pixel row instead of per 8.",
+ "how_it_works": [
+  "Bad Line fires when RASTER&7 == YSCROLL (lines $30-$F7); writing $D011 with YSCROLL = next line&7 forces one on every line.",
+  "Each forced Bad Line re-reads 40 screen-matrix bytes (and colour RAM), giving per-line colours: each 4x1 (MC) or 8x1 (hires) cell can differ.",
+  "Extra Bad Lines inside a row leave VCBASE unincremented, so the same matrix offsets are re-read; hence $D018 selects one of 8 matrices, line n of a row uses matrix n.",
+  "Colour RAM cannot be switched; it still changes only per char row (MC FLI %11 colour is per 4x8 block).",
+  "$D018 must be written before the $D011 trigger on each line; the video matrix pointer only matters on Bad Lines, so per-line $D018 changes need FLI.",
+  "Badline DMA halts the CPU each line, so FLI code is inherently cycle-locked: it also yields a stable raster as a side effect.",
+  "VIC-II runs a fixed per-cycle access sequence blind to CPU state; on a badline BA drops at cycle 12 and c-fetches run cycles 15-54 (6569).",
+  "Hires FLI cell colours: matrix high nybble = colour of 1 bits, low nybble = 0 bits; up to 120 distinct colour pairs per 8x1 cell.",
+  "Each of the 8 matrices carries its own sprite pointers at +$3F8, so per-line $D018 switching also changes sprite pointers every line."
+ ],
+ "steps": [
+  "Lay out bank: e.g. $3C00-$3FFF colour data (copied to $D800), $4000-$5FFF 8 screen RAMs, $6000-$7FFF bitmap; $DD00 bank 1, $D018 $08..$78.",
+  "Build tables: tab11[n] = (n&7)|$38, tab18[n] = ((n<<4)&$70)|$08 (one entry per raster line, ~200).",
+  "Stable raster IRQ just above the picture; preset $D011=$38 and first $D018 so the first line is ready.",
+  "Per line: LDA tab18,X / STA $D018 / LDA tab11,X / STA $D011 / INX / CPX #199 / BNE: 23 cycles + 40 DMA = 63 (PAL).",
+  "After the picture restore $D011 (e.g. $1B/$3B) or blank with an invalid mode; $D016=$D8 for MC FLI, $C8 for hires."
+ ],
+ "gotchas": [
+  "FLI bug: the forced Bad Line starts too late for BA lead time, so the first 3 c-accesses read $FF plus CPU-bus junk: 3 left char columns (24 hires / 12 MC pixels) are garbage.",
+  "In bug columns the matrix reads $FF (light grey for %01/%10); the colour-RAM nybble comes from the opcode on the bus after the STA $D011, so it varies per displayer.",
+  "The $D011 write must not land before cycle 14 or RC is reset and the row repeats its first line; NMI-driven FLI ends the last $D011 write exactly on cycle 14.",
+  "A longer per-line loop than 23 cycles makes VIC steal fewer chars, so the FLI area narrows below 40 columns.",
+  "PAL-timed FLI on NTSC (65 or 64 cycles) drifts and degrades into FLD-like behaviour; displayers need a separate NTSC timing.",
+  "Hires FLI/AFLI: bug area always visible as light grey ($FF); cover with sprites or use light grey background/border.",
+  "Rasterlines $F8-$FF allow no colour DMA; full-height displayers shift the bitmap up 3 lines and open the top/bottom border ($D011=$70 after loop).",
+  "Classic limit is 4 sprites over FLI (40 DMA + 11 sprite + 12 code = 63); 6 is the hard maximum, 7 impossible (two stores need 8 cycles).",
+  "Gunpaint's per-line $D021 display code is buggy: last four lines get the same colour.",
+  "Hires/ECM charset variants of FLI effects only get the first $200 bytes (64 chars) of each charset usable.",
+  "Combining sprite crunching with FLI makes sprite pointers change every line and scatters graphics across banks.",
+  "Needs a whole 16K bank (bitmap in one half, 8 matrices in the other): only banks $4000 and $C000, since $0000/$8000 carry the char ROM image.",
+  "FLI eats nearly all CPU time over the picture and ~17K of data: viewers, demos, intros and board games, not action games.",
+  "NTSC retime: add the 2 cycles at the loop end (NOP before BNE); a DEY/BNE initial delay steps 5 cycles, too coarse, so it needs NOPs and rework.",
+  "Partial per-frame $D800 updates in an IFLI vertical border may not fit the NTSC cycle budget; a full 1000-byte rewrite does not fit at all.",
+  "$D018 switched inside the line lands after that line's sprite pointers were read, so pointer changes lag one line (SHIFLI: 167 lines, first empty).",
+  "Sprite DMA changes per-line cycle counts: sprites moving over FLI or FLD need the delays re-tuned, typically by patching unrolled code as they move.",
+  "IFLI flicker: mix colours of similar luma (within 2 steps). Luma dark to light: 0; 6,9; 2,B; 4,8; C,E; 5,A; 3,F; 7,D; 1. Black/white mixes flicker badly.",
+  "Very old VIC-IIs have only 5 luma levels (e.g. yellow = cyan), so interlace mixes tuned on later chips look different.",
+  "SuperCPU: CPU is off the bus, so no opcodes feed the bug columns; I/O reads stall while BA is high; mirrored/I/O access after the retrigger breaks timing."
+ ],
+ "tips": [
+  "Blackmail FLI (FLI Graph 2.2): opcode right after STX $D011 sets bug-column colour; $Ax opcodes give colours 0-$F; e.g. LDY #xx ($A0) gives black.",
+  "Blackmail fix: use $D018 values $0F,$1F..$7F instead of $08..$78 so LAX #imm ($AB) works for all 16 colours without the magic constant.",
+  "5 sprites over FLI: load once, store with STA/STX/SAX to $D018/$D011 (10 cycles), choosing A/X per line so both values fit.",
+  "6 sprites over FLI: split as 4 cycles / 15 sprite DMA / 4 cycles; drop loads and let RMW illegal opcodes (SRE/ASL/RRA/SLO) produce the next A value.",
+  "RMW bonus: a 6-cycle RMW before a VIC fetch still finishes its 2 write cycles, gaining 2 cycles; not usable in the block after sprite fetch.",
+  "Switch VIC bank per line via $DD02 (DDR) instead of $DD00 so IEC lines and loaders are not disturbed.",
+  "NTSC patch: replace 2-cycle LDA #$EA fillers with NOP NOP and fix the branch target to gain 2 cycles/line; detect NTSC by max $D012 after line 256 < $20.",
+  "Hide bug columns and edges with x/y-expanded sprites behind/above; invalid mode $D011=$7B blanks garbage lines before/after the FLI area.",
+  "Shift colour-register splits ($D021/$D022) into off-screen cycles of the loop to avoid grey dots; LDX zp (3 cycles) burns one extra cycle vs LDX #.",
+  "Unrolled FLI/IFLI bodies (8 iterations or the whole picture) are usually emitted by an init-time generator: patch timing there, in one place.",
+  "Crude retime: adjust the LDY #n of the initial DEY/BNE delay until clean. Changing the initial delay shifts the picture sideways (the VSP principle).",
+  "+1 cycle: STA abs -> STA abs,X with X=0 (or rebased with fixed index); index two of the $D018/$D011/$D016 stores for the NTSC +2.",
+  "CIA-timer-driven FLI: retiming means fixing timer values too; reading the timer low byte in the handler gives exact entry latency.",
+  "SuperCPU bug-column fix: three STA $D022 right after STA $D011 drive chosen bytes onto the bus (values patched in per line from 3x200-byte tables); %11 colour unset.",
+  "SHIFLI sprite Y multiplex: LDX #newY in a line's spare cycles, then per sprite 2 lines (LDY next $D011 value; STX sprite Y / STY $D011): 17 of 21 lines.",
+  "Hide sprite data in unused bitmap/matrix margins: a 96-px picture uses $60 of a $140-byte row, leaving $70 each side (2 sprites); mask with matrix colour."
+ ],
+ "variants": [
+  "AFLI: hires FLI ($D016=$C8 not $D8), no colour RAM, picture $4000 bytes; per-line 8x1 cells, adjacent pixels blend; 'Advanced' is a misnomer.",
+  "IFLI: two MC FLI frames interlaced, second shifted 1 pixel right ($D016 bit 0), bank flipped each frame ($DD00 EOR #$02). Funpaint 2 (.fp2), Funpaint (.fun), Gunpaint (.gun).",
+  "UFLI: hires FLI every 2nd line + low-priority sprite underlayer (6 x-expanded sprites = 288 px, 1 covers bug); UIFLI interlaced, MUFLI/MUIFLI sprite colour splits.",
+  "NUFLI: converter-generated timing code covering 320x200 with variable colours. XFLI: hires FLI + MC sprite layer, 192x168, picture data partly inside code.",
+  "SHFLI: super-hires (two sprite layers, 96 px wide) over hires FLI with visible grey bug; SHFLI-XL uses one layer plus a bug-cover sprite. Also SHIFLI, FLI+$D021, FLINT.",
+  "2nd-line FLI: force Bad Line every 2nd line (YSCROLL=(2y+1)&7), leaving ~63 free cycles per pair for sprite moves or colour splits.",
+  "4x4 FLI chunky: CIA2 timer A NMI every 8 lines ($DD04=$01F7=8*63-1) writes $D018 then $D011 $3F then $3B: Bad Line every 4 rows.",
+  "2nd-pixel FLI ('Wobbler'): bitmap filled with fixed pattern (%00010010,%01001000) so screen nybbles give near-MC-res per-pixel colour; bug area cleared.",
+  "FLI tech-tech/twister: $D018 picks per-line screen (8-px column shift or charset chunk) plus $D016 fine scroll, so moves exceed 8 px.",
+  "Repeating char line / FPP: timing shorter than FLI repeats first graphics line while refetching colours; works in char and bitmap mode, not with open side borders.",
+  "BFLI: 400-line (2-screen, 32K) MC FLI scrolled by linecrunch + badline delay with per-line $DD00 bank switch; ECM+MCM in the first $D011 writes black-clips the top.",
+  "SHIFLI: 8 sprites in two layers of 4 over interlaced hires FLI, 96x167 (chars 15-26); banks $4000/$C000 alternate at 25 Hz; only sprite Y needs writes.",
+  "Line-interruptible FLI: one raster IRQ per line (compare = line+1, wrap $F9->$31) with a CIA-timer delay table for stability, freeing CPU between lines."
+ ],
+ "timing": [
+  "Classic loop 23 cycles + 40 badline DMA = 63 (PAL); the unrolled AFLI plasma line LDA abs / STA $D018, LDA # / STA $D016, LDA # / STA $D011 is 20 cycles.",
+  "Blackmail FLI line: LDX zp / LDA # / STA $D018 / STX $D011 (13) + 10-cycle colour variant = 23.",
+  "Raster IRQ entry wastes ~44 cycles; NMI-driven FLI avoids it by firing directly from a CIA timer.",
+  "Unrolled generated code uses NOP, BIT $FF/BIT $00, LDA $1000, CMP ($00,X) as exact delay fillers.",
+  "Badline cost 40-43 cycles: cycles 12-14 only let the CPU finish pending writes; it halts on its first read. FLI loop: 23 cycles PAL, 25 NTSC.",
+  "Bug columns start at char (CPU cycles in line - 22): 8 sprites (19) + 12-cycle line = 31 puts grey bug at chars 9-11, FLI from char 12; NTSC +2.",
+  "BFLI scroll: rows crunched + lines delayed held constant so the picture starts at a fixed raster line; 400 lines converge at 32 crunched rows, 149 visible."
+ ],
+ "re_signals": [
+  "Table of 8 repeating values $38-$3F (or $18-$1F, $78-$7F, $3C..$3B) written to $D011 once per raster line.",
+  "Paired $D018/$D011 stores per line with $D018 stepping by $10 ($08,$18..$78 or $80,$90..) or ADC #$10.",
+  "Unrolled or generated speedcode chains of LDA #/STA $D018/$D016/$D011, often with operands patched each frame from sine tables.",
+  "8 x $400 screen RAMs in one bank before an $2000 bitmap; colour block at $3C00 (or $8000) copied to $D800 at init.",
+  "Mixed STA/STX/STY/SAX/SRE/SLO to $D018/$DD02/$D011 (or shadow addresses): sprites-over-FLI speedcode.",
+  "CIA2 timer A NMI with period 8*63-1 plus $D011/$D018 writes: 4x4 FLI chunky.",
+  "Tiny displayers sync by LDA $D011 / EOR $D012 / CMP #imm loop, then LDY #$38 / INY and STY $D011 each line.",
+  "Display loop sits in an IRQ hooked via $0314 (or $FFFE), raster- or CIA-timer-driven, after a calibrated delay (LDY #n / DEY / BNE).",
+  "IFLI: two full banks ($4000-$7FFF, $C000-$FFFF) with one shared $D800 block and $DD00 flipped each frame; no standard file layout.",
+  "LDA bank,X / STA $DD00 inside an FLI loop (values like $94,$96,$92,$97) plus a $D011 linecrunch table: BFLI-style scrolling FLI.",
+  "Three STA $D022 straight after STA $D011 in the FLI line: SuperCPU bug-column fix."
+ ],
+ "addresses": [
+  {
+   "addr": "$D011",
+   "role": "YSCROLL rewritten every line to force Bad Lines; $7B-style ECM+BMM blanks bug/garbage lines"
+  },
+  {
+   "addr": "$D018",
+   "role": "selects per-line video matrix (high nybble) and bitmap/charset"
+  },
+  {
+   "addr": "$D016",
+   "role": "$D8 MC FLI, $C8 hires/AFLI; per-line XSCROLL for tech-tech; bit 0 toggle for IFLI"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster sync for the stable IRQ start"
+  },
+  {
+   "addr": "$DD00",
+   "role": "VIC bank select; IFLI flips banks per frame"
+  },
+  {
+   "addr": "$DD02",
+   "role": "per-line bank switch without disturbing IEC"
+  },
+  {
+   "addr": "$D800",
+   "role": "colour RAM, per char row only; unused in AFLI"
+  },
+  {
+   "addr": "$D021",
+   "role": "per-line background split (FLI+$D021, Blackmail colour variants)"
+  },
+  {
+   "addr": "$DD04",
+   "role": "CIA2 timer A for NMI-driven FLI"
+  },
+  {
+   "addr": "$D022",
+   "role": "SuperCPU FLI: dummy writes put bug-column data on the bus"
+  },
+  {
+   "addr": "$0314",
+   "role": "IRQ vector usually hooked for the display handler"
+  }
+ ],
+ "related_topics": [
+  "bitmap-graphics",
+  "stable-raster",
+  "raster-timing",
+  "fld",
+  "vsp-dma-delay",
+  "vic-memory-pointers",
+  "vic-banks",
+  "colour-ram",
+  "illegal-opcodes",
+  "sprites",
+  "tech-tech",
+  "dycp",
+  "speedcode",
+  "pal-ntsc",
+  "file-formats",
+  "screen-modes",
+  "4x4-mode",
+  "demo-effects",
+  "nmi",
+  "open-borders",
+  "linecrunch",
+  "supercpu",
+  "cia-timers"
+ ],
+ "model_notes": [
+  "Bug columns: VIC reads matrix as $FF because the CPU still owns the bus for the first 3 c-accesses; the colour nybble is the low nybble of the bus byte (next opcode).",
+  "40-byte displayer's JSR $EEA5 lands on KERNAL 'STA $DD00 / RTS' (tail of the 'serial data out low' routine at $EEA0), storing A=$6A to $DD00 = VIC bank 1 ($4000): ROM reuse, not a delay.",
+  "FLI Graph / Blackmail FLI files load at $3C00 ($3C00-$7FFF: colour data, 8 screens, bitmap), matching the typical layout above.",
+  "Writes to $D011 for FLI usually land around cycles 14-15; the 3-cycle BA lead is missing, which is exactly why the bug spans 3 chars.",
+  "Scene history: first FLI Solomon/Beyond Force 'Charlatan' (1989-01); first FLI picture possibly ASP/Blackmail 'So-phisticated III' (1989).",
+  "6 sprites over FLI: Ninja 2004 (42 px tall, Darwin); WVL/Xenon 2023 'Halloweed 3' gap-free, 166 lines, generator-computed solution."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D011"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D018"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "generated_region",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "nmi-handler-that-forces-an-fli-badline-with-timed-d018-d011-",
+   "title": "NMI handler that forces an FLI badline with timed $D018/$D011 writes",
+   "shows": "A timer-driven NMI first cancels its jitter from CIA2 timer A, then writes $D018 and $D011 back to back at a fixed cycle so a badline is created and restored, and finally acknowledges the NMI by reading $DD0D without touching registers other than A.",
+   "code": "\tsta reg_a + 1\n\tlda $dd04\n\teor #$e7\n\tsta time_6 + 1\n.page\ntime_6\tbpl *\n\tcmp #$c9\n\tcmp #$c9\n\tcmp #$24\n\tnop\n.endp\n;-------------------------------------------------------------------------\n; Stable raster here, create badline for fli and restore to next badline\n;-------------------------------------------------------------------------\n_p_1\tlda #$91\n\tsta $d018\n\tlda #$3f\n\tsta $d011\n_p_2\tlda #$81\n\tsta $d018\n\tlda #$3b\n\tsta $d011\n;-------------------------------------------------------------------------\n; Trigger new NMI, restore A and return from IRQ here\n;-------------------------------------------------------------------------\n\tlda $dd0d\nreg_a\tlda #0\n\trti",
+   "addresses": [
+    "$DD04",
+    "$D018",
+    "$D011",
+    "$DD0D"
+   ],
+   "notes": "The NMI saves A in self-modified code (sta reg_a+1 / lda #0) instead of using the stack; the $D018/$D011 values are patched by the IRQ to double-buffer.",
+   "also": [
+    "stable-raster",
+    "nmi",
+    "4x4-mode"
+   ]
+  },
+  {
+   "ref": "linecrunch/vsp-trigger-and-line-crunch-via-d011-writes"
+  },
+  {
+   "id": "fli-per-line-d018-d011-rewrite-sequence",
+   "title": "FLI per-line $D018/$D011 rewrite sequence",
+   "shows": "Cycle-balanced run of lda/sta $D018 and stx $D011 with incrementing X and NOP padding so every raster line gets a new YSCROLL and screen pointer, forcing badlines each line.",
+   "code": "irq\n         dec $d019\n\u00a0\nd016     lda #$10\n\u00a0\n         ldy #$03\nlower    ldx #$00\n         sta $d016\n         sty $dd00\n         nop\n         lda #$7b\n         stx $d020\n         stx $d021\n         sta $d011\n\u00a0\n         lda #$88\n         ldx #$38\n         sta $d018\n         stx $d011\n         inx\n         nop\n         nop\n         nop\n         nop\n         sta $d018\n         stx $d011\n         lda #$98\n         inx\n         nop\n         nop\n         nop\n         sta $d018\n         stx $d011\n         inx\n         nop\n         nop\n         nop",
+   "addresses": [
+    "$D018",
+    "$D011",
+    "$D016",
+    "$DD00",
+    "$D019"
+   ],
+   "notes": "Timing is cycle exact on PAL; the unrolled body continues for the whole FLI area.",
+   "also": [
+    "raster-timing",
+    "demo-effects"
+   ]
+  },
+  {
+   "ref": "4x4-mode/jitter-compensated-nmi-routine-that-flips-d011-d018"
+  },
+  {
+   "ref": "tech-tech/split-a-sine-offset-into-fine-scroll-and-screen-bank"
+  },
+  {
+   "id": "per-line-d011-d018-rewrite-loop",
+   "title": "Per-line $D011/$D018 rewrite loop",
+   "shows": "Per-line loop that rewrites $D018 and $D011 from tables via self-modified immediates, while a second table moves cover sprites, for an FLI-style twister.",
+   "code": "sta18    lda #$00\n         sta $d018\nsta11    lda #$1b\n         sta $d011\n\u00a0\n         ;prepare next values\n         lda tab11,y\n         sta sta11+1\n         lda tab18,y\n         sta sta18+1\n\u00a0\n         ;wait for right moment\n         bit $ea\n\u00a0\n         ;set x-positions of cover sprite 1\n         lda xpos,y\n         ;even too lazy to add an offset to the table, as we have enough cycles available\n         adc #$66\n         sta $d000\n         adc #$c0\n         eor #$ff\n\u00a0\n         ;wait a bit, so that is cocky, right? :-)\n         nop\n         nop\n\u00a0\n         ;advance y-position of sprites\n         ldx ypos,y\n         stx $d001\n         stx $d003\n\u00a0\n         ;set x-positions of cover sprite 2\n         iny\n         sta $d002\n\u00a0\n         ;enough cycles left to enjoy the luxury of a loop\n         cpy #100\n         bcc loop0",
+   "addresses": [
+    "$D011",
+    "$D018",
+    "$D000",
+    "$D001",
+    "$D002",
+    "$D003"
+   ],
+   "notes": "Operands of the lda #imm are patched with the next line's values.",
+   "also": [
+    "demo-effects",
+    "raster-irq"
+   ]
+  },
+  {
+   "ref": "linecrunch/linecrunch-loop-driven-by-a-d011-table"
+  },
+  {
+   "id": "fli-line-loop-with-per-line-d011-and-d018-writes",
+   "title": "FLI line loop with per-line $D011 and $D018 writes",
+   "shows": "Each rasterline stores a new $D011 value (forcing a bad line) and a new $D018 screen pointer, and the video bank in $DD00 is switched from a table indexed by the row counter.",
+   "code": "F8      LDA #0:STA $D011:LDA #$08:STA $D018\nB1      LDA BANK,X:STA $DD00:BIT $EA\nF9      LDA #0:STA $D011:LDA #$18:STA $D018:NOP:NOP:NOP:NOP:BIT $EA\nFA      LDA #0:STA $D011:LDA #$28:STA $D018:NOP:NOP:NOP:NOP:BIT $EA\nFB      LDA #0:STA $D011:LDA #$38:STA $D018:NOP:NOP:NOP:NOP:BIT $EA\nFC      LDA #0:STA $D011:LDA #$48:STA $D018:NOP:NOP:NOP:NOP:BIT $EA\nFD      LDA #0:STA $D011:LDA #$58:STA $D018:NOP:NOP:NOP:NOP:BIT $EA\nFE      LDA #0:STA $D011:LDA #$68:STA $D018:NOP:NOP:NOP:NOP:BIT $EA\nFF      LDA #0:STA $D011:LDA #$78:STA $D018:NOP:NOP:DEX:BMI EFLI:JMP F8",
+   "addresses": [
+    "$D011",
+    "$D018",
+    "$DD00"
+   ],
+   "notes": "Eight $D018 values $08..$78 cycle through the screen memory slots; the NOP and BIT padding keeps each line at 63 cycles.",
+   "also": [
+    "vic-banks",
+    "vic-memory-pointers"
+   ]
+  },
+  {
+   "id": "line-interruptible-fli-raster-handler",
+   "title": "Line-interruptible FLI raster handler",
+   "shows": "Reprograms the raster compare to the next line, uses a table to set $D011 and $D018, and patches immediate operands that are written to $D022 for the first columns.",
+   "code": "\tldx\t#$03\t; #$0f for PAL SuperCPU systems.\n3$\tdex\n\tbpl\t3$\n\tlda\traster\n\ttax\n\tldy\tcolOneClrs,x\t; Get colors for the first three columns.\n\tsty\tmark4+1\n\tldy\tcolTwoClrs,x\n\tsty\tmark5+1\n\tldy\tcolThreeClrs,x\n\tsty\tmark6+1\n;\tldy\tbackgndTable,x\t; Get background color for scanline.\n;\tstx\t$d021\n\tinx\n; Point #3\n\tcpx\t#$f9\t; Have we reached scanline 249?\n\tbne\t1$\n; Point #1\n\tldx\t#$31\t; Restart the IRQ at rasterline 49.\n1$:\tstx\traster\t; By this time, the raster interrupt register is\n\t\t\t; incremented by one, and will re-trigger the\n\t\t\t; same fli routine.\n\t\t\t; This way, it is fully line-interruptible\n\t\t\t; and frees up SuperCPU time.\n\tldy\t#$01\n\tsty\tvicirq\t; Ack raster ints.\n\tand\t#$07\t; Mask out lower three bits.\n\ttax\n\tldy\ttabd018,x\t; Use preset values for vmcsb.\n\tlda\td011tab,x\t; Use preset values for scroly.\n\tsty\tvmcsb\t; Select video matrix.\n\tsta\tscroly\t; Forces the badline.\nmark4:\tlda #$00\t; Stores a video matrix value onto the first column.\n\tsta $d022\nmark5:\tlda #$00\t; Stores a video matrix value onto the second column.\n\tsta $d022\nmark6:\tlda #$00\t; Stores a video matrix value onto the third column.\n\tsta $d022",
+   "addresses": [
+    "$D011",
+    "$D018",
+    "$D022",
+    "$D012",
+    "$D019"
+   ],
+   "notes": "Delay count differs for PAL SuperCPU.",
+   "also": [
+    "supercpu",
+    "raster-irq"
+   ]
+  },
+  {
+   "id": "tiny-fli-loop-rewriting-d011-and-d018",
+   "title": "Tiny FLI loop rewriting $D011 and $D018",
+   "shows": "A raster sync on $D012 followed by a loop that stores a value to $D018 and an incremented Y to $D011 for each line, in a few bytes.",
+   "code": ".C:1000   8D 11 D0   STA $D011\n.C:1003   AD 11 D0   LDA $D011\n.C:1006   4D 12 D0   EOR $D012\n.C:1009   C9 6A      CMP #$6A\n.C:100b   D0 F6      BNE $1003\n.C:100d   20 A5 EE   JSR $EEA5\n.C:1010   8E 20 D0   STX $D020\n.C:1013   A0 38      LDY #$38\n.C:1015   A9 80      LDA #$80\n.C:1017   78         SEI\n.C:1018   8D 18 D0   STA $D018\n.C:101b   8C 11 D0   STY $D011\n.C:101e   E8         INX\n.C:101f   F0 DF      BEQ $1000\n.C:1021   69 10      ADC #$10\n.C:1023   10 EE      BPL $1013\n.C:1025   C8         INY\n.C:1026   D0 EF      BNE $1017",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$D018",
+    "$D020",
+    "$EEA5"
+   ],
+   "notes": "Shown as a monitor disassembly with addresses and bytes.",
+   "also": [
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "afli-display-loop-writing-d018-d016-and-d011-per-line",
+   "title": "AFLI display loop writing $D018, $D016 and $D011 per line",
+   "shows": "A first IRQ syncs to a raster line, then unrolled code rewrites $D018 from a table, $D016 and $D011 in lock step on every line, and finally blanks the screen with $D011.",
+   "code": "fixit\t\tlda #$c7\n\t\tsta $d016\n\t\tlda #2\n\t\tsta $dd00\n\n\t\tldy #$3c\n\n\t\tlda #$7c\n.loop1\t\tcpy $d012\n\t\tbne .loop1\n\n    ...\n\t\tsta $d011\t\t;here we go. afli-routine\n\t\tlda chartab+m\t\t;$d018-values\n\t\tsta $d018\n\t\tlda #$00\n\t\tsta $d016\n\t\tlda #$3d\n\t\tsta $d011\n\t\tlda chartab+1+m\n\t\tsta $d018\n\t\tlda #$00\n\t\tsta $d016\n\t\tlda #$3e\n\t\tsta $d011\n\t\tlda chartab+2+m\n\t\tsta $d018\n    ...\n\t\tlda #$7b\n\t\tsta $d011\t\t;turn screen off to avoid flickering\n\n\t\tlda #3\n\t\tsta $dd00",
+   "addresses": [
+    "$D016",
+    "$DD00",
+    "$D012",
+    "$D011",
+    "$D018"
+   ],
+   "notes": "The loop is unrolled by an assembler directive; only the first lines are shown.",
+   "also": [
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "fli-main-loop-and-the-d011-d018-tables-it-uses",
+   "title": "FLI main loop and the D011/D018 tables it uses",
+   "shows": "A 23-cycle loop writes a new $D018 and $D011 each line so the VIC re-reads colour data every raster line; the tables put the colour RAM bank in $D018 and a rolling YSCROLL in $D011.",
+   "code": "        nop\n        nop\nl0:\n\tlda tab18+1,x\n\tsta $d018      ; set new color RAM address\n\tlda tab11+1,x\n\tsta $d011      ; force new color DMA\n\tinx            ; FLI bug $D800 color = 8 (orange)\n\tcpx #199       ; last rasterline?\nntsc4:\tbne l0         ; branches to l0-1 on NTSC for 2 extra cycles per rasterline\n\n        lda #$70\n        sta $d011      ; open upper/lower border\n    ...\ninittables:\n\tldx #$00\nl2:\ttxa\n\tasl\n\tasl\n\tasl\n\tasl\n\tand #$70       ; color RAMs at $4000\n\tora #$08       ; bitmap data at $6000\n\tsta tab18,x    ; calculate $D018 table\n\ttxa\n\tand #$07\n\tora #$38       ; bitmap\n\tsta tab11,x    ; calculate $D011 table\n\tinx\n\tbne l2\n\trts",
+   "addresses": [
+    "$D011",
+    "$D018"
+   ],
+   "notes": "PAL timing: 23 cycles plus 40 cycles of colour DMA is one 63-cycle line. On NTSC the loop is changed by patching the code.",
+   "also": [
+    "raster-timing",
+    "vic-memory-pointers"
+   ]
+  },
+  {
+   "id": "fli-line-loop-updating-d021-d022-d018-d011-with-exact-timing",
+   "title": "FLI line loop updating $D021/$D022/$D018/$D011 with exact timing",
+   "shows": "Per-line writes of colours and the $D018/$D011 pair, with a preloaded X and a cpx compare ahead of the branch to keep cycle counts constant.",
+   "code": "         ldx zero\nloop0\n         ;now it is time to switch colors in the offscreen area to avoid gray dots\n         sta $d022\n         stx $d021\n\u00a0\n         lda mytab,y\n         sta $d018\n.x       lda tab11\n         ;possibility to blank first frames, to avoid glitches\nfirst    ora #$40\n         sta $d011\n\u00a0\n    ...\n         ;clear ztab so that update finds a free table when being called, saves cycles outside of irq\n         sty ztab,x\n         inx\n         ;store index for d011-tab as x will be destroyed in 3, 2, 1, ...\n         stx .x+1\n         ;compare beforehand, carry will stay untouched until branch\n         cpx #100\n\u00a0\n         ldy ztab,x\n         ;preload values for $d021/22 and waste some cycles for perfect timing (destroys x)\n         ldx tabd021,y\n         nop\n         nop\n         nop\n         nop\n         lda tabd022,y\n         bcc loop0",
+   "addresses": [
+    "$D011",
+    "$D018",
+    "$D021",
+    "$D022"
+   ],
+   "notes": "Runs under a stable IRQ not shown here.",
+   "also": [
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "read-modify-write-opcodes-as-cycle-exact-register-writes-in-",
+   "title": "Read-modify-write opcodes as cycle exact register writes in an FLI line",
+   "shows": "SRE, RRA, SLO and ASL on $D018/$DD02 both write the register and change A, so the next STA $D011 writes a different value without extra loads.",
+   "code": "; A=$A0 X=$36 Y=$21\n; $d018=$1f $dd00=$3d $dd02=$36\nSTA $D011\nSTY $D011\nASL $D018\nSAX $D011\nSTY $DD02\nSTA $D011\nSTA $D011\nSTA $D011\nSTX $D011\nSTX $DD02\nSTA $D011",
+   "addresses": [
+    "$D011",
+    "$D018",
+    "$DD02"
+   ],
+   "notes": "Comments track the value of A after each instruction.",
+   "also": [
+    "illegal-opcodes",
+    "raster-timing"
+   ]
+  }
+ ]
+}

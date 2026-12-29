@@ -1,0 +1,51 @@
+# irq_install / debug
+
+==== r:$080E
+selection: c64:EA31 full, c64:0314-0315 full
+
+## ROM entry points
+
+[c64:EA31 full] KEY - Default IRQ handler (KERNAL keyboard/cursor IRQ)
+KEY ($EA31): default IRQ handler behind $0314; updates the jiffy clock, blinks the cursor, checks the tape motor, scans the keyboard, acks CIA1, then pulls Y/X/A and RTIs.
+more: not for this use: gotchas 5, timing 1; rc64 kb addr EA31 --full
+
+## Vectors
+
+[c64:0314-0315 full] CINV - IRQ vector (KERNAL IRQ hook)
+CINV: RAM IRQ vector the ROM IRQ stub jumps through after pushing A/X/Y; default $EA31 runs jiffy clock, cursor and keyscan. The usual hook for raster and music IRQs.
+write: Change with SEI/CLI or via KERNAL VECTOR ($FD1A, which does not set I itself); an IRQ mid-change crashes. Or restore via KERNAL RESTOR/VECTOR.
+gotcha: Replacing the handler without chaining stops keyboard scan, STOP check and jiffy clock unless old vector is called once per frame, or CIA1 timer IRQ is disabled ($DC0D=$7F).
+gotcha: Vector must be restored on exit/abort: a quit routine that RTSes without restoring $0314 or $D01A leaves the IRQ pointing at dead code.
+gotcha: RUN/STOP-RESTORE resets the vector to $EA31, silently disabling IRQ-wedge utilities until re-initialised by SYS; forgetting CLI after the install freezes the keyboard.
+gotcha: A half-written vector (IRQ between the lo and hi store) jumps to a mixed old/new address; store low byte to $0314 and high to $0315 in that order.
+more: cut: gotchas 4; not for this use: gotchas 7, timing 3; rc64 kb addr 0314-0315 --full
+
+==== r:$081B
+selection: c64:EA31 full, c64:D020 full
+
+## ROM entry points
+
+[c64:EA31 full] KEY - Default IRQ handler (KERNAL keyboard/cursor IRQ)
+KEY ($EA31): default IRQ handler behind $0314; updates the jiffy clock, blinks the cursor, checks the tape motor, scans the keyboard, acks CIA1, then pulls Y/X/A and RTIs.
+read: Code at $EA31-$EA86; entered via JMP ($0314) after $FF48 has pushed A, X, Y
+gotcha: Raster/VIC IRQ handlers must ack $D019 themselves (INC $D019 or LDA #$FF STA $D019); $EA31 only reads $DC0D to ack CIA1, so it does not clear VIC flags.
+gotcha: Jumping here runs the keyboard scan and jiffy update at the handler's rate: with multiple raster IRQs per frame these run several times per frame (clock runs fast); end all but one stage with $EA81.
+gotcha: JMP $EA31 expects A, X, Y already pushed on the stack by the KERNAL IRQ entry; a replacement entry that is not the KERNAL's must push/pull them itself.
+timing: Entered 60 times/s from CIA1 timer A (default); each frame runs UDTIM, blink every 20th jiffy, keyboard scan.
+more: not for this use: gotchas 2; rc64 kb addr EA31 --full
+
+## Registers
+
+[c64:D020 full] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+read: bits 0-3 colour; bits 4-7 unconnected, read as 1 (value reads $F0|colour)
+write: bits 0-3 colour; upper bits ignored
+write bits 0-3 EC: 0 = black, 1 = white, 10 = light red, 11 = dark grey, 12 = grey, 13 = light green, 14 = light blue, 15 = light grey, 2 = red, 3 = cyan, 4 = purple, 5 = green, 6 = blue, 7 = yellow, 8 = orange, 9 = brown
+write bits 4-7 - (unused)
+read bits 0-3: written
+read bits 4-7: fixed1
+gotcha: Reading gives $F0|colour, so LDA $D020 / CMP #$0E fails; mask with AND #$0F first.
+gotcha: INC/DEC $D020 is read-modify-write: two writes one cycle apart (old value, then new); keep in mind for cycle-exact splits.
+gotcha: Source comments are unreliable: LDA #4 'set border black' sets purple (black is 0); some code even labels $D020 BKGND and $D021 BORDER.
+gotcha: INC $D020 / JMP loops can confuse Action Replay freeze: the frozen PC may be wrong or a BRK drops into the monitor.
+more: cut: gotchas 3, timing 3, chip 1; not for this use: gotchas 2; rc64 kb addr D020 --full

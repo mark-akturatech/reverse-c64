@@ -1,0 +1,179 @@
+{
+ "id": "game-loop",
+ "title": "Game main loop and frame pacing",
+ "group": "game",
+ "keywords": [
+  "main loop",
+  "frame sync",
+  "waitras",
+  "vsync flag",
+  "frameskip",
+  "interpolation",
+  "re-entrant irq",
+  "exec counter",
+  "logic rate",
+  "50hz",
+  "double buffering",
+  "handshake"
+ ],
+ "summary": "How C64 games pace their main loop to the frame: a raster IRQ sets/increments a flag or counter the main loop waits on, with logic, frame update and raster splits layered by priority.",
+ "how_it_works": [
+  "A raster IRQ sets or increments a sync byte each frame; the main loop spins until it is nonzero, clears it, then runs one frame's work.",
+  "Waiting twice per pass halves the logic rate (25Hz) to leave CPU time for heavy work such as scrolling.",
+  "Split code into logic (input, AI, collisions, scripting VM) and graphics update (scroll, sprite sort, register writes); frameskip and interpolation need a clean split.",
+  "Handshake variant: an IRQ state byte selects what the IRQ does (e.g. 1 = RNG + collisions, 2 = sprite register update); main loop spins until the state changes.",
+  "Spare bits of a handshake byte can carry results back, e.g. bits 7/6 as collision flags set by the IRQ.",
+  "Typical shooter loop order: joystick, move actors, shoot, spawn, wait, erase/move bullets, score, wait, scroll, draw, timer, death check, level-end check.",
+  "Typical 3D loop: read keys, move, update rotation matrices, plot starfield, depth-sort visible objects, draw far to near (painter's algorithm)."
+ ],
+ "steps": [
+  "Install raster IRQ (often line 0 or near $FB) via $0314/$0315 or $FFFE.",
+  "In the IRQ: ack $D019, do VIC writes/multiplexer/music, set or INC the frame flag.",
+  "Main loop: clear flag, spin until set (or counter reaches N), reset it.",
+  "Run input, movement, collisions, enemies, animation; then scroll/draw; loop."
+ ],
+ "variants": [
+  "Minimal IRQ: only VIC writes, multiplexer and music in IRQ; movement, AI and scrolling in main program, so overload just slows the game without glitches.",
+  "Three-layer: main-loop logic (no VIC access, every 2nd/4th frame), frame-update code at IRQ tail (interpolate, scroll), low-level raster IRQs preempting it.",
+  "Frameskip: count frames since last render and run logic that many times before drawing; speed constant, motion jerkier. Suits 3D/isometric/masked-sprite games.",
+  "Interpolation: logic every 2nd/4th frame; save old sprite positions and lerp them on in-between frames while scrolling and sorting stay 50Hz.",
+  "Fixed every-other-frame task: INC a self-modified counter operand in the IRQ, AND #1, BEQ past the routine.",
+  "Double-buffered multiplexer: sorted arrays twice the size (48 for 24 sprites); IRQ shows one half while main code sorts into the other; unsorted arrays stay single.",
+  "Tiny-game loop: compare chain for input, several DEC zp countdown timers for events, and a $D012 wait to pace everything."
+ ],
+ "gotchas": [
+  "Re-entrant frame update (CLI inside IRQ, then JMP frameupdate) must guard against re-entry with an exec counter: INC, CMP #2, BCS skip, DEC on exit.",
+  "Frame update called from both top and bottom IRQs needs internal state of what to do next; colour RAM update is only valid after the bottom interrupt.",
+  "Each code layer needs its own copy of sprite data when logic and update run at different rates.",
+  "Colour RAM ($D800) is single-buffered: its scroll must avoid the beam, unlike double-buffered screen RAM (unless char-based sprite tricks make screen RAM beam-sensitive too).",
+  "In the re-entrant scheme, logic slower than 2/4 frames shows as a visible pause rather than slowdown.",
+  "On a fast CPU (SuperCPU) software delays, input busy-loops and unsynced main loops run far too fast; software-timed fastloaders always fail.",
+  "Double buffering without a handshake: if the main loop draws faster than the IRQ swaps, it draws into the visible buffer; wait on the swap flag."
+ ],
+ "tips": [
+  "Logic waits for the IRQ-maintained frame counter to reach 2 or 4, resets it; the update code then interpolates that many frames and stops.",
+  "Software bounding-box collision (precomputed x-6..x+6, y-12..y+12 vs bullet, CMP/BCC/BCS) avoids $D01E/$D01F.",
+  "Scores are usually BCD: SED, CLC, ADC into low byte, ADC #0 up the chain, CLD; print nibbles with AND #$F0/LSR x4, ORA #$30.",
+  "Difficulty by speed: a 16-bit counter whose high byte is preloaded with (level OR $F0) makes enemies move every few frames, shorter each level, clamped.",
+  "IRQ-driven movement as a multiple of velocity (LDA vel / LSR / LSR / ADC #$20): NOP out one LSR to double speed; check overflow at high speed.",
+  "Accelerator patch: before a routine, wait on $D012 (LDX #$FF / CPX $D012 / BNE / DEX / CPX #$FC / BNE) or on an IRQ-incremented counter reaching N, then JMP on."
+ ],
+ "timing": [
+  "One sync wait = 50Hz PAL logic; two waits = 25Hz; interpolated schemes run logic at 25 or 12.5Hz with 50Hz display.",
+  "Frame is the unit (1/50 s PAL, 1/60 NTSC): 1 px/frame crosses 320 px in ~6.4 s PAL / 5.3 s NTSC; faster needs more px per frame, slower skipped frames."
+ ],
+ "re_signals": [
+  "Main loop that clears a byte then spins on LDA flag / BEQ, with the same byte INC'd or set to 1 in the IRQ handler.",
+  "IRQ ending in DEC $D019 / CLI / JMP to code that INCs and tests an exec counter before PLA/TAY/PLA/TAX/PLA/RTI.",
+  "IRQ dispatch on a state byte with main code polling it for change: a main/IRQ handshake.",
+  "Self-modified immediate operand INC'd each IRQ then AND #1: an every-other-frame task.",
+  "Main loop alternating draw buffer 1 / swap / draw buffer 2 / swap around a shared JSR, display in the IRQ: double-buffered vector game."
+ ],
+ "addresses": [
+  {
+   "addr": "$D019",
+   "role": "raster IRQ acknowledge before CLI in re-entrant schemes"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster line for the sync IRQ (e.g. 0 or $FB)"
+  },
+  {
+   "addr": "$0314",
+   "role": "KERNAL IRQ vector used to hook the frame IRQ"
+  },
+  {
+   "addr": "$D800",
+   "role": "colour RAM; single-buffered, scroll must race the beam"
+  },
+  {
+   "addr": "$D01E",
+   "role": "hardware sprite collision, often replaced by software boxes"
+  }
+ ],
+ "related_topics": [
+  "raster-irq",
+  "irq-handling",
+  "sprite-multiplexing",
+  "smooth-scrolling",
+  "colour-ram",
+  "state-machines",
+  "joystick",
+  "sprite-collisions",
+  "maths",
+  "supercpu"
+ ],
+ "scene": [
+  "MW4 second preview ran 50Hz display with logic every 4 frames; the final game switched to the simpler method (logic plus interpolation in the main program) because 4-frame interpolation felt laggy and cost memory.",
+  "Last Ninja 2 likely frameskips in heavy (masked sprite) scenes; Gauntlet 3 and Myth scroll at 50Hz but update sprite logic slower, uninterpolated.",
+  "Duo Blast and Racked Off: raster IRQ sets a sync flag (Racked Off: $0340=1), main loop runs expand/joystick/collision/enemy/animate once per frame."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D019"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$0314-$0315",
+    "$FFFE-$FFFF"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "joystick/joystick-port-2-read-by-shifting-bits-out-of-dc00"
+  },
+  {
+   "id": "frame-sync-flag-between-irq-and-main-loop",
+   "title": "Frame sync flag between IRQ and main loop",
+   "shows": "Main loop clears a sync byte, then spins until the IRQ handler stores a non-zero value into it, so game logic runs once per frame in step with the interrupt.",
+   "code": "DOSYNC   LDA #$00\n         STA SYNC\n         LDA SYNC\nRASWAIT  CMP SYNC\n         BEQ RASWAIT",
+   "notes": "The IRQ side sets the flag with LDA #$01 / STA SYNC; the compare loop only exits when the value changes.",
+   "also": [
+    "raster-irq"
+   ]
+  },
+  {
+   "id": "run-a-routine-every-other-frame-with-a-self-modified-counter",
+   "title": "Run a routine every other frame with a self-modified counter",
+   "shows": "Increments the immediate operand of a following LDA, masks bit 0 and branches over the routine on even counts.",
+   "code": "start:\n   inc skipper+1      // increase the check byte\n   \nskipper:\n   lda #$00           // check byte\n   and #$01           // check first bit (even or odd number?)\n   beq passroutine    // skip routine on even numbers\n   \nroutine:\n   // routine that will be executed every other frame\n   \npassroutine:\n   // the rest, executed every frame",
+   "notes": "The counter lives inside the instruction operand, so the code must run from RAM.",
+   "also": [
+    "self-modifying-code",
+    "optimisation"
+   ]
+  },
+  {
+   "id": "frame-synchronised-game-loop-driven-by-an-irq-flag",
+   "title": "Frame-synchronised game loop driven by an IRQ flag",
+   "shows": "Main loop clears a sync flag and spins until the raster IRQ sets it; the IRQ also ticks the music player once per frame",
+   "code": "gameloop\t\t\t\tlda #0\n\t\t\t\t\t\tsta sync\n\t\t\t\t\t\tcmp sync\n\t\t\t\t\t\tbeq *-3\n    ...\ngameirq\t\t\t\t\tpha\n\t\t\t\t\t\ttya\n\t\t\t\t\t\tpha\n\t\t\t\t\t\ttxa\n\t\t\t\t\t\tpha\n\t\t\t\t\t\tinc $d019\n\t\t\t\t\t\tlda $dc0d\n\t\t\t\t\t\tsta $dd0d\n\t\t\t\t\t\tlda #0\n\t\t\t\t\t\tsta $d012\n\t\t\t\t\t\tlda #1\n\t\t\t\t\t\tsta sync\n\t\t\t\t\t\tjsr $1003\n\t\t\t\t\nstack3\t\t\t\t\tpla\n\t\t\t\t\t\ttax\n\t\t\t\t\t\tpla\n\t\t\t\t\t\ttay\n\t\t\t\t\t\tpla\nnmi2\t\t\t\t\t\trti",
+   "addresses": [
+    "$D019",
+    "$DC0D",
+    "$DD0D",
+    "$D012"
+   ],
+   "notes": "The wait loop is lda #0 / sta sync / cmp sync / beq *-3; the code the loop calls runs once per frame.",
+   "also": [
+    "irq-handling",
+    "raster-irq"
+   ]
+  },
+  {
+   "ref": "irq-handling/re-entrancy-guard-around-a-frame-update"
+  },
+  {
+   "ref": "sid-music-players/poll-raster-line-to-call-music-play"
+  }
+ ]
+}

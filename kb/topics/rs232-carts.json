@@ -1,0 +1,160 @@
+{
+ "id": "rs232-carts",
+ "title": "RS232 cart drivers (SilverSurfer 16C550)",
+ "group": "expansion",
+ "keywords": [
+  "SilverSurfer",
+  "16C550",
+  "UART",
+  "ss232",
+  "baud codes",
+  "16550",
+  "Silversurfer",
+  "$DE08",
+  "DLAB",
+  "FIFO",
+  "LCR",
+  "LSR",
+  "divisor"
+ ],
+ "summary": "SilverSurfer 16C550 UART at $DE08-$DE0F on Retro Replay (enable with $01 to $DE01, IRQ to NMI); driver constants and quirks.",
+ "how_it_works": [
+  "Baud code in high nibble: $00=50 ... $80=9600, $90=19200, $A0=38400, $B0=57600, $C0=115200, $D0=230400.",
+  "Stop bits 1/2 = $00/$04; data bits 5-8 = 0-3. Parity ODD $28, EVEN $38.",
+  "Status: $01 IRQ, $02 overrun, $04 parity err, $08 framing, $10 NOT DSR, $20 THRE, $40 NOT DCD, $80 RDRF.",
+  "Errors: 1 not initialised, 2 baud too fast, 3 baud unavailable, 4 no data, 5 buffer overflow.",
+  "Enable: $01 to $DE01; use $DE08-$DE0F only, avoid shadows $DE02-$DE07. Port IRQ drives NMI, so service routines are NMI handlers.",
+  "$DE08: RBR/THR, or divisor LSB when DLAB=1. $DE09: IER (b0 rx/timeout, b1 THRE, b2 line status, b3 modem), or divisor MSB.",
+  "$DE0A read IIR: b0=0 pending; b1-2 ID 00 modem, 01 THRE, 10 rx, 11 line status; b3 timeout; b6-7 FIFO on. Write FCR: b0 FIFO enable, b1 clear RX, b2 clear TX, b3 DMA, b6-7 trigger 1/4/8/14.",
+  "$DE0B LCR: b0-1 word length 5-8, b2 stop bits, b3 parity enable, b4 even, b5 stick, b6 break, b7 DLAB. $03 = 8N1; set $83 first to load the divisor.",
+  "$DE0C MCR: b0 DTR, b1 RTS, b2 OUT1, b3 OUT2, b4 loopback.",
+  "$DE0D LSR: b0 data ready, 1 overrun, 2 parity, 3 framing, 4 break, 5 THRE, 6 TX empty, 7 FIFO error; b1-4 clear on read.",
+  "$DE0E MSR: b0-3 deltas (clear on read), b4-7 CTS, DSR, RI, DCD (loopback: RTS, DTR, OUT1, OUT2). $DE0F scratch, usable for presence detect."
+ ],
+ "gotchas": [
+  "Driver is polling only (no tx IRQ); call ss232_done before exit or the machine may crash later.",
+  "Header lists MARK and SPACE both as $48; one is probably a copy error (unresolved).",
+  "Set C128 to 1 MHz when accessing the chip.",
+  "Receiver checks only the first stop bit; slow interrupt service can lose data without overrun or framing flags; reserved bits not guaranteed 0."
+ ],
+ "related_topics": [
+  "rs232",
+  "nmi",
+  "retro-replay",
+  "rr-net"
+ ],
+ "timing": [
+  "Clock 7.3728 MHz; divisor = 7372800/(baud*16): 230400=2, 115200=4, 38400=12, 19200=24, 9600=48, 2400=192. Above 230400 untested.",
+  "16550 timeout interrupt after 4 char times without activity."
+ ],
+ "tips": [
+  "Stock C64 reaches about 80 kbaud; KERNAL RS232 does 2400.",
+  "Poll LSR b5 before writing THR, b0 before reading RBR."
+ ],
+ "re_signals": [
+  "LDA #$01 / STA $DE01 then accesses to $DE08-$DE0F: UART init.",
+  "STA $DE0B with $83, divisor to $DE08/$DE09, then $03: baud setup."
+ ],
+ "addresses": [
+  {
+   "addr": "$DE01",
+   "role": "accessory enable"
+  },
+  {
+   "addr": "$DE08",
+   "role": "RBR/THR/DLL"
+  },
+  {
+   "addr": "$DE09",
+   "role": "IER/DLM"
+  },
+  {
+   "addr": "$DE0A",
+   "role": "IIR/FCR"
+  },
+  {
+   "addr": "$DE0B",
+   "role": "LCR"
+  },
+  {
+   "addr": "$DE0C",
+   "role": "MCR"
+  },
+  {
+   "addr": "$DE0D",
+   "role": "LSR"
+  },
+  {
+   "addr": "$DE0E",
+   "role": "MSR"
+  },
+  {
+   "addr": "$DE0F",
+   "role": "scratch"
+  }
+ ],
+ "model_notes": [
+  "LCR bit labels in source were scrambled; corrected from standard 16550 (b3 PEN, b4 EPS, b5 stick).",
+  "LCR $03/$83 and LSR polling advice are extractor knowledge."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$DE08-$DE0F"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DE01"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$0318-$0319"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "polling-serial-get-on-a-uart-cartridge",
+   "title": "Polling serial get on a UART cartridge",
+   "shows": "Checks the line status register for received data and toggles RTS via the modem control register, then reads the receive register.",
+   "code": "_ss232_get:\n         sta ptr1\n         stx ptr1+1\n\n         jsr ss_getlsr  ; check if byte available\n;         bne sk32 ; yes\n         bne sk33 ; yes\n\n         ; activate rts\n         lda #%00000011\n         sta fifo_mcr\nsk32:\n\n         ; deactivate rts\n;         lda #%00000001\n;         sta fifo_mcr\n\n         jsr ss_getlsr  ; check if byte available\n         bne sk33 ; yes\n\n         ; deactivate rts\n         lda #%00000001\n         sta fifo_mcr\n\n         lda #ErrNoData      ; no data\n         ldx #0\n         rts\nsk33:\n         ; deactivate rts\n         lda #%00000001\n         sta fifo_mcr\n\n         ; get byte\n         ldy #$00\n         lda fifo_rxd\n         sta (ptr1),y\n\n         lda #0      ; ok\n         tax\n         rts",
+   "addresses": [
+    "$DE01"
+   ],
+   "notes": "Register names refer to a 16550-style UART behind the cartridge port.",
+   "also": [
+    "rs232"
+   ]
+  },
+  {
+   "id": "16550-uart-init-behind-an-i-o-cartridge",
+   "title": "16550 UART init behind an I/O cartridge",
+   "shows": "Enables the port through $DE01, then sets baud divisor via the divisor-latch-access bit, line control and interrupt enable of a memory-mapped UART.",
+   "code": "ss_init:\n         tax\n\n         ;\n         ; enable ssurfer-port\n         ;\n\n         lda $de01\n         ora #$01\n         sta $de01\n\n         ;\n         ; init and set baudrate\n         ;\n\n         lda #%10000111\n         sta fifo_fcr\n    ...\n         ; set dlab\n         lda #%10000011\n         sta fifo_lcr\n\n         ; set baudrate\n\n         stx fifo_dll\n         lda #$00\n         sta fifo_dlm\n\n         ; reset dlab\n         lda #%00000011\n         sta fifo_lcr",
+   "addresses": [
+    "$DE01"
+   ],
+   "notes": "Divisor low byte: $30 gives 9600, $18 19200, $0C 38400.",
+   "also": [
+    "rs232"
+   ]
+  },
+  {
+   "ref": "rs232-swiftlink/swiftlink-6551-control-and-command-setup"
+  },
+  {
+   "ref": "midi/polling-send-and-receive-on-a-6850-acia"
+  }
+ ]
+}

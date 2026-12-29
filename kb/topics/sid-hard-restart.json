@@ -1,0 +1,202 @@
+{
+ "id": "sid-hard-restart",
+ "title": "SID hard restart",
+ "group": "sid",
+ "keywords": [
+  "hard restart",
+  "hardrestart",
+  "HR",
+  "adsr bug",
+  "envelope bug",
+  "testbit",
+  "test bit",
+  "gate off",
+  "sharp attack",
+  "rate counter",
+  "music player",
+  "Hubbard",
+  "JCH",
+  "DMC"
+ ],
+ "summary": "Music-player trick that gates off and forces a known ADSR state 2-3 frames before the next note, so the SID ADSR bug cannot delay or swallow the new attack.",
+ "how_it_works": [
+  "ADSR bug: a 15-bit LFSR rate counter steps the envelope when it equals the table value for the current A/D/R rate.",
+  "Switching to a rate whose value the counter already passed forces a full 32768-cycle wrap (~1.7 PAL frames) before the envelope moves: late or missing attack.",
+  "Lowering A, D or R, or a gate change into a smaller rate (R to A, A to D, S to R), can trigger it; equal or larger rates are safe.",
+  "Retriggering gate mid-release restarts attack from the current level, not zero, so without HR consecutive notes lose their attack transient.",
+  "Hard restart sets ADSR and gate off ~2 frames (>=1/50 s) early, so any bug wrap expires before the new note's gate-on.",
+  "Requires foreknowledge of the next note: real-time (live/MIDI) players skip HR, delay every note a frame, or HR at note-off, which cuts the release."
+ ],
+ "steps": [
+  "Old method (Hubbard): when the note's duration counter reaches 2, clear gate and write AD=$00, SR=$00.",
+  "Old method note start: write waveform+gate ($D404), then AD ($D405), then SR ($D406), memory order, for the sharpest attack.",
+  "Testbit method (JCH, DMC): 2+ frames early write an HR ADSR preset ($0000, $0F00, $F800, or leave as is) and clear gate.",
+  "Testbit first note frame: write instrument AD and SR, then $09 (test+gate) to $D404.",
+  "Testbit second note frame: write the real waveform (test bit cleared) to $D404."
+ ],
+ "gotchas": [
+  "Testbit method is reliable only on PAL; AD/SR must be written before $D404 and extra delays between the writes may be needed.",
+  "AD, SR and control writes at note start can each trigger the bug themselves; choose the HR ADSR value with the next note's rates in mind.",
+  "HR ADSR $0000 gated off at frame -2 likely triggers the bug, but it expires in time and any value is then safe at note start.",
+  "HR values equal to or lower than the next note's rates are safe; e.g. HR $FF0F followed by a note AD of $00 risks the bug again.",
+  "Clearing the waveform bits together with gate cuts the sound instead of releasing it; release needs gate off with waveform kept.",
+  "Stable HR: the final ADSR=0 / gate-off write must happen while the rate counter is below 9, or the bug fires again.",
+  "HR only fixes attack timing: at gate-off, a switch to a faster release (shorter rate period than the current counter value) can still be delayed by the same counter wrap.",
+  "Release may not reach full silence; for a truly silent HR gap also clear the waveform bits, frequency or volume."
+ ],
+ "tips": [
+  "Silence during HR with waveform 0 or a silent combined waveform: the oscillator keeps running so sync/ring mod on other voices still works.",
+  "Gating off and zeroing AD/SR in each note's final frames is cheap: Microtracker does it and the whole player runs in 5-6 raster lines.",
+  "Gate may be toggled at any envelope phase; gate off mid-attack releases from the current level, gate on mid-release attacks from it."
+ ],
+ "variants": [
+  "Old/Hubbard: gate off + ADSR 0 two frames early; PAL/NTSC independent, not timing sensitive.",
+  "Testbit (JCH, DMC): preset ADSR + gate off, then one frame of $09 test+gate before the real waveform; PAL only.",
+  "Microtracker: while duration < 3 writes 0 to $D405, $D406 and $D404; note start writes SR from table, AD=0, then $01 (gate only) to $D404.",
+  "TinyMidi: HR frame writes SR=$01, AD=$0F and gate byte $FE; note start writes AD=$01, SR=$DA, gate $FF; control = $21 AND gate.",
+  "Driller: note start writes a start waveform to $D404, then a 2-tick counter rewrites control with the real waveform AND $FF/$FE gate mask.",
+  "Stable HR (shrydar/lft, 2015): leaves voice 3 env quiescent, ADSR=$0000 and the rate counter at a known value; ~10 raster lines cycle-critical.",
+  "Full voice clear: write $00 to all seven voice registers ($D400-$D406, or the voice's block) about 2 frames before the next attack."
+ ],
+ "timing": [
+  "Bug window is 32768 cycles (~33 ms), ~1.7 PAL frames; HR therefore starts 2 frames (40 ms; Microtracker: duration < 3) before the next gate-on.",
+  "Stable HR: needs >$7FFF cycles to recapture, >256*9 cycles to rise to $FF; last ~600 cycles need DMA and IRQs off.",
+  "Stable HR: potential RC values are released one at a time at 9-cycle-multiple spacing into a decay-limit loop, all equal mod 9.",
+  "Earlier stable approach (2011) took over three frames and two recaptures."
+ ],
+ "re_signals": [
+  "Per-voice duration counter compared against 2 or 3, then zeros stored to $D405/$D406 and gate cleared: classic hard restart.",
+  "$09 written to $D404/$D40B/$D412 on the first note frame, real waveform the next frame: testbit hard restart.",
+  "Note start writing $D404 then $D405 then $D406 in that order after an earlier ADSR=0: old Hubbard-style HR.",
+  "Cycle-counted writes to $D413/$D414 ($44/$44, $40/$F0, $11/$F1, $00) with $D412 toggles and $D41C reads: rate-counter-stabilising HR.",
+  "Gate masks $FE/$FF ANDed with a waveform byte before storing to $D404: gate-off phase of an HR or release.",
+  "STX of a zero register into $D405, $D406, $D404 in a row inside a player: HR silence frame."
+ ],
+ "addresses": [
+  {
+   "addr": "$D404",
+   "role": "voice 1 control: gate cleared during HR; $09 test+gate in testbit method; also $D40B, $D412"
+  },
+  {
+   "addr": "$D405",
+   "role": "voice 1 AD: zeroed or preset during HR; also $D40C, $D413"
+  },
+  {
+   "addr": "$D406",
+   "role": "voice 1 SR: zeroed or preset during HR; also $D40D, $D414"
+  },
+  {
+   "addr": "$D412",
+   "role": "voice 3 control, toggled cycle-exactly in stable HR"
+  },
+  {
+   "addr": "$D413",
+   "role": "voice 3 AD, written at 9-cycle-multiple spacing to capture the rate counter"
+  },
+  {
+   "addr": "$D414",
+   "role": "voice 3 SR, part of the stable HR sequence"
+  },
+  {
+   "addr": "$D41C",
+   "role": "env3 readout used to observe envelope state in stable HR experiments"
+  }
+ ],
+ "related_topics": [
+  "sid-music-players",
+  "sid-registers",
+  "pal-ntsc"
+ ],
+ "model_notes": [
+  "32768 cycles is ~1.67 PAL frames (19656 cycles/frame) and ~1.92 NTSC frames (17095 cycles/frame), so 2 frames of lead is tight on NTSC.",
+  "Microtracker's dec/beq/cmp #3/bcs logic applies HR on the two frames where duration is 2 or 1; the new note loads when it hits 0."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D405-$D406",
+    "$D40C-$D40D",
+    "$D413-$D414"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D404",
+    "$D40B",
+    "$D412"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "cycle-exact-sid-envelope-state-reset-on-voice-3",
+   "title": "Cycle-exact SID envelope state reset on voice 3",
+   "shows": "Forces voice 3 ADSR to zero, waits, starts attack, then releases candidate rate-counter values at 9-cycle spacing into a known state, so the envelope generator is in a fixed state before a hard restart.",
+   "code": "stabiliseRC3:\n\tlda#$00\n\tsta v3AD\n\tsta v3CR\n\tlda#$f0\n\tsta v3SR\n    ...\n\tlda#$01\n\tsta v3CR       ; start rise to $ff\n\n    ...\n\tlda#$02\n\tldx#$01\n\tldy#$00\n.repeat 7          ; here's where the magic happens.  Potential RC values are released\n\tsta   v3AD     ; one at a time into a 63 cycle bottle, at intervals multiples of\n\tjsr wait20     ; 9 cycles apart\n\tstx   v3AD\n\tnop\n\tnop\n\tsty   v3AD\n.endrep\n\tsta   v3AD\n\twaitNy 18      ; wait 18 cycles (clobbers Y, as ncycles>7)\n\n\tlda#$44        ; rate 4, limit 149\n\tstx v3AD\n\tsta v3AD\n\tsta v3SR\n\t               ; rate counter should now be one of 9 different values that\n\t               ; are all equal modulo 9, in the range 0 to 99\n\tlda#$00\n\tsta v3CR       ; ADSR=$4444, env=$ff, switching to release",
+   "addresses": [
+    "$D412",
+    "$D413",
+    "$D414"
+   ],
+   "notes": "Needs all interrupts and DMA off during the timing-critical part; v3AD/v3CR/v3SR are voice 3 AD, control and SR registers.",
+   "also": [
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "per-voice-duration-countdown-with-hard-restart",
+   "title": "Per-voice duration countdown with hard restart",
+   "shows": "Each frame the note duration is decremented; when it falls below a threshold the voice's ADSR and waveform registers are zeroed before the next note starts, then the next note is fetched through a zero-page pointer.",
+   "code": "play:\t\tldx #$00\n\t\tdec duration1\n\t\tbeq branch1\n\t\tlda duration1\n\t\tcmp #hardrestartcounter\n\t\tbcs branch2\n\t\tstx $d405\n\t\tstx $d406\n\t\tstx $d404\n\t\tjmp branch1109\n    ...\nbranch1:\tldy #$00\t\t\t//voice1\n\t\tlda (voice1pointer),y\n\t\tsta sound1pointer\n\t\tiny\n\t\tlda (voice1pointer),y\n\t\tbeq restartmusic\n\t\tsta sound1pointer+1\n\t\tiny\n\t\tlda (voice1pointer),y\n\t\tsta duration1",
+   "addresses": [
+    "$D404",
+    "$D405",
+    "$D406"
+   ],
+   "notes": "The threshold is a constant; X holds zero for the stores. Same pattern repeats for the other two voices at +7 and +14 register offsets.",
+   "also": [
+    "sid-music-players"
+   ]
+  },
+  {
+   "id": "three-step-hard-restart-of-a-sid-voice",
+   "title": "Three-step hard restart of a SID voice",
+   "shows": "Frame one sets attack/decay to zero, sustain max, and clears GATE; the next frame writes TEST+GATE; the note frame writes the real AD, SR and control. A shadow copy holds $D404, which is write-only.",
+   "code": "// Hard restart: three steps over two frames, starting 2 frames before the note\nhard_restart:\n    lda #0\n    sta $D405       // AD = 0 (attack 2ms, decay 6ms \u2014 fastest possible)\n    lda #$F0\n    sta $D406       // SR = $F0 (sustain max, release 0 \u2014 no decay hang)\n    lda ctrl_shadow\n    and #$FE\n    sta $D404       // clear GATE bit to start release\n    rts\n// ... 1 frame later ...\nhard_restart_test:\n    lda #$09\n    sta $D404       // TEST+GATE: reset oscillator, start attack\n    rts\n// ... 1 frame later (the note frame) ...\nhard_restart_note:\n    lda real_ad\n    sta $D405\n    lda real_sr\n    sta $D406\n    lda real_ctrl_with_gate\n    sta $D404       // release TEST; GATE + waveform, correct values\n    rts",
+   "addresses": [
+    "$D404",
+    "$D405",
+    "$D406"
+   ],
+   "notes": "Starts two frames before the note. Works around the ADSR delay bug.",
+   "also": [
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "hard-restart-before-a-note-with-voice-3-envelope-reset",
+   "title": "Hard restart before a note, with voice 3 envelope reset",
+   "shows": "Two frames before a non-legato note the player clears the gate and zeroes AD and SR with three stores; for the filter-envelope lead it also resets voice 3 the same way, and returns carry set when it restarted.",
+   "code": "mu_hr:  lda mu_nn,x\n        cmp #$60\n        bcs mh_no\n        jsr mu_leg\n        bcs mh_no\n        lda #0\n        sta mu_gate,x\n        sta mu_ad,x\n        sta mu_sr,x\n        bit mu_skip\n        bmi mh_ret\n        sta $d405,x\n        sta $d406,x\n        lda mu_wave,x\n        sta $d404,x\n        cpx mu_fvx              // kind 2\n        bne mh_ret\n        lda mu_fv3\n        beq mh_ret\n        lda #0\n        sta $d413\n        sta $d414\n        lda #$10\n        sta $d412\nmh_ret: sec\n        rts\nmh_no:  clc\n        rts",
+   "addresses": [
+    "$D404",
+    "$D405",
+    "$D406",
+    "$D412",
+    "$D413",
+    "$D414"
+   ],
+   "notes": "Voice 3 is used only as an envelope generator here, so its frequency is never written. The routine is called on a fixed frame before the new note.",
+   "also": [
+    "sid-music-players",
+    "sid-filters"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,61 @@
+{
+ "id": "dungeon-3d-char-engine",
+ "title": "Character-based 3D dungeon",
+ "group": "games",
+ "keywords": [
+  "dungeon",
+  "pseudo-3d",
+  "first person maze",
+  "char graphics",
+  "view cells",
+  "painter order",
+  "custom charset",
+  "rpg view",
+  "self-modifying copy"
+ ],
+ "summary": "First-person dungeon view drawn in a fixed 12x12 block of 144 custom characters; only the char dot data changes, screen RAM codes stay put.",
+ "how_it_works": [
+  "View = 144 chars (last 144 screen codes) placed as 2-char-wide columns, running down 24 chars then back up; colour RAM never changes.",
+  "Redraw writes only character bitmaps, leaving 112 chars for text and allowing an unrolled self-modified copy loop.",
+  "13 view cells: left/right at far, middle, near depth; front far/middle/near (near = backdrop); plus 4 side cells in front.",
+  "Map cell values: wall 128, door 7."
+ ],
+ "steps": [
+  "Copy backdrop (floor and sky) into the view char data.",
+  "Probe map cells for the facing direction, nearest first.",
+  "Copy each visible object's graphics into char data with self-modified copy loops; pointer tables in the cassette buffer $0334."
+ ],
+ "tips": [
+  "Near-first order with skips avoids overdraw without clipping: cell 3 occupied skips 11, cell 6 skips 13, cell 8 skips all but 10 and 12."
+ ],
+ "re_signals": [
+  "Fixed screen of sequential char codes never rewritten while gameplay writes bulk data into the charset: char-based 3D view.",
+  "Map probe chain with BNE skips past far cells, per facing direction: cell visibility search.",
+  "Pointer tables at $0334 feeding self-modified LDA/STA operands: graphic piece copier."
+ ],
+ "addresses": [
+  {
+   "addr": "$0334",
+   "role": "cassette buffer used for graphics pointer tables"
+  }
+ ],
+ "related_topics": [
+  "charsets",
+  "self-modifying-code",
+  "game-engines",
+  "speedcode"
+ ],
+ "pull_only": true,
+ "snippets": [
+  {
+   "id": "front-to-back-cell-probe-order",
+   "title": "Front-to-back cell probe order",
+   "shows": "Draws nearest cells first and uses branches on the result to skip farther cells that would be hidden.",
+   "code": "   npaint  =*\n           lda #101\n           sta subtract+1\n           sta addition+1\n           jsr minus\n   ;first block module\n           ldy #100:jsr cell3\n   ;second block module\n           bne +:ldy #74:jsr cell11\n   +       ldy #102:jsr cell6\n           bne +:ldy #78:jsr cell13\n   ;third block module\n   +       ldy #76:jsr cell8:bne +\n   ;fourth block module\n           ldy #50:jsr cell2\n   ;fifth block module\n           ldy #52:jsr cell5\n   ;sixth block module\n           ldy #26:jsr cell7:bne +\n   ;seventh block module\n           ldy #0:jsr cell1\n   ;eighth block module\n           ldy #2:jsr cell4\n   +       ldy #24:jsr cell10\n           ldy #28:jsr cell12\n   ;position the party\n           jmp plus",
+   "notes": "Y indexes the map offset for each cell.",
+   "also": [
+    "3d-graphics"
+   ]
+  }
+ ]
+}

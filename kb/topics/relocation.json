@@ -1,0 +1,228 @@
+{
+ "id": "relocation",
+ "title": "Code and memory relocation",
+ "group": "memory",
+ "keywords": [
+  "relocate",
+  "relocator",
+  "copy to low ram",
+  "pseudopc",
+  ".offs",
+  "rorg",
+  "logical vs physical address",
+  "memory move",
+  "basic start",
+  "txttab",
+  "memsiz",
+  "loader stub",
+  "self-moving code",
+  "drive code",
+  "depacker"
+ ],
+ "summary": "Running code or data at an address other than where it was loaded: copy-and-jump stubs assembled for their run address, moved BASIC/top-of-memory pointers, and runtime operand-patching relocators.",
+ "how_it_works": [
+  "Copy-and-run: code is assembled for its run address but stored elsewhere in the file; a loop copies it there and JMPs to it.",
+  "Common run targets: cassette buffer $033C-$03FB, $02A7-$02FF, stack page $0100, zero page, screen $0400, $04A0/$0630, RAM under ROM ($FF3B).",
+  "Runtime relocator: walk instructions by length until a BRK ($00); for each 3-byte instruction whose operand high byte is in the relocatable range, add the load delta.",
+  "Hardware, ROM and resident-engine addresses fall outside the range and stay untouched; only addresses in the allocation area are patched.",
+  "Self-relocating launchers first move themselves out of the way (e.g. to $0400), then move the payload to its real home ($0801) and jump in.",
+  "BASIC relocation is pointer work: TXTTAB $2B/$2C sets program start (byte before it must be $00), MEMSIZ $37/$38 sets top; CLR/NEW makes it take effect."
+ ],
+ "steps": [
+  "Assemble the moved block with a logical origin different from its storage address (KickAssembler .pseudopc, DASM RORG/REND, Turbo Assembler .offs).",
+  "At start: optionally SEI and bank out ROM via $01 if the target is under ROM or I/O.",
+  "Copy the block page-wise with LDA src,X / STA dst,X (or (zp),Y) loops; pick copy direction for overlap.",
+  "JMP to the run address (stub often continues by moving the main program down, then JMP $080B or similar)."
+ ],
+ "gotchas": [
+  "Overlapping moves: copy low-to-high only when dest < source; when dest > source and ranges overlap, copy from the end backwards.",
+  "Opcode-walking relocators cannot handle BIT-skip tricks (overlapping instruction decoding): the walk desyncs.",
+  "Address tables in code (lo/hi split or 16-bit words) are not seen by an opcode walker; use allocator queries instead of embedded pointers.",
+  "Relocator stops at the first $00 in an opcode position, so a BRK used inside the code, or data bytes embedded between instructions, end relocation early or desync the walk.",
+  "Turbo Assembler: a second '*=' when assembling to disk does not move the file; output is contiguous from the first origin. Use .offs.",
+  "Moving BASIC start with POKE 44: the byte before the new start must be 0, then NEW; lowering MEMSIZ needs CLR so strings live below it."
+ ],
+ "tips": [
+  "Turbo Assembler .offs gives storage minus logical address: 'loader=*' then '*=$0630' and '.offs loader-*' assembles for $0630 while storing at loader.",
+  "Packed instruction-length table, 32 bytes: opcodes with low nibble $4-$7 are 2 bytes, $C-$F are 3 bytes; the rest index 2-bit lengths by opcode>>3 and opcode&3.",
+  "Cross assemblers for C64 work need separate logical/physical addresses for drive code, depackers and loaders.",
+  "Bruce Clark MOVEDOWN: (FROM),Y/(TO),Y, X counts whole pages, Y wraps 256, then a partial tail of SIZEL bytes; MOVEUP variants take start+size, end+1 or end.",
+  "Swap trick: a hot loop relocated into zero page ($02-$FF) for speed, with the original zero page swapped out to a buffer and restored afterwards.",
+  "Code that only uses relative branches (no JMP/JSR or absolute data refs into itself) runs anywhere: relocate it by loading elsewhere, e.g. just below MEMSIZ.",
+  "KickAssembler: .segmentout emits another segment's bytes inline, e.g. code assembled for zero page ($10) stored in the file and copied there at runtime.",
+  "KickAssembler segments: startAfter=\"Seg\" plus align=$100 page-aligns tables; a virtual (unsaved) buffer segment may overlap init-once code saved in another segment."
+ ],
+ "variants": [
+  "Depacker in the stack page: a BASIC-stub part at $0801 does SEI, INC $01, copies ~$100 bytes to $0100 and runs it (Bytesmasher).",
+  "Tape loaders: FreeLoad builds its loader for $02A7 with EQUates offset by LOADER-UNUSED and saves it as tape header up to $0334.",
+  "Turbo 250 startup decodes EOR-encoded blocks and copies code to $02A7, $0334, $010B and $FF3B (under KERNAL), then hooks $0308.",
+  "Transfer tools load a tape header via $F7D7/$F84F to $033C-$03FB (name at $0341), then copy their real loader to $04A0 or $0630 and JMP there.",
+  "Cartridge launcher (CBM80): copies a 256-byte mover to $0400, which copies the PRG from ROM to $0801 page by page until source high byte $C0, then JMP $080B.",
+  "Starfire virus: copies a 32-byte restore stub to $033F-$035F, jumps to $0340, and moves the host program from $09FD down to $0801.",
+  "Engine overlays (MW4): loadable 2KB native-code chunks with a jump table at the start, loaded on demand and relocated; script id hi=file, lo=entry.",
+  "PET emulation: MEMSIZ=$8000, VIC bank 2 via $DD00, $D018=4, $0288=$80, TXTTAB=$0401 with 0 at $0400; the 64 relocates PET BASIC programs on load.",
+  "Hires room for BASIC: TXTTAB to $4001 (POKE 44,64 and 0 at $4000) frees $0800-$3FFF for a bitmap at $2000.",
+  "Reserve top RAM: lower MEMSIZ high byte $38 by N pages, then CLR, to park ML, sprites or charsets.",
+  "BASIC loader relocation: ML stored as DATA with operand lo/hi bytes marked, added to MEMSIZ $37/$38 at load so the routine runs at the top of BASIC RAM.",
+  "ML appended after BASIC: load BASIC, then the ML, then set VARTAB $2D/$2E above the ML; both SAVE/LOAD as one file, but editing the BASIC moves the ML.",
+  "Reset-proof re-entry: a tiny invoker copied to the stack page ($012C, SYS 300) restores main code parked under I/O ($DD64-$DDEE) by swapping it with $C000.",
+  "Autostart: loader code loaded into the stack page ($01ED-$01F7) so the KERNAL LOAD returns straight into it, no vector patching needed."
+ ],
+ "re_signals": [
+  "LDA blk,X / STA $0400,X (or $033C,X, $0100,X) with INX/BNE, then JMP to the destination: a copy-and-run stub; disassemble the block at its run address.",
+  "INC of the high bytes of self-modified LDA/STA operands plus CMP #$C0 (or end page): page-wise mover of a whole program.",
+  "Opcode loop with LSR x3, packed 2-bit length table, ends on BRK, adds a 16-bit delta to 3-byte operands in a range: runtime code relocator (c64gameframework file.s).",
+  "Code that jumps into $0100-$01FF, $02A7, $033C or under ROM after copying: depacker or loader; its labels in the file will not match its run addresses.",
+  "Writes to $2B/$2C, $37/$38 followed by a CLR/NEW call: program moving BASIC workspace bounds.",
+  "Copy loop from inside the file to $C000 followed by saving and replacing $0304-$0309: self-relocating BASIC extension installer."
+ ],
+ "addresses": [
+  {
+   "addr": "$002B",
+   "role": "TXTTAB: BASIC program start pointer"
+  },
+  {
+   "addr": "$0037",
+   "role": "MEMSIZ: top of BASIC RAM; lower to reserve space"
+  },
+  {
+   "addr": "$0001",
+   "role": "processor port; banked out to copy under ROM"
+  },
+  {
+   "addr": "$0100",
+   "role": "stack page used as run area for small depackers"
+  },
+  {
+   "addr": "$02A7",
+   "role": "free RAM used as loader run area"
+  },
+  {
+   "addr": "$033C",
+   "role": "cassette buffer: loader/stub run area"
+  },
+  {
+   "addr": "$0400",
+   "role": "screen RAM used as temporary mover location"
+  },
+  {
+   "addr": "$0801",
+   "role": "usual final destination of moved BASIC programs"
+  },
+  {
+   "addr": "$0288",
+   "role": "KERNAL screen page, set when moving the screen"
+  },
+  {
+   "addr": "$D018",
+   "role": "VIC memory pointers, set when moving screen/charset"
+  },
+  {
+   "addr": "$DD00",
+   "role": "VIC bank select"
+  },
+  {
+   "addr": "$0308",
+   "role": "BASIC dispatch vector hooked after loader relocation"
+  },
+  {
+   "addr": "$002D",
+   "role": "VARTAB: end of BASIC text; set above appended ML so it saves with the program"
+  }
+ ],
+ "related_topics": [
+  "decrunching",
+  "fastloaders",
+  "tape",
+  "basic-internals",
+  "basic-stub",
+  "cartridge-exrom-game",
+  "game-engines",
+  "kickassembler",
+  "memory-map",
+  "zeropage-usage",
+  "optimisation"
+ ],
+ "model_notes": [
+  "KickAssembler uses .pseudopc <addr> { ... } for logical-vs-physical assembly; .offs is a Turbo Assembler directive, not KickAssembler.",
+  "Opcode-walking relocators also miss immediate #<label/#>label pairs; code meant for relocation must avoid them or fix them separately.",
+  "In the reloc example the ADC after 'CMP #>fileAreaEnd / BCS' runs with carry known clear, so no CLC is needed."
+ ],
+ "triggers": [
+  {
+   "kind": "record",
+   "type": "copy",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$002B-$0038"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "decode-6502-instruction-length-from-the-opcode-with-a-packed",
+   "title": "Decode 6502 instruction length from the opcode with a packed table",
+   "shows": "Opcodes xC-xF are always 3 bytes and x4-x7 always 2; the rest come from a 32-byte table packing four 2-bit lengths per byte, indexed by opcode>>3 and extracted by shifting.",
+   "code": "CodeRelocLoop:  ldy #$00\n                lda (ptr),y                     ;Read instruction\n                beq CodeRelocDone               ;BRK - done\n                lsr\n                lsr\n                lsr\n                bcc LookupLength\n                and #$01                        ;Opcodes xc - xf always 3 bytes\n                ora #$02                        ;Opcodes x4 - x7 always 2 bytes\n                bne HasLength\nLookupLength:   tax\n                lda (ptr),y\n                and #$03\n                tay\n                lda instrLenTbl,x               ;4 lengths packed into one byte\nDecodeLength:   dey\n                bmi DecodeLengthDone\n                lsr                             ;Shift until has the wanted\n                lsr\n                bpl DecodeLength\nDecodeLengthDone:\n                and #$03\n    ...\ninstrLenTbl:    dc.b $99,$99,$9a,$dd,$9b,$99,$9a,$dd\n                dc.b $99,$99,$9a,$dd,$99,$99,$9a,$dd\n                dc.b $aa,$99,$da,$dd,$aa,$99,$9a,$dd\n                dc.b $aa,$99,$9a,$dd,$aa,$99,$9a,$dd",
+   "notes": "Works on legal opcodes only; illegal opcodes or BIT-skip tricks give wrong lengths.",
+   "also": [
+    "optimisation",
+    "6502-instructions"
+   ]
+  },
+  {
+   "id": "relocate-absolute-addresses-inside-loaded-code",
+   "title": "Relocate absolute addresses inside loaded code",
+   "shows": "For each 3-byte instruction, checks whether the high byte lies in the dynamic area and adds a 16-bit delta to the operand; BRK ends the code.",
+   "code": "HasLength:      cmp #$03                        ;3 byte long instructions need\n                bne NotAbsolute                 ;relocation\n                ldy #$02\n                lda (ptr),y                     ;Read absolute address highbyte\n                cmp #>fileAreaStart             ;If not reference to self, skip\n                bcc NoRelocation\n                cmp #>fileAreaEnd\n                bcs NoRelocation\n                dey\n                lda (ptr),y                     ;Add relocation offset to the\n                adc relocDelta                  ;address\n                sta (ptr),y\n                iny\n                lda (ptr),y\n                adc relocDelta+1\n                sta (ptr),y\nNoRelocation:   lda #$03\nNotAbsolute:    clc                             ;Proceed to next instruction\n                adc ptr                         ;(length of current in A)\n                sta ptr\n                bcc CodeRelocLoop\n                inc ptr+1\n                bne CodeRelocLoop\nCodeRelocDone:  rts",
+   "notes": "Carry is clear on entry to the add because of the preceding compare path. Data tables of addresses are not handled.",
+   "also": [
+    "relocation",
+    "self-modifying-code"
+   ]
+  },
+  {
+   "ref": "cartridge-exrom-game/cartridge-launcher-that-copies-a-program-from-rom-into-ram"
+  },
+  {
+   "ref": "cartridge-exrom-game/generic-16k-cartridge-boot-frame-that-copies-a-packed-progra"
+  },
+  {
+   "ref": "basic-wedge/basic-command-wedge-through-the-0308-vector"
+  },
+  {
+   "id": "opcode-length-walker-that-relocates-absolute-operands",
+   "title": "Opcode-length walker that relocates absolute operands",
+   "shows": "Reads each opcode, decodes its length from a packed 2-bit table, and for three-byte instructions adds a delta to operand addresses that fall inside a given page range.",
+   "code": "CodeRelocLoop:  ldy #$00\n                lda (ptr),y\n                beq CodeRelocDone\n                lsr\n                lsr\n                lsr\n                bcc LookupLength\n                and #$01\n                ora #$02\n                bne HasLength\nLookupLength:   tax\n                lda (ptr),y\n                and #$03\n                tay\n                lda instrLenTbl,x\nDecodeLength:   dey\n                bmi DecodeLengthDone\n                lsr\n                lsr\n                bpl DecodeLength\nDecodeLengthDone:\n                and #$03\nHasLength:      cmp #$03\n                bne NotAbsolute\n                ldy #$02\n                lda (ptr),y\n                cmp #>fileAreaStart\n                bcc NoRelocation\n                cmp #>fileAreaEnd\n                bcs NoRelocation\n                dey\n                lda (ptr),y\n                adc relocDelta\n                sta (ptr),y\n                iny\n                lda (ptr),y\n                adc relocDelta+1\n                sta (ptr),y",
+   "notes": "Table instrLenTbl follows the listing after the loop; data bytes are not distinguished from code.",
+   "also": [
+    "6502-instructions"
+   ]
+  },
+  {
+   "id": "copy-a-block-of-code-to-c000-using-indirect-pointers",
+   "title": "Copy a block of code to $C000 using indirect pointers",
+   "shows": "Computes the length from two labels, then copies whole pages with (zp),Y while counting the high length byte down, and finally the remaining low bytes backwards.",
+   "code": "INSTALL  LDA #<PBEGIN\n         STA POINT\n         LDA #>PBEGIN\n         STA POINT+1\n         LDA #<PEND       ;Number of bytes to copy\n         SEC\n         SBC #<PBEGIN\n         STA TEMP2\n         LDA #>PEND\n         SBC #>PBEGIN\n         STA TEMP2+1\n         LDA #$C0         ;Copy to $C000\n         STA X2+1\n         LDY #00\n         STY X2\n:LOOP    LDA (POINT),Y\n         STA (X2),Y\n         INY\n         BNE :LOOP\n         INC POINT+1\n         INC X2+1\n         DEC TEMP2+1\n         BNE :LOOP\n         LDY TEMP2\n:LOOP2   LDA (POINT),Y\n         STA (X2),Y\n         DEY\n         CPY #$FF\n         BNE :LOOP2",
+   "addresses": [
+    "$C000"
+   ],
+   "notes": "Source pointer is at $FD, destination at $02, remaining length at $FB.",
+   "also": [
+    "zeropage-usage"
+   ]
+  },
+  {
+   "ref": "cartridge-exrom-game/16k-cartridge-boot-header-and-copy-to-ram-starter"
+  },
+  {
+   "ref": "zeropage-usage/assemble-code-for-zero-page-store-inline-copy-and-run-it"
+  }
+ ]
+}

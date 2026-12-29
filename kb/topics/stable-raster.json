@@ -1,0 +1,497 @@
+{
+ "id": "stable-raster",
+ "title": "Stable raster (cycle-exact sync)",
+ "group": "vic",
+ "keywords": [
+  "stable raster",
+  "stable irq",
+  "jitter",
+  "double irq",
+  "wedge",
+  "nop sled",
+  "clockslide",
+  "cmp $d012 beq",
+  "raster sync",
+  "half variance",
+  "cia timer jitter",
+  "lightpen sync",
+  "dma stable irq",
+  "ninja method",
+  "shx sync",
+  "cycle exact",
+  "wobble"
+ ],
+ "summary": "Removing the 0-7 cycle entry jitter of raster IRQs or $D012 polling so code runs at a fixed cycle on the line; needed for mid-line splits, side borders, VSP/HSP and similar.",
+ "how_it_works": [
+  "Raster IRQ is raised at the line's compare cycle, but the CPU first finishes its current instruction (2-7 cycles), then takes 7 cycles of IRQ entry: start varies by 0-7 cycles.",
+  "Saving A/X/Y yourself (PHA/TXA/PHA/TYA/PHA, 13 cycles) puts the handler body 20-27 cycles after the compare; via KERNAL $0314 the ROM dispatch at $FF48 (pushes, BRK check, JMP ($0314)) costs 29 cycles, so user code starts about 36-43 cycles after.",
+  "Polling (CMP $D012 / BNE *-3) is a 7-cycle loop (CMP abs 4 + BNE 3), so it also exits with up to 7 cycles of jitter (cycle 4..10 of the line).",
+  "Every method measures or forces the phase once, then burns a compensating 0..N cycles so all paths converge on one cycle.",
+  "If interrupted code consists only of 2-cycle instructions, IRQ jitter drops to 0-1 cycle: the basis of the double IRQ.",
+  "The last cycle is removed by reading $D012 right at a line change: a BEQ/BNE to the next instruction costs 3 cycles taken, 2 not, cancelling the 1-cycle skew.",
+  "Once stable, timing only stays stable through code with fixed cycle counts: no page-crossing branches or indexed reads, no sprite DMA or badline surprises.",
+  "Needed for mid-line splits and side-border opening; top/bottom border, multiplexers, scrollers, FLD and FLI display tolerate an unstable raster."
+ ],
+ "steps": [
+  "Double IRQ, IRQ1 on line N: save regs, point vector ($FFFE or $0314) at IRQ2, INC $D012 (N+1), ack $D019, TSX, CLI.",
+  "IRQ1 then runs a NOP sled long enough to reach line N+1; IRQ2 fires inside a 2-cycle NOP, so it is entered with 0-1 cycle jitter.",
+  "IRQ2: TXS (or 3x PLA) to drop IRQ2's own stack frame so the final RTI returns to the main program, not into IRQ1's NOP sled.",
+  "IRQ2: fixed delay loop (e.g. LDX #8 / DEX / BNE + BIT $00 on PAL) to just before the next line change.",
+  "IRQ2: LDA $D012 / CMP $D012 / BEQ *+2 (or CPX $D012 / BEQ *+2) adds one cycle only when needed; code after it is cycle-exact.",
+  "IRQ2: restore $D012 (DEC or reload) and the IRQ1 vector, ack $D019, restore regs, RTI."
+ ],
+ "variants": [
+  "Polling half-variance: wait for line with CPX $D012/BNE, burn ~one line minus a bit, recompare and add a cycle if still on the old line; 2-3 rounds reduce jitter 7 -> 4 -> 1 -> 0.",
+  "Shortest polling stabiliser (Erhan): subroutine of overlapping bytes $A5 $EA $A9 $EA; JSR stirq+1 runs NOP/LDA# (40 cycles with delay), JSR stirq runs LDA $EA (41). NTSC: $A9 -> $EA.",
+  "Cheap polling form: wait line, countdown loop ~one line, CMP $D012 / BNE *+5 / BIT 0 / NOP style padding to absorb the last cycle.",
+  "Krill loop: LDA $D012 / LDX #10 / DEX:BPL / NOP / EOR $D012-$FF,X / BNE repeat until two reads agree, then start timers.",
+  "CIA timer as inverted beam X: start a free-running timer (e.g. $DC04=$3E, $DC05=0, $DC0E=$11 = 63-cycle period PAL) once while synced; in each IRQ read its low byte, AND/EOR #7, branch into a delay chain.",
+  "Timer-read delay chain: LDA $DC04 / EOR #7 / STA *+4 / BPL *+2 into CMP #$C9 / CMP #$C9 / BIT $EA24 bytes, burning 0-6 extra cycles.",
+  "Stable CIA1 timer B frame IRQ: use a raster IRQ once to sync, then a continuous forced-load PHI2 timer B with a per-system latch gives a jitter-free IRQ every frame; handler reads $DC06 and enters a NOP sled via self-modified BCC.",
+  "Ninja method (St0fF): CIA2 timer A NMI every 8 lines (latch 8*63-1=503); NMI vector points at $DC04 so the CPU executes $4C (JMP) plus a running CIA1 timer byte, landing in one of 8 per-jitter NMI routines.",
+  "DMA-stable IRQ (ChristopherJam): in IRQ on line $32 write $D011=$1A then $1B to force a partial badline; VIC halts the CPU and releases it at a fixed cycle, so the next write is stable. Single IRQ.",
+  "Forced badline / INC $D011 or INC at the right time on a badline (Crossbow/Crest): cheap stability; basis of FLI; may show garbage.",
+  "Sprite sync: enable a sprite and execute an INC at the right time; sprite DMA stalls it so it ends a fixed number of cycles after the fetch.",
+  "Lightpen sync: in a raster IRQ write $FF then $00 to $DC01 (CIA1 port B bit 4 = LP line), read beam X from $D013, convert to 0-7 and use as clockslide offset. One IRQ suffices.",
+  "SHX/SHY badline loops (illegal opcodes): LDY #0 / LDX #$11 / SHX cont,Y / BPL loop at an address with (H+1)&$10=$10, (H+1)&1=0; a badline stealing SHX's cycle 3-4 drops the AND, stores $11 turning BPL into ORA, exit at cycle 61.",
+  "Any-address SHX loop: LDX #$B5 / SBC #$9E / LDY #0 / BPL into the LDX operand (LDA $EB,X reads $A0); needs $A0<$80. SHY twin uses $A2.",
+  "Per-frame SHY lock: LDY #1; loop LDX #243; CPX $D012; BNE *-3; SHY $FFFF,X; LDA $FF,X; BEQ loop: ends at line 243 cycle 62, up to 7 frames to lock.",
+  "Vector-flip double IRQ: IRQ1 via $0314 with $01=$36, IRQ2 via $FFFE; IRQ1 does DEC $01 ($36 -> $35, KERNAL out) to switch to the RAM vector.",
+  "Sprite DMA sync detail: one sprite (often sprite 0, Y = IRQ line-20) covers the IRQ line; INC/DEC abs (e.g. INC $CFFF / DEC $CFFF) is stalled and ends on a fixed cycle.",
+  "All 8 sprites on: their DMA steals the bus at fixed cycles, so a CPU waiting through it leaves at a known position; used by $0314-hooked border openers."
+ ],
+ "tips": [
+  "Clockslide: STA branch+1 / BPL * jumps into a byte run that decodes differently by entry: AD A5 EA (LDA abs, 4) -> A5 EA (LDA zp, 3) -> EA (NOP, 2); each skipped byte = one cycle less.",
+  "lft improvement: let the taken branch cross a page to supply the odd cycle; slide one byte shorter, overhead 9 -> 8 cycles, delay 18-A; code must be placed so the branch crosses.",
+  "Copyfault form: BNE instead of BPL when Z mirrors A; A=0 falls through into a NOP, A>0 skips it and gains the taken cycle.",
+  "Variable delay 84-A (A=0..65): LSR A / BCC (odd compensation) / STA into BCC operand / branch into a 32-NOP field.",
+  "Cycle waster as JSR: DEY/BNE body costs 5*Y+13 incl. JSR/RTS and an INX, so one routine serves every polling round while stepping the X line compare.",
+  "Find the IRQ1 NOP count empirically: remove NOPs until it crashes, then add one back.",
+  "Test robustness with a messy main loop (e.g. INC $07E7 / BPL) so every instruction length is interrupted; an unstable split flickers, a stable one does not.",
+  "Measure cycles/line with a timer IRQ of period lines*cycles changing $D020: correct when the colour change stays put (CIA reload adds +1).",
+  "Locate a write's cycle by changing a graphics byte and seeing which character first shows it: the write landed just before that g-access.",
+  "Lock out RESTORE during timing code: NMI vector -> RTI, then fire a CIA2 timer A NMI and never ack it, so later NMIs are ignored.",
+  "Put stable code and its tables on page-aligned addresses (.align $100) so no branch or indexed read gains a page-cross cycle.",
+  "Sprite sync needs an instruction whose last cycles are writes (RDY halts reads only): INC/DEC abs fits, writing its result in cycles 5-6.",
+  "Make the IRQ1 NOP sled about 11 NOPs so IRQ2 always lands inside it, and end it with JMP * as a safety net (e.g. after a freezer restart).",
+  "Stabilisation can be switched off by retargeting the JSR from the sharpening routine to one that only saves A/X/Y.",
+  "+1 cycle without changing size or registers: with Y=$FF, STA $CF18,Y (5 cycles) replaces STA $D017 (4); STA $CF12,Y hits $D011.",
+  "Same-size padding swaps: CMP #imm -> NOP NOP (+2 cycles); BIT zp -> INC zp (+2, writes memory); keep the byte layout and branch targets intact.",
+  "Open-border and tech-tech loops write $D011 every line to push badlines away, so each line has the same cycle budget.",
+  "Plan multi-trick effects on a 63-column per-line cycle grid with badlines and sprite fetches marked."
+ ],
+ "gotchas": [
+  "Double IRQ must not sit on or next to a badline (badline or badline-1) or a line with sprite DMA: stolen cycles break the NOP sled timing.",
+  "Double IRQ on line $FF fails: INC $D012 wraps and bit 8 lives in $D011.",
+  "Forgetting TXS/PLA in IRQ2 makes RTI return into IRQ1's NOP sled, which then falls into IRQ1's tail; stack slowly grows or code crashes.",
+  "With KERNAL ROM banked in, the CPU uses ROM $FFFE, so vectors must go through $0314; with $01=$35 set $FFFE/$FFFF and point $FFFA/$FFFC at an RTI.",
+  "A page-crossing taken branch adds a cycle; sync code often asserts all labels stay on one page.",
+  "No 1-cycle 6502 instruction: a plain clockslide's shortest path still runs a 2-cycle NOP, and skipping it overshoots; the page-crossing branch trick supplies that last cycle.",
+  "Only the first IRQ after a stabiliser is stable; a later IRQ3 is only roughly stable unless main code is fixed-timing or you stabilise again.",
+  "Badlines leave ~20 CPU cycles (VIC takes ~40); a stable loop that crosses badlines needs a separate shorter path.",
+  "In the CIA-timer method, do not rescan $D012 on the same line after using the self-modified jump: the timer value is stale and the branch may go wild.",
+  "Pressing RESTORE during NMI-based jitter setups usually crashes unless NMIs are locked out.",
+  "Lightpen sync breaks if fire on joystick port 1 is held; polling stabilisers burn several lines of CPU.",
+  "A plain IRQ or $D012 poll plus a DEX/BNE delay is not stable: colour changes jitter up to 7 cycles (8 px each); VIC has no beam-X register.",
+  "An IRQ pending when CLI executes is taken only after the next instruction.",
+  "An IRQ that fires on a badline can be held off ~40 cycles, so the handler may start on the next line.",
+  "Residual 1-2 cycle jitter after a double IRQ usually means the wrong cycles/line (NTSC 65 vs 63) or variable-timing code after the sync.",
+  "Second IRQ is cycle-precise only if the code it interrupts is all 2-cycle instructions on one page; a page-crossing branch adds a cycle."
+ ],
+ "timing": [
+  "IRQ: compare at cycle 0 of line; handler's first opcode at cycle 7-14 with $FFFE, about 36-43 via KERNAL $0314 (29-cycle ROM dispatch); 20-27 is after a handler's own 13-cycle register saves.",
+  "Example double-IRQ IRQ1 prologue: 7 entry + register saves etc. = 51 cycles before the NOPs start, within one 63-cycle PAL line.",
+  "CMP $D012 does its read on the 4th cycle; reading it twice around a line change shows whether jitter was 0 or 1.",
+  "After a CPX $D012 / BEQ *+2 tail, exactly CYCLES+3 cycles have passed since the IRQ event on every path.",
+  "IRQ2 delay per system: PAL 63: LDX #8 loop + BIT $00; NTSC 64: LDX #8 + 2 NOPs; NTSC 65: LDX #9 + 2 NOPs; the NOP sled needs one more NOP on 65-cycle NTSC.",
+  "Clockslide example: entry at cycle 31..41 (A=0..10), all paths reach cycle 50 (original) or 49 (page-cross version).",
+  "NMI jitter is also 0-7: timer-NMI routines start 10-17 cycles after underflow.",
+  "Old 6526 raises the timer interrupt one cycle after underflow, 6526A on the underflow cycle: timer-driven NMI/IRQ phase differs by 1; detect at startup and patch.",
+  "Cycle-exact code assumes 63 cycles/line (PAL); NTSC 65 (or 64 on 6567R56A) drifts, e.g. PAL FLI degrades to FLD-like output. Detect via $02A6 or a timer table and patch NOPs.",
+  "Badline (PAL, no sprites): BA low at cycle 12, CPU may finish writes for 3 cycles, VIC c-accesses cycles 15-54; CPU loses 40-43 cycles by instruction.",
+  "Raster IRQ line goes low with phi0 at the start of the line's first cycle (cycle 1 in 1-63 numbering, where badline BA drops at 12).",
+  "Via $0314 the double IRQ's IRQ2 body starts 38-39 cycles after the compare: one cycle of spread remains for the $D012 re-read.",
+  "Stable colour bars: after sync, LDX #9 / DEX / BNE (46 cycles incl. LDX: 8x5 + 4 + 2) puts the first colour write in the border; a badline first line leaves ~23 cycles."
+ ],
+ "re_signals": [
+  "INC $D012 + new vector + TSX + CLI followed by a long run of $EA (NOP) bytes: IRQ1 of a double IRQ.",
+  "TXS (or PLA PLA PLA) at the very start of an IRQ handler: IRQ2 discarding the nested frame.",
+  "LDA $D012 / CMP $D012 / BEQ *+2 (F0 00) or CPX $D012 / BEQ *+2 after a DEX/BNE loop: last-cycle jitter cancel.",
+  "STA label+1 immediately before BPL */BCC */BNE * landing in $A9/$C9/$EA/$24 byte runs: clockslide.",
+  "LDA $DC04 (or $DD04/$DC06) / AND #7 or EOR #7 at handler start: CIA timer jitter measurement.",
+  "Overlapping-byte subroutine called as JSR x and JSR x+1 in a CPX $D012 sequence: half-variance polling.",
+  "NMI vector ($FFFA) pointing into $DC04: Ninja method.",
+  "$D011 written $1A then $1B in quick succession in an IRQ near $32: DMA-stable IRQ.",
+  "$DC01 written $FF then $00 then $D013 read: lightpen sync.",
+  "SHX/SHY ($9E/$9C) in a tight loop next to CPX $D012: illegal-opcode badline sync.",
+  "Code and tables aligned to $xx00 with cycle comments: timing-critical routine; count cycles exactly when disassembling.",
+  "Sprite enabled with no visible use plus INC/DEC abs on a dummy address (e.g. $CFFF, $3FFF) early in an IRQ: sprite DMA sync.",
+  "STA $CFxx,Y with Y=$FF: a $D0xx register write padded by one cycle.",
+  "IRQ install comparing $0314/$0315 with its own handler and saving the old vector into a JMP operand: chained double-IRQ install guard."
+ ],
+ "addresses": [
+  {
+   "addr": "$D012",
+   "role": "raster compare and line counter; polled, INC/DEC'd between the two IRQs, read twice for the final cycle"
+  },
+  {
+   "addr": "$D011",
+   "role": "bit 7 = raster bit 8; writes force or avoid badlines (DMA sync, VSP, FLI)"
+  },
+  {
+   "addr": "$D019",
+   "role": "IRQ ack (write 1 or LSR/ASL $D019) before CLI in IRQ1"
+  },
+  {
+   "addr": "$D01A",
+   "role": "raster IRQ enable"
+  },
+  {
+   "addr": "$FFFE",
+   "role": "hardware IRQ vector swapped between IRQ1 and IRQ2 with ROMs out"
+  },
+  {
+   "addr": "$0314",
+   "role": "KERNAL IRQ vector, used when ROM is banked in"
+  },
+  {
+   "addr": "$FFFA",
+   "role": "NMI vector; pointed at RTI for lockout or at $DC04 for the Ninja method"
+  },
+  {
+   "addr": "$DC04",
+   "role": "CIA1 timer A low; free-running 63-cycle timer read as beam X / jitter"
+  },
+  {
+   "addr": "$DC06",
+   "role": "CIA1 timer B low; jitter readout for a stable frame timer IRQ"
+  },
+  {
+   "addr": "$DC0E",
+   "role": "CIA1 CRA: STA $DC0E,Y restart (e.g. $11 start+force load) at the synced cycle"
+  },
+  {
+   "addr": "$DD04",
+   "role": "CIA2 timer A; NMI every N lines (503 = 8 lines PAL), read for NMI jitter"
+  },
+  {
+   "addr": "$DD0D",
+   "role": "CIA2 ICR: enable/ack timer NMIs"
+  },
+  {
+   "addr": "$DC01",
+   "role": "CIA1 port B bit 4 = lightpen line; toggled to latch beam position"
+  },
+  {
+   "addr": "$D013",
+   "role": "lightpen X latch, beam position for single-IRQ sync"
+  },
+  {
+   "addr": "$D015",
+   "role": "sprite enable; sprites off during sync to avoid DMA, or one sprite on as a DMA sync"
+  },
+  {
+   "addr": "$02A6",
+   "role": "KERNAL PAL/NTSC flag used to patch timing"
+  },
+  {
+   "addr": "$D001",
+   "role": "sprite 0 Y; placed so the sprite's DMA covers the IRQ line for sprite sync"
+  }
+ ],
+ "related_topics": [
+  "raster-irq",
+  "raster-timing",
+  "irq-handling",
+  "nmi",
+  "cia-timers",
+  "vsp-dma-delay",
+  "fli",
+  "open-borders",
+  "raster-bars",
+  "lightpen",
+  "illegal-opcodes",
+  "pal-ntsc",
+  "chip-revisions",
+  "self-modifying-code",
+  "dysp",
+  "4x4-mode",
+  "sprites",
+  "tech-tech",
+  "fld"
+ ],
+ "model_notes": [
+  "The final-cycle trick works because a taken branch to the next instruction costs 3 cycles, not taken 2.",
+  "Line $FF failure: INC $D012 from $FF gives $00 with $D011 bit 7 unchanged, so the second IRQ lands on the wrong line (filled in from the reason the source omits)."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D012"
+   ],
+   "access": "read",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DC04"
+   ],
+   "access": "read",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D019"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "half-variance-raster-polling-to-lock-onto-a-line-start",
+   "title": "Half-variance raster polling to lock onto a line start",
+   "shows": "Waits for vblank, then repeatedly polls $D012 with timed delay loops and conditional extra cycles until the CPU is cycle-locked to a raster line; the leftover Y and carry-free state are then used to start a free-running CIA timer.",
+   "code": "         ;vsync\n         bit $d011\n         bpl *-3\n         bit $d011\n         bmi *-3\n\u00a0\n         ;get a stable raster with half-variance approach\n         ldx $d012\n         inx\n         cpx $d012\n         bne *-3\n         ldy #$0a\n         dey\n         bne *-1\n         inx\n         cpx $d012\n         nop\n         beq +\n         nop\n         bit $ea\n+\n         ldy #$09\n         dey\n         bne *-1\n         nop\n         nop\n         inx\n         cpx $d012\n         nop\n         beq +\n         bit $ea\n+\n         ldy #$0a\n         dey\n         bne *-1\n         inx\n         cpx $d012\n         bne +\n+\n         nop\n         nop\n         nop\n         nop\n         nop",
+   "addresses": [
+    "$D011",
+    "$D012"
+   ],
+   "notes": "Assumes IRQs are off (SEI) and no badline/sprite interference on the polled lines. Timings are PAL 63-cycle lines.",
+   "also": [
+    "raster-timing",
+    "4x4-mode"
+   ]
+  },
+  {
+   "ref": "fli/nmi-handler-that-forces-an-fli-badline-with-timed-d018-d011-"
+  },
+  {
+   "ref": "vsp-dma-delay/variable-cycle-delay-by-branching-into-a-nop-slide"
+  },
+  {
+   "id": "double-irq-stable-raster-with-nop-slide-pal-and-ntsc",
+   "title": "Double IRQ stable raster with NOP slide, PAL and NTSC",
+   "shows": "First IRQ saves registers, retargets the IRQ vector to the second handler, enables interrupts and runs into a NOP slide; the second IRQ restores the stack and rewrites the raster line to resynchronise on a stable cycle, with the entry padding chosen per video standard.",
+   "code": "irq_stable:\n\tsta\taccstore\t; 4\n\tsty\tystore\t\t; 4\n\tstx\txstore\t\t; 4\n\tinc\t$d019\t\t; 6\n\tinc\t$d012\t\t; 6\nis_sm1:\n\tlda\t#<irq_stable2_pal\t; 2\n\tsta\t$fffe\t\t; 4\n\ttsx\t\t\t; 2\n\tcli\t\t\t; 2\n;10 * nop for PAL (63)\n;11 * nop for NTSC (65)\n\tds.b\t11,$ea\t\t; 22\n; guard\nis_lp1:\n\tsei\n\tinc\t$d020\n\tjmp\tis_lp1\t\n    ...\nirq_stable2_ntsc:\n\tdc.b\t$2c\t\t; bit <abs>\nirq_stable2_ntscold:\n\tdc.b\t$24\t\t; bit <zp>\nirq_stable2_pal:\n\tdc.b\t$ea\n\tjsr\ttwelve\t\t; 12\n\tjsr\ttwelve\t\t; 12\n;---\n\ttxs\t\t\t; 2\n\tdec\t$d019\t\t; 6\n\tdec\t$d012\t\t; 6\n\tlda\t#<irq_stable\t; 2\n\tsta\t$fffe\t\t; 4\t=46\n\tlda\t$d012\t\t; 4\n\teor\t$d012\t\t; 4\n\tbeq\tis2_skp1\t; 2 (3)\nis2_skp1:\n\n\tjsr\ttest_perform",
+   "addresses": [
+    "$D019",
+    "$D012",
+    "$FFFE",
+    "$DC0D"
+   ],
+   "notes": "Uses the RAM vector at $FFFE with the KERNAL banked out ($01=$35). A BIT opcode trick pads the entry by one or two cycles depending on the cycles per line.",
+   "also": [
+    "raster-irq",
+    "irq-handling",
+    "pal-ntsc"
+   ]
+  },
+  {
+   "id": "double-irq-stable-raster",
+   "title": "Double IRQ stable raster",
+   "shows": "First IRQ re-arms the vector for the next line, acknowledges, saves SP with TSX, enables IRQs and runs NOPs; the second IRQ fires inside a NOP, restores SP with TXS, burns cycles and uses a CMP $D012 / BEQ to absorb the last cycle of jitter.",
+   "code": "irq1\n         sta reseta1 ;Preserve A,X and Y\n         stx resetx1 ;Registers\n         sty resety1 ;VIA self modifying\n                     ;code\n                     ;(Faster than the\n                     ;STACK is!)\n \n         lda #<irq2  ;Set IRQ Vector\n         ldx #>irq2  ;to point to the\n                     ;next part of the\n         sta $fffe   ;Stable IRQ\n         stx $ffff   ;ON NEXT LINE!\n         inc $d012\n         asl $d019   ;Ack RASTER IRQ\n         tsx         ;We want the IRQ\n         cli         ;To return to our\n         nop         ;endless loop\n    ...\nirq2\n         txs         ;Restore STACK\n                     ;Pointer\n         ldx #$08    ;Wait exactly 1\n         dex         ;lines worth of\n         bne *-1     ;cycles for compare\n         bit $ea     ;Minus compare\n         nop         ;cycles\n \n         nop  ;<--- remove 1 NOP for PAL\n \n         lda #$35    ;RASTER change yet?\n         cmp $d012\n         beq start   ;If no waste 1 more\n                     ;cycle\nstart\n         nop         ;Some delay\n         nop         ;So stable can be",
+   "addresses": [
+    "$FFFE",
+    "$FFFF",
+    "$D012",
+    "$D019"
+   ],
+   "notes": "The listing is tuned for NTSC; one NOP is removed for PAL. Must not sit on a bad line. Registers are saved in self-modified immediates rather than on the stack.",
+   "also": [
+    "raster-irq",
+    "raster-timing"
+   ]
+  },
+  {
+   "ref": "vsp-dma-delay/vsp-with-computed-branch-cycle-delay"
+  },
+  {
+   "ref": "vsp-dma-delay/hsp-by-a-variable-nop-slide-then-d011-tweak"
+  },
+  {
+   "id": "clock-slide-using-a-patched-branch-offset",
+   "title": "Clock slide using a patched branch offset",
+   "shows": "A value in A is stored into the operand of a bpl so the branch lands in a run of 2-cycle lda-immediate instructions, delaying 19 minus A cycles",
+   "code": "         ; delay 19-A cycles\n         sta     branch+1    ; 31..41 (A in range 0..10)\nbranch   bpl     *           ; 35..45\n         lda     #$a9        ; 38\n         lda     #$a9        ; 40\n         lda     #$a9        ; 42\n         lda     #$a9        ; 44\n         lda     $eaa5       ; 46\n         ; at cycle 50",
+   "notes": "Used after a raster IRQ to cancel the 0 to 10 cycle jitter. The final lda abs byte absorbs a page-crossing; A must be in 0 to 10 and the branch must stay in its page.",
+   "also": [
+    "raster-timing",
+    "self-modifying-code"
+   ]
+  },
+  {
+   "id": "clock-slide-variant-using-bne-with-page-cross-cycle",
+   "title": "Clock slide variant using bne with page-cross cycle",
+   "shows": "Same variable delay idea with a taken-branch plus page-crossing penalty accounted for, tuning cycle counts for an exact entry cycle",
+   "code": "         ; delay 18-A cycles\n                             ; 31..41 (A in range 0..10)\n         sta     branch+1    \n                             ; 35..45\nbranch   BNE     *           \n                             ; 37     (if A=0: no add. branch-cylce, no pb-cycle)\n                             ; 39..47 (if A=1..9: add. branch-cycle)\n                             ; 49     (if A=10: +branch-cycle +pb-cycle)\n         ; --- clock slide starts here ---\n         nop                 ; 39\n         lda     #$a9        ; 41\n         lda     #$a9        ; 43\n         lda     #$a9        ; 45\n         lda     $eaa5       ; 49\n         ; ---    end of clock slide   ---\n         ; page-crossing here!\n         ; at cycle 49",
+   "notes": "Cycle counts differ depending on whether the branch is taken and crosses a page; the comments list them.",
+   "also": [
+    "raster-timing"
+   ]
+  },
+  {
+   "ref": "linecrunch/linecrunch-loop-rewriting-d011-each-line"
+  },
+  {
+   "ref": "cia-timers/acknowledge-and-re-enable-cia2-nmi-in-one-go"
+  },
+  {
+   "ref": "4x4-mode/jitter-compensated-nmi-routine-that-flips-d011-d018"
+  },
+  {
+   "ref": "raster-bars/cycle-exact-raster-bars-with-badline-timing"
+  },
+  {
+   "ref": "open-borders/open-the-side-borders-with-d016-toggling"
+  },
+  {
+   "id": "compact-stable-raster-by-repeated-cycle-trimming",
+   "title": "Compact stable raster by repeated cycle-trimming",
+   "shows": "Repeated calls to a subroutine whose timing differs by one cycle plus compares against $D012 converge the CPU to a fixed cycle within the raster line.",
+   "code": "stirq\t.byte $a5\t;subroutine\n        .byte $ea\n        .byte $a9 \t;for NTSC, change this to $ea\n        .byte $ea\n\tldy #$07    \n-       dey\n        bne -\n        inx\n        rts\n\n        ldx #$28\t;main start is here!\n-       cpx $d012\n        bne -\n        \n        jsr stirq+1 \t;40 cycles\n        cpx $d012\n        beq +\n        nop\n        nop\n\n+       jsr stirq+1 \t;40 cycles\n        cpx $d012\n        beq +\n        bit $ea\n\n+       jsr stirq  \t;41 cycles\n        cpx $d012\n        bne +\n        \n+       nop      \t;stable raster here",
+   "addresses": [
+    "$D012"
+   ],
+   "notes": "Subroutine entry point shifts by one byte for 40 vs 41 cycles; the $A9 byte becomes $EA on NTSC.",
+   "also": [
+    "raster-timing",
+    "pal-ntsc"
+   ]
+  },
+  {
+   "ref": "linecrunch/linecrunch-loop-after-a-double-irq-stabilisation"
+  },
+  {
+   "id": "raster-stabilisation-by-reading-the-lightpen-x-latch",
+   "title": "Raster stabilisation by reading the lightpen X latch",
+   "shows": "Triggers a lightpen latch inside the IRQ, reads the X position from $D013 and uses it to index a delay table feeding a self-modified branch clockslide, removing the 9-16 cycle IRQ jitter.",
+   "code": "        ; init lightpen\n        lda #%00010000\n        sta $dc03\n        lda #$ff\n        sta $dc01\n    ...\n        ; ack (6 cycles)\n        lsr $d019\n\n        ; get raster X by triggering lightpen (6 cycles)\n        lda #$00\n        sta $dc01\n\n        .if use_table\n            ; use 256 byte table to shave 4 cycles off manual method (8 cycles)\n            ldy $d013\n            lda table_delay,y\n\n        .else\n            ; manually calc jitter value (12 cycles)\n            lda $d013\n            lsr\n            lsr\n            sbc #$08\n            and #%00000111\n        .endif\n\n        ; clockslide (16 to 9 cycles)\n        sta mod_clockslide0\n    mod_clockslide0 = *+1\n        bpl *\n        lda #$a9\n        lda #$a9\n        lda #$ad\n        lda $ea",
+   "addresses": [
+    "$D019",
+    "$DC01",
+    "$DC03",
+    "$D013"
+   ],
+   "notes": "Needs a lightpen-triggerable input via CIA1 port B bit 4; the table must not cross a page and the main loop must hit every jitter value.",
+   "also": [
+    "lightpen",
+    "raster-irq"
+   ]
+  },
+  {
+   "id": "double-irq-handlers-nop-slide-and-cycle-correction",
+   "title": "Double IRQ handlers: nop slide and cycle correction",
+   "shows": "First handler moves the raster line, re-enables interrupts and runs a NOP slide; the second discards stacked state with PLA and corrects the last cycle via a $D012 compare.",
+   "code": ".PROC irq0\n\t\t inc $d012\n\t\t lsr $d019\n\t\t dec $01\n\t\t cli\n\t\t nop\n\t\t nop\n\t\t nop\n\t\t nop\n\t\t nop\n\t\t nop\n\t\t nop\n\t\t nop\n\t\t nop\n\t\t nop\n\t\t nop\n\t\t nop\n\t\t nop\n\t\t nop\n\t\t nop\n\t\t nop\n\t\t nop\n\t\t nop\n\t\t nop\n\t\t nop\n.ENDPROC\n    ...\n.PROC irq\n\t\t dec $d012\n\n\t\t pla\n\t\t pla\n\t\t pla\n\n\t\t lda (0,x)\n\t\t lda (0,x)\n\t\t lda (0,x)\n\t\t lda (0,x)\n\t\t nop\n\t\t bit 2\n\t\t bit 2\n\t\t lda $d012\n\t\t cmp #$39\n\t\t beq fixcycle\nfixcycle bit $d020\n...",
+   "addresses": [
+    "$D012",
+    "$D019",
+    "$01",
+    "$D020"
+   ],
+   "notes": "The stack pops drop the first IRQ's return state.",
+   "also": [
+    "raster-irq",
+    "irq-handling"
+   ]
+  },
+  {
+   "ref": "irq-handling/double-irq-setup-through-both-ram-vector-and-hardware-vector"
+  },
+  {
+   "id": "stabilise-by-polling-d012-with-three-cycle-adjusted-compares",
+   "title": "Stabilise by polling D012 with three cycle-adjusted compares",
+   "shows": "Waits for a line, then three times burns a calibrated delay and compares $D012, skipping extra cycles when the line changed, converging on a fixed cycle.",
+   "code": "          ldx #$30\nlp1:\n          cpx $d012\n          bne lp1\n          jsr cycles\n          bit $ea\n          nop\n          cpx $d012\n          beq skip1\n          nop\n          nop\nskip1:    jsr cycles\n          bit $ea\n          nop\n          cpx $d012\n          beq skip2\n          bit $ea\nskip2:    jsr cycles\n          nop\n          nop\n          nop\n          cpx $d012\n          bne onecycle\nonecycle: rts\n\ncycles:\n         ldy #$06\nlp2:     dey\n         bne lp2\n         inx\n         nop\n         nop\n         rts",
+   "addresses": [
+    "$D012"
+   ],
+   "notes": "Requires no interrupts; call with I flag set.",
+   "also": [
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "cycle-exact-raster-sync-that-loads-a-cia-timer-b",
+   "title": "Cycle-exact raster sync that loads a CIA timer B",
+   "shows": "A chain of compare and branch steps pads the cycle count per video system so the timer start lands on the same cycle on every machine.",
+   "code": "stabirq\n\tlda $42\t\t;3 cycles\n\tcmp #$03\t;2 cycles\n\tbeq pal \t; on jmp 3 cycles else 2 cycles\n\tcmp #$06\t; 2\n\tbeq ntsc\t; 2 or 3\n\tcmp #$07\t; 2\n\tbne ntscold\t; 2 or 3\n\tnop \t\t; 2\n\tjmp drean\t; 3\npal\tnop\t\t; 2\n\nntsc\tnop\n\tlda $1f\t\t; 3\nntscold\t\t\t\n\tlda $1f\t\t;3\ndrean\n\tlda $1f\t\t;3-2\n\tcmp $d012\n\tbeq +\n+\n\tlda $04\n\tsta $dc06\n\tlda $05\n\tsta $dc07\n\n\tlda $dc0f\n\tora #%00011001\n\tand #%11110111\n\tsta $dc0f\t; count o2 pulses and forceload and continious and start\n\tlda #$01\n\tsta $d019",
+   "addresses": [
+    "$D012",
+    "$D019",
+    "$DC06",
+    "$DC07",
+    "$DC0F"
+   ],
+   "notes": "Preceded by a long NOP slide so the raster IRQ is taken with a known jitter of at most one cycle.",
+   "also": [
+    "cia-timers",
+    "raster-irq"
+   ]
+  },
+  {
+   "ref": "cia-timers/cia-timer-irq-handler-that-cancels-its-own-jitter"
+  },
+  {
+   "ref": "raster-timing/sync-cia-timer-a-to-the-raster-beam"
+  },
+  {
+   "ref": "raster-timing/loop-based-raster-stabilisation-by-eor-compare"
+  },
+  {
+   "ref": "digi-samples/timer-irq-playing-4-bit-samples-through-sid-voice-test-bit"
+  },
+  {
+   "id": "second-stage-cycle-exact-correction",
+   "title": "Second stage cycle-exact correction",
+   "shows": "Compares $D012 before and after a fixed delay and adds a one-cycle branch to cancel the remaining jitter; delay padding is chosen by cycles per line of the VIC revision.",
+   "code": "  lda #<irq1\n  sta cinv\n  lda #>irq1\n  sta cinv+1\n  ldx $d012\n  nop\n#if CYCLES - 63\n#if CYCLES - 64\n  nop           ; 6567R8, 65 cycles/line\n  bit $24\n#else\n  nop           ; 6567R56A, 64 cycles/line\n  nop\n#endif\n#else\n  bit $24       ; 6569, 63 cycles/line\n#endif\n  cpx $d012     ; The comparison cycle is executed CYCLES or CYCLES+1 cycles\n                ; after the interrupt has occurred.\n  beq *+2       ; Delay by one cycle if $d012 hadn't changed.\n                ; Now exactly CYCLES+3 cycles have passed since the interrupt.\n  dex\n  dex\n  stx $d012     ; restore original raster interrupt position\n  ldx #1\n  stx $d019     ; acknowledge the raster interrupt",
+   "addresses": [
+    "$D012",
+    "$D019",
+    "$0314",
+    "$0315"
+   ],
+   "notes": "Cycles per line: 65 for newer NTSC, 64 for old NTSC, 63 for PAL.",
+   "also": [
+    "raster-timing",
+    "pal-ntsc"
+   ]
+  },
+  {
+   "ref": "vsp-dma-delay/variable-delay-by-branching-into-a-nop-sled-then-line-crunch"
+  },
+  {
+   "ref": "linecrunch/linecrunch-with-a-stabilised-raster-irq-pair"
+  },
+  {
+   "id": "cia-timer-sync-and-jitter-jump-table",
+   "title": "CIA timer sync and jitter jump table",
+   "shows": "Synchronises CIA1 timer A to the raster line start, then reads the timer low byte to build a self-modified branch offset that eats the 0-6 cycle jitter.",
+   "code": "         sei           ;we don't want lost cycles by IRQ calls :)\n sync:\n         cmp $d012     ;scan for begin rasterline (A=$11 after first return)\n         bne *-3       ;wait if not reached rasterline #$11 yet\n         ldy #8        ;the walue for cia timer fetch & for y-delay loop         2 cycles\n         sty $dc04     ;CIA Timer will count from 8,8 down to 7,6,5,4,3,2,1      4 cycles\n         dey           ;Y=Y-1 (8 iterations: 7,6,5,4,3,2,1,0)                    2 cycles*8\n         bne *-1       ;loop needed to complete the poll-delay with 39 cycles    3 cycles*7+2 cycles*1\n         sty $dc05     ;no need Hi-byte for timer at all (or it will mess up)    4 cycles\n         sta $dc0e,y   ;forced restart of the timer to value 8 (set in dc04)     5 cycles\n         lda #$11      ;value for d012 scan and for timerstart in dc0e           2 cycles\n         cmp $d012     ;check if line ended (new line) or not (same line)\n         sty $d015     ;switch off sprites, they eat cycles when fetched\n         bne sync      ;if line changed after 63 cycles, resyncronize it!\n    ...\nscan:\n         ldx #$31    ;a good value that's not badline, in border and 1=white\n         cpx $d012   ;scan rasterline\n         bne *-3     ;wait until rasterline will be $31\n         lda $dc04   ;check timer A, here it jitters between 7...1\n         eor #7      ;A=7-A so jitter will be 0...6 in A\n         sta *+4     ;self-writing code, the bpl jump-address = A\n         bpl *+2     ;the jump to timer (A) dependent byte\n         cmp #$c9    ;if A=0, cmp#$c9; if A=1, cmp #$c9 again 2 cycles later\n         cmp #$c9    ;if A=2, cmp#$c9, if A=3, CMP #$EA 2 cycles later\n         bit $ea24   ;if A=4,bit$ea24; if A=5, bit $ea, if A=6, only NOP",
+   "addresses": [
+    "$D012",
+    "$DC04",
+    "$DC05",
+    "$DC0E",
+    "$D015"
+   ],
+   "notes": "Avoid repeating the CMP $D012 scan inside the same line.",
+   "also": [
+    "cia-timers",
+    "raster-timing"
+   ]
+  },
+  {
+   "ref": "illegal-opcodes/shx-loop-used-as-a-raster-sync"
+  },
+  {
+   "ref": "illegal-opcodes/shy-based-per-frame-sync-to-a-badline"
+  }
+ ]
+}

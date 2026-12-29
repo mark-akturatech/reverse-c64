@@ -1,0 +1,31 @@
+# int_pattern_player / scan_islands
+
+==== r:$080E
+selection: -
+
+==== r:$081F
+selection: c64:D020 card, c64:D400 card, c64:D401 card, c64:D404 card
+
+## Registers
+
+[c64:D020 card] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+more: rc64 kb addr D020
+
+[c64:D400 card] FRELO1 - Voice 1 frequency low
+Voice 1 frequency, low byte; with $D401 forms the 16-bit oscillator increment. SID is write-only.
+more: rc64 kb addr D400
+
+[c64:D401 card] FREHI1 - Voice 1 frequency high
+Voice 1 frequency, high byte; writing only this register gives coarse pitch (steps of 256).
+more: rc64 kb addr D401
+
+[c64:D404 card] VCREG1 - SID voice 1 control register
+Voice 1 waveform select, gate (envelope trigger), hard sync, ring mod and test bit; write-only.
+more: rc64 kb addr D404
+
+==== r:$087C
+selection: -
+
+==== r:$0887
+selection: -

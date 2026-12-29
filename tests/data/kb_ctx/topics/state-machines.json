@@ -1,0 +1,55 @@
+{
+ "id": "state-machines",
+ "title": "State machines in C64 code",
+ "group": "technique",
+ "keywords": [
+  "state machine",
+  "self-modifying",
+  "JMP operand",
+  "handshake",
+  "IRQ state",
+  "Novaload",
+  "MIDI"
+ ],
+ "summary": "Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.",
+ "how_it_works": [
+  "Self-modified operand: Novaload bit/byte decoder rewrites a BCC/BCS operand (selfmod = *+1) to pick sync, id, name length, data, checksum handlers, avoiding a state variable and compare chain.",
+  "MIDI IRQ handler rewrites the low byte of a JMP operand (mjump+1) per message byte; handlers page-aligned so only the low byte changes.",
+  "Tape loader self-modifies the BCC operand at BITDEC to switch header sync, address, data, checksum states.",
+  "Interrupt-state byte as handshake: IRQ state 1 = RNG and collisions, 2 = sprite registers; main loop spins until it changes; bits 7/6 carry collision flags.",
+  "Double-buffered speech: IRQ plays bank A while main computes bank B; whichBank (0 = idle) is the handshake, main waits for 0 then swaps."
+ ],
+ "gotchas": [
+  "The wiki Novaload 'Special' listing is garbled: self-modified branch targets and entry labels were dropped (e.g. 'lda #$0a / bne doself1' then 'cmp #$aa'); not directly assemblable."
+ ],
+ "tips": [
+  "Resumable routine: keep the resume position in zero page plus an init flag; re-entry continues where it stopped, and clearing the flag restarts it."
+ ],
+ "re_signals": [
+  "STA to label+1 of a branch/JMP in an IRQ routine: state dispatch.",
+  "Main loop CMP/BEQ on a byte only the IRQ writes: handshake."
+ ],
+ "related_topics": [
+  "self-modifying-code",
+  "irq-loaders",
+  "game-loop",
+  "tape"
+ ],
+ "triggers": [
+  {
+   "kind": "record",
+   "type": "state_machine",
+   "strength": "strong"
+  },
+  {
+   "kind": "record",
+   "type": "patched_ins",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "command_table",
+   "strength": "strong"
+  }
+ ]
+}

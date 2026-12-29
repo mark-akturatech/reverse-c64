@@ -1,0 +1,13 @@
+{
+ "schema": 1,
+ "name": "program-start",
+ "row": "A2b",
+ "title": "where the real program starts, behind decrunchers, intros and trainers (rc64 start)",
+ "needs": ["workspace"],
+ "after": [],
+ "makes": ["start"],
+ "run": {"rc64": [
+  {"argv": ["start", "{ws}", "--session", "--wait", "--run", "{run}", "--repo", "{repo}"], "ok": [0]}
+ ]},
+ "estimate": {"tasks": ["start"], "per_unit": {"calls": 0, "output": 0}}
+}

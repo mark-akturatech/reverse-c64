@@ -1,0 +1,164 @@
+{
+ "id": "line-drawing",
+ "title": "Line drawing",
+ "group": "vic",
+ "keywords": [
+  "line drawing",
+  "bresenham",
+  "plot",
+  "clipping",
+  "charmap",
+  "128x128",
+  "double buffer",
+  "self-modifying",
+  "vector graphics",
+  "3d wireframe"
+ ],
+ "summary": "Fast Bresenham lines on a 128x128 character-mapped bitmap: table-driven plot via (zp),Y, cheap off-screen clipping, self-modified step opcodes.",
+ "how_it_works": [
+  "Charmap: a 16x16 grid of chars forms a 128x128 bitmap; Y register holds y directly, so plot is ORA (point),Y / STA (point),Y.",
+  "Per-x tables: bitphi/bitplo give the column base address, bitp gives the bit mask.",
+  "Core: a -= dx; on borrow a += dy and step the minor axis; one loop serves steep and shallow lines by patching INX/INY/DEY opcodes and the dx/dy operands."
+ ],
+ "steps": [
+  "Order endpoints left to right (swap if dx<0); keep endpoints as indices into zero-page x/y lists so swapping is one exchange.",
+  "Compute dx, dy and the octant; patch mod2 (SBC #dx), mod3 (ADC #dy), mod4/mod5 (INX/INY/DEY) and set the counter.",
+  "Run the plot loop; at frame end flip buffers."
+ ],
+ "tips": [
+  "Clipping for coordinates -64..191 kept as raw bytes: on-screen 0..127 have bit 7 clear, while 128..191 and -64..-1 ($C0-$FF) both have bit 7 set, so one BMI skips off-screen Y; bitp holds 0 for x>127 so a zero mask skips the plot.",
+  "Double buffer charsets at $2000 and $2800: toggle the high byte with EOR #$08, clear 8 pages of the hidden buffer, swap via $D018.",
+  "Separate steep and shallow routines would cost only a few bytes and avoid the patching."
+ ],
+ "gotchas": [
+  "With raw coordinates spanning -64..191 neither the carry (unsigned) nor the sign bit (signed) compares endpoints correctly; adding 64 maps them to 0..255 for an unsigned compare, and endpoints are kept as zero-page indices so a swap is one exchange."
+ ],
+ "re_signals": [
+  "Loop of LDA tbl,X / STA zp+1 / LDA tbl2,X / STA zp / LDA mask,X / BEQ / ORA (zp),Y / STA (zp),Y, then SBC #imm / BCS / ADC #imm / INX / INY: Bresenham plot.",
+  "Stores into the opcode bytes of INX/INY/DEY ($E8/$C8/$88) and immediates of SBC/ADC before the loop: self-modified line octant setup.",
+  "EOR #$08 on a buffer high byte plus $D018 toggle: double-buffered charset drawing."
+ ],
+ "addresses": [
+  {
+   "addr": "$D018",
+   "role": "select displayed charset buffer ($2000/$2800)"
+  }
+ ],
+ "related_topics": [
+  "self-modifying-code",
+  "bitmap-graphics",
+  "charsets",
+  "speedcode",
+  "maths"
+ ],
+ "pull_only": true,
+ "snippets": [
+  {
+   "id": "bresenham-inner-loop-with-patched-inx-dex-and-iny-dey",
+   "title": "Bresenham inner loop with patched INX/DEX and INY/DEY",
+   "shows": "The step direction opcodes and the delta constants are written into the loop beforehand, so the loop body plots with table lookups and a running error with no per-pixel direction tests.",
+   "code": "d_y     cmp #0\n        bcc steep\n\u00a0\n        sta t_x_1+1\n        lsr\n        sta errx+1\nloopx\n        clc                 ;needed, as previous cmp could set carry. could be saved if we always count up and branch with bcc;\n        lda x_char,y\n        adc y_char_lo,x\n        sta plot_lo\n        lda y_char_hi,x\n        sta plot_hi\n\u00a0\n        lda x_pixel_char,y\n        ora (plot_lo),y\n        sta (plot_lo),y     ;Remember that the y_char_lo table in this example starts at $20 (which center hires mode plotting). If you lower the start of table to below $08 (say for multicolor purposes where x steps are in doubles), you will get high-byte issues when you $FE in the adc x_char with the sta (),y  \n\u00a0\nerrx    lda #$00\n        sec\nt_y_1   sbc #0\n        bcs skip3\n\u00a0\n        ;one might also swap cases (bcc here) and duplicate the loopend. saves more or less cycles as the subtract-case occurs more often than the add-case. Copying the whole loop to zeropage also save cycles as sta errx+1 is only 3 cycles then. (Bitbreaker)\n\u00a0\nt_x_1   adc #0\nincx1   inx\nskip3   sta errx+1\n\u00a0\nincy1   iny\nto_x    cpy #0\n        bne loopx\n        rts",
+   "notes": "Hires bitmap with tables for row address, column offset and pixel mask. The routine also needs the steep-case twin loop.",
+   "also": [
+    "self-modifying-code",
+    "bitmap-graphics"
+   ]
+  },
+  {
+   "ref": "bitmap-graphics/plot-a-pixel-in-hires-bitmap-with-shift-based-address-maths"
+  },
+  {
+   "ref": "speedcode/unrolled-slope-table-generator-entered-by-computed-jump"
+  },
+  {
+   "id": "flat-slope-line-sbc-chain-with-mask-collection",
+   "title": "Flat-slope line: SBC chain with mask collection",
+   "shows": "For shallow lines the error term is subtracted repeatedly with a BCC after each step; a taken branch means a y step is needed, and the collected pixel mask is OR'ed into the byte at the end.",
+   "code": "         ldx #$ff   ;start with a full mask\n         lda err\n         sbc dy\npixel0         \n         bcc step0  ;underrun @ x & 7 == 0 -> fix y\n         sbc dy\npixel1\n         bcc step1  ;underrun @ x & 7 == 1 -> fix y\n         sbc dy\npixel2\n         bcc step2  ;underrun @ x & 7 == 2 -> fix y\n         sbc dy\npixel3\n         bcc step3  ;underrun @ x & 7 == 3 -> fix y\n         sbc dy\npixel4\n         bcc step4  ;underrun @ x & 7 == 4 -> fix y\n         sbc dy\npixel5\n         bcc step5  ;underrun @ x & 7 == 5 -> fix y\n         sbc dy\npixel6\n         bcc step6  ;underrun @ x & 7 == 6 -> fix y\n         sbc dy\npixel7\n         bcc step7  ;underrun @ x & 7 == 7 -> fix y\n    ...\nstep0\n         adc dx        ;fix err\n         sta err\n         txa           ;fetch initial mask\n         and #$80      ;mask out pixels that need to be written\n         ora (dst),y\n         sta (dst),y\n         lda err       ;restore err\n         dey           ;take y step\n         ldx #$7f\n         jmp pixel1",
+   "notes": "Carry must be set before the first SBC. Chain of up to 8 pixels per byte column.",
+   "also": [
+    "bitmap-graphics",
+    "optimisation"
+   ]
+  },
+  {
+   "id": "line-loop-using-sbx-and-slo",
+   "title": "Line loop using SBX and SLO",
+   "shows": "Uses SBX to add dx/dy to the error in X while setting carry, and SLO to shift the pixel mask and OR it into the bitmap byte in one op; self-modified addresses switch columns.",
+   "code": "back_\n         rol mask\nback\npix      lda #$00\ndst1     ora $2000,y\ndst2     sta $2000,y\n         dey\n         bpl out          ;anoying, but needed in a loop variant\n\n         txa\ndx       sbx #$00\n         bcs back\nmove_x\n         txa\ndy       sbx #$00         ;add dy (by subtracting -dy)\n         lda (dst1),y\n         slo pix          ;shift mask and ora mask with value @ dst1\n         bcc dst2         ;column change? no -> do it the short way\n         lda #$80\n         eor dst1+1\n         sta dst1+1\n         sta dst2+1\n         bmi back_\n         inc dst1+2\n         inc dst2+2\n         lda #$01\n         sta mask\n         bne back+2",
+   "notes": "SBX #imm is patched with dx and dy. Needs a NMOS 6510 with undocumented opcodes.",
+   "also": [
+    "illegal-opcodes",
+    "self-modifying-code",
+    "bitmap-graphics"
+   ]
+  },
+  {
+   "id": "pixel-plot-with-sax-in-unrolled-line-code",
+   "title": "Pixel plot with SAX in unrolled line code",
+   "shows": "Plots with LDA/SAX: A and X mask AND-ed and stored in one instruction, reaching 18 cycles per pixel in unrolled code.",
+   "code": "         tay\n         lda $277f\n         sax $277f\n         tya\n         sbc dx\n         bcs ++             ;ossom 18 cycles per pixel!\n         adc dy\n         tay\n         txa\n         rol\n         bcs +\n         rol\n         jmp column15_y7e   ;change column, jump into unrolled loop of adjacent column\n+\n         tax",
+   "notes": "SAX is an undocumented opcode; ROL on the mask moves to the next bit and column change jumps into the adjacent column's code.",
+   "also": [
+    "illegal-opcodes",
+    "speedcode"
+   ]
+  },
+  {
+   "id": "fall-through-entry-points-for-pixel-runs",
+   "title": "Fall-through entry points for pixel runs",
+   "shows": "Stacked identical plot blocks give entry labels for run lengths; a patched JMP chooses how many pixels are drawn before the Bresenham step continues.",
+   "code": "          txa\ndx_mul    sbx #$00\n          bcc +         ;all done, or is another single one needed?\nentry_1\n          lda d_pixm\n          ora (d_dst1),y\n          sta (d_dst1),y\n          dey\n          bmi dout\n          txa\ndx_sin    sbx #$00\n          bcs entry_1\n+\n          asl d_pixm   ;advance pixel\n          bcc +\n\n          ;change column\n          rol d_pixm\n          lda #$80\n          eor d_dst1\n          sta d_dst1\n          bpl +\n          dec d_dst1+1\n+\n          txa\n          adc dy\n          tax\njmp_e     jmp dstart   ;will be modified to point to entry_* depending on how many pixel in a row need to be set",
+   "notes": "The entry table block is page-aligned and the jmp at the end is self-modified.",
+   "also": [
+    "speedcode",
+    "self-modifying-code",
+    "bitmap-graphics"
+   ]
+  },
+  {
+   "ref": "self-modifying-code/loop-with-operands-patched-in-place"
+  },
+  {
+   "id": "bresenham-style-projectile-step-with-patched-step-sizes",
+   "title": "Bresenham-style projectile step with patched step sizes",
+   "shows": "Moves a sprite one step along its slope, advancing the slow axis only when an error accumulator underflows, with step values and add/subtract opcodes patched in.",
+   "code": "fastxoryflag    lda #0\t         \t; selfmod: 0 -> y is fast, 1 -> x is fast\n\t\tbne xfast\t\t\t\t\t\t\t\n\t\tlda projectileY\n\t\tsec\nmirrory1        sbc #4\t\t\t; = px/frame, +$04 or +$fc (selfmodifying code)\n\t\tsta projectileY\n\t\tlda error\n\t\tsec\n\t\tsbc deltax\n\t\tsta error\n\t\tbcs skip1\n\t\tlda projectileX\n\t\tclc\nxsteps1         adc #4\t\t\t; =px/frame, +$04 or +$fc (selfmodifying code)\n\t\tsta projectileX\n\t\tlda projectileMSB\nmsbcorr1        adc #0\n\t\tsta projectileMSB\n\t\tlda error\n\t\tclc\n\t\tadc deltay\n\t\tsta error\nskip1           rts\t\t\t\t\t\t\t\t",
+   "addresses": [
+    "$D01E"
+   ],
+   "notes": "Step operands (#4 or #$FC) and the MSB adc/sbc opcode are patched by the setup code.",
+   "also": [
+    "sprites",
+    "self-modifying-code"
+   ]
+  },
+  {
+   "id": "fixed-point-line-plotting-loop",
+   "title": "Fixed-point line plotting loop",
+   "shows": "Plots a pixel, adds 16-bit-with-fraction X and Y increments with carry chaining, and counts a negated pixel counter up to zero.",
+   "code": ".$1554  [a5 04   ]  lda $04       ;get the pixel X and Y coordinates\n.$1556  [a6 05   ]  ldx $05\n.$1558  [a4 08   ]  ldy $08\n.$155a  [20 a8 13]  jsr $13a8     ;plot the pixel\n.$155d  [a5 12   ]  lda $12       ;check the pixels-to-plot count for zero\n.$155f  [05 13   ]  ora $13\n.$1561  [f0 3b   ]  beq $159e     ;if no more pixels to plot, exit loop\n.$1563  [18      ]  clc           ;add the X increment to the X coordinate\n.$1564  [a5 02   ]  lda $02\n.$1566  [65 0a   ]  adc $0a\n.$1568  [85 02   ]  sta $02\n.$156a  [a5 03   ]  lda $03\n.$156c  [65 0b   ]  adc $0b\n.$156e  [85 03   ]  sta $03\n.$1570  [a5 04   ]  lda $04\n.$1572  [65 0c   ]  adc $0c\n.$1574  [85 04   ]  sta $04\n.$1576  [a5 05   ]  lda $05\n.$1578  [65 0d   ]  adc $0d\n.$157a  [85 05   ]  sta $05\n.$157c  [18      ]  clc           ;add the Y increment to the Y coordinate\n.$157d  [a5 06   ]  lda $06\n.$157f  [65 0e   ]  adc $0e\n.$1581  [85 06   ]  sta $06\n.$1583  [a5 07   ]  lda $07\n.$1585  [65 0f   ]  adc $0f\n.$1587  [85 07   ]  sta $07\n.$1589  [a5 08   ]  lda $08\n.$158b  [65 10   ]  adc $10\n.$158d  [85 08   ]  sta $08\n.$158f  [a5 09   ]  lda $09\n.$1591  [65 11   ]  adc $11\n.$1593  [85 09   ]  sta $09\n.$1595  [e6 12   ]  inc $12       ;increment the pixels to plot count\n.$1597  [d0 bb   ]  bne $1554     ;  note that it is stored as the negative of\n.$1599  [e6 13   ]  inc $13       ;  the count\n.$159b  [4c 54 15]  jmp $1554     ;repeat plotting loop",
+   "notes": "Positions are stored as 4-byte fixed-point values with a 0.5 start offset.",
+   "also": [
+    "bitmap-graphics",
+    "maths"
+   ]
+  },
+  {
+   "ref": "bitmap-graphics/integer-circle-octant-loop-with-an-error-accumulator"
+  },
+  {
+   "id": "line-drawing-along-x-with-an-error-accumulator",
+   "title": "Line drawing along X with an error accumulator",
+   "shows": "X steps one pixel each loop; ADC of the delta in Y into A carries when it is time to step Y and subtract the delta in X, then a plot routine is called until X reaches the end value.",
+   "code": "dl00       lda #$00        ;0 - dx\n           sbc dx\n           ldx x1\n           ldy y1\n           jsr plot\ndl00a      clc             ;step in x\n           inx             ; positive\n           adc dy          ; until time\n           bcc dl00b       ; to take a\n           iny             ; positive\n           sbc dx          ; step in y\ndl00b      jsr plot\n           cpx x2\n           bne dl00a\n           rts",
+   "notes": "The routine is one of several variants that differ by step axis and direction.",
+   "also": [
+    "bitmap-graphics"
+   ]
+  },
+  {
+   "ref": "polygon-fill/polygon-span-loop-bresenham-for-the-right-edge-and-a-jump-in"
+  }
+ ]
+}

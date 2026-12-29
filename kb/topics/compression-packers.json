@@ -1,0 +1,160 @@
+{
+ "id": "compression-packers",
+ "title": "Packers and crunchers",
+ "group": "tools",
+ "keywords": [
+  "packer",
+  "cruncher",
+  "rle",
+  "lz77",
+  "sequence cruncher",
+  "huffman",
+  "pucrunch",
+  "byteboiler",
+  "timecruncher",
+  "cruelcrunch",
+  "level cruncher",
+  "self-extracting",
+  "decruncher",
+  "entropy"
+ ],
+ "summary": "C64 executable compression: RLE packers, then LZ77-style sequence crunchers, often chained; output is a self-starting file with a small depacker in front.",
+ "how_it_works": [
+  "RLE: runs become control byte + count + value; two passes, one to pick an unused control byte value, one to emit.",
+  "Sequence cruncher (LZ77): output literals or (distance, length) copies from already-decrunched data; no table. SIDVICIIISIDIDVI = SIDVICIII + (9,3)(2,2)(11,2).",
+  "Bigger scan window finds more matches but costs more bits per reference.",
+  "Huffman: prefix codes from merging the two least likely symbols; optimal among prefix codes, but reaches the entropy bound only when probabilities are negative powers of two; tree can be sent as code lengths.",
+  "Entropy sum(-p log2 p) bounds average bits per symbol for single-symbol statistical coders."
+ ],
+ "variants": [
+  "Generations: RLE packers, TimeCruncher (1986-87), CruelCrunch, REU-based crunchers, ByteBoiler / AB Crunch (auto-tuned 'OneWay' style).",
+  "Level crunchers: same algorithms, but data is decrunched on the fly while loading rather than by a depacker run at start.",
+  "Cross-crunchers on a PC, e.g. pucrunch (ANSI C), produce self-starting files for C64, C128 in C64 mode, VIC-20, C16/Plus4."
+ ],
+ "tips": [
+  "Chain packer then cruncher: RLE handles almost any length (up to $FFFF), crunchers often have size limits.",
+  "Typical game/demo ends at 50-60% size: packer ~30% saving, cruncher a further 10-20%."
+ ],
+ "timing": [
+  "Crunch time: TimeCruncher hours, CruelCrunch up to ~10 h, REU table crunchers minutes (ByteBoiler ~2 min for 200 blocks)."
+ ],
+ "gotchas": [
+  "Depacker constraints: short code in low memory, little spare RAM, 8/9-bit maths. Byte-aligned codes decode fast; bit-aligned codes pack better but slower."
+ ],
+ "re_signals": [
+  "BASIC stub SYS to a short routine that copies itself low (often near $0100-$03FF), then a loop of bit shifts and back-reference copies: decruncher; let it run and dump the result.",
+  "Loop with a compare against a fixed control byte, then count + value fill: RLE depacker.",
+  "Copy from (dest - offset) with a length read from the bitstream: LZ77 match copy."
+ ],
+ "related_topics": [
+  "decrunching",
+  "basic-stub",
+  "relocation",
+  "irq-loaders"
+ ],
+ "model_notes": [
+  "Disassembly signals for depackers added from knowledge.",
+  "The 'file of $0029 to $FFFF' range is read as RLE handling nearly the full address space."
+ ],
+ "triggers": [
+  {
+   "kind": "record",
+   "type": "packed_input",
+   "strength": "strong"
+  },
+  {
+   "kind": "record",
+   "type": "idiom_match",
+   "strength": "weak",
+   "where": {
+    "family": "fetch"
+   }
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$0001"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "decrunching/bit-reader-with-self-modified-stream-pointer"
+  },
+  {
+   "ref": "decrunching/table-driven-variable-length-field-decoder"
+  },
+  {
+   "ref": "decrunching/escape-byte-rle-depack-loop"
+  },
+  {
+   "ref": "decrunching/splash-screen-run-before-an-sfx-decruncher"
+  },
+  {
+   "ref": "sprites/unpack-one-sprite-slice-in-real-time"
+  },
+  {
+   "ref": "decrunching/run-length-unpack-where-a-doubled-byte-signals-a-count"
+  },
+  {
+   "id": "variable-width-code-bit-packer",
+   "title": "Variable-width code bit packer",
+   "shows": "Builds a one-bit mask shifted to the current code width, then tests each bit of a 16-bit code and ORs it into an output byte, flushing through CHROUT when 8 bits are collected.",
+   "code": "OUTPUT LDA #0      ; THE NUMBER OF BITS OUTPUT CAN BE OF A VARIABLE\nSTA MASK+1         ; LENGTH,SO THE BITS ARE ACCUMULATED TO A BYTE IS\nLDA #1             ; FULL AND THEN IT IS SENT TO THE OUTPUT FILE\nLDX CURRENTBITS\nDEX\n- ASL\n  ROL MASK+1\n  DEX\nBNE -\nSTA MASK\nMASKDONE LDA MASK\nORA MASK+1\nBNE +\n    RTS\n+ LDA MASK\nAND STRINGCODE\nSTA 3\nLDA MASK+1\nAND STRINGCODE+1\nORA 3\nBEQ NOBITON\n    LDA RACK\n    ORA BITMASK\n    STA RACK\nNOBITON LSR BITMASK\nLDA BITMASK\nBNE +\n    JSR $FFCC\n    LDX #3\n    JSR $FFC9\n    LDA RACK\n    JSR $FFD2\n    LDA #0\n    STA RACK\n    LDA #128\n    STA BITMASK\n+ LSR MASK+1\nROR MASK\nJMP MASKDONE",
+   "addresses": [
+    "$FFCC",
+    "$FFC9",
+    "$FFD2"
+   ],
+   "notes": "Used for 9 to 12 bit LZW codes written MSB-first into a byte rack.",
+   "also": [
+    "kernal-io"
+   ]
+  },
+  {
+   "id": "hash-of-parent-code-and-character-for-a-dictionary-probe",
+   "title": "Hash of parent code and character for a dictionary probe",
+   "shows": "Computes (char<<1) XOR code as a 16-bit index, derives a secondary probe step as table size minus index, then locates a 5-byte table entry; two 255 bytes mark an empty slot.",
+   "code": "FINDNODE LDA #0\nSTA INDEX+1\nLDA CHARACTER     ; HERE THE HASHING FUNCTION IS APPLIED TO THE\nASL               ; CHARACTER AND THE STRING CODE. FOR THOSE WHO\nROL INDEX+1       ; CARE THE HASHING FORMULA IS:\nEOR STRINGCODE    ; (CHARACTER << 1) ^ STRINGCODE\nSTA INDEX         ; FIND NODE WILL LOOP TILL IT FINDS A NODE\nLDA INDEX+1       ; THAT HAS A EMPTY NODE OR MATCHES THE CURRENT\nEOR STRINGCODE+1  ; PARENT CODE AND CHARACTER\nSTA INDEX+1\nORA INDEX \nBNE +\n    LDX #1\n    STX OFFSET\n    DEX\n    STX OFFSET+1\n    JMP FOREVELOOP\n+ SEC\nLDA #<TABLESIZE\nSBC INDEX\nSTA OFFSET\nLDA #>TABLESIZE\nSBC INDEX+1\nSTA OFFSET+1\n\nFOREVELOOP JSR CALCULATE     \n           LDY #0\n           LDA ($FE),Y\n           INY\n           AND ($FE),Y",
+   "addresses": [
+    "$FE",
+    "$FF"
+   ],
+   "notes": "Entries are 5 bytes, so the index is multiplied by 5 as index*4+index in the address calculation.",
+   "also": [
+    "maths"
+   ]
+  },
+  {
+   "ref": "decrunching/self-relocating-decruncher-start"
+  },
+  {
+   "ref": "decrunching/lz77-match-copy-with-offset-decode"
+  },
+  {
+   "ref": "decrunching/bit-reader-and-elias-gamma-value-decode"
+  },
+  {
+   "id": "tiny-bit-code-table-decompressor",
+   "title": "Tiny bit-code table decompressor",
+   "shows": "Reads a bit stream where a zero starts a literal of eight bits and ones select entries in a small table, writing output through a zero page pointer.",
+   "code": ":lit\tldy #-8\n:getbit\tlsr count\t;Increment pointer every eight bits\n\tbne :skip\n\tror count\n\tinx\n\tbne :skip\n\tinc :src+2\n:skip\n:src\tasl Source,x\t;Get next bit\n\tbcs :next\n\ttya\t\t;.y=0 means first bit is 0\n\tbeq :lit\t;so read next 8 bits\n\tbpl :found\t;If .y<0 then literal\n:next\trol Tuff\t;Save bit\n\tiny\n\tbne :getbit\t;until .y=0\n:found\n\tlda Tuff,y\t;Fetch code/literal byte\n\tldy #00\n\tsta (zp),y\t;Output data\n\tinc zp\n\tbne :getbit\n\tinc zp+1\n\tbpl :getbit",
+   "notes": "Self-modifies the source address high byte.",
+   "also": [
+    "decrunching"
+   ]
+  },
+  {
+   "id": "byte-pair-run-length-unpacker",
+   "title": "Byte-pair run length unpacker",
+   "shows": "A repeated byte pair is followed by a count byte; zero ends the stream, otherwise the byte is stored count more times.",
+   "code": "; unpack a run length encoded stream\nrle_unpack:\n\tldy #0\n\tsty destlen\t\t; reset byte counter\n\tsty destlen + 1\n\tjsr rle_read\t\t; read the first byte\n\tsta lastbyte\t\t; save as last byte\n\tjsr rle_store\t\t; store\n@unpack:\n\tjsr rle_read\t\t; read next byte\n\tcmp lastbyte\t\t; same as last one?\n\tbeq @rle\t\t; yes, unpack\n\tsta lastbyte\t\t; save as last byte\n\tjsr rle_store\t\t; store\n\tjmp @unpack\t\t; next\n@rle:\n\tjsr rle_read\t\t; read byte count\n\ttax\n\tbeq @end\t\t; 0 = end of stream\n\tlda lastbyte\n@read:\n\tjsr rle_store\t\t; store X bytes\n\tdex\n\tbne @read\n\tbeq @unpack\t\t; next\n@end:\n\trts",
+   "notes": "Uses rle_read/rle_store helpers that advance (src),y and (dest),y pointers.",
+   "also": [
+    "decrunching"
+   ]
+  }
+ ]
+}

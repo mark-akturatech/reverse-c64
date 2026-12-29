@@ -1,0 +1,4 @@
+{
+ "id": "uart-16550",
+ "alias_of": "rs232-carts"
+}

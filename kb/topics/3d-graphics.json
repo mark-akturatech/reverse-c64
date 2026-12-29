@@ -1,0 +1,248 @@
+{
+ "id": "3d-graphics",
+ "title": "3D vector graphics",
+ "group": "graphics",
+ "keywords": [
+  "3d",
+  "vector graphics",
+  "rotation matrix",
+  "perspective projection",
+  "polygon fill",
+  "hidden surface",
+  "backface culling",
+  "painter algorithm",
+  "lib3d",
+  "obj3d",
+  "quarter-square multiply",
+  "wireframe",
+  "filled vectors",
+  "line drawing",
+  "depth sort"
+ ],
+ "summary": "Real-time 3D on the 6502: signed 8-bit vertices, 3x3 rotation matrices scaled by 64, table multiplies, d/z projection tables, convex polygon fill with winding-order culling and far-to-near drawing.",
+ "how_it_works": [
+  "Pipeline: object centre relative to viewer, cull, rotate+project vertices, then draw edges (wireframe) or fill faces.",
+  "World equation: screen = R'(M*X + Q - P): X object points, M object orientation, Q object centre, P viewer position, R' inverse viewer rotation.",
+  "Move the world, not the viewer: transform only object centres; rotate full point sets only when the centre is visible.",
+  "Rotation about z: x'=x*cos-y*sin, y'=x*sin+y*cos. Rotations do not commute; chain them into one 3x3 matrix applied to every point.",
+  "Rotation matrix inverse = transpose, so viewer orientation is undone cheaply; its third column is the direction of travel.",
+  "Projection x'=d*x/z, y'=d*y/z, plus screen offset (160,100). All object z must share a sign; mixed signs mean the viewer is inside.",
+  "Data types: object centres signed 16-bit, points signed 8-bit relative to centre; matrix elements value*64 (-64..64).",
+  "Convex face fill: start at lowest vertex, step y, advance left and right edge x by DX/DY each line, fill between; DY=0 edges are skipped."
+ ],
+ "steps": [
+  "Main loop: read input, update position, update rotation matrices, plot starfield/clear buffer.",
+  "Rotate object centres by the view matrix (16-bit), cull with view pyramid and z range.",
+  "Insertion-sort visible objects by z, far to near.",
+  "Per object: rotate+project points with the combined matrix, then fill or draw each face; skip faces with reversed winding.",
+  "Swap double buffers via $D018 (or bank) and repeat."
+ ],
+ "gotchas": [
+  "Byte centres rotated by small steps lose precision (cos(2pi/128)~0.9988): near objects never move. Keep a fraction byte per coordinate.",
+  "Accumulated matrix drift: rounding moves the determinant off 1 and objects distort. Keep 9 integer + 9 fraction bytes and 14-bit precision.",
+  "Angles cannot be recovered from an accumulated orientation: keep a running matrix and apply small incremental rotations to it.",
+  "Turn the viewer by rotating the world matrix, not a direction vector; rotating the vector misbehaves after the first turn.",
+  "Matrix terms like (sa+sb-sc-sd)/4 overflow and wobble in reverse; compute (a+b)/4 - (c+d)/4.",
+  "Rotation preserves length, so 8-bit points overflow if too long: lib3d v1 needs -96..95 and length <128; obj3d/v2 -95..95 and length <95 ((65,65,65)=112 fails).",
+  "Table multiply via zp pointers fails for multiplier 0: callers must test for zero and skip.",
+  "Signed 8-bit sums for backface K test can overflow: check V (BVS/BVC) or culling breaks.",
+  "Screen y runs down (left-handed) while maths is right-handed: one axis mirrors. Invisible on a cube; fix with sign flip in tables or z offset.",
+  "Z-only culling (not true distance) makes edge objects pop in and vanish when turned toward.",
+  "Projected cross product with integer maths can wrongly hide some small faces.",
+  "Concave objects need clipping or misdraw: split into convex parts and depth-sort them."
+ ],
+ "tips": [
+  "Angles as 0-127 or 0-255 per turn wrap in a byte; other engines use 64 or 120 steps (ANGMAX) with wrap macros.",
+  "Signed quarter-square multiply: factor in -64..64 and other in -96..95 make every a+b, a-b unique, so one table serves both lookups with no sign fixup.",
+  "Fold the /64 into the multiply table: rotate-multiply = LDA (p1),Y / SEC / SBC (p2),Y with p2 = -A. Reuse pointers for later products.",
+  "Matrix x vector as column x element: set pointers once per vector element, 3 setups for 9 multiplies.",
+  "Small fixed incremental rotation (~3 degrees) touches two matrix rows; x*cos(t), x*sin(t) and their remainders come from tables.",
+  "Combine x,y,z rotations with product-to-sum identities: each element is sums of sin/cos lookups, no multiplies; cube vertices at +-1 need only add/sub.",
+  "Rotate original vertices by the accumulated angle each frame instead of re-rotating rotated ones, to avoid error build-up.",
+  "Projection via d/z table: shift x,y,z right together until z fits 8 bits, then multiply; 150-180 cycle divide becomes ~36 cycles for x and y.",
+  "x*(d/z) with d/z=N+R/256: 256*xh*N + xh*R + xl*N + xl*R/256; only the low byte of xh*N and the high byte of xl*R matter.",
+  "Divide 64*x/z by shift-and-add: the 64 scale is six extra loop shifts; EOR #$80 recentres the result at 128.",
+  "Sign-extend an 8-bit rotated point before adding to a 16-bit centre: high byte $00 or $FF (DEY after BPL).",
+  "Signed 16x8 multiply: unsigned multiply, subtract 256*C if matrix element negative, subtract 65536*M if C negative.",
+  "Visibility: 45 degree pyramid -z<x<z, -z<y<z, with z min (~100, beyond max point radius) and z max (~8192).",
+  "Winding-order backface: CCW vertex lists; a turned-away face makes the left edge pass the right on the first step, so skip it at no cost.",
+  "Convex solid backface: rotated normal z vs constant K=(P.n)/z0; visible when K-nz<0. Cube: opposite faces never both visible.",
+  "Track the polygon's minimum Y while queueing points so the filler starts there without a search.",
+  "Cookie-cutter fill: buffer all 1s, draw outline as 0s, clear from each side to the first 0 per line; cost tracks outline, not area.",
+  "Line draw: force x2>x1, step x, add dy to accumulator, carry steps y then subtract dx; ~18 cycles/point, 15 self-modified. Start accumulator at 256-dx/2.",
+  "Tetrahedron: 4 vertices, every pair an edge, so edges come from a double loop (a cube needs 48 bytes of edge indices).",
+  "One-page-per-angle sine tables of r*sin(theta), page = theta, index = signed r: one pointer setup rotates both vertices and centres.",
+  "Share one rotation routine for vertices and centres by self-modifying ADC CZ vs STA CZ (opcode passed in Y).",
+  "cos via sin(t+pi/2) with SINTAB at $4000: ORA #>SINTAB then SBC #$2F wraps in the table pages (carry clear), two bytes shorter than ADC/AND.",
+  "Static world: subtract viewer motion from all centres instead of tracking P; rerun centre rotation only on move or turn.",
+  "Speed: scale the orientation vector (length 64) by powers of two before subtracting from centres.",
+  "Spinning objects: build one matrix from angles and derive others by transposing or permuting rows into zero page.",
+  "Concave objects: split into convex parts (star = core + pyramid tines), sort tines by tip z; tip z is LDA/SBC/SBC of matrix third row, EOR #$80.",
+  "Fill patterns are 8-byte 8x8 tiles ($FF solid, $55/$AA dither); a pattern per face gives shading.",
+  "Clear the whole draw buffer when a starfield is drawn; otherwise track highest and lowest plotted lines.",
+  "Radar: make a 3D object of viewer-relative centres /8 clamped to +-95, draw with identity matrix and temporarily changed XOFFSET/YOFFSET.",
+  "Middle-square RNG via the x^2/4 table, take bits 4-11; reseed on fixed points such as 0."
+ ],
+ "variants": [
+  "lib3d v1: jump table $8A00: CALCMAT, ACCROTX/Y/Z, GLOBROT, ROTPROJ, POLYFILL at +0,+3..+$12; matrix $B1-$B9, fractions $4A-$52, point queue $0200.",
+  "lib3d v2 at $8400-$9FFF: jump table $8800: CALCMAT, ACCROTX/Y/Z $8803-09, GLOBROT $880C, ROTPROJ $880F, POLYFILL $8812, PLOT $8815, DRAWLINE $8818, VERSION $881B.",
+  "lib3d v2 VERSION returns 2; bit 7 set = multicolour build, which scales projected y by 5/4 for pixel aspect. PLOT/DRAWLINE take 16-bit signed coords, off-screen allowed.",
+  "Obj3d (~4K on lib3d v2, obj3d at $5000): 32-byte object records, up to 128 objects; Init3D, AddObj, SetParms, CalcView, SortVis, DrawAllVis/DrawNextVis.",
+  "Obj3d record: centre X/Y/Z 16-bit at 0/2/4, structure pointer 6, ID 8, user 9, centre index 10, remainders 11-13, 3x3 matrix + 9 fractions from 14.",
+  "Obj3d structure: type (0 normal, $80 compound), npoints (max 128), nfaces, X/Y/Z tables, faces: nverts, pattern index (PATTAB+8*n), nverts+1 indices closing the loop.",
+  "Compound objects: $80, npoints, noblets, X/Y/Z, one reference point per oblet, then oblets (nbytes, nfaces, faces); ~32 oblets; sorted by reference point depth.",
+  "128x128 double-buffered char bitmap: 16x16 block of sequential char codes, two 2 KB charsets ($3000/$3800) swapped via $D018."
+ ],
+ "timing": [
+  "lib3d CALCMAT worst case ~390 cycles; ACCROTx ~150 cycles.",
+  "~9 multiplies per rotated point (reducible to 8); ~40 points across three objects already slows the frame rate noticeably.",
+  "Table d/z projection: ~36 cycles for both coordinates vs 150-180 for the multiply it replaced."
+ ],
+ "re_signals": [
+  "LDA (p1),Y / SEC / SBC (p2),Y where p2 low byte is the negated p1: quarter-square multiply in a rotation loop.",
+  "Page-aligned tables at $C000-$C5FF plus three-byte JMP table at $8A00 or $8800: lib3d.",
+  "Face lists ending in their first index, copied to $0200, X=count, JSR $8A12 (or $8812): lib3d polygon face draw.",
+  "JSR operand patched from a table indexed by object*2: per-object draw dispatch (VISTAB).",
+  "Insertion sort on 16-bit z, then per-object rotate/project/fill loop: painter-style 3D renderer.",
+  "Table of d/z indexed by z (often z+128) followed by signed multiplies of x and y: perspective projection.",
+  "Two charsets alternately cleared/drawn with $D018 flipping each frame over a sequential char block: char-bitmap vector demo.",
+  "DFB $24/$2C before an instruction: BIT skip used to share code between entry points."
+ ],
+ "addresses": [
+  {
+   "addr": "$D018",
+   "role": "buffer flip between drawing charsets/bitmaps"
+  },
+  {
+   "addr": "$0200",
+   "role": "lib3d polygon point queue (indices into PLIST)"
+  },
+  {
+   "addr": "$00B1",
+   "role": "lib3d v1 rotation matrix $B1-$B9 (x64), third column = heading"
+  },
+  {
+   "addr": "$004A",
+   "role": "lib3d v1 matrix fraction bytes $4A-$52"
+  },
+  {
+   "addr": "$00A3",
+   "role": "lib3d centre table pointers $A3-$AE (CX/CY/CZ lo/hi)"
+  },
+  {
+   "addr": "$00AF",
+   "role": "lib3d ROTMATH pointer $AF-$B0 (relocatable signed multiply table)"
+  },
+  {
+   "addr": "$00BB",
+   "role": "lib3d FILLPAT pointer to 8-byte pattern"
+  },
+  {
+   "addr": "$00F7",
+   "role": "lib3d multiply table pointers $F7-$FE (page aligned)"
+  },
+  {
+   "addr": "$00FF",
+   "role": "lib3d bitmap base high byte for POLYFILL"
+  },
+  {
+   "addr": "$0063",
+   "role": "lib3d scratch $63-$6E, clobbered between calls"
+  },
+  {
+   "addr": "$8A00",
+   "role": "lib3d v1 jump table"
+  },
+  {
+   "addr": "$8800",
+   "role": "lib3d v2 jump table (code $8400-$9FFF)"
+  },
+  {
+   "addr": "$C000",
+   "role": "MULTLO $C000-$C2FF, MULTHI $C300-$C5FF multiply tables (relocatable)"
+  },
+  {
+   "addr": "$C600",
+   "role": "fixed tables: CDEL/CDELREM $C600/$C700, SDEL/SDELREM $C800/$C900"
+  },
+  {
+   "addr": "$CA00",
+   "role": "PROJTAB $CA00 (d/z integer part, indexed by z) and PROJREM $CB00 (256*remainder) projection tables"
+  },
+  {
+   "addr": "$CC00",
+   "role": "LOG $CC00, EXP $CD00, NEGEXP $CE00 slope-division tables for POLYFILL; TRIG at $CF00 (32*sin(2*pi*x/128)) for CALCMAT"
+  }
+ ],
+ "related_topics": [
+  "maths",
+  "bitmap-graphics",
+  "demo-effects",
+  "self-modifying-code",
+  "sorting",
+  "speedcode",
+  "random-numbers"
+ ],
+ "model_notes": [
+  "Disassembly signals for lib3d table layout and d/z projection are generalised from the documented routines.",
+  "Final buffer-swap step in steps added from general practice."
+ ],
+ "pull_only": true,
+ "snippets": [
+  {
+   "ref": "bitmap-graphics/hires-bitmap-pixel-address-and-bit-calculation"
+  },
+  {
+   "ref": "maths/modular-angle-add-and-subtract-for-a-180-step-circle"
+  },
+  {
+   "id": "vertex-rotation-and-projection-with-square-table-multiplies",
+   "title": "Vertex rotation and projection with square-table multiplies",
+   "shows": "Inner loop that rotates a vertex using precomputed square tables (a*b via f(a+b)-f(a-b)), with matrix coefficients patched into the table base addresses, add/subtract pairs that keep carry predictable, and a perspective factor fetched by a table lookup and applied through two indirect pointers.",
+   "code": "-\n         ;backup x\n         stx tmp1\n         ;load registers with x and y coordinates\n.verty   ldy $1000,x\n.vertx   lda $1000,x        ;meh, can't we use lax somehow?\n         tax                ;13\n\u00a0\n    ...\n.z1      lda #$00\n.H1      adc tmath1,x\n.H2      sbc tmath1,x\n.I1      adc tmath1,y\n.I2      sbc tmath1,y\n    ...\n         ;set index in perspective-table without clobbering y or x\n\u00a0\n         sta .persp+1       ;22\n.persp   lda fact_z\n         sta z1\n         eor #$ff\n         sta z2             ;12\n    ...\n.z2      lda #$00\n.B1      adc tmath1,x\n.B2      sbc tmath1,x\n.C1      adc tmath1,y\n.C2      sbc tmath1,y\n    ...\n         lda (z1),y\n         ;carry is still set and upcoming sbc does not underflow\n         sbc (z2),y\n         sta vertices_y,x   ;18\n    ...\n         dex\n.next    cpx #$00\n         bpl -              ;7   branch as long as we don't underrun. In that case also carry is always set for free \\o/",
+   "notes": "Operands of the table lookups are self-modified once per rotation, not per vertex. The loop counts X down and falls out when it goes negative with carry set.",
+   "also": [
+    "self-modifying-code",
+    "maths",
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "maths/8-bit-atan2-using-a-log-table-and-an-octant-adjust-table"
+  },
+  {
+   "id": "backface-test-using-a-patched-square-table-cross-product",
+   "title": "Backface test using a patched square-table cross product",
+   "shows": "The edge deltas of a triangle are patched into table-lookup operands so the signed area is computed by lookup, and a negative result skips drawing.",
+   "code": "         ;set up first factor\n         sta z1_+1\n         eor #$ff\n         sta z2_+1\n\n         lda vertices_y,x\n         sta verticebuf_y+1\n         sec\n         sbc verticebuf_y+0\n\n         ;set up second factor\n         sta z3_+1\n         eor #$ff\n         sta z4_+1\n\n    ...\n         ;multiplier 2\n         tax\n\nz3_      lda tmath1,y\n         sec\nz4_      sbc tmath2,y\n         sec\nz1_      sbc tmath1,x\n         clc\nz2_      adc tmath2,x\n\n         ;skip if negative\n         bmi +\n         jsr drawface\n+",
+   "notes": "Uses the quarter-square trick with two tables addressed by the patched operands.",
+   "also": [
+    "maths",
+    "self-modifying-code"
+   ]
+  },
+  {
+   "ref": "maths/signed-8x8-shift-and-add-multiply-with-sign-fixup"
+  },
+  {
+   "id": "sine-and-cosine-from-one-half-period-table",
+   "title": "Sine and cosine from one half-period table",
+   "shows": "Adds angle increments, derives the cosine by adding a quarter period and masking to half a period, and tracks the sign separately from the table lookup.",
+   "code": "FINDSINE\n;---\n         LDA #$00        ;SIGN +\n         STA COSXSIGN,X\n\n         LDA ANGLEX,X\n         CLC\n         ADC ANGX,X\n\n         STA ANGX,X\n\n         CMP #$40        ;COS ANGLE ZYX\n         BCC FINDS3      ;SIGN +\n         CMP #$C0\n         BCS FINDS2      ;SIGN +\n         DEC COSXSIGN,X  ;SIGN -\nFINDS2\n         CLC      ;ADD QUARTER PERIOD\nFINDS3   ADC #$40 ;TO COS.\n         AND #$7F ;MODULO HALF PERIOD\n         TAY\n         LDA SINE,Y\n         STA COSX,X\n;------\n;---     SINUS ZYX\n;------\n         LDA ANGX,X  ;ANG IS ALSO SIGN\n         AND #$7F    ;LIKE BEFORE\n         TAY\n         LDA SINE,Y\n         STA SINX,X",
+   "notes": "The 256-step angle uses the top bit as the sign; the table holds 128 unsigned values.",
+   "also": [
+    "maths",
+    "vectors"
+   ]
+  },
+  {
+   "ref": "dungeon-3d-char-engine/front-to-back-cell-probe-order"
+  },
+  {
+   "ref": "sorting/linked-list-insertion-sort-of-16-bit-values"
+  },
+  {
+   "ref": "maths/sin-times-radius-using-a-square-table"
+  }
+ ]
+}

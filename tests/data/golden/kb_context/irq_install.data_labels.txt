@@ -1,0 +1,19 @@
+# irq_install / data_labels
+
+==== r:$080E
+selection: c64:0314-0315 card
+
+## Vectors
+
+[c64:0314-0315 card] CINV - IRQ vector (KERNAL IRQ hook)
+CINV: RAM IRQ vector the ROM IRQ stub jumps through after pushing A/X/Y; default $EA31 runs jiffy clock, cursor and keyscan. The usual hook for raster and music IRQs.
+more: rc64 kb addr 0314-0315
+
+==== r:$081B
+selection: c64:D020 card
+
+## Registers
+
+[c64:D020 card] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+more: rc64 kb addr D020

@@ -1,0 +1,44 @@
+# kbctx_banking / routine_comments
+
+==== r:$080E
+selection: c64:E3A2 card, c64:0001 full, c64-ram:D000-DFFF full, c64-ram:E000-FFF9 full
+
+## ROM entry points
+
+[c64:E3A2 card] INITAT - CHRGET source image (entered at +$0D)
+ROM image of CHRGET/CHRGOT (24 bytes) plus the 5-byte RND seed at $E3BA; INIT copies all 29 bytes to $0073-$008F.
+more: rc64 kb addr E3A2
+
+## Registers
+
+[c64:0001 full] R6510 - 6510 on-chip I/O port (memory banking and cassette lines)
+6510 port data register: bits 0-2 select BASIC/KERNAL ROM, I/O or char ROM; bits 3-5 drive the Datassette; direction set by $00.
+write: Sets the latch; only bits marked output in $00 drive pins. The bus cycle also stores VIC's last-fetched byte into RAM at $0001.
+write bit 0 LORAM: 0 = BASIC ROM out, 1 = BASIC ROM in
+write bit 1 HIRAM: 0 = KERNAL ROM out, 1 = KERNAL ROM in
+write bit 2 CHAREN: 0 = char ROM visible, 1 = I/O visible
+write bit 3 CASSWRT: 0 = cassette write 0, 1 = cassette write 1
+write bit 4 CASSSENSE (unused); an input: reads 0 while a datasette key is down
+write bit 5 CASSMTR: 0 = cassette motor on, 1 = cassette motor off
+write bits 6-7 - (unused)
+gotcha: With bits 0-1 both 0, CHAREN is ignored and $D000-$DFFF is RAM; $D000 thus has three states: RAM, char ROM or I/O.
+gotcha: Banking out the KERNAL makes IRQ/NMI/BRK use the RAM at $FFFA-$FFFF: set them first or SEI. RESTORE then crashes unless $FFFA points at an RTI.
+more: cut: gotchas 8, timing 2, chip 4; not for this use: gotchas 9, timing 1; rc64 kb addr 0001 --full
+
+## Other addresses
+
+[c64-ram:D000-DFFF full] RAM under I/O and character ROM (inferred)
+4 KB of RAM at $D000-$DFFF behind I/O and char ROM; the CPU reads it only when $01 bits 0-1 are both 0 ($34, $30).
+write: RAM when RAM or char ROM is mapped; with I/O mapped, writes go to the I/O chips and never reach this RAM.
+gotcha: Interrupts must be off (SEI) while $01 is $34: with I/O gone no VIC/CIA IRQ can be acknowledged, and KERNAL is out so vectors come from RAM $FFFA-$FFFF.
+gotcha: NMI (RESTORE, CIA2) cannot be masked; under $34 it vectors through RAM $FFFA/$FFFB, which must point at a handler or RTI.
+gotcha: Writing $D000-$DFFF with I/O mapped hits VIC/SID/CIA registers (and $DE00-$DFFF cartridge I/O); data meant for RAM is lost and hardware changes.
+more: not for this use: gotchas 2; rc64 kb addr c64-ram:D000-DFFF --full
+
+[c64-ram:E000-FFF9 full] RAM under KERNAL ROM (inferred)
+8 KB of RAM behind KERNAL ROM; the CPU reads it when $01 HIRAM is 0, writes always land in it.
+read: KERNAL ROM when HIRAM=1 ($37, $36, $33, $32); RAM when HIRAM=0 ($35, $34, $31, $30).
+gotcha: With HIRAM=0 every KERNAL call ($FFD2, $FFE4, $FFBA ...) and the KERNAL IRQ/NMI handlers are whatever RAM holds; calling them crashes unless copied.
+gotcha: IRQ/BRK and NMI vectors then come from RAM $FFFE/$FFFA; set them first (writes reach RAM even with ROM in) and SEI around the switch.
+gotcha: Reads of freshly written data return KERNAL bytes until $01 changes: checksum or verify loops often fail this way.
+more: not for this use: gotchas 2; rc64 kb addr c64-ram:E000-FFF9 --full

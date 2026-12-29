@@ -1,0 +1,91 @@
+{
+ "id": "rr-net",
+ "title": "RR-Net Ethernet (CS8900A)",
+ "group": "expansion",
+ "keywords": [
+  "RR-Net",
+  "CS8900A",
+  "Ethernet",
+  "Retro Replay",
+  "PacketPage",
+  "$DE02",
+  "Contiki"
+ ],
+ "summary": "10 Mbit Ethernet cart on the Retro Replay port, CS8900A in 8-bit mode at $DE02-$DE0F.",
+ "how_it_works": [
+  "Register pairs form little-endian 16-bit regs, low byte first.",
+  "$DE02/$DE03 PacketPage pointer, $DE04/05 PP data port 0, $DE06/07 data port 1, $DE08/09 RX/TX data port 0, $DE0A/0B port 1, $DE0C/0D TxCMD (write), $DE0E/0F TxLength (write).",
+  "No IRQ line wired; IRQ status queue register moved off-map so $DE00/$DE01 stay for the RR."
+ ],
+ "gotchas": [
+  "Bit 0 of $DE01 must be set to enable the RR accessory connector before $DE02-$DE0F respond.",
+  "Chip registers are little endian though Ethernet is big endian.",
+  "No EEPROM: MAC address must come from elsewhere (RR flash, Contiki disk); needed only when transmitting."
+ ],
+ "re_signals": [
+  "Stores to $DE02/$DE03 then data via $DE04/$DE05: PacketPage access."
+ ],
+ "addresses": [
+  {
+   "addr": "$DE01",
+   "role": "RR control, bit 0 enables RR-Net"
+  },
+  {
+   "addr": "$DE02",
+   "role": "PacketPage pointer"
+  },
+  {
+   "addr": "$DE04",
+   "role": "PP data port 0"
+  },
+  {
+   "addr": "$DE08",
+   "role": "RX/TX data port 0"
+  },
+  {
+   "addr": "$DE0C",
+   "role": "TxCMD"
+  },
+  {
+   "addr": "$DE0E",
+   "role": "TxLength"
+  }
+ ],
+ "related_topics": [
+  "flash-rom-programming"
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$DE08-$DE0F"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DE01"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "cs8900a-reset-and-bring-up-through-packetpage-registers",
+   "title": "CS8900A reset and bring-up through PacketPage registers",
+   "shows": "Resets the Ethernet chip by writing a PacketPage index then data, polls until reset completes, sets the receive filter and MAC address, and enables TX/RX; all register access goes through the memory-mapped PACKETPP/PPDATA ports.",
+   "code": "reset:\n\t; Initiate a chip-wide reset\n\t; PACKETPP = $0114, PPDATA = $0040\n\tlda #$14\n\tjsr packetpp_a1\n\tldy #$40\nfixup03:sty ppdata\n:\tjsr packetpp_a1\nfixup04:ldy ppdata\n\tand #$40\n\tbne :-\n    ...\n\t; Set MAC address\n\t; PACKETPP = $0158, PPDATA = MAC[0], MAC[1]\n\t; PACKETPP = $015A, PPDATA = MAC[2], MAC[3]\n\t; PACKETPP = $015C, PPDATA = MAC[4], MAC[5]\n\tldy #$58\n:\ttya\n\tjsr packetpp_a1\n\tlda mac-$58,y\n\tldx mac-$58+1,y\n\tjsr ppdata_ax\n\tiny\n\tiny\n\tcpy #$58+6\n\tbcc :-\n\n\t; Turn on transmission and reception of frames\n\t; PACKETPP = $0112, PPDATA = $00D3\n\tlda #$12\n\tjsr packetpp_a1\n\tlda #$D3\n\tldx #$00\n\tjsr ppdata_ax\n\ttxa\n\tclc\n\trts",
+   "addresses": [
+    "$DE02",
+    "$DE04"
+   ],
+   "notes": "C64 I/O1 addresses assumed from the driver's equates: ISQ $DE00, PACKETPP $DE02, PPDATA $DE04, RXTXREG $DE08, TXCMD $DE0C, TXLEN $DE0E. Port writes are 16-bit via low/high byte pairs.",
+   "also": [
+    "6502-instructions"
+   ]
+  }
+ ]
+}

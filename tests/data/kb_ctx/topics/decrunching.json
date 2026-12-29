@@ -1,0 +1,264 @@
+{
+ "id": "decrunching",
+ "title": "Decrunching and depacking",
+ "group": "techniques",
+ "keywords": [
+  "decruncher",
+  "depacker",
+  "cruncher",
+  "packer",
+  "rle",
+  "lz",
+  "exomizer",
+  "pucrunch",
+  "bytebooster",
+  "doynamite",
+  "subsizer",
+  "sfx",
+  "self-extracting",
+  "bitstream",
+  "time cruncher",
+  "bytesmasher",
+  "unp64",
+  "elias gamma",
+  "escape bits",
+  "lz77",
+  "lzw",
+  "huffman",
+  "byte substitution",
+  "in-place decrunch",
+  "safety margin",
+  "vartab"
+ ],
+ "summary": "Packed C64 programs carry a small depacker that expands RLE or LZ-compressed data into place, then jumps to the real entry point.",
+ "how_it_works": [
+  "Packers use RLE (escape/run marker plus count); crunchers use LZ back-references (slower, better ratio). Modern crunchers run on a PC.",
+  "SFX file: BASIC SYS stub copies the depacker to a safe spot (stack page $0100, zero page, tape buffer) and moves packed data to the end of memory.",
+  "Data is usually decrunched backwards (end to start) so packed and unpacked regions can overlap in place.",
+  "Cruncher patches decruncher parameters (start/end address, bit widths, escape codes, run address) into the stub by self-modification.",
+  "Decruncher typically sets $01 to all-RAM ($34) to reach RAM under ROM/I/O, then restores $37 (or a patched value) and JMPs the start address.",
+  "LZ bit reader idiom: ZP shifter holds pending bits, then a single 1 token bit; ASL/ROL shifts out a bit, Z set means empty: load next byte and ROL it.",
+  "Common LZ value coding: 2-bit selector picks field width (1,2,4,7 bits) and base (0,2,6,22), giving ranges 0-1, 2-5, 6-21, 22-149.",
+  "LZ77 token: flag bit picks literal or match; a match is (length, offset) back into already-written output, copied to the current position.",
+  "LZ78/LZW dictionaries, arithmetic coding and adaptive Huffman cost too much RAM/CPU for a 1 MHz decruncher; static Huffman and symbol ranking appear mainly as hybrid stages.",
+  "Elias gamma (n zeros, 1, n bits: 1 / 2-3 / 4-7 / 8-15 take 1/3/5/7 bits) needs no tables, so it codes RLE counts, LZ lengths and offset high parts.",
+  "Escape-bit tagging: literal top N bits are compared to a changing escape code; match means a packed token follows. No per-literal flag bit, so incompressible data expands only slightly (only literals matching the escape cost extra bits).",
+  "In-place layout: packed data copied up so its end sits a safety margin (under a dozen bytes) above the output end; writes never overtake reads.",
+  "Commonly a sequence (LZ) cruncher wraps an RLE/equal-byte packer; each layer has its own SYS stub and depacker."
+ ],
+ "steps": [
+  "BASIC stub SYS -> SEI, often INC $01 or LDA #$34/STA $01, blank screen with $D011.",
+  "Copy depacker to its run address ($0100, $0002-$00FF, $033C...) and packed data to top of memory.",
+  "Run decrunch loop (optionally with border/sound effect), writing output downward.",
+  "Restore $01, vectors (copy $FD30 table to $0314) and screen, then JMP/JSR to the program entry."
+ ],
+ "gotchas": [
+  "Exomizer backwards decrunch crashes if started from the wrong end address or on a misread zero byte; may need SEI and $01=$35/$36/$37 per memory layout.",
+  "Splash or effect code running during sfx decrunch must not use charsets, sprites, bitmaps or screen RAM the output overwrites.",
+  "Program that breaks only after packing usually reads uninitialised memory it assumed zero, not a packer bug.",
+  "LZMPi format changed between versions; old data fails with new decompressor. Its compressor limit is 64K input.",
+  "Pucrunch reportedly fails on some very small binaries.",
+  "Byte-pair RLE (MagerValp) worst case ~1.5x input + 2: each equal pair costs 3 bytes. Stream must end with count 0.",
+  "Table-driven tree decoder: zero-width return nodes leave A=0, others leave tag MSB $80 set; offset table must compensate.",
+  "Darksqueezer-style crunching of data with one dominant byte pair (e.g. all zeros) gets no speedup from REU pair chains.",
+  "Depacker may exit without CLI, leaving IRQs off: program then hangs on IRQ/CIA setup. A fix was entering via the $0302 vector to the RUN/STOP-RESTORE routine.",
+  "Stub must set VARTAB $2D/$2E to the output end (after CLR) or BASIC variables overwrite the program; it must not rely on file size or load end.",
+  "INC/DEC $D030 is a C128 2 MHz toggle (harmless on C64, breaks SuperCPU); one pucrunch build emitted DEC $2C30 into RAM where BIT $D030 was meant.",
+  "Below about 700 bytes pucrunch's ~300-byte decompressor cancels the gain.",
+  "Simple pair-RLE expands incompressible data (8192-byte BASIC ROM -> 8200); Huffman 7684, pucrunch 7288 with decompressor.",
+  "LZW decoder: a code equal to the next free code is not defined yet; decode it as previous string plus its own first character.",
+  "SuperCPU cannot load files over about 202 blocks without a special loader; crunch them first."
+ ],
+ "tips": [
+  "unp64 reports the depacker entry and a separate 'return to mem' address: the latter is the real program entry. Multi-layer packs may need several runs.",
+  "Repack a patched program: exomizer sfx <entry> -x 1 patched.prg -o out.prg, entry being the unpacked start.",
+  "Exomizer 3.1 sfx hooks: -s code before decrunch, -x code inside the loop (effect), -f after; -n drops the default effect. -o goes last.",
+  "-s 'jsr <addr above decruncher>' -n links a splash/text routine ending in RTS; costs about 1-2 KB.",
+  "exomizer mem -l $2000 file.prg,$6000 -o out.prg packs data for $6000 to load at $2000; Exomizer 3 needs -P0 for this.",
+  "Exomizer wrap.s decruncher at a fixed address is given the packed-data end via two bytes in its own variables before JSR.",
+  "Bit reader reload needs no SEC: carry is already 1 when the token falls out. Init shifter to $80 so first read fetches a byte.",
+  "Source pointer kept in the operand of an LDX abs inside getbyte (INC mod+1/+2) instead of ZP; A stays free for the field.",
+  "Field width as a single marker bit in A (%01000000 = 2 bits): ROL until marker leaves via carry; saves a counter register.",
+  "Bits above the marker (tag) end up beside the field; tag MSB lands in N. Doynamite uses N to flag complete value vs high byte only.",
+  "Store data in its best-compressing order (e.g. un-interleaved tilemaps, tiles sorted by chars) and rearrange after unpack.",
+  "Generate unrolled code at runtime with a copy loop so the file stays small for crunching.",
+  "Ratio vs speed: ByteBoozer2/Bitfire/Doynamite near Exomizer ratio at ~2.5x its depack speed; Exomizer gives near-best ratio (Subsizer slightly better) and a smaller depacker.",
+  "Regain control after unpacking: overwrite the final JMP with freezer SF, or redirect it to JMP $A7AE and reload the monitor the depack likely overwrote.",
+  "Stubs often call $E544 (clear screen) after black border/background; NOP it out to inspect what is on screen.",
+  "Before repacking a crack, drop data in ranges the startup code clears, then RLE-pack and crunch.",
+  "XOR a custom charset with the ROM font before crunching (most glyphs match) and undo it after unpack.",
+  "INX before a DEX/BNE copy loop turns count 0-255 into 1-256 without CPX #$FF: one byte and 2 cycles per output byte saved.",
+  "Output via STA abs with self-modified address and INC of it: no register saves; JSR+RTS costs 12 cycles.",
+  "Bit reader may rotate a single marker bit through a ZP count with LSR/ROR; when it empties, advance the stream pointer.",
+  "If the safety area would pass $FFFF, the tail goes to a wrap buffer (ZP $4B or $02A7) and the read pointer wraps; costs pucrunch 17 bytes.",
+  "Tiny-program packers (~512 bytes): code the few commonest bytes (STA $8D, $00, ZP operands) with short bit codes; LZ rarely finds repeats that small.",
+  "Pick ZP variable addresses equal to common opcodes (e.g. $8D) so byte coding pays more; the first 8 program bytes can double as the code table.",
+  "Tiny decruncher from SYS: A/X/Y are 0, end-load pointer $AE/$AF serves as output pointer, and it runs until the pointer hits $8000 with no end check.",
+  "Packers running on the C64 handle only about 52-54 KB (210-220 blocks); cross-packers on a PC do not have this limit."
+ ],
+ "variants": [
+  "Ratio benchmark (9 files): Subsizer 0.5 44.9%, Exomizer 45.1%, LZMPi 47.1%, Doynamite/NuCrunch 48.1%, ByteBoozer2/Bitfire 48.4%, PuCrunch 53.7%, LZWVL 59.5-63%, RLE 80.9%.",
+  "Depack speed KB/s: RLE 47.8, LZWVL 38-39, tinycrunch 30, NuCrunch 20.3, ByteBoozer2/Bitfire 18.4, Doynamite 17.4, Subsizer 11.5, Exomizer 7.2, PuCrunch 7.0, LZMPi 4.9.",
+  "2MHz Time Cruncher V5.1 (1991): stub SYS2061 at $0E00 copied to $0800, unpacker relocated to $0100; packer loop swaps $0002-$00FF with $0BAA-$0CA7.",
+  "MDG Bytesmasher 0.04: backwards RLE, 5 packcodes = 5 least-used byte values: zero run, any-byte run, 3 equal, 2 zeros, literal escape. Depacker at $0100.",
+  "MDG Packer/Linker 1.1: per-file escape byte + count + value; count 0 ends a file and starts the next linked header (escape, 2-byte addresses). Header EOR-masked.",
+  "Byte-pair RLE (MagerValp, cc65): a byte equal to the previous is followed by COUNT extra copies (1-255); COUNT 0 ends the stream.",
+  "LZMPi: 16-entry circular history of (length,offset) pairs with 6-bit repeat escape and 1-bit literal/match flag; needs only 4*16 bytes state.",
+  "LZMPiED: shared dictionary across many files (1 KiB dict: 7 files 11,745 bytes vs 13,088 packed separately).",
+  "Frame-delta animation packer: byte-based, least-used values as control bytes for runs and 'skip N unchanged'; ~1 KB/frame depacked in one frame.",
+  "Steel Ranger tilemap: $00-$FE literal, $FF,len,tile RLE run, $FF,$00 end; Exomizer on disk on top of it.",
+  "MW ULTRA tilemap: $00-$CF literal, $D0 end, $D1,t literal escape, dictionary copy len 3-24 up to 256 back, RLE 3-24; 256-byte ring buffer in blanked screen RAM.",
+  "Token packing without byte spanning: separate 1/2/4-bit buffer bytes allocated in the stream when needed; reader mirrors write order, 8-bit tokens inline.",
+  "Table-driven decision-tree decode: Y = node, fields[Y] holds width marker, tag bit 7 (branch/return) and base; ADC fields,Y form inlined in Spindle 2.1.",
+  "Pucrunch: LZ77+RLE hybrid, escape tagging, gamma lengths (max 64-256 selectable), offset low 8-12 bits raw + gamma high; optimal backward-graph parse.",
+  "Pucrunch tokens after escape: length 2 then 0 = 2-byte LZ77 (8-bit offset); 2 then 10 = escaped literal + new escape code; 2 then 11 = RLE; other lengths = LZ77.",
+  "Pucrunch RLE byte: gamma index into the top 31 RLE bytes, else escaped as 5 index bits plus 3 raw; long RLE up to 16 KB (-m5) or 64 KB (-m7).",
+  "Pucrunch EOF: offset high part equal to the gamma maximum; then $01 restored, VARTAB set, JMP start. Decruncher ~300 bytes + ~34 parameter bytes.",
+  "Pucrunch stub places code in ZP from $F7 up into low stack (~$1E0) and bit/gamma routines plus RLE table in $0200-$0258; also uses $0334-$03FF and screen.",
+  "Pucrunch escape bits 0-8 chosen automatically (-e overrides); real hit rates are low (2-bit: 1.8-6.4%). It beat ByteBoiler, CruelCrunch, AB Cruncher by 0.5-2 points.",
+  "Simple RLE: two equal bytes mark a run, next byte counts extra repeats (0 = exactly two); counts can chain for longer runs.",
+  "Tiny byte-substitution code: 0+8 bits literal, 10 = byte1, 110 = byte2, 1110 = byte3; a 45-byte decoder netted ~52 bytes on 512.",
+  "Nybble packing (two 4-bit values per byte) saves 50% only on 4-bit-wide data.",
+  "C64 LZW: 12-bit, 4096 codes, 9-bit start; 256 end, 257 widen, 258 flush, first free 259; width bumps at 511/1023/2047, flush at 4096.",
+  "AB Cruncher and CruelCrunch keep their depack code in the last two blocks of the file instead of at $0801-$0A00."
+ ],
+ "timing": [
+  "Exomizer and PuCrunch depack ~7 KB/s; ByteBoozer2/Doynamite ~17-18 KB/s; plain RLE ~48 KB/s.",
+  "Blanking $D011 during decrunch removes badline steals and speeds it up."
+ ],
+ "re_signals": [
+  "SEI; INC $01 or LDA #$34/STA $01, then a copy loop to $0100/$00xx followed by a JMP there: SFX depacker relocation.",
+  "Loop with LDA $FFFF,Y style self-modified operands and pointers decremented from high memory: backwards in-place depacker.",
+  "CMP #imm chain against several patched codes per input byte: multi-code RLE packer (e.g. Bytesmasher).",
+  "Compare each byte to the previous, then read a count and store copies: byte-pair RLE; count 0 ends.",
+  "ASL/ROL of a ZP byte, BEQ to a refill that loads a byte and ROLs: LZ bitstream reader (Exomizer, PuCrunch, Doynamite family).",
+  "INC $D020 / INC $D418 or EOR-toggled flag every other iteration inside the loop: decrunch effect (stripes, ticking sound).",
+  "End of depacker: LDA #$3x (usually $37) / STA $01, set $2D/$2E, copy $FD30 to $0314 (32 bytes), CLI, JMP abs patched by the cruncher: operand is the real entry.",
+  "Trailing bytes compared at fixed offsets (e.g. $5D at $1022, $49 at $1034 for MDG) and EOR key byte: packer identification/decoding.",
+  "Hot self-modifying loop in zero page ($0030-$0060, CMP $EE00,Y) is a cruncher's match search (Darksqueezer), not a decruncher.",
+  "Gamma-style shift loops plus a compare of a literal's top bits against an escape value: pucrunch-style data.",
+  "Bit reader with unary/gamma decode and byte copy loops: LZ77/RLE; a table-driven tree walk taking one bit per branch: Huffman.",
+  "$2D/$2E used as a temporary LZ copy pointer then set to the output end; $C3 and $F7 (bit buffer, $80 = empty) as decruncher variables.",
+  "Stub '239 SYS2061' at $0801 then SEI, copy loops to $F7 and $0200: packed program; its entry is in the final JMP.",
+  "Stub setting colours, clearing screen, copying a message to $0400 and the decruncher to low RAM (e.g. $0858 to $04FF): self-extracting file."
+ ],
+ "addresses": [
+  {
+   "addr": "$0001",
+   "role": "set to $34 (all RAM) during depack, restored to $37 or patched value before jumping to the program"
+  },
+  {
+   "addr": "$0100",
+   "role": "stack page: common run address for small depackers"
+  },
+  {
+   "addr": "$0002",
+   "role": "zero page used for relocated decrunch/crunch loops and bit shifters"
+  },
+  {
+   "addr": "$0326",
+   "role": "CHROUT vector: READY.-trap autostart into a decruncher in the tape buffer; boot restores $F1CA"
+  },
+  {
+   "addr": "$0314",
+   "role": "IRQ/BRK/NMI vectors reset from the $FD30 KERNAL table by depackers"
+  },
+  {
+   "addr": "$D011",
+   "role": "blanked ($00) during decrunch for speed, restored to $1B after"
+  },
+  {
+   "addr": "$D020",
+   "role": "border flashed in the decrunch loop as a progress effect"
+  },
+  {
+   "addr": "$D418",
+   "role": "volume nibble toggled for decrunch ticking sound; zeroed by some packers"
+  },
+  {
+   "addr": "$D030",
+   "role": "C128 2 MHz flag touched by some decrunchers; unused on C64"
+  },
+  {
+   "addr": "$DF01",
+   "role": "REU command ($FC stash, $FD fetch) used by REU-assisted crunchers"
+  },
+  {
+   "addr": "$002D",
+   "role": "VARTAB: temp copy pointer in decrunch, set to output end at exit"
+  },
+  {
+   "addr": "$00AE",
+   "role": "end-load pointer, output pointer start for tiny decrunchers"
+  },
+  {
+   "addr": "$00F7",
+   "role": "bit buffer and hot decruncher variables (copied in with code)"
+  },
+  {
+   "addr": "$0200",
+   "role": "input buffer holding bit/gamma routines and RLE table ($0200-$0258)"
+  },
+  {
+   "addr": "$0302",
+   "role": "BASIC warm-start vector, pointed at the RESTORE routine to recover IRQs"
+  },
+  {
+   "addr": "$A7AE",
+   "role": "BASIC interpreter loop; final JMP redirected here to stop after depack"
+  },
+  {
+   "addr": "$E544",
+   "role": "KERNAL clear screen, called by cruncher stubs"
+  }
+ ],
+ "related_topics": [
+  "self-modifying-code",
+  "banking-01",
+  "basic-stub",
+  "relocation",
+  "zeropage-usage",
+  "vectors",
+  "ram-under-rom",
+  "file-formats",
+  "speedcode",
+  "copy-protection",
+  "supercpu",
+  "fli"
+ ],
+ "model_notes": [
+  "MW ULTRA dictionary range taken as $D2-$E1 (source wrote $D2-$E7, overlapping RLE $E2-$FF).",
+  "$FD30 is the KERNAL default vector table used by RESTOR ($FD15)."
+ ],
+ "triggers": [
+  {
+   "kind": "record",
+   "type": "packed_input",
+   "strength": "strong"
+  },
+  {
+   "kind": "record",
+   "type": "idiom_match",
+   "strength": "weak",
+   "where": {
+    "family": "fetch"
+   }
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$0001"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "signature_match",
+   "where": {
+    "family": "packer"
+   },
+   "strength": "strong"
+  }
+ ]
+}

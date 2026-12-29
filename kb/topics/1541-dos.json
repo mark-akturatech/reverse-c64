@@ -1,0 +1,616 @@
+{
+ "id": "1541-dos",
+ "title": "1541 DOS commands and channels",
+ "group": "disk",
+ "keywords": [
+  "1541",
+  "cbm dos",
+  "command channel",
+  "channel 15",
+  "error channel",
+  "M-W",
+  "M-E",
+  "M-R",
+  "U1",
+  "U2",
+  "U3",
+  "B-P",
+  "B-R",
+  "B-W",
+  "direct access",
+  "'#' buffer",
+  "directory",
+  "'$'",
+  "N0 format",
+  "I0 initialize",
+  "drive code",
+  "drive detection",
+  "secondary address $6F",
+  "B-A",
+  "B-F",
+  "B-E",
+  "UI",
+  "UJ",
+  "U0 burst",
+  "S0: scratch",
+  "R0: rename",
+  "C0: copy",
+  "V0 validate",
+  "@0: replace",
+  "REL",
+  "P position",
+  "error 73",
+  "DOS version $0101",
+  "device number change",
+  "job queue",
+  "memory-read",
+  "memory-write",
+  "drive ram",
+  "upload drive code"
+ ],
+ "summary": "Talking to CBM DOS drives: commands and status on secondary 15, data on 2-14, '#' buffers for raw blocks, and M-W/M-E to upload and run code in drive RAM.",
+ "how_it_works": [
+  "Secondary 15 is the command/error channel; 0 = load (read PRG), 1 = save; 2-14 are free data channels.",
+  "Commands are PETSCII text; numeric arguments (track, sector, channel) are sent as ASCII digits, except M-W/M-E/M-R which take raw address/count bytes.",
+  "On the wire the command channel is LISTEN dev + SECOND $6F ($60+15); data channel n opens with $F0+n and is addressed with $60+n; close is $E0+n.",
+  "Reading channel 15 returns 'nn, MESSAGE,tt,ss' + CR, e.g. '00, OK,00,00' or '21, READ ERROR,18,00'.",
+  "Direct access: OPEN a channel with name '#' to get a 256-byte drive buffer; U1/U2 move a block between disk and that buffer, B-P sets the buffer pointer.",
+  "Sectors hold a 2-byte track/sector link plus 254 payload bytes; link track 0 marks the last block and its sector byte gives the last used byte offset.",
+  "Directory is read as a program with name '$', secondary 0: load address, then BASIC-like lines (link, 16-bit block count as line number, text, 0).",
+  "1541/1570/1571 directory: header 18/0, first entry block 18/1. 1581 and CMD devices store the directory start in drive RAM because partitions/subdirs vary.",
+  "File commands on 15: S0:name scratch (* ?, track field of '01, FILES SCRATCHED' = count), R0:new=old, C0:new=old[,b,c,d] concatenates, V0 validate, I0.",
+  "Open name syntax '0:name,type,mode': type P/S/U/R(L), mode R/W/A(append)/M(read an unclosed file). No wildcards when writing; '@0:name' replaces.",
+  "Wildcards: * ends the match (chars after it ignored), ? one char; a lone * means last accessed file, or first entry. '$0:pattern' filters the listing.",
+  "Directory type byte: 0 DEL, 1 SEQ, 2 PRG, 3 USR, 4 REL; bit 7 = closed, bit 6 = locked ($C2 locked PRG). DOS has no lock command.",
+  "Status: 00 OK, 01 scratched count, 02-19 ignore; 2x media, 3x syntax, 5x REL, 6x file, 7x drive. After power-on/reset: '73,CBM DOS V2.6 1541,00,00'.",
+  "Media: 20 no header, 21 no sync, 22 data block id, 23 data checksum, 24 GCR decode, 25 verify, 26 write protect, 27 header checksum, 28 long block, 29 ID.",
+  "Other errors: 30-34 syntax/no file name (34 often a missing colon), 39 unknown, 50 record not present, 51 record overflow, 52 file too large.",
+  "60 write file open, 61 not open, 62 not found, 63 exists, 64 type mismatch, 65 no block, 66/67 illegal T/S, 70 no channel, 71 dir error, 72 full, 74 not ready.",
+  "Reading the status clears it and stops the blinking LED; commands run inside the drive while the C64 continues until its next disk operation.",
+  "U1/U2 move the whole 256-byte block regardless of byte 0; U2 ignores the buffer pointer. B-P ch pos sets the byte (0-255) for the next GET#/PRINT#.",
+  "B-A dr t s marks a block used; if taken, 65 NO BLOCK gives the next free T/S in the track/sector fields (0,0 = none higher). B-F only clears the BAM bit.",
+  "B-E ch dr t s reads a block into the buffer and JSRs to its offset 0. User table: U3-U8 (UC-UH) $0500-$050F step 3, U9/UI via $FFFA, U:/UJ power-up.",
+  "REL: create with 'name,L,'+CHR$(reclen) (1-254); position with 'P'+CHR$(96+sa)+CHR$(rec lo)+CHR$(rec hi)+CHR$(byte) on 15 before each access.",
+  "M-W: send 'M-W', lo, hi, count, data on channel 15; the drive copies the bytes to its RAM. M-R: 'M-R', lo, hi[, count], then CHKIN 15 and CHRIN the bytes."
+ ],
+ "steps": [
+  "Send a command (simple): SETNAM(command), SETLFS(15, dev, 15), OPEN, then CLOSE 15 and CLRCHN.",
+  "Send commands (flexible): OPEN 15,dev,15 with empty name, CHKOUT 15, CHROUT the bytes ending each with CR ($0D), CLRCHN; channel can stay open for more.",
+  "Read status: CHKIN 15 and CHRIN until CR, or at bus level TALK dev + TKSA $6F + ACPTR loop + UNTLK.",
+  "Read a block: OPEN 2,dev,2,'#'; send 'U1 2 0 track sector' on 15; CHKIN 2 and read 256 bytes.",
+  "Write a block: OPEN 2,dev,2,'#'; send 'B-P 2 0'; CHKOUT 2 and write 256 bytes; send 'U2 2 0 track sector'; close both.",
+  "Upload drive code: LISTEN dev, SECOND $6F, CIOUT 'M-W',lo,hi,n + n bytes (n=32 typical), UNLSN; repeat, then same framing with 'M-E',lo,hi to run it.",
+  "Read disk ID/name: OPEN 2,dev,2,'#'; 'U1 2 0 18 0'; 'B-P 2 162' then 2 GET# bytes for ID ($A2/$A3); 'B-P 2 144' for the 16-char name.",
+  "Run a DOS job from the C64: M-W track/sector to $06+2n/$07+2n, M-W job code ($80 read, $90 write, $B0 seek, $E0 exec) to $00+n, M-R until <$80; 1 = OK.",
+  "Read drive RAM: send 'M-R',lo,hi[,count] on 15, UNLSN/CLRCHN; CHKIN 15, CHRIN count bytes, CLRCHN."
+ ],
+ "gotchas": [
+  "B-R/B-W are buggy, use U1/U2: B-R gives only byte-0 bytes (the link track) then EOI; B-W stores the buffer pointer in byte 0, wrecking the link. Drive is always 0.",
+  "Channel-15 text runs at EOI/UNLISTEN (CLRCHN/UNLSN); a trailing CR is optional. Several commands sent without UNLISTEN between run together as one line.",
+  "U1/U2 channel argument must equal the secondary address of the '#' file, not its logical file number.",
+  "KERNAL OPEN executes CLI, so $0314 IRQ vector must be valid before OPEN from code that has its own IRQ/banking setup.",
+  "Format sometimes fails until an 'I' (initialize) is sent first.",
+  "Files must be CLOSEd: the entry is written at OPEN but BAM and final entry only at CLOSE. Unclosed files show as *PRG/*SEQ (splat) and lose their data.",
+  "Opening a PRG/SEQ file for writing needs the ',P,W' or ',S,W' suffix in the name.",
+  "Probe a device before TALK: LISTEN + SECOND $6F + UNLSN and test $90 bit 7 (device not present); a TALK to a missing device can hang.",
+  "AR 6.0 / Retro Replay fastload leaves drive VIA1 $1802 (port B DDR) at $7A not $1A; on device 9-11 a later 'UI' reset then reverts the drive to device 8. Fix: M-W $1A to $1802.",
+  "Directory block counts are cosmetic; DOS ignores them, so a file can be longer (e.g. virus-appended sectors) than its listing shows.",
+  "Never scratch a splat file: its chain ends in an unwritten block whose link may point into live files, which get freed. Use V0 (it drops splats untraced).",
+  "V0 frees every block not chained from a directory entry, including B-A-allocated random-access blocks; an unreadable sector aborts it and leaves the old BAM.",
+  "Close channel 15 last: closing it closes every file in the drive while the C64 still thinks they are open.",
+  "BASIC errors, LOAD/RUN/edit and RUN/STOP-RESTORE drop C64-side files but leave them open in the drive; send 'I'. 'I' also closes '#' channels (then error 70).",
+  "'I' clears the error channel: read the status before initializing if it matters.",
+  "Closing a '#' channel rewrites the BAM; on a write-protected disk the LED stays lit until the status is read. Open '#' around B-A/B-F or the BAM may not be saved.",
+  "B-A can corrupt the BAM; careful tools M-R the BAM image at drive $0700 first and restore it with M-W in 32-byte chunks.",
+  "'#n' for a buffer already in use, or too many open channels, gives 70 NO CHANNEL.",
+  "UJ/U: can hang the 1541 instead of resetting it ('U;' works on some DOS versions); UI is the usual soft reset.",
+  "UI- selects VIC-20 serial timing, which a C64 cannot keep up with; UI+ (power-on default) is C64 timing.",
+  "Disk full on SAVE may report 67 ILLEGAL TRACK OR SECTOR,36,01 instead of 72 when no free block existed at the start.",
+  "Logical file numbers above 127 make BASIC PRINT# add LF after each CR (KERNAL CHROUT does not); keep disk LFNs at 1-127.",
+  "Raw sector data holds $00, CR and commas: read with GET#/CHRIN, not INPUT#. BASIC GET# returns \"\" for $00.",
+  "Rename fails on an open file; C0: cannot copy REL files; replace/append on a locked file still work and unlock it.",
+  "Changing the ID bytes in the BAM (18/0 $A2/$A3) is cosmetic: the format ID in every sector header stays, and only a full N0: changes it.",
+  "REL: error 50 RECORD NOT PRESENT after positioning past the end is normal before writing; BASIC 2.0 mispositions, so send P before and after each access.",
+  "Reading drive RAM in 128-byte ($80) halves keeps each transfer within simple loop counts."
+ ],
+ "tips": [
+  "'N0:name,id' full format (ID in every header); 'N0:name' only rewrites 18/0 and 18/1 of a formatted disk, fixing no media errors. Returns at once: parallel formats work.",
+  "'U3' (alias 'UC') jumps to $0500 in drive RAM: upload code with M-W to buffer 2 and start it without M-E.",
+  "Identify drive by M-R of ROM bytes: $E5C5 gives '54' (1541) or '57' (1571); $A6E8 gives '58' (1581); $FEA4 gives 'FD'/'HD'/'RD'/'RL' on CMD devices.",
+  "A shifted space ($A0) in a filename ends the quoted part in the listing; the rest shows after the quote and the file is still found by the quoted part.",
+  "Direct-access copiers often start with 'I0:' then loop 'U1:2,0,t,s' + 'B-P:2,0' per block.",
+  "Directory listing in code: skip 2-byte load address, then per line skip link, print the 16-bit block count (BASIC $BDCD), CHRIN text until 0; stop when $90 is non-zero.",
+  "Drive device number in software: M-W $0077 with 2 bytes dev+$20 (listen) and dev+$40 (talk); hardware jumpers 1/2 cut give 9/10, both 11.",
+  "DOS version: M-R $0101 gives $41 ('A') on a 1541 (from byte 2 of 18/0); other values cause 73 on write. Tools check it before raw BAM work.",
+  "After OPEN of a file, drive $0018/$0019 hold its first track/sector; M-R them, U1 the block and M-W buffer offsets 2-3 (e.g. $0502) to patch a PRG load address.",
+  "Buffer n is at drive $0300+n*$100 (open '#n', n=0-4); after U1, M-R on that address reads sector bytes over channel 15.",
+  "Allocate/enumerate free blocks: loop B-A, and on 65 retry with the returned T/S until 0,0. Bad-block check: B-A + U2 each block, keep failures allocated.",
+  "Smallest drive-code test: 'I', M-W one byte $60 (RTS) to $0300 or $0600, then M-E there.",
+  "Save-with-replace keeps the new chain's start T/S in entry bytes 28/29 ($1C/$1D) until the save ends, then copies it to 3/4.",
+  "Max SEQ file on a 1541 is 664*254 = 168656 bytes; a PRG holds 2 less because of the load address.",
+  "Status 20 or higher is a failure; 00 and 01 are fine (02-19 do not occur). Read the four fields as number, text, track, sector.",
+  "BASIC PRINT# of a number writes sign or space, digits, then a trailing space ($20; the cursor right $1D goes only to the screen); seen in SEQ data files."
+ ],
+ "variants": [
+  "Raw bus: LISTEN/SECOND/CIOUT/UNLSN ($FFB1/$FF93/$FFA8/$FFAE) instead of OPEN/CHKOUT; usual in loaders and drive-code uploaders.",
+  "Some uploaders store 'M-W' text reversed in a table and send it with a DEY loop.",
+  "Cartridge or IRQ code can call KERNAL OPEN/CLOSE internals ($F34A/$F291) directly with $01=$36 to skip the $FFC0 vector.",
+  "Drive-type bytes used by detection routines: $00 none, $01 foreign, $41/$71/$81 for 1541/1571/1581, $E0 FD, $C0 HD, $F0 RD, $80 RAMLink. CMD codes have bit 7 set, but so does $81 (1581), so compare exact values rather than testing bit 7 alone.",
+  "1571/1581 burst commands ('U0'+subcommand, e.g. 'U0'+$1F burst load) need the C128 fast serial; 'U0>M0' puts a 1571 into 1541 mode.",
+  "1581: errors 75 format, 76 controller; autoboots a USR file named 'COPYRIGHT CBM 86' at power-up; 512-byte physical sectors as two logical.",
+  "DOS wedge: '@cmd' or '>cmd' sends to channel 15, bare '@' reads status, '@$' lists the directory without touching BASIC, '/name' loads.",
+  "Autostart loaders: the sector just loaded by the ROM is still in buffer $0400, so M-E into its second half runs drive code without any M-W.",
+  "BASIC drivers upload ML in 8-byte M-W chunks then M-E $0400, or set job $E0 on the buffer to execute it."
+ ],
+ "re_signals": [
+  "Strings 'M-W', 'M-E', 'M-R' or 'W-M' (reversed) near LDA #$6F / JSR $FF93: drive code upload, likely a fastloader or drive detection.",
+  "Loop sending 32-byte chunks with an address counter stepping by $20 from $0300/$0400/$0500: drive code installer.",
+  "LDA #$0F / LDY #$0F / JSR $FFBA with SETNAM pointing at 'I', 'N0:', 'S0:', 'R0:', 'UI', 'U1', 'U2', 'B-P': DOS command.",
+  "SETNAM pointing at '#' then a 'U1 ...' string: direct sector read (loader, copier, protection check).",
+  "SETNAM '$' with secondary 0 and a $BDCD call: directory lister.",
+  "INPUT#15 style loop reading until CR, or TALK + TKSA $6F + ACPTR: error channel check.",
+  "Number-to-ASCII conversion before CHROUT to channel 15: building U1/U2 track/sector arguments.",
+  "'U1 ... 18 0' then 'B-P 2 162/163' and a compare: disk ID check (copy check or save-disk test). B-P 144 reads the disk name.",
+  "Reading a fixed T/S and comparing the status code with an expected error number: protection check for a deliberate bad sector.",
+  "M-R $0101 and compare with $41: 1541 DOS version check before raw BAM or block work.",
+  "M-W to $0077/$0078: changing a drive's device number.",
+  "M-W of T/S and a job byte ($80/$90/$B0/$E0) into drive $0000-$000D, then an M-R poll loop: driving the job queue from the C64.",
+  "OPEN '#' with B-E, U3-U8 or M-W+M-E sent to 8,15: custom drive code (fastloader or protection).",
+  "B-R of raw blocks on tracks 1-3 with byte 0 as fill count: game text/data kept outside files, lost by a file copier.",
+  "Byte strings $4D,$2D,$57 ('M-W') sent in a loop with the address advanced by $20, then 'M-E': drive-code uploader (fastloader install)."
+ ],
+ "addresses": [
+  {
+   "addr": "$FFBD",
+   "role": "SETNAM: command string or '#'/'$' name"
+  },
+  {
+   "addr": "$FFBA",
+   "role": "SETLFS: secondary 15 for command channel"
+  },
+  {
+   "addr": "$FFC0",
+   "role": "OPEN: sends the name as the command"
+  },
+  {
+   "addr": "$FFC9",
+   "role": "CHKOUT before CHROUT of command bytes"
+  },
+  {
+   "addr": "$FFCF",
+   "role": "CHRIN: read status or buffer bytes"
+  },
+  {
+   "addr": "$FFB1",
+   "role": "LISTEN for raw command sends"
+  },
+  {
+   "addr": "$FF93",
+   "role": "SECOND with $6F (channel 15)"
+  },
+  {
+   "addr": "$FFA8",
+   "role": "CIOUT command and M-W data bytes"
+  },
+  {
+   "addr": "$FFAE",
+   "role": "UNLSN: drive executes command"
+  },
+  {
+   "addr": "$FFB4",
+   "role": "TALK to read error channel"
+  },
+  {
+   "addr": "$FFA5",
+   "role": "ACPTR: read bytes from drive"
+  },
+  {
+   "addr": "$0090",
+   "role": "STATUS: bit 7 device not present, non-zero ends dir read"
+  },
+  {
+   "addr": "$00BA",
+   "role": "last used device number"
+  },
+  {
+   "addr": "$0314",
+   "role": "IRQ vector must be valid since OPEN does CLI"
+  },
+  {
+   "addr": "$BDCD",
+   "role": "BASIC print 16-bit number, used for block counts"
+  },
+  {
+   "addr": "$FFC6",
+   "role": "CHKIN from channel 15 to read M-R/status bytes"
+  },
+  {
+   "addr": "$FFCC",
+   "role": "CLRCHN: ends the command (UNLSN) and the read"
+  }
+ ],
+ "related_topics": [
+  "kernal-io",
+  "iec-bus",
+  "fastloaders",
+  "disk-format",
+  "copy-protection",
+  "1541-internals",
+  "file-formats",
+  "backup-copy"
+ ],
+ "model_notes": [
+  "Disk secondary addresses are 0-15 (1541 masks to 4 bits); 15 is command, 0/1 load/save, 2-14 data. Source's '15-31 special' is loose.",
+  "1541 command buffer is about 41 bytes, so one M-W carries at most ~34 data bytes; 32 is the safe conventional chunk.",
+  "Drive RAM $0300-$07FF are buffers 0-4 (buffer 2 at $0500 is the U3 target); zero page and $0100-$02FF hold DOS state.",
+  "M-R: 'M-R',lo,hi[,n] then read n bytes (default 1) from channel 15.",
+  "Directory type filter is '$0:*=P' (or =S, =U, =R); '$0:*.PRG' only matches by name since chars after * are ignored.",
+  "Command buffer is 41-42 bytes and 'M-W'+addr+count use 6, so 32 data bytes is the safe chunk; 35 is the hard maximum often quoted."
+ ],
+ "timing": [
+  "21 NO SYNC after ~20 ms without sync (10+ one bits); 20 HEADER NOT FOUND after 90 tries. Repeated failure bumps the head 45 tracks out to 1, then back to 18.",
+  "Full N0:name,id format takes about 80 s; short new takes seconds."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFB1",
+    "$FF93",
+    "$FFA8",
+    "$FFAE"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFBA",
+    "$FFBD",
+    "$FFC0"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFC9",
+    "$FFC6",
+    "$FFCC"
+   ],
+   "access": "any",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "reading-a-sector-through-the-drive-job-queue",
+   "title": "Reading a sector through the drive job queue",
+   "shows": "Puts track and sector in the buffer-1 job slots, stores $80 as the read command, enables interrupts so the DOS job loop picks it up at once, polls until the command byte clears, then retries on error while copying the disk ID.",
+   "code": "readsect:       stx trkbf\n                sty sctbf\n                ldy #RETRIES    ;Retry counter\n                jsr success     ;Turn on led\nretry:          lda #$80\n                sta acsbf       ;Command:read sector\n\n    ...\n                cli\npoll1:          lda acsbf       ;Wait until ready\n                bmi poll1\n                sei\n                cmp #1\n                beq success     ;Also sets carry flag to 1\n                lda id\t        ;Check for disk ID change\n                sta iddrv0\n                lda id+1\n                sta iddrv0+1\n                dey             ;Decrease retry counter\n                bne retry\nfailure:        clc\nsuccess:        lda $1c00\n                eor #$08\n                sta $1c00\n                rts",
+   "drive": [
+    "$01",
+    "$08",
+    "$09",
+    "$12",
+    "$16",
+    "$1C00"
+   ],
+   "notes": "The CLI is placed only after the command is queued so the pending IRQ starts the read immediately. The same routine toggles the LED by flipping bit 3 of $1C00.",
+   "also": [
+    "fastloaders",
+    "1541-internals"
+   ]
+  },
+  {
+   "ref": "1541-internals/running-custom-drive-code-with-the-seek-and-execute-job-e0"
+  },
+  {
+   "ref": "fastloaders/upload-drive-code-with-memory-write-in-32-byte-chunks"
+  },
+  {
+   "id": "start-uploaded-drive-code-with-memory-execute",
+   "title": "Start uploaded drive code with Memory-Execute",
+   "shows": "After the upload, sends the reversed E-M command (address plus command letters) on the drive command channel; the UNLSN jump starts execution in the drive.",
+   "code": "                jsr il_device           ;Set drive to listen again\n                ldx #lmecmd - 1\nil_sendme:      lda mecmd,x             ;Send M-E command\n                jsr ciout\n                dex\n                bpl il_sendme\n                jmp unlsn               ;Unlisten starts the command\n\nil_device:      lda fa\n                jsr listen\n                lda #$6f\n                jmp second",
+   "addresses": [
+    "$FFA8",
+    "$FFAE",
+    "$FFB1",
+    "$FF93",
+    "$BA"
+   ],
+   "notes": "The device number comes from the KERNAL last-used device variable at $BA.",
+   "also": [
+    "fastloaders",
+    "iec-bus"
+   ]
+  },
+  {
+   "ref": "1541-internals/drive-side-sector-read-via-the-job-queue-with-retries"
+  },
+  {
+   "ref": "kernal-io/send-a-drive-command-string-with-listen-second-ciout-unlsn"
+  },
+  {
+   "ref": "kernal-io/read-a-256-byte-block-with-talk-tksa-acptr-and-check-the-sta"
+  },
+  {
+   "ref": "kernal-io/send-a-drive-command-through-open-close-bypassing-the-jump-t"
+  },
+  {
+   "ref": "kernal-io/read-a-raw-disk-sector-through-a-buffer-channel"
+  },
+  {
+   "ref": "kernal-io/read-the-drive-error-channel-with-kernal-calls"
+  },
+  {
+   "ref": "iec-bus/read-the-error-channel-with-low-level-iec-kernal-calls"
+  },
+  {
+   "ref": "kernal-io/send-a-command-string-to-the-drive-command-channel"
+  },
+  {
+   "ref": "kernal-io/send-a-short-drive-command-via-the-filename"
+  },
+  {
+   "id": "write-a-raw-sector-with-buffer-channel-and-u2",
+   "title": "Write a raw sector with buffer channel and U2",
+   "shows": "Opens a direct access channel with the name '#', opens the command channel with 'B-P 2 0' to reset the buffer pointer, writes 256 bytes to the buffer channel with CHROUT, then sends 'U2 2 0 18 0' on the command channel to write the buffer to a track and sector.",
+   "code": "        LDA #cname_end-cname\n        LDX #<cname\n        LDY #>cname\n        JSR $FFBD     ; call SETNAM\n\n        LDA #$02      ; file number 2\n        LDX $BA       ; last used device number\n        BNE .skip\n        LDX #$08      ; default to device 8\n.skip   LDY #$02      ; secondary address 2\n        JSR $FFBA     ; call SETLFS\n\n        JSR $FFC0     ; call OPEN\n    ...\n        LDA #$0F      ; file number 15\n        LDX $BA       ; last used device number\n        LDY #$0F      ; secondary address 15\n        JSR $FFBA     ; call SETLFS\n\n        JSR $FFC0     ; call OPEN (open command channel and send B-P command)\n    ...\n        LDX #$02      ; filenumber 2\n        JSR $FFC9     ; call CHKOUT (file 2 now used as output)\n    ...\n        LDY #$00\n.loop   LDA ($AE),Y   ; read byte from memory\n        JSR $FFD2     ; call CHROUT (write byte to channel buffer)\n        INY\n        BNE .loop     ; next byte, end when 256 bytes are read\n\n        LDX #$0F      ; filenumber 15\n        JSR $FFC9     ; call CHKOUT (file 15 now used as output)\n\n        LDY #$00\n.loop2  LDA bwcmd,Y   ; read byte from command string\n        JSR $FFD2     ; call CHROUT (write byte to command channel)\n        INY\n        CPY #bwcmd_end-bwcmd\n        BNE .loop2    ; next byte, end when 256 bytes are read",
+   "addresses": [
+    "$FFBD",
+    "$FFBA",
+    "$FFC0",
+    "$FFC9",
+    "$FFD2",
+    "$BA",
+    "$AE",
+    "$AF"
+   ],
+   "notes": "The U2 command needs a trailing carriage return. The buffer pointer command in the OPEN of the command channel is sent as its file name. The drive error channel should be read after each step.",
+   "also": [
+    "kernal-io",
+    "disk-format"
+   ]
+  },
+  {
+   "id": "upload-drive-code-with-m-w-through-the-kernal-byte-sender",
+   "title": "Upload drive code with M-W through the KERNAL byte sender",
+   "shows": "Sends the M-W header bytes in reverse from a table, streams data with the $EDDD routine, unlistens, then sends U4 to start the code.",
+   "code": ".C:081c   A2 05      LDX #$05     ;send \"M-W\" address: $0400 length: 20 command to the 1541\n.C:081e   BD 9E 08   LDA $089E,X\n.C:0821   20 DD ED   JSR $EDDD\n.C:0824   CA         DEX\n.C:0825   10 F7      BPL $081E\n\n.C:0827   A2 20      LDX #$20    ;send the virus code to the drive in $20 length blocks\n.C:0829   B9 FD 07   LDA $07FD,Y ;from $07FD to           ((($09DD(?) ($01E0) (?))))\n.C:082c   20 DD ED   JSR $EDDD   ;send a byte to drive\n    ...\n.C:0842   20 AE FF   JSR $FFAE    ;send unlisten, when 20 byte was sent\n.C:0845   C6 FF      DEC $FF\n.C:0847   D0 CD      BNE $0816\n.C:0849   20 A4 08   JSR $08A4\n\n;start the code in the drive\n\n.C:084c   A9 55      LDA #$55     ;send U4 code to drive then close the channel\n.C:084e   20 DD ED   JSR $EDDD    ;this starts the drive code at bank 4 (starts on $0503)\n.C:0851   A9 34      LDA #$34\n.C:0853   20 DD ED   JSR $EDDD\n.C:0856   20 AE FF   JSR $FFAE",
+   "addresses": [
+    "$EDDD",
+    "$FFAE"
+   ],
+   "drive": [
+    "$0400",
+    "$0500"
+   ],
+   "notes": "The command table is stored backwards, so X counts down.",
+   "also": [
+    "iec-bus",
+    "fastloaders"
+   ]
+  },
+  {
+   "id": "queue-and-wait-for-a-sector-read-with-dos-rom-routines",
+   "title": "Queue and wait for a sector read with DOS ROM routines",
+   "shows": "Loads track and sector from a table, sets up the buffer 0 job queue with $D6D3, issues the READ job with $D57D and waits with $D599.",
+   "code": "LDA $053A\nSTA $80   ;track\nLDA $053C\nSTA $81   ;sector\nLDA #0    ;buffer 0\nJSR $D6D3 ;set up job queue\nLDX #0\nLDA #$80 ;READ job code\nJSR $D57D ;to job queue\nJSR $D599 ;wait for completion",
+   "drive": [
+    "$80",
+    "$81",
+    "$D6D3",
+    "$D57D",
+    "$D599",
+    "$053A",
+    "$053C"
+   ],
+   "notes": "Runs in drive RAM.",
+   "also": [
+    "copy-protection"
+   ]
+  },
+  {
+   "id": "drive-job-wait-and-retry-loop",
+   "title": "Drive job wait and retry loop",
+   "shows": "Test a job queue entry: bit 7 set means still pending, code below 2 means success, otherwise the job is re-issued from the last-job copy until the retry count runs out.",
+   "code": "TSTJOB\tLDA JOBS,X\n\tBMI NOTYET\n\tCMP #2\n\tBCC OK\n;\n\tCMP #8          ;CHECK FOR WP SWITCH ON\n\tBEQ TJ10\n;\n\tCMP #11         ;CHECK FOR ID MISMATCH\n\tBNE RECOV\nTJ10\n\tJMP QUIT2\n;\nOK\tCLC             ;C=0 FINISHED OK OR QUIT\n\tRTS\n;\nNOTYET\tSEC             ;C=1 NOT YET\n\tRTS\n    ...\nDOREC\t;DO LAST JOB RECOVERY\n\tLDA REVCNT      ;RE-TRY JOB REVCNT...\n\tAND #$3F        ;...# OF TIMES\n\tTAY\nDOREC1\n\tLDA ERRPRT\n\tEOR #ERRLED\n\tSTA ERRPRT\n\tLDA LSTJOB,X    ;SET LAST JOB\n\tSTA JOBS,X\nDOREC2\n\tLDA JOBS,X      ;WAIT\n\tBMI DOREC2\n\tCMP #2\n\tBCC DOREC3      ;IT WORKED\n;\n\tDEY\n\tBNE DOREC1      ;KEEP TRYING\nDOREC3\n\tPHA\n\tJSR ERROFF\n\tPLA\n\tRTS             ;FINISHED",
+   "drive": [
+    "$0000"
+   ],
+   "notes": "Job codes live in the zero-page job queue; the loop polls the status byte that the controller rewrites when the job completes.",
+   "also": [
+    "1541-internals"
+   ]
+  },
+  {
+   "ref": "1541-internals/drive-controller-scan-of-the-job-queue"
+  },
+  {
+   "ref": "1541-internals/sector-read-with-sync-wait"
+  },
+  {
+   "ref": "iec-bus/drive-side-atn-service"
+  },
+  {
+   "ref": "fastloaders/upload-and-execute-drive-code-with-m-e"
+  },
+  {
+   "id": "start-a-drive-side-routine-with-m-w-parameters-m-e-and-a-bus",
+   "title": "Start a drive-side routine with M-W parameters, M-E and a busy flag",
+   "shows": "Writes a busy flag and a count into drive RAM with one M-W of two bytes, launches the uploaded routine with M-E, then polls until the drive clears the flag and reads back the result byte.",
+   "code": "        // Set busy flag ($06FE=$FF) and sector count ($06FF) in one M-W\n        ldx #CMDFILE\n        jsr CHKOUT\n        lda #'M'\n        jsr CHROUT\n        lda #'-'\n        jsr CHROUT\n        lda #'W'\n        jsr CHROUT\n        lda #$FE\n        jsr CHROUT\n        lda #$06\n        jsr CHROUT\n        lda #2              // write 2 bytes\n        jsr CHROUT\n        lda #$FF            // $06FE = busy flag\n        jsr CHROUT\n        ldx curTrack\n        lda sectorsPerTrack,x\n        jsr CHROUT          // $06FF = sector count\n        jsr CLRCHN\n\n        // M-E $0320 - interleaved read, counts errors\n        jsr sendME_0320\n\n        // Poll $06FE with flash until drive clears it to $00.\n        // Polls every 8 jiffies (~130ms) to minimize ATN overhead.\n        jsr pollVerifyDone\n\n        // Read result from $0002 (error count: 0=all OK)\n        jsr readJob2Result\n        // A = error count\n        rts",
+   "addresses": [
+    "$FFC9",
+    "$FFCC",
+    "$FFD2"
+   ],
+   "drive": [
+    "$06FE",
+    "$06FF",
+    "$0320",
+    "$0002"
+   ],
+   "notes": "The command channel is open as logical file 15. The M-W layout is low address, high address, byte count, then the data. Handshaking through a RAM flag avoids holding the bus while the drive works.",
+   "also": [
+    "iec-bus",
+    "kernal-io"
+   ]
+  },
+  {
+   "id": "poll-a-drive-ram-byte-with-m-r-until-it-changes",
+   "title": "Poll a drive RAM byte with M-R until it changes",
+   "shows": "Sends M-R for one byte at $06FE over the command channel, reads it back with CHKIN and CHRIN, and loops while it still holds the busy value $FF.",
+   "code": "pollVerifyDone:\n        // Phase 1: uninterrupted flash delay\n        ldx curTrack\n        lda sectorsPerTrack,x\n        asl                 // \u00d72\n        asl                 // \u00d74 (max 21\u00d74=84, fits byte)\n        jsr flashWait\n\n        // Phase 2: tight poll - no flash (M-R blocks ~300ms)\npvPoll:\n        ldx #CMDFILE\n        jsr CHKOUT\n        lda #'M'\n        jsr CHROUT\n        lda #'-'\n        jsr CHROUT\n        lda #'R'\n        jsr CHROUT\n        lda #$FE\n        jsr CHROUT\n        lda #$06\n        jsr CHROUT\n        lda #$01\n        jsr CHROUT\n        jsr CLRCHN\n        ldx #CMDFILE\n        jsr CHKIN\n        jsr CHRIN\n        pha\n        jsr CLRCHN\n        pla\n        cmp #$FF\n        beq pvPoll          // still busy -> poll again",
+   "addresses": [
+    "$FFC6",
+    "$FFCF",
+    "$FFCC",
+    "$FFD2"
+   ],
+   "drive": [
+    "$06FE"
+   ],
+   "notes": "Each M-R round trip takes a noticeable time, so the code waits before the first poll to keep the bus quiet.",
+   "also": [
+    "iec-bus"
+   ]
+  },
+  {
+   "ref": "1541-internals/step-the-1541-head-by-changing-the-stepper-phase-bits-throug"
+  },
+  {
+   "ref": "kernal-io/read-a-directory-through-talk-tksa-and-acptr"
+  },
+  {
+   "ref": "disk-format/build-a-1541-bam-sector-for-a-blank-disk"
+  },
+  {
+   "id": "upload-a-block-to-drive-ram-with-chunked-m-w-commands",
+   "title": "Upload a block to drive RAM with chunked M-W commands",
+   "shows": "Opens the command channel with CHKOUT, sends M-W, low and high address and a length byte, then the data bytes, in chunks capped at a maximum size; the loop advances source and destination pointers per chunk.",
+   "code": "upload_bytes:\n        stx ubCount\n        sty ubCount+1\n    ...\nubSend:\n        sta ubChunk\n        ldx #CMDFILE\n        jsr CHKOUT\n        lda #'M'\n        jsr CHROUT\n        lda #'-'\n        jsr CHROUT\n        lda #'W'\n        jsr CHROUT\n        lda zpDstLo\n        jsr CHROUT\n        lda zpDstHi\n        jsr CHROUT\n        lda ubChunk\n        jsr CHROUT\n        ldy #0\nubByte:\n        lda (zpSrc),y\n        jsr CHROUT\n        iny\n        cpy ubChunk\n        bne ubByte\n        jsr CLRCHN",
+   "addresses": [
+    "$FFC9",
+    "$FFD2",
+    "$FFCC"
+   ],
+   "notes": "Drive memory-write payloads are limited per command (about 34 bytes), hence the chunk loop. The command channel is assumed open on secondary address 15.",
+   "also": [
+    "kernal-io",
+    "iec-bus"
+   ]
+  },
+  {
+   "ref": "1541-internals/set-the-drive-job-track-and-sector-with-m-w-to-000a"
+  },
+  {
+   "id": "read-the-drive-job-result-byte-with-m-r",
+   "title": "Read the drive job result byte with M-R",
+   "shows": "Sends M-R for address $0002 with a length of 1, then switches input to the command channel and reads the single byte back, preserving it across CLRCHN.",
+   "code": "readJob2Result:\n        ldx #CMDFILE\n        jsr CHKOUT\n        lda #'M'\n        jsr CHROUT\n        lda #'-'\n        jsr CHROUT\n        lda #'R'\n        jsr CHROUT\n        lda #$02\n        jsr CHROUT\n        lda #$00\n        jsr CHROUT\n        lda #$01            // explicit: read 1 byte\n        jsr CHROUT\n        jsr CLRCHN\n        ldx #CMDFILE\n        jsr CHKIN\n        jsr CHRIN\n        pha\n        jsr CLRCHN\n        pla\n        rts",
+   "addresses": [
+    "$FFC9",
+    "$FFD2",
+    "$FFCC",
+    "$FFC6",
+    "$FFCF"
+   ],
+   "drive": [
+    "$0002"
+   ],
+   "notes": "The job result in $02 is $01 for OK; values with the high bit set mean the job is still pending.",
+   "also": [
+    "1541-internals",
+    "kernal-io"
+   ]
+  },
+  {
+   "id": "1541-job-queue-sector-verify-loop",
+   "title": "1541 job-queue sector verify loop",
+   "shows": "Drive-side code that submits a READ job to job slot 2 by writing the command to $02, polls until bit 7 clears, then counts non-OK result codes over all sectors with a patched sector count.",
+   "code": "        .byte $AD,$00,$1C      // $044E  LDA $1C00      read VIA2\n        .byte $09,$08          // $0451  ORA #$08        LED on\n        .byte $8D,$00,$1C      // $0453  STA $1C00\n        .byte $A9,$00          // $0456  LDA #$00        error count=0\n        .byte $85,$C3          // $0458  STA $C3\n        .byte $A2,$00          // $045A  LDX #$00        sector counter\n        .byte $86,$0B          // $045C  STX $0B         set sector\n        .byte $78              // $045E  SEI\n        .byte $A9,$80          // $045F  LDA #$80        READ job\n        .byte $85,$02          // $0461  STA $02         submit JOB2\n        .byte $58              // $0463  CLI\n        .byte $A5,$02          // $0464  LDA $02         poll\n        .byte $30,$FC          // $0466  BMI $0464\n        .byte $C9,$01          // $0468  CMP #$01        OK?\n        .byte $F0,$02          // $046A  BEQ $046E       skip if OK\n        .byte $E6,$C3          // $046C  INC $C3         count error\n        .byte $E8              // $046E  INX\n        .byte $E0,$15          // $046F  CPX #nn         PATCHED sector count\n        .byte $D0,$E9          // $0471  BNE $045C       next sector\n        .byte $A5,$C3          // $0473  LDA $C3         load error count\n        .byte $85,$02          // $0475  STA $02         store as result\n        .byte $60              // $0477  RTS",
+   "drive": [
+    "$1C00",
+    "$02",
+    "$0B",
+    "$C3"
+   ],
+   "notes": "Uploaded with M-W and started with M-E. The CPX operand is patched by the C64 side. Job codes: bit 7 set means pending, a result of 1 means OK. The LED is switched on via bit 3 of VIA2 port B.",
+   "also": [
+    "1541-internals",
+    "disk-format"
+   ]
+  },
+  {
+   "id": "interleaved-sector-read-with-done-bitmap",
+   "title": "Interleaved sector read with done-bitmap",
+   "shows": "Reads each sector through the job queue, marks it in a bitmap, then steps +11 modulo the sector count and scans forward past already-done sectors, so all sectors are read in few revolutions.",
+   "code": "        .byte $86,$0B          // $033C  STX $0B        set sector\n        .byte $78              // $033E  SEI\n        .byte $A9,$80          // $033F  LDA #$80       READ job\n        .byte $85,$02          // $0341  STA $02        submit JOB2\n        .byte $58              // $0343  CLI\n        .byte $A5,$02          // $0344  LDA $02        poll\n        .byte $30,$FC          // $0346  BMI $0344      wait\n        .byte $C9,$01          // $0348  CMP #$01       OK?\n        .byte $F0,$02          // $034A  BEQ $034E      skip if OK\n        .byte $E6,$C3          // $034C  INC $C3        error++\n// mark_done:\n        .byte $A9,$FF          // $034E  LDA #$FF\n        .byte $9D,$E0,$06      // $0350  STA $06E0,X    mark done\n        .byte $C6,$C0          // $0353  DEC $C0        remaining--\n        .byte $F0,$1C          // $0355  BEQ $0373      all done\n// advance +11 (coprime with 21,19,18,17 - all sectors in one cycle):\n        .byte $8A              // $0357  TXA\n        .byte $18              // $0358  CLC\n        .byte $69,$0B          // $0359  ADC #$0B       interleave\n        .byte $CD,$FF,$06      // $035B  CMP $06FF      >= sectorCount?\n        .byte $90,$03          // $035E  BCC $0363      no wrap\n        .byte $ED,$FF,$06      // $0360  SBC $06FF      wrap (modulo)\n// no_wrap:\n        .byte $AA              // $0363  TAX\n        .byte $BD,$E0,$06      // $0364  LDA $06E0,X    already done?\n        .byte $F0,$D3          // $0367  BEQ $033C      no -> read it\n// scan_next:\n        .byte $E8              // $0369  INX\n        .byte $EC,$FF,$06      // $036A  CPX $06FF      past last?\n        .byte $90,$F5          // $036D  BCC $0364      no -> check\n        .byte $A2,$00          // $036F  LDX #$00       wrap to 0\n        .byte $F0,$F1          // $0371  BEQ $0364      always taken\n// all_done:\n        .byte $A9,$00          // $0373  LDA #$00\n        .byte $8D,$FE,$06      // $0375  STA $06FE      clear busy flag\n        .byte $A5,$C3          // $0378  LDA $C3        error count\n        .byte $85,$02          // $037A  STA $02        store result\n        .byte $60              // $037C  RTS",
+   "drive": [
+    "$02",
+    "$0B",
+    "$06E0",
+    "$06FF",
+    "$C0",
+    "$C3"
+   ],
+   "notes": "The step of 11 must be coprime with the sectors-per-track count. Runs in drive buffer RAM; the bitmap lives at $06E0. Sector count is patched in at $06FF by the C64 side.",
+   "also": [
+    "1541-internals",
+    "disk-format"
+   ]
+  },
+  {
+   "id": "read-drive-ram-with-m-r-over-the-command-channel",
+   "title": "Read drive RAM with M-R over the command channel",
+   "shows": "Sends \"M-R\" + address + length bytes on channel 15 with CHKOUT/CHROUT, then CHKIN and CHRIN pull the bytes back into (POINT),Y.",
+   "code": "MR .ASC \"M-R\"\n.BYTE $00,$04,$FF,$80\n    ...\nREADIT LDX #$0F ;PREPARE CHANNEL 15 FOR OUTPUT\nJSR CHKOUT\n;\nLDX #$00\nLOOP1 LDA MR,X ;SEND M-R COMMAND\nJSR CHROUT\nINX\nCPX #$07\nBNE LOOP1\n;\nJSR CLRCHN ; CLEAR THE CHANNEL\n;\nLDX #$0F ;PREPARE CHANNEL 15 FOR INPUT\nJSR CHKIN\n;\nLDY #$00\nLOOP2 JSR CHRIN\nSTA (POINT),Y\nINY\nCPY #$81\nBNE LOOP2\n;\nJSR CLRCHN ; CLEAR THE CHANNEL\nRTS ;END OF READ HALF PAGE",
+   "addresses": [
+    "$FFC9",
+    "$FFD2",
+    "$FFCC",
+    "$FFC6",
+    "$FFCF",
+    "$00FB"
+   ],
+   "drive": [
+    "$0400"
+   ],
+   "notes": "Runs on the C64 at $C000. Reads a page in two halves of $80; channel 15 must already be open.",
+   "also": [
+    "backup-copy",
+    "kernal-io"
+   ],
+   "ocr_fixed": true
+  },
+  {
+   "id": "write-a-page-into-drive-ram-with-m-w-in-32-byte-chunks",
+   "title": "Write a page into drive RAM with M-W in 32-byte chunks",
+   "shows": "Loops over a page sending \"M-W\" lo hi $20 followed by 32 data bytes and a CR on channel 15, advancing the low address byte by $20 each time.",
+   "code": "MW .ASC \"M-W\"\nTEMP .BYTE $00,$04,$20\n    ...\nMRITE LDA #$00 ;INITIALIZE PART PAGE POINTER\nSTA TEMP\nBEQ ENTER\n;\nLOOP3 LDA TEMP\nCLC\nADC #$20\nSTA TEMP\nBEQ DONE\n;\nENTER LDX #$0F ;PREPARE CHANNEL 15 FOR OUTPUT\nJSR CHKOUT\n;\nLDX #$00\nLOOP4 LDA MW,X ;SEND \"M-W LO HI $20\"\nJSR CHROUT\nINX\nCPX #$06\nBNE LOOP4\n;\nLDA TEMP ;POINT TO START OF PART PAGE\nSTA POINT\n;\nLDY #$00\n;\nLOOP5 LDA (POINT),Y ;SEND 32 CHARACTERS\nJSR CHROUT\nINY\nCPY #$20\nBNE LOOP5 ;NOT DONE 32 YET\n;\nLDA #$0D ;CARRIAGE RETURN\nJSR CHROUT\nJSR CLRCHN ;CLEAR THE CHANNEL\n;\nLDA #$00\nBEQ LOOP3 ;ALWAYS TO DO NEXT PART",
+   "addresses": [
+    "$FFC9",
+    "$FFD2",
+    "$FFCC",
+    "$00FB"
+   ],
+   "drive": [
+    "$0400"
+   ],
+   "notes": "The command buffer limits one M-W to about 34 data bytes, hence the chunks. TEMP is the address low byte inside the command string itself.",
+   "also": [
+    "backup-copy",
+    "kernal-io"
+   ],
+   "ocr_fixed": true
+  },
+  {
+   "ref": "kernal-io/read-a-file-to-memory-until-eoi-with-getin-and-readst"
+  }
+ ]
+}

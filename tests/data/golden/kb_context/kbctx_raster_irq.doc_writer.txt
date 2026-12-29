@@ -1,0 +1,16 @@
+# kbctx_raster_irq / doc_writer
+
+==== program
+selection: topic:raster-irq full
+
+## Topics
+
+[topic:raster-irq how_it_works] Raster interrupts
+Four VIC IRQ sources latch in $D019 (bit0 raster, bit1 sprite-bg, bit2 sprite-sprite, bit3 light pen); $D01A enables which of them drive /IRQ.
+Writing $D012 (low byte) and $D011 bit 7 (bit 8) sets the compare line; reading them gives the current beam line instead.
+On match the raster latch $D019 bit 0 sets; if $D01A bit 0 is set, $D019 bit 7 sets and /IRQ goes low. A disabled source still latches and can be polled.
+VIC IRQ shares the CPU IRQ line and $0314 with CIA1; $D019 bit 7 tells the handler the VIC was the source. CIA timers drift against the frame, so splits use the raster source.
+/IRQ is level-sensitive and the VIC never clears the latch itself: the handler must write 1 to the bit or the IRQ re-fires as soon as RTI unmasks it.
+The CPU finishes the current instruction, then takes 7 cycles to push PC/P and vector, so entry is not cycle-exact (see stable-raster).
+ROMs on: $FFFE -> KERNAL stub at $FF48 pushes A/X/Y, checks BRK, JMP ($0314). ROMs off ($01=$35): CPU vectors straight through RAM $FFFE/$FFFF, handler saves regs itself.
+more: rc64 kb topic raster-irq (2 more items)

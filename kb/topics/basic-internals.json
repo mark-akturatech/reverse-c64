@@ -1,0 +1,639 @@
+{
+ "id": "basic-internals",
+ "title": "BASIC V2 interpreter internals",
+ "group": "basic",
+ "keywords": [
+  "basic rom",
+  "chrget",
+  "txtptr",
+  "tokens",
+  "crunch",
+  "wedge",
+  "basic vectors",
+  "igone",
+  "ieval",
+  "stack frames",
+  "garbage collection",
+  "string descriptors",
+  "variable table",
+  "fac1",
+  "linkprg",
+  "newstt",
+  "bit skip",
+  "usr",
+  "sys",
+  "basic extension",
+  "error handler",
+  "operator precedence",
+  "if then",
+  "on goto",
+  "strlit",
+  "deflt",
+  "opmask",
+  "list bug",
+  "custom tokens"
+ ],
+ "summary": "How the $A000-$BFFF/$E000 BASIC V2 interpreter stores programs, variables and strings, tokenises and dispatches statements, and where code can hook it.",
+ "how_it_works": [
+  "Program line: 2-byte next-line link, 2-byte line number, tokens/ASCII, $00 terminator. A link with high byte 0 ends the program.",
+  "Memory upward from TXTTAB $2B ($0801): text, simple vars (VARTAB $2D), arrays (ARYTAB $2F), free (STREND $31), strings down from MEMSIZ $37 to FRETOP $33.",
+  "Keywords are single bytes >= $80; variable names, numbers and strings stay ASCII. PI is $FF, stored as-is.",
+  "Tokens: statements $80-$A2 (END..NEW), TAB( $A3, TO $A4, FN $A5, SPC( $A6, THEN $A7, NOT $A8, STEP $A9, operators $AA-$B3, functions $B4-$CA, GO $CB.",
+  "Main loop: READY ($A474) -> JMP ($0302) -> $A483 reads line to $0200 via INLIN $A560; leading digit = store line, else crunch and execute in direct mode.",
+  "CRUNCH ($0304 -> $A57C) tokenises $0200 in place; quoted text and the rest of REM copied verbatim, '?' becomes PRINT $99; $0F tracks quote/DATA modes.",
+  "Keyword table $A09E: bit 7 set on each word's last char; token = $80 + index. Same table detokenises LIST via ($0306 -> $A71A).",
+  "Storing a line: FINDLN $A613, delete old by closing the gap, open gap with BLTU $A3B8, copy, relink with LINKPRG $A533, then CLR: any edit loses variables.",
+  "NEWSTT $A7AE: STOP check ($A82C), save TXTPTR to OLDTXT $3D unless direct, at EOL load line number into $39/$3A, skip 4 bytes, JMP ($0308).",
+  "GONE ($0308 -> $A7E4): byte < $80 = implied LET; token < $A3 indexes STMDSP $A00C (addr-1), pushes hi/lo and JMPs CHRGET so its RTS runs the command.",
+  "Commands are entered with A = next char and CHRGET flags already set. GO ($CB) is special-cased to require TO; other tokens >= $A3 give SYNTAX ERROR.",
+  "CHRGET $73 (INC TXTPTR, falls into CHRGOT $79) is self-modifying: TXTPTR $7A/$7B is its LDA operand. Skips spaces; C clear = digit, Z set = $00 or ':'.",
+  "Direct mode: CURLIN high byte $3A = $FF; direct input executes from $0200 (TXTPTR high byte = $02).",
+  "Expression evaluator FRMEVAL $AD9E: precedence climbing via OPTAB $A080 (precedence byte + addr-1); elements via JMP ($030A) -> $AE86; result in FAC1 $61-$66.",
+  "Type flags: VALTYP $0D ($FF string, $00 numeric), INTFLG $0E ($80 integer). Type check $AD90: C=0 wants numeric, C=1 string, else TYPE MISMATCH.",
+  "Functions: FUNDSP $A052 holds real addresses (not -1) for tokens $B4-$CA, called via JMPER $54 (JMP abs). USR's entry is $0310 (JMP ($0311)).",
+  "Variables: 7-byte entries, 2 name bytes with type in bit 7 (none=float, 2nd only=string, 1st only=FN, both=integer) + 5 data bytes; only 2 name chars significant.",
+  "Array: name(2), offset to next array(2), dim count(1), sizes hi-byte-first incl. element 0, then elements: float 5, int 2, string descriptor 3.",
+  "PTRGET $B08B scans VARTAB..ARYTAB linearly; a new scalar opens a 7-byte gap, moving all arrays up. Reading an undefined var returns 0 without creating it.",
+  "Strings: 3-byte descriptor (len, ptr lo, ptr hi). Temp descriptor stack $19-$21 (3 slots), TEMPPT $16; overflow is FORMULA TOO COMPLEX.",
+  "String literals in program text are not copied on assignment: the descriptor points into program text. Only text in page 0/page 2 is copied to string space.",
+  "GETSPA $B4F4 lowers FRETOP by length; below STREND runs GARBAG $B526 once ($0F bit 7 = tried), then OUT OF MEMORY ($10).",
+  "Stack frames: FOR 18 bytes topped by $81 (var ptr, step sign, step, limit, line, text ptr); GOSUB 5 bytes topped by $8D. $A38A searches from SP+4.",
+  "GETSTK $A3FB: needs 2*A + 62 bytes of stack free (FOR A=9, GOSUB A=3), else OUT OF MEMORY.",
+  "Errors: X = error number, JMP $A437 -> JMP ($0300) -> $E38B -> $A43A: CLRCHN, $13=0, print '?'+msg+' ERROR'[+' IN line'], flush stack, READY.",
+  "Error numbers: 1-9 KERNAL file errors, 10 NEXT WITHOUT FOR, 11 SYNTAX, 14 ILLEGAL QUANTITY, 16 OUT OF MEMORY, 22 TYPE MISMATCH, 26 CAN'T CONTINUE, 29 LOAD; 30 BREAK.",
+  "Cold start: $A000 vector -> $E394: $E453 sets vectors from $E447, INIT $E3BF copies CHRGET+RND seed from $E3A2 and sizes memory via MEMBOT/MEMTOP, $E422 prints banner and does NEW.",
+  "Warm start: $A002 -> $E37B (RUN/STOP-RESTORE via BRK/NMI): CLRCHN, $13=0, flush $A67A, CLI, then $E386: LDX #$80, JMP ($0300) -> READY. Cold start ends there too.",
+  "Byte at TXTTAB-1 ($0800) must be $00; the program ends with the last line's $00 plus a $0000 link (3 zeros). A crunched line may reach 255 bytes.",
+  "CRUNCH drops bytes >= $80 (except $FF pi) outside quotes and REM; inside quotes and after REM they are copied raw. LIST later expands such raw bytes as keywords after REM, but prints them as-is inside quotes.",
+  "Keyword match subtracts (SBC) table bytes: a $80 difference ends the word, so a shifted letter ($C1-$DA) completes an abbreviation (pO = POKE).",
+  "$0F in CRUNCH: $04 at start, $00 after ':', $49 after DATA (bit 6 = copy raw). On exit TXTPTR = $01FF so CHRGET starts at $0200.",
+  "IF $A928 accepts only THEN or the GOTO token ($89, not GO $CB); after THEN a digit means GOTO, else JMP $A7ED. False IF skips the rest of the line like REM.",
+  "Operator precedence (OPTAB byte): ^ $7F, unary - $7D, * / $7B, + - $79, comparisons $64, NOT $5A, AND $50, OR $46; higher binds first.",
+  "Relational parse ($ADBB) builds OPMASK $4D: > = 1, = = 2, < = 4, ORed for >=, <=, <>; repeating one operator is a SYNTAX ERROR. True is -1.",
+  "Variable value bytes: float 5; integer 2 hi-lo then 3 unused; string len, ptr lo/hi, 2 unused; FN def-text ptr + dependent-var ptr. 1-letter name: 2nd byte $00.",
+  "Example entries: A=5 is 41 00 83 20 00 00 00; B%=5 is C2 80 00 05 00 00 00 (integer value high byte first, unlike 6502 addresses).",
+  "NEW $A642 zeroes the first link, sets VARTAB = TXTTAB+2, falls into CLR $A65E: CLALL, FRETOP = MEMSIZ, ARYTAB = STREND = VARTAB, RESTORE, temp/stack reset.",
+  "CLR only resets pointers; old variable bytes stay in RAM. RESTORE sets DATPTR, RUNC TXTPTR, to TXTTAB-1.",
+  "INIT also puts $4C at $54 and $0310, USR target $B248, ADRAY1/2 at $0003/$0005, TXTTAB and MEMSIZ via MEMBOT/MEMTOP, and $00 at $0800.",
+  "LOAD $E168 / VERIFY $E165 set VERCK $0A by BIT-skip. Direct mode ($7B = $02): VARTAB = end, READY, CLR. In a program: relink, RESTORE, rerun from line 1.",
+  "SYS $E12A: address to $14/$15, pushes $E146 (RTS lands at $E147), loads A/X/Y/P from $030C-$030F, JMP ($0014); $E147 stores them back.",
+  "FOR stores TO and STEP by value once; the limit is tested only in NEXT, so the body runs at least once (FOR T=1 TO 0 runs once). Loop var: plain float.",
+  "ON: argument to integer, one line number skipped per decrement; if the list runs out, execution falls through to the next statement.",
+  "Error printer $A43A: '?', message (texts at $A19E, pointers $A328), then '  ERROR' with two spaces (one space on the C128); BREAK lives in misc texts at $A365.",
+  "FINDLN $A613: line number in $14/$15; C=1 found with $5F/$60 at its link, C=0 not found."
+ ],
+ "steps": [
+  "Add a statement: point $0308 at your code; CHRGET the next byte; if it is your token/prefix handle it and JMP $A7AE, else restore with JSR $0079 and JMP $A7E7.",
+  "New keywords also need $0304 (crunch to your token) and $0306 (list it back); new functions/operators hook $030A and fall back to $AE86.",
+  "Error trap: point $0300 at a handler; X holds the error number (BMI = no error, print READY); chain to $E38B for normal messages.",
+  "Run a loaded BASIC program from ML: set $2D/$2E and $AE/$AF to program end, JSR $A659 (CLR + reset TXTPTR), JSR $A533 (relink), JMP $A7AE.",
+  "Re-init BASIC after a custom reset: JSR $E453 (vectors), JSR $E3BF (BASIC RAM), JSR $E422 (banner), LDX #$FB, TXS, then to READY/main loop."
+ ],
+ "gotchas": [
+  "Tables at $A00C and OPTAB hold address-1 (RTS dispatch); FUNDSP $A052 holds real addresses. Add 1 when following statement/operator entries.",
+  "BIT-skip idiom everywhere: a $2C byte hides the next 2-byte LDX/LDA # so several entry points share one tail (e.g. $AEF7/$AEFA/$AEFD, $B245/$B248).",
+  "Any program edit, error, LOAD or CLR zeroes OLDTXT high $3E (flush at $A67A), so CONT gives CAN'T CONTINUE.",
+  "Flush $A67A resets SP to $FA keeping one return address: all FOR/GOSUB frames vanish. CLR and the error handler both use it.",
+  "LOAD from a running program relinks and restarts at the first line without CLR: vars survive but a longer program overwrites them; guard ,8,1 loads with a flag.",
+  "Descriptors and FN definitions pointing into old program text become invalid after a chained LOAD.",
+  "GARBAG is O(n^2): each moved string restarts the scan; with many strings BASIC freezes for seconds, STOP not checked. FRE() always triggers it.",
+  "FRE() returns a signed 16-bit value: more than 32767 bytes free prints negative (e.g. -26627 at power-on).",
+  "WAIT loops until (PEEK(a) EOR pattern) AND mask <> 0 (pattern default 0), with no STOP check; an unmatched mask hangs until RUN/STOP-RESTORE.",
+  "AND/OR/NOT work on 16-bit signed ints; operands outside -32768..32767 give ILLEGAL QUANTITY. True is -1, false 0; NOT x = -(x+1).",
+  "PEEK/POKE/WAIT/SYS addresses must be 0..65535 (no negative wrap). POKE to a ROM address always writes the RAM beneath; only $D000-$DFFF depends on $01 (I/O versus RAM).",
+  "Line numbers max 63999 (LINGET rejects $15 >= $19 before x10). Its error branch hits $A953 in ON (CMP #$89): 6+ digits starting 35072-35327 unbalance the stack.",
+  "GOTO searches from the next line only if target > current line (16-bit compare at $A8A6), else from TXTTAB: backward jumps rescan from the top.",
+  "Line insertion writes the line number and crunched text over the stack bottom $01FC-$01FF; safe only because the stack is reset afterwards.",
+  "VAL writes $00 after the string end temporarily (restored); string may be in program text.",
+  "MID$ start 0 = ILLEGAL QUANTITY; start beyond length = null string. Omitted length defaults to 255 in $65.",
+  "Shifted-letter abbreviations tokenise if shift is on a 2nd+ letter, but not on the final letter (RETUR+shift-N fails) and never on the first letter.",
+  "TI, TI$ and ST are fake variables recognised by name when PTRGET returns a ROM pointer ($A000-$E3A1); assigning TI or ST is a syntax error, TI$ needs 6 digits.",
+  "Integer scalars use 7 bytes like floats and are converted to float for maths: no speed gain. Integer arrays do save space.",
+  "Integer variables cannot be FN parameters; FN parameter value is saved on stack and restored, so a same-named variable is untouched.",
+  "Undimensioned array reference auto-DIMs to 10 (11 elements). Re-using an active FOR variable cancels that loop and all inner ones.",
+  "RS-232 OPEN allocates 512 bytes at top of memory and CLRs (KERNAL returns $F0; $E0F9 sets MEMSIZ from X/Y, CLR): open it before creating variables.",
+  "Statements after THEN never pass $0308: a custom command needs THEN:CMD, or an IERROR hook that catches the SYNTAX ERROR and checks for the token.",
+  "A $0304 hook runs after the ROM CRUNCH, so parts of new words are already tokens (ORIGIN = OR $B0 + 'IGIN'); it must skip quotes, REM and DATA itself.",
+  "A $0306 LIST hook expands only its own tokens outside quotes ($0F bit 7), keeps Y (saved in $49) and returns to $A700; other bytes chain to the old vector.",
+  "With a DOS wedge such as JiffyDOS active, unquoted filenames in extension commands get tokenised.",
+  "RESLST is 255 bytes plus $00: LIST of byte $CC prints NUL, falls into FOR code and gives SYNTAX ERROR; $CD+ wrap Y and print keywords again.",
+  "PRINT \"\"+-0 (typed ?\"\"+-0) leaves two zero bytes on the stack; the next RTS goes astray, usually into a BRK and warm start.",
+  "CONT executed inside a running program re-executes itself forever.",
+  "Keywords inside variable names are tokenised and break them (ABCDEF holds DEF); length is free but only 2 chars count.",
+  "CHRGET wedges must keep A/X/Y and flags and be fast; never patch CHRGET from a running BASIC program, which is fetching its own text through it.",
+  "SYS loads P from $030F: bit 2 set acts as SEI during the call (keyboard IRQ dead); POKE 783,0 clears all flags first.",
+  "INPUT and GET are ILLEGAL DIRECT because their input uses BUF $0200, which holds the direct-mode line.",
+  "The STREND..FRETOP gap is not safe for ML: dead strings pile down until GARBAG runs.",
+  "A direct LOAD of ML after BASIC sets VARTAB past it: into the tape buffer, variables grow over the program; at $C000, OUT OF MEMORY. Load the high block first, then NEW.",
+  "Loaders and unpackers must set VARTAB $2D/$2E to the program end (KERNAL LOAD returns it in X/Y), else variables overwrite the program or RUN misbehaves."
+ ],
+ "tips": [
+  "To find a statement routine: read token-$80 entry at $A00C+2n and add 1. END $A831, FOR $A742, GOTO $A8A0, GOSUB $A883, PRINT $AAA0, SYS $E12A.",
+  "Functions: SGN $BC39, INT $BCCC, FRE $B37D, POS $B39E, RND $E097, PEEK $B80D, LEN $B77C, STR$ $B465, VAL $B7AD, ASC $B78B, CHR$ $B6EC, LEFT$ $B700, MID$ $B737.",
+  "Useful helpers for extensions: CHKCOM $AEFD, SYNCHR $AEFF (char in A), GETBYTC $B79B (byte to X), GETNUM $B7EB (addr $14/$15, byte X), GETADR $B7F7.",
+  "More helpers: LINGET $A96B (line no. to $14/$15), STROUT $AB1E (print string A/Y), LINPRT $BDCD (print 16-bit A/X), FRMNUM $AD8A, FRMEVAL $AD9E, COMINT $E200.",
+  "Error exits: SYNTAX $AF08 (X=$0B), ILLEGAL QUANTITY $B248 (FCERR), BAD SUBSCRIPT $B245, OVERFLOW $B97E, OUT OF MEMORY $A435, ILLEGAL DIRECT $B3A6.",
+  "SYS loads A/X/Y/P from $030C-$030F and stores them back after RTS; USR passes and returns a float in FAC1. Convert with JMP ($0003) / JMP ($0005).",
+  "NEW only zeroes the first link: recover (OLD) by rewriting the link, relinking and setting $2D/$2F/$31 past the $0000 end marker.",
+  "SAVE uses $2B/$2D as start/end: set them temporarily to save any memory range.",
+  "Relocate BASIC: POKE 44,n with a $00 at the byte before the new start, then NEW. Several programs can coexist by switching TXTTAB.",
+  "Copy $A000-$BFFF to RAM and clear bit 0 of $01 to patch BASIC (keyword names, prompts, behaviour) in place.",
+  "Dynamic keyboard: print commands on screen, put CRs in the queue $0277 with count in $C6, END: the program edits or chains itself.",
+  "A TRACE can hook $0308 and print CURLIN $39/$3A before each statement.",
+  "Set DATPTR $41/$42 to a saved OLDTXT value to READ from a chosen DATA line.",
+  "Define hot scalars first and all scalars before arrays: lookup is linear and new scalars move every array.",
+  "More statements: NEW $A642, CLR $A65E, LIST $A69C, RESTORE $A81D, STOP $A82F, CONT $A857, RUN $A871, RETURN $A8D2, DATA $A8F8, IF $A928, REM $A93B, ON $A94B.",
+  "LET $A9A5, PRINT# $AA80, CMD $AA86, GET $AB7B, INPUT# $ABA5, INPUT $ABBF, READ $AC06, NEXT $AD1E, DIM $B081, DEF $B3B3, POKE $B824, WAIT $B82D.",
+  "SAVE $E156, VERIFY $E165, LOAD $E168, OPEN $E1BE, CLOSE $E1C7; RIGHT$ $B72C, ABS $BC58, SQR $BF71.",
+  "Other entries: PARCHK $AEF1, CHKCLS $AEF7, CHKOPN $AEFA, ISVAR $AF28, ISFUN $AFA7, NOTFNS $B11D, ISARY $B1D1, FN $B3F4, CAT $B63D, REASON $A408.",
+  "DEFLT $E206: JSR $0079, and at end of statement PLA/PLA so the caller exits too. Defaults: no name, device 1, SA 0; OPEN with device >= 3 defaults SA $FF.",
+  "Pass data to ML in an integer variable: find it from VARTAB in 7-byte steps (order of first use); integers are far simpler than floats.",
+  "Reserve RAM at the top: lower MEMSIZ $37/$38, then CLR. After moving any BASIC pointer, CLR to realign the others.",
+  "RAM-copy patch: NOP $ABFD-$AC02 removes the '? ' INPUT prints."
+ ],
+ "variants": [
+  "CHRGET wedge: replace INC $7A at $73 with JMP to own code (advance TXTPTR yourself, JSR $79), e.g. DOS wedge '@'; slows all BASIC so often direct-mode only.",
+  "Alternative wedge: replace CMP #$3A at $7C with JMP and exit through ROM POINTB $E3AB.",
+  "Vector hooks ($0300-$030B) are the cleaner alternative to CHRGET wedges; each ROM routine starts with JMP (vector) pointing at the next instruction.",
+  "Turbo 250 hooks $0308 to $02A7 for left-arrow L/S commands, falling back to $A7E7; restarts via JMP $A474.",
+  "Tape loaders start BASIC with JSR $E453, JSR $A660, JSR $A68E, JMP $A7AE (or JMP $080D straight into a packed program's SYS).",
+  "BASIC extensions such as HES Graphics BASIC add keywords for hires, sprites, sound and disk through these hooks.",
+  "Extension tokens are often $E0+; the keyword table is plain text plus the token byte, which also ends the word. Super Expander uses 2-byte $FE $80-$9E.",
+  "Auto line numbering hooks $0302 to print the next line number after each line entered, then resumes the ROM main loop.",
+  "Wedges commonly act only in direct mode and key on a rare prefix (&, @) to keep BASIC fast."
+ ],
+ "re_signals": [
+  "Stores to $0300-$030B (esp. $0308, $030A, $0304, $0306) = BASIC extension or error trap; a fallback JMP $A7E4/$A7E7/$AE86/$E38B confirms it.",
+  "Writes into $73-$8A, or JMP patched at $73/$7C = CHRGET wedge (DOS wedge, command extension, Turbo-style loader).",
+  "JSR $A659/$A533/$A7AE (or $A660/$A68E) after a load = program starting a BASIC program from ML (loader, packer stub).",
+  "JSR $E453/$E3BF/$E422 with LDX #$FB TXS = custom reset that re-enters BASIC.",
+  "JSR $AEFD/$B79B/$B7EB/$AD8A from code called by SYS = parsing parameters after SYS addr,x,y.",
+  "A lone $2C byte before LDA #/LDX # in ROM-style code is a BIT-skip shared entry, not a real BIT; disassemble both entry points.",
+  "PHA/PHA of address-1 then RTS (or JMP $0073) = RTS dispatch through a token table like $A00C.",
+  "Reading $39/$3A, testing $3A against $FF, or $7B against $02 = direct-mode check; $3D/$3E = CONT pointer; $2B-$38 = memory layout pointers.",
+  "Stack bytes $81 or $8D found when walking the stack = BASIC FOR or GOSUB frame markers.",
+  "C64 BASIC code past the $BFFF->$E000 split (e.g. RND $E097, SYS $E12A) sits 3 bytes higher than VIC-20's; $A000-$BFFF routines are VIC-20's $C000-$DFFF minus $2000.",
+  "SEC/SBC #$30/SEC/SBC #$D0 in a 24-byte routine = CHRGET copy; LDA $033C,X / STA $73,X for X = 0..23 = installing a CHRGET wedge.",
+  "JSR $0079 then BNE/PLA/PLA/RTS = DEFLT-style optional-parameter exit that also leaves the caller.",
+  "LDA ($2D),Y stepping 7 bytes = ML reading BASIC variables; setting $2D/$2E past code = ML kept behind the BASIC program.",
+  "Writes to $0311/$0312 = USR hook (default $B248, ILLEGAL QUANTITY). Bytes 'CBMBASIC' at $A004 identify a BASIC ROM image.",
+  "Code walking a text table for bit-7 terminated words = LIST/detokeniser or an extension's keyword table.",
+  "Data or ML kept right after the BASIC end is common in loaders; a longer patched program overwrites it."
+ ],
+ "addresses": [
+  {
+   "addr": "$000D",
+   "role": "VALTYP: $FF string, $00 numeric"
+  },
+  {
+   "addr": "$000E",
+   "role": "INTFLG: $80 integer"
+  },
+  {
+   "addr": "$000F",
+   "role": "GARBFL: quote mode for LIST/crunch, garbage collection tried flag"
+  },
+  {
+   "addr": "$0011",
+   "role": "INPFLG: $00 INPUT, $40 GET, $98 READ"
+  },
+  {
+   "addr": "$0013",
+   "role": "CHANNL: current CMD/PRINT# channel, 0 = screen"
+  },
+  {
+   "addr": "$0014",
+   "role": "LINNUM: 16-bit line number / PEEK-POKE-WAIT-SYS address"
+  },
+  {
+   "addr": "$0016",
+   "role": "TEMPPT: temp string descriptor stack pointer ($19 empty, $22 full)"
+  },
+  {
+   "addr": "$002B",
+   "role": "TXTTAB: start of BASIC text, default $0801; SAVE start"
+  },
+  {
+   "addr": "$002D",
+   "role": "VARTAB: end of program, start of variables; SAVE end"
+  },
+  {
+   "addr": "$002F",
+   "role": "ARYTAB: start of arrays"
+  },
+  {
+   "addr": "$0031",
+   "role": "STREND: end of arrays, lower limit of strings"
+  },
+  {
+   "addr": "$0033",
+   "role": "FRETOP: bottom of string space, grows down"
+  },
+  {
+   "addr": "$0037",
+   "role": "MEMSIZ: top of BASIC memory ($A000 at power-on)"
+  },
+  {
+   "addr": "$0039",
+   "role": "CURLIN: current line; $3A = $FF in direct mode"
+  },
+  {
+   "addr": "$003D",
+   "role": "OLDTXT: CONT text pointer; $3E = 0 disables CONT"
+  },
+  {
+   "addr": "$0041",
+   "role": "DATPTR: current DATA item pointer"
+  },
+  {
+   "addr": "$0054",
+   "role": "JMPER: JMP opcode + function address"
+  },
+  {
+   "addr": "$0061",
+   "role": "FAC1: float accumulator (exponent, 4 mantissa, sign)"
+  },
+  {
+   "addr": "$0073",
+   "role": "CHRGET; $0079 CHRGOT; $7A/$7B TXTPTR"
+  },
+  {
+   "addr": "$0200",
+   "role": "BUF: 89-byte input line buffer, crunched in place"
+  },
+  {
+   "addr": "$0300",
+   "role": "IERROR vector ($E38B)"
+  },
+  {
+   "addr": "$0302",
+   "role": "IMAIN vector ($A483)"
+  },
+  {
+   "addr": "$0304",
+   "role": "ICRNCH tokenise vector ($A57C)"
+  },
+  {
+   "addr": "$0306",
+   "role": "IQPLOP list/detokenise vector ($A71A)"
+  },
+  {
+   "addr": "$0308",
+   "role": "IGONE execute statement vector ($A7E4)"
+  },
+  {
+   "addr": "$030A",
+   "role": "IEVAL arithmetic element vector ($AE86)"
+  },
+  {
+   "addr": "$030C",
+   "role": "SYS register save A/X/Y/P ($030C-$030F)"
+  },
+  {
+   "addr": "$0310",
+   "role": "USR: JMP opcode + target $0311/$0312 (default $B248)"
+  },
+  {
+   "addr": "$A000",
+   "role": "cold start vector ($E394); $A002 warm start ($E37B)"
+  },
+  {
+   "addr": "$A00C",
+   "role": "STMDSP statement table, addr-1"
+  },
+  {
+   "addr": "$A052",
+   "role": "FUNDSP function table, real addresses"
+  },
+  {
+   "addr": "$A080",
+   "role": "OPTAB: precedence + addr-1"
+  },
+  {
+   "addr": "$A09E",
+   "role": "RESLST keyword text table"
+  },
+  {
+   "addr": "$A19E",
+   "role": "error message texts; pointers at $A328"
+  },
+  {
+   "addr": "$A38A",
+   "role": "find FOR/GOSUB frame on stack"
+  },
+  {
+   "addr": "$A3B8",
+   "role": "BLTU: open gap in memory"
+  },
+  {
+   "addr": "$A437",
+   "role": "ERROR entry, X = error number"
+  },
+  {
+   "addr": "$A474",
+   "role": "READY / main loop"
+  },
+  {
+   "addr": "$A533",
+   "role": "LINKPRG: rebuild line links"
+  },
+  {
+   "addr": "$A579",
+   "role": "CRUNCH entry JMP ($0304)"
+  },
+  {
+   "addr": "$A613",
+   "role": "FINDLN: find line in $14/$15; C=1 found, $5F/$60 -> line"
+  },
+  {
+   "addr": "$A659",
+   "role": "reset TXTPTR and CLR"
+  },
+  {
+   "addr": "$A67A",
+   "role": "flush BASIC stack, clear CONT"
+  },
+  {
+   "addr": "$A7AE",
+   "role": "NEWSTT interpreter loop"
+  },
+  {
+   "addr": "$A7E4",
+   "role": "GONE execute statement"
+  },
+  {
+   "addr": "$AD9E",
+   "role": "FRMEVAL expression evaluator"
+  },
+  {
+   "addr": "$AEFF",
+   "role": "SYNCHR: check char in A"
+  },
+  {
+   "addr": "$B08B",
+   "role": "PTRGET: find/create variable"
+  },
+  {
+   "addr": "$B4F4",
+   "role": "GETSPA: allocate string space"
+  },
+  {
+   "addr": "$B526",
+   "role": "GARBAG: string garbage collection"
+  },
+  {
+   "addr": "$E3A2",
+   "role": "ROM image of CHRGET (+RND seed)"
+  },
+  {
+   "addr": "$E3BF",
+   "role": "INIT: BASIC RAM init"
+  },
+  {
+   "addr": "$E447",
+   "role": "default values for $0300-$030B"
+  },
+  {
+   "addr": "$0003",
+   "role": "ADRAY1: FAC to signed int vector ($B1AA); $0005 ADRAY2 int to float"
+  },
+  {
+   "addr": "$000B",
+   "role": "COUNT: CRUNCH buffer index / array dimension count"
+  },
+  {
+   "addr": "$0010",
+   "role": "SUBFLG: name followed by '(' (array or FN)"
+  },
+  {
+   "addr": "$003B",
+   "role": "OLDLIN: line saved by STOP/END for CONT"
+  },
+  {
+   "addr": "$003F",
+   "role": "DATLIN: line of current DATA, shown on DATA errors"
+  },
+  {
+   "addr": "$0043",
+   "role": "INPPTR: READ/INPUT/GET source pointer"
+  },
+  {
+   "addr": "$0045",
+   "role": "VARNAM: name being looked up; $47/$48 VARPNT to its value"
+  },
+  {
+   "addr": "$0049",
+   "role": "FORPNT: FOR variable pointer, then scratch"
+  },
+  {
+   "addr": "$004D",
+   "role": "OPMASK: relational mask (> 1, = 2, < 4)"
+  },
+  {
+   "addr": "$005F",
+   "role": "FINDLN result: link of found line; LIST range start"
+  },
+  {
+   "addr": "$A004",
+   "role": "'CBMBASIC' signature text, unreferenced"
+  },
+  {
+   "addr": "$A328",
+   "role": "error message pointer table"
+  },
+  {
+   "addr": "$A365",
+   "role": "misc messages (OK, ERROR, IN, READY., BREAK)"
+  },
+  {
+   "addr": "$A642",
+   "role": "NEW; falls into CLR $A65E"
+  },
+  {
+   "addr": "$A8A0",
+   "role": "GOTO"
+  },
+  {
+   "addr": "$A928",
+   "role": "IF (THEN jumps to $A7ED, past $0308)"
+  },
+  {
+   "addr": "$E0F9",
+   "role": "BASIC I/O error handler (code $F0 = RS-232 MEMSIZ move)"
+  },
+  {
+   "addr": "$E12A",
+   "role": "SYS"
+  },
+  {
+   "addr": "$E206",
+   "role": "DEFLT: optional parameter check, PLA/PLA exit"
+  },
+  {
+   "addr": "$E37B",
+   "role": "warm start; $E386 LDX #$80, JMP ($0300)"
+  },
+  {
+   "addr": "$E394",
+   "role": "cold start"
+  }
+ ],
+ "related_topics": [
+  "floating-point",
+  "kernal-api",
+  "ram-under-rom",
+  "relocation",
+  "tape"
+ ],
+ "model_notes": [
+  "INIT copies 29 bytes from $E3A2 to $73-$8F: 24 bytes of CHRGET ($73-$8A) plus the 5-byte RND seed at $8B-$8F.",
+  "$E38B (default $0300) does TXA/BMI to READY when X has bit 7 set, else JMP $A43A to print the message.",
+  "OPTAB also holds unary minus (prec $7D, $BFB4), NOT (prec $5A) and comparisons (prec $64, $B016) after the seven binary operators.",
+  "Usual statement-hook fallback is JMP $A7E7 (after the CHRGET in GONE) so the already-fetched byte is re-dispatched; JSR $0079 restores flags."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$0073-$008A"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$0300-$030B"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$A7E4",
+    "$A7E7",
+    "$AE86",
+    "$E38B"
+   ],
+   "access": "any",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "basic-wedge/parse-a-numeric-argument-in-a-wedge-command-and-rewind-the-t"
+  },
+  {
+   "ref": "floating-point/sine-table-via-basic-rom-floating-point-routines"
+  },
+  {
+   "ref": "floating-point/integer-in-a-x-y-to-fac1-via-basic-rom-entries"
+  },
+  {
+   "ref": "kernal-api/kernal-and-basic-reset-without-the-ram-test"
+  },
+  {
+   "ref": "floating-point/calling-basic-rom-floating-point-routines-from-assembly"
+  },
+  {
+   "ref": "basic-stub/sys-stub-that-computes-its-target-from-basic-arithmetic"
+  },
+  {
+   "ref": "basic-stub/sys-stub-using-asc-to-hide-the-address"
+  },
+  {
+   "id": "start-a-basic-program-already-in-memory",
+   "title": "Start a BASIC program already in memory",
+   "shows": "Sets the end-of-program pointers at $2D/$2E and $AE/$AF, then calls CLR, relinks lines and does a warm start.",
+   "code": "PRGEND = $1234    ; end of the Basic program\n\n    LDA #<PRGEND\n    STA $2D\n    STA $AE\n    LDA #>PRGEND\n    STA $2E\n    STA $AF\n\n    JSR $A659    ; Reset execute pointer and do CLR\n    JSR $A533    ; Rechain Lines\n    JMP $A7AE    ; Basic Warm Start",
+   "addresses": [
+    "$2D",
+    "$2E",
+    "$AE",
+    "$AF",
+    "$A659",
+    "$A533",
+    "$A7AE"
+   ],
+   "also": [
+    "zeropage-usage"
+   ]
+  },
+  {
+   "ref": "optimisation/copy-pages-using-the-basic-block-move-routine"
+  },
+  {
+   "id": "kernal-load-then-fake-run-through-the-basic-dispatch-vector",
+   "title": "KERNAL load then fake RUN through the BASIC dispatch vector",
+   "shows": "Loads a file with quiet output, sets the BASIC variable pointer to the end of the load, resets the stack, points the BASIC text pointer at a RUN token and jumps through the $0308 vector.",
+   "code": "0203 A9 08     LDA #$08    ; our file number: #8\n0205 A8        TAY\n0206 AA        TAX         ; drive 8\n0207 20 BA FF  JSR $FFBA   ; SETLFS\n020A A9 05     LDA #$05    ; len(\"TITLE\")=5\n020C A2 31     LDX #$31    ; lo(@\"TITLE\")\n020E A0 02     LDY #$02    ; hi(@\"TITLE\")\n0210 20 BD FF  JSR $FFBD   ; SETNAM\n0213 A9 00     LDA #$00    ;\n0215 85 9D     STA $9D     ; no Kernal text output to screen during load\n0217 20 D5 FF  JSR $FFD5   ; Load RAM From Device\n021A 86 2D     STX $2D     ; $2D/$2E = Pointer: Start of BASIC Variables\n021C 84 2E     STY $2E     ;   -> will be located right after the loaded file\n021E A9 08     LDA #$08\n0220 20 C3 FF  JSR $FFC3   ; CLOSE #8\n0223 A2 FF     LDX #$FF\n0225 9A        TXS         ; reset stack pointer\n0226 A9 02     LDA #$02    ;\n0228 85 7B     STA $7B     ; $7A/$7B = Pointer: Current Byte of BASIC Text\n022A A9 36     LDA #$36    ;   -> $0236(+1)\n022C 85 7A     STA $7A     ;\n022E 6C 08 03  JMP ($0308) ; Vector: BASIC Character dispatch Routine",
+   "addresses": [
+    "$FFBA",
+    "$FFBD",
+    "$FFD5",
+    "$FFC3",
+    "$9D",
+    "$2D",
+    "$2E",
+    "$7A",
+    "$7B",
+    "$0308"
+   ],
+   "notes": "The text pointer is aimed at a one-byte token string placed after the code.",
+   "also": [
+    "kernal-io"
+   ]
+  },
+  {
+   "id": "chrget-text-fetch-routine-in-zero-page",
+   "title": "CHRGET text fetch routine in zero page",
+   "shows": "The routine increments the operand of its own LDA instruction to step through BASIC text, skips spaces, and sets carry for non-digit characters.",
+   "code": "115 $73   CHRGET  INC TXTPTR   ; increment low byte of TXTPTR\n117 $75           BNE CHRGOT   ; if low byte isn't 0, skip next\n119 $77           INC TXTPTR+1 ; increment high byte of TXTPTR\n121 $79   CHRGOT  LDA          ; load byte from where TXTPTR points\n                               ; entry here does not update TXTPTR\n122 $7A   TXTPTR  $0207        ; pointer is really the LDA operand\n132 $84           SEC\n133 $85           SBC #$30\n135 $87           SEC\n138 $8A   EXIT    RTS",
+   "addresses": [
+    "$73",
+    "$79",
+    "$7A"
+   ],
+   "notes": "The text pointer is the operand of the LDA, so the code must live in RAM.",
+   "also": [
+    "self-modifying-code",
+    "zeropage-usage"
+   ]
+  },
+  {
+   "ref": "cartridge-exrom-game/fake-cbm80-cartridge-header-and-auto-run-keyboard-stuffing"
+  },
+  {
+   "ref": "floating-point/sine-table-built-with-basic-rom-float-routines"
+  },
+  {
+   "id": "fix-basic-pointers-and-start-a-program-from-machine-code",
+   "title": "Fix BASIC pointers and start a program from machine code",
+   "shows": "Sets the program end pointers, resets execute pointer and variables with $A659, rechains lines with $A533 and enters the BASIC loop at $A7AE.",
+   "code": " PRGEND = $1234\n LDA #<PRGEND\n STA $2D\n STA $AE\n LDA #>PRGEND\n STA $2E\n STA $AF\n JSR $A533    ; rechain lines\n JMP $A7AE    ; BASIC warm start",
+   "addresses": [
+    "$2D",
+    "$2E",
+    "$AE",
+    "$AF",
+    "$A659",
+    "$A533",
+    "$A7AE"
+   ],
+   "notes": "PRGEND is a placeholder for the real end address.",
+   "also": [
+    "kernal-api"
+   ]
+  },
+  {
+   "ref": "optimisation/bit-skip-chain-byte-2c-hides-the-next-lda"
+  },
+  {
+   "ref": "kernal-io/kernal-load-then-run-via-basic-dispatch"
+  },
+  {
+   "ref": "basic-wedge/wedge-entry-test-for-a-custom-token-and-chain-on"
+  }
+ ]
+}

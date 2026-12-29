@@ -1,0 +1,33 @@
+{
+ "schema": 1,
+ "name": "overview",
+ "row": "A2",
+ "title": "identify the program and sketch it (/re-overview)",
+ "needs": [
+  "facts"
+ ],
+ "after": [],
+ "makes": [
+  "overview"
+ ],
+ "run": {
+  "session": "/re-overview {ws}\n\nThis is an unattended run (rc64 pipeline, run {run}); nobody will answer questions. Pass --run {run} to every command that takes it. Run every shell command as `uv run rc64 ...` from the repository with the workspace as an argument: other commands, `cd`, shell variables and pipes are denied. Follow the skill: packet, then on `ask` the program-overview agent at the packet's model and effort, record, at most one retry, write. On `hit` write from the store with no call. If a usage limit stops you, stop at once: the next run resumes from the workspace's state. Never edit facts, sources or settings by hand. End with `rc64 ai overview show {ws}` and a short report.",
+  "probe": [
+   "ai",
+   "overview",
+   "packet",
+   "{ws}",
+   "--json"
+  ],
+  "writes": "overview"
+ },
+ "estimate": {
+  "tasks": [
+   "overview"
+  ],
+  "per_unit": {
+   "calls": 1.5,
+   "output": 3400
+  }
+ }
+}

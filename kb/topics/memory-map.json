@@ -1,0 +1,219 @@
+{
+ "id": "memory-map",
+ "title": "C64 memory map",
+ "group": "memory",
+ "keywords": [
+  "memory map",
+  "memory layout",
+  "free ram",
+  "$C000",
+  "cassette buffer",
+  "io area",
+  "register mirrors",
+  "open bus",
+  "ramtas",
+  "memtop",
+  "membot",
+  "top of memory",
+  "basic area",
+  "49152",
+  "ultimax",
+  "sprite blocks 11 13 14",
+  "reset entry",
+  "zero page swap"
+ ],
+ "summary": "64K RAM with ROM and I/O overlays: BASIC ROM $A000-$BFFF, I/O or char ROM at $D000-$DFFF, KERNAL $E000-$FFFF; $C000-$CFFF and the tape buffer are the classic free spots.",
+ "how_it_works": [
+  "$0000-$00FF zero page ($00/$01 CPU port), $0100-$01FF stack, $0200-$03FF OS work area and vectors.",
+  "$0400-$07E7 default screen (40x25, cell = $0400 + row*40 + col), $07F8-$07FF sprite pointers.",
+  "$0800-$9FFF BASIC program area (first line at $0801); $8000-$9FFF can be cartridge ROML.",
+  "$A000-$BFFF BASIC ROM, RAM or cartridge ROMH; $C000-$CFFF always RAM; $E000-$FFFF KERNAL ROM or RAM.",
+  "$D000-$DFFF: VIC $D000, SID $D400, colour RAM $D800-$DBFF (nybbles), CIA1 $DC00, CIA2 $DD00, I/O1 $DE00, I/O2 $DF00; or char ROM or RAM, chosen by $01.",
+  "Inside BASIC RAM, upward from $2B/$2C: program text, simple variables, arrays, free gap, strings growing down from MEMSIZ.",
+  "Page 2/3 detail: input buffer $0200 (89 bytes), file tables $0259-$0276, keyboard queue $0277, tape buffer $033C-$03FB (192 bytes).",
+  "VIC accesses to $1000-$1FFF and $9000-$9FFF get char ROM from the PLA (via AEC), not RAM; CPU accesses there see RAM.",
+  "EXP straddles $BFFF: BASIC ends with JMP $E000 into KERNAL ROM, so BASIC code continues there (3 bytes higher than the VIC-20 equivalents).",
+  "RAM is eight 64Kx1 DRAMs (4164), one per data bit, on early boards; later boards use two 64Kx4 (41464); the VIC drives /RAS-/CAS (74257 muxes) every half cycle and does RAS-only refresh.",
+  "Reset ROM: entry $FCE2, cartridge check $FD02 (CBM80 at $FD10), RESTOR $FD15/$FD1A (table $FD30), RAMTAS $FD50, IOINIT $FDA3, timer $FDDD."
+ ],
+ "steps": [
+  "Reset RAMTAS ($FD50, vector $FF87) zeroes $0002-$0101 and $0200-$03FF and sets tape buffer pointer $B2/$B3 to $033C.",
+  "It tests RAM non-destructively from $0400 up, writing $55 then $AA per byte via pointer $C1/$C2 and restoring it, stopping at the first mismatch.",
+  "SETTOP ($FE2D) stores that page in MEMTOP $0283/$0284; MEMSTR $0281/$0282 = $0800; HIBASE $0288 = $04 (screen at $0400).",
+  "BASIC then sets its own pointers: start $0801, MEMSIZ $37/$38 = $A000."
+ ],
+ "gotchas": [
+  "The RAM test stops at the BASIC ROM, so top of memory is always $A000 by default, never the RAM under ROM or $C000.",
+  "$C000-$CFFF is not contiguous with BASIC: not in FRE(0), but add-ons like the DOS wedge ($CC00) and Simon's BASIC also live there.",
+  "VIC registers mirror every $40 through $D000-$D3FF, SID every $20 to $D7FF, CIA1 every 16 bytes through $DCFF (CIA2 likewise to $DDFF).",
+  "$DE00-$DFFF are open bus on a bare machine: reads usually give the last byte the VIC fetched, not a fixed value. Colour RAM high nybbles read the same way.",
+  "Write-only cartridge registers (e.g. geoRAM block select at $DFFF/$DFFE) read back bus noise; keep a RAM shadow copy.",
+  "Opening an RS232 channel makes the KERNAL put two 256-byte buffers at the top of memory, lowering MEMTOP (and BASIC's top) by 512 bytes.",
+  "$0100-$010A doubles as the float-to-string work area and $0100-$013E as the tape read error log, so the bottom of the stack page is not idle.",
+  "$0800 must hold 0 for RUN to work; BASIC text starts at $0801 and ends with three zero bytes.",
+  "Use only base register addresses: a C128 in C64 mode decodes SID only at $D400-$D4FF (VDC at $D600), and later machines put I/O in the mirrors.",
+  "Raising MEMSIZ above $A000 (e.g. POKE 56,208) lets strings go under BASIC ROM, where reads return ROM: BASIC memory tops out at $A000.",
+  "LOAD with default banking writes $D000-$DFFF into I/O and clobbers low KERNAL state; games load $0801-$BFFF and copy/depack the rest themselves.",
+  "Every CPU cycle reads RAM or I/O, including dummy reads of indexed/RMW instructions, so those reads can trigger I/O side effects.",
+  "Data in a \"free\" area may only be safe in some modes: fill suspects with a byte, run every mode, and see what survives (sprites, other modes)."
+ ],
+ "tips": [
+  "Small ML: $C000-$CFFF (4K) or the tape buffer $033C-$03FB when no tape is used; $02A7-$02FF and $0334-$033B, $03FC-$03FF are also unused.",
+  "To reserve RAM below $A000 for code, sprites or charsets, lower MEMSIZ $37/$38 (and $33/$34) then CLR so strings start below it.",
+  "BASIC-less programs can use $0800-$9FFF freely; with a SYS stub the code typically starts at $080D.",
+  "Speedcode and unrolled code consume RAM fast: keep a memory map in the source and audit it in a monitor.",
+  "BASIC ROM banked out: $0801-$CFFF is one ~50K block; nearly all 64K is usable if $00/$01, $0200-$03FF (if KERNAL is called) and $FFFA-$FFFF are kept.",
+  "Sprite blocks in free low RAM (bank 0): 11 at $02C0, 13 at $0340 and 14 at $0380 (tape buffer, when no tape I/O); pointer $0D selects $0340.",
+  "ML with BASIC: tape buffer (temporary), below a lowered MEMSIZ (POKE 56,PEEK(56)-1, CLR; SYS 40704 = $9F00), or behind text with VARTAB raised.",
+  "Zero-page swap: keep a KERNAL-compatible copy of $02-$FF and swap it in around each KERNAL file call so game and KERNAL variables never clash.",
+  "A decruncher for $0801 programs lives in ZP, stack, $0200-$0258, $0334-$03FF or screen, and sets the BASIC end pointer so the result can be saved.",
+  "A reset button leaves RAM intact, so a resident monitor can be re-entered with SYS to its entry after a crash."
+ ],
+ "variants": [
+  "Full 64K RAM: with $01=$35 the KERNAL and BASIC ROMs are gone but I/O stays; data such as screens can live at $E000-$FFFF (e.g. MIDISLAVE puts screens at $F000/$F400).",
+  "Cartridges: ROML at $8000-$9FFF, ROMH at $A000-$BFFF (or $E000 in ultimax); I/O1/I/O2 carry cartridge registers.",
+  "CP/M Z80 cartridge: 6510 address = Z80 address + $1000 (wrapping), so Z80 $0000 is 6510 $1000 and Z80 $F000-$FFFF is 6510 $0000-$0FFF.",
+  "Ultimax leaves $1000-$7FFF and $A000-$CFFF open: internal chips see nothing there except VIC DMA and refresh.",
+  "Expansion DMA (REU) pulls RDY low and forces AEC low, the same lines the VIC uses via BA."
+ ],
+ "re_signals": [
+  "Code assembled at $C000 and started by SYS 49152 is the classic BASIC-friendly utility or driver.",
+  "Writes to $37/$38 plus a CLR ($A65E) or JSR $FF99 with carry clear: the program is reserving the top of BASIC memory.",
+  "Accesses at $D040+, $D420+ or $DC10+ are mirror addresses of VIC, SID or CIA registers, often used to obfuscate or by sloppy code.",
+  "Reads of $DE00-$DFFF with no cartridge: either cartridge detection or a trick using open-bus VIC data.",
+  "A typical game/demo layout: code from $0801, data in $4000-$BFFF, helpers at $C000, zero-page backup in $CFxx, tables or screens under the KERNAL.",
+  "Full-RAM game layouts: code $1D00-$3ED2 and $6A00-$B72D, ZP copy $CE00, staging $CF00, data $D000-$EF8D under I/O+KERNAL; $01 flipped by a helper.",
+  "3D demo layouts: code $8000, bitmaps $2000/$6000 (colour $1C00/$5C00), or tables $6000-$C0FF page-aligned with variables at $C100.",
+  "Byte run 00 28 50 78 A0 C8 F0 18 40 68 ... = low bytes of the 25 screen row starts (hi from HIBASE and the line link table).",
+  "Writes to FRETOP $33/$34 together with MEMSIZ $37/$38: protecting graphics or code placed below the top of BASIC (e.g. $87FF with a bitmap at $A000)."
+ ],
+ "addresses": [
+  {
+   "addr": "$0001",
+   "role": "CPU port: selects ROM, I/O and char ROM overlays"
+  },
+  {
+   "addr": "$002B",
+   "role": "TXTTAB: start of BASIC text, base of BASIC area pointers"
+  },
+  {
+   "addr": "$0037",
+   "role": "MEMSIZ: top of BASIC memory, $A000 by default"
+  },
+  {
+   "addr": "$0281",
+   "role": "MEMSTR: OS bottom of memory, $0800"
+  },
+  {
+   "addr": "$0283",
+   "role": "MEMSIZ (KERNAL MEMTOP pointer): OS top of memory"
+  },
+  {
+   "addr": "$0288",
+   "role": "HIBASE: screen page for the editor, $04"
+  },
+  {
+   "addr": "$033C",
+   "role": "Tape buffer, 192 bytes, common free spot"
+  },
+  {
+   "addr": "$0400",
+   "role": "Default screen RAM"
+  },
+  {
+   "addr": "$0800",
+   "role": "Start of BASIC/user RAM"
+  },
+  {
+   "addr": "$C000",
+   "role": "4K free RAM outside BASIC"
+  },
+  {
+   "addr": "$D000",
+   "role": "I/O, char ROM or RAM overlay"
+  },
+  {
+   "addr": "$DE00",
+   "role": "I/O1 expansion area, open bus"
+  },
+  {
+   "addr": "$DF00",
+   "role": "I/O2 expansion area, open bus"
+  },
+  {
+   "addr": "$FD50",
+   "role": "RAMTAS: clears low pages and finds top of RAM"
+  },
+  {
+   "addr": "$FE25",
+   "role": "MEMTOP ($FF99): read or set $0283/$0284 by carry"
+  },
+  {
+   "addr": "$FE34",
+   "role": "MEMBOT ($FF9C): read or set $0281/$0282 by carry"
+  },
+  {
+   "addr": "$FCE2",
+   "role": "Reset entry (hardware reset vector target)"
+  },
+  {
+   "addr": "$FDA3",
+   "role": "IOINIT: initialise CIAs, SID, $00/$01"
+  },
+  {
+   "addr": "$02C0",
+   "role": "Free 64 bytes, sprite block 11 in bank 0"
+  }
+ ],
+ "related_topics": [
+  "banking-01",
+  "ram-under-rom",
+  "basic-internals",
+  "kernal-api",
+  "cartridge-exrom-game",
+  "relocation",
+  "speedcode",
+  "tape"
+ ],
+ "model_notes": [
+  "SID mirrors every $20 to $D7FF and CIA2 every 16 bytes to $DDFF are from general knowledge, not the notes.",
+  "MEMBOT entry is at $FE34 with jump vector $FF9C; one source stops before giving details.",
+  "The screen row low-byte table is at $ECF0 in the KERNAL ROM."
+ ],
+ "pull_only": true,
+ "snippets": [
+  {
+   "id": "georam-windowed-access-through-de00",
+   "title": "geoRAM windowed access through $DE00",
+   "shows": "Splits a 24-bit address into a block number in $DFFF, a page within the block in $DFFE (low 6 bits), and an offset used as the index into the $DE00 window.",
+   "code": "lda addressMd\nsta temp\nand #%00111111\nsta $dffe\n\nlda addressHi\nasl temp\nrol\nasl temp\nrol\nsta $dfff\n\nldx addressLo\nlda $de00,x",
+   "addresses": [
+    "$DFFE",
+    "$DFFF",
+    "$DE00"
+   ],
+   "notes": "The window is 256 bytes at $DE00; two ASL/ROL pairs move the top two bits of the middle byte into the block register."
+  },
+  {
+   "ref": "cartridge-exrom-game/fake-a-cartridge-header-to-survive-a-soft-reset"
+  },
+  {
+   "id": "ram-test-and-top-of-memory-detection",
+   "title": "RAM test and top-of-memory detection",
+   "shows": "Zeroes low memory then probes each page with $55 and $AA patterns, restoring contents, to find the first non-RAM address as top of memory.",
+   "code": "ramtas\tlda #0          ;zero low memory\n\ttay             ;start at 0002\nramtz0\tsta $0002,y     ;zero page\n\tsta $0200,y     ;user buffers and vars\n\tsta $0300,y     ;system space and user space\n\tiny\n\tbne ramtz0\n;\n;allocate tape buffers\n;\n\tldx #<tbuffr\n\tldy #>tbuffr\n\tstx tape1\n\tsty tape1+1\n;\n; set top of memory\n;\nramtbt\n\ttay             ;move $00 to .y\n\tlda #3          ;set high inital index\n\tsta tmp0+1\n;\nramtz1\tinc tmp0+1      ;move index thru memory\nramtz2\tlda (tmp0),y     ;get present data\n\ttax             ;save in .x\n\tlda #$55        ;do a $55,$aa test\n\tsta (tmp0),y\n\tcmp (tmp0),y\n\tbne size\n\trol a\n\tsta (tmp0),y\n\tcmp (tmp0),y\n\tbne size\n\ttxa             ;restore old data\n\tsta (tmp0),y\n\tiny\n\tbne ramtz2\n\tbeq ramtz1\n;\nsize\ttya             ;set top of memory\n\ttax\n\tldy tmp0+1\n\tclc\n\tjsr settop\n\tlda #$08        ;set bottom of memory\n\tsta memstr+1    ;always at $0800\n\tlda #$04        ;screen always at $400\n\tsta hibase      ;set base of screen\n\trts",
+   "addresses": [
+    "$0002",
+    "$0200",
+    "$0300",
+    "$0281",
+    "$0282",
+    "$0288"
+   ],
+   "notes": "Starts probing at page 4 and stops at the first page that fails the test, which is how the ROM finds $A000.",
+   "also": [
+    "kernal-api"
+   ]
+  }
+ ]
+}

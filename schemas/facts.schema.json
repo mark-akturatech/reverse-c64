@@ -1,0 +1,574 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "facts.json: written only by rc64 passes",
+ "type": "object",
+ "required": [
+  "meta",
+  "evidence",
+  "claims",
+  "objects",
+  "lineage"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "meta": {
+   "type": "object",
+   "required": [
+    "rc64",
+    "input_sha256",
+    "rounds",
+    "converged"
+   ],
+   "properties": {
+    "rc64": {
+     "type": "string"
+    },
+    "input_sha256": {
+     "type": "string"
+    },
+    "rounds": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "converged": {
+     "type": "boolean"
+    },
+    "seconds": {
+     "description": "wall-clock seconds of the analysis (timing, not a fact)",
+     "type": "number"
+    },
+    "cpu_seconds": {
+     "description": "CPU seconds of the analysis (timing, not a fact)",
+     "type": "number"
+    },
+    "pass_seconds": {
+     "description": "CPU seconds per pass, summed over its rounds (timing, not a fact)",
+     "type": "object",
+     "additionalProperties": {
+      "type": "number"
+     }
+    }
+   }
+  },
+  "evidence": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "type",
+     "authority",
+     "data"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[a-z_.]+:"
+     },
+     "type": {
+      "type": "string"
+     },
+     "authority": {
+      "enum": [
+       "observed",
+       "derived",
+       "inferred"
+      ]
+     },
+     "supports": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "by": {
+      "type": "string"
+     },
+     "data": {
+      "type": "object"
+     },
+     "prov": {
+      "description": "provenance, written after the fixpoint (analyze/provenance.py); not part of the content hash",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "via": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "via_more": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "root": {
+        "enum": [
+         "load",
+         "seed",
+         "kb",
+         "trace",
+         "directive",
+         "summary",
+         "leftover",
+         "history",
+         "unlinked"
+        ]
+       },
+       "capped_by": {
+        "type": "string"
+       },
+       "score": {
+        "type": "number"
+       },
+       "threshold": {
+        "type": "number"
+       },
+       "runner_up": {
+        "type": "object",
+        "required": [
+         "id"
+        ],
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "score": {
+          "type": "number"
+         },
+         "against": {
+          "type": "number"
+         }
+        }
+       },
+       "rejected": {
+        "type": "object",
+        "required": [
+         "by",
+         "why"
+        ],
+        "properties": {
+         "by": {
+          "type": "string"
+         },
+         "why": {
+          "type": "string"
+         }
+        }
+       },
+       "tried": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "by",
+          "why"
+         ],
+         "properties": {
+          "by": {
+           "type": "string"
+          },
+          "why": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "claims": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "type",
+     "authority",
+     "data"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[a-z_.]+:"
+     },
+     "type": {
+      "type": "string"
+     },
+     "authority": {
+      "enum": [
+       "observed",
+       "derived",
+       "inferred"
+      ]
+     },
+     "supports": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "by": {
+      "type": "string"
+     },
+     "data": {
+      "type": "object"
+     },
+     "prov": {
+      "description": "provenance, written after the fixpoint (analyze/provenance.py); not part of the content hash",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "via": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "via_more": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "root": {
+        "enum": [
+         "load",
+         "seed",
+         "kb",
+         "trace",
+         "directive",
+         "summary",
+         "leftover",
+         "history",
+         "unlinked"
+        ]
+       },
+       "capped_by": {
+        "type": "string"
+       },
+       "score": {
+        "type": "number"
+       },
+       "threshold": {
+        "type": "number"
+       },
+       "runner_up": {
+        "type": "object",
+        "required": [
+         "id"
+        ],
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "score": {
+          "type": "number"
+         },
+         "against": {
+          "type": "number"
+         }
+        }
+       },
+       "rejected": {
+        "type": "object",
+        "required": [
+         "by",
+         "why"
+        ],
+        "properties": {
+         "by": {
+          "type": "string"
+         },
+         "why": {
+          "type": "string"
+         }
+        }
+       },
+       "tried": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "by",
+          "why"
+         ],
+         "properties": {
+          "by": {
+           "type": "string"
+          },
+          "why": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "objects": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "type",
+     "authority",
+     "data"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[a-z_.]+:"
+     },
+     "type": {
+      "type": "string"
+     },
+     "authority": {
+      "enum": [
+       "observed",
+       "derived",
+       "inferred"
+      ]
+     },
+     "supports": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "by": {
+      "type": "string"
+     },
+     "data": {
+      "type": "object"
+     },
+     "prov": {
+      "description": "provenance, written after the fixpoint (analyze/provenance.py); not part of the content hash",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "via": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "via_more": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "root": {
+        "enum": [
+         "load",
+         "seed",
+         "kb",
+         "trace",
+         "directive",
+         "summary",
+         "leftover",
+         "history",
+         "unlinked"
+        ]
+       },
+       "capped_by": {
+        "type": "string"
+       },
+       "score": {
+        "type": "number"
+       },
+       "threshold": {
+        "type": "number"
+       },
+       "runner_up": {
+        "type": "object",
+        "required": [
+         "id"
+        ],
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "score": {
+          "type": "number"
+         },
+         "against": {
+          "type": "number"
+         }
+        }
+       },
+       "rejected": {
+        "type": "object",
+        "required": [
+         "by",
+         "why"
+        ],
+        "properties": {
+         "by": {
+          "type": "string"
+         },
+         "why": {
+          "type": "string"
+         }
+        }
+       },
+       "tried": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "by",
+          "why"
+         ],
+         "properties": {
+          "by": {
+           "type": "string"
+          },
+          "why": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "lineage": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "type",
+     "authority",
+     "data"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[a-z_.]+:"
+     },
+     "type": {
+      "type": "string"
+     },
+     "authority": {
+      "enum": [
+       "observed",
+       "derived",
+       "inferred"
+      ]
+     },
+     "supports": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "by": {
+      "type": "string"
+     },
+     "data": {
+      "type": "object"
+     },
+     "prov": {
+      "description": "provenance, written after the fixpoint (analyze/provenance.py); not part of the content hash",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "via": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "via_more": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "root": {
+        "enum": [
+         "load",
+         "seed",
+         "kb",
+         "trace",
+         "directive",
+         "summary",
+         "leftover",
+         "history",
+         "unlinked"
+        ]
+       },
+       "capped_by": {
+        "type": "string"
+       },
+       "score": {
+        "type": "number"
+       },
+       "threshold": {
+        "type": "number"
+       },
+       "runner_up": {
+        "type": "object",
+        "required": [
+         "id"
+        ],
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "score": {
+          "type": "number"
+         },
+         "against": {
+          "type": "number"
+         }
+        }
+       },
+       "rejected": {
+        "type": "object",
+        "required": [
+         "by",
+         "why"
+        ],
+        "properties": {
+         "by": {
+          "type": "string"
+         },
+         "why": {
+          "type": "string"
+         }
+        }
+       },
+       "tried": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "by",
+          "why"
+         ],
+         "properties": {
+          "by": {
+           "type": "string"
+          },
+          "why": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

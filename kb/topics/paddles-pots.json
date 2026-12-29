@@ -1,0 +1,183 @@
+{
+ "id": "paddles-pots",
+ "title": "Paddles, POT lines and proportional mice",
+ "group": "sid",
+ "keywords": [
+  "paddle",
+  "pot",
+  "potx",
+  "poty",
+  "adc",
+  "1351 mouse",
+  "neos mouse",
+  "paddle select",
+  "analog input",
+  "54297",
+  "54298",
+  "paddle jitter"
+ ],
+ "summary": "SID POTX/POTY ($D419/$D41A) digitise one control port's POT lines (0-255); CIA1 $DC00 bits 6-7 pick which port, fire buttons come from CIA1. The 1351 mouse reuses the POT lines.",
+ "how_it_works": [
+  "Each control port has POTX/POTY lines; an analog switch routes one port's pair to SID, chosen by CIA1 port A bits 6-7 ($DC00).",
+  "$DC00 bits 7-6 = %01 selects control port 1 paddles, %10 selects port 2; needs $DC02 bits 6-7 set as outputs.",
+  "SID re-measures every 512 cycles; $D419/$D41A always hold the last valid result, 0 = minimum resistance up to $FF.",
+  "Paddle hardware: 470k pot with 1000 pF cap; an unconnected POT line reads $FF.",
+  "Paddle fire buttons are on the joystick left/right lines (bits 2/3, active low): port 1 pair in $DC01, port 2 pair in $DC00; all four readable at once."
+ ],
+ "steps": [
+  "SEI (keyscan IRQ would overwrite $DC00).",
+  "Save $DC02, then set $DC02 = $C0 so bits 6-7 of port A are outputs.",
+  "Write $40 (port 1) or $80 (port 2) to $DC00.",
+  "Wait longer than one 512-cycle conversion period (typical: ~128 iterations of NOP/DEY/BPL).",
+  "Read $D419 (paddle X) and $D41A (paddle Y).",
+  "Read buttons from $DC00/$DC01 bits 2-3; repeat select+wait for the other port if needed.",
+  "Restore $DC02, CLI."
+ ],
+ "gotchas": [
+  "KERNAL keyscan IRQ rewrites $DC00 60 times a second, so the paddle select is lost; disable the IRQ (SEI, or $DC0D=$7F, restore $81) while reading.",
+  "Reading straight after switching ports gives a stale or half-measured value; wait out a full conversion period.",
+  "BASIC alone cannot read paddles reliably because it cannot hold the select stable against the IRQ; programs use an ML routine.",
+  "Many sources state the port 1/port 2 select bits backwards; $40 = port 1, $80 = port 2.",
+  "Without SEI, $DC00 usually rests at $7F after the keyscan (bits 7-6 = %01), so port 1 paddles mostly read right while port 2 reads are unreliable.",
+  "Pot readings jitter by a count or so between samples; a single read is noisy."
+ ],
+ "variants": [
+  "1351 mouse (proportional mode): POTX/POTY carry 7-bit position counters, bit 0 is noise; read delta = (new - old) AND #$7F, values >= $40 are negative.",
+  "1351 delta decode idiom: AND #$7F; CMP #$40; BCC pos; ORA #$80; SEC; ROR (arithmetic halve, drops noise bit) / pos: LSR.",
+  "1351 buttons: after writing $9F (or $FF) to release lines, port register bit 0 = right button, bit 4 = left button, active low.",
+  "1351 standard driver adds deltas to sprite 0 $D000/$D001 with X MSB in $D010 bit 0, ignores deltas of 0/1, and inverts Y so higher pot value moves up.",
+  "NEOS mouse: left button is fire bit 4 of $DC00 read with $DC02=0 (inverted); right button is seen as $D419 reading $FF.",
+  "Four-paddle routine: loop X=1..0 selecting $80 then $40, storing $D419/$D41A into pdlx,x / pdly,x.",
+  "BASIC helper in the $02A7 free area (SYS 679) averages 256 reads per paddle into $FB/$FC; it must be called again before each PEEK."
+ ],
+ "timing": [
+  "POT conversion period is 512 cycles; a 1351 moves less than 64 counts per frame, so it must be sampled at least once per frame."
+ ],
+ "re_signals": [
+  "LDA #$C0 / STA $DC02 then LDA #$40 or #$80 / STA $DC00, a short delay loop and LDA $D419/$D41A: paddle read.",
+  "SEI around writes to $DC00 bits 6-7 followed by $D419 reads: paddle select protected from keyscan.",
+  "SBC old / AND #$7F / CMP #$40 / ORA #$80 / ROR on $D419/$D41A values: 1351 mouse driver.",
+  "LDA #$9F / STA $DC00 / LDA $DC00 with AND #$01 and AND #$10: 1351 mouse buttons (mouse in port 2, bit 7 selects its POTs).",
+  "CMP #$FF on $D419: button or presence test on a POT line (e.g. NEOS right button).",
+  "A 256-pass loop summing $D419/$D41A into a 16-bit total, high byte stored to zp ($FB/$FC): averaged paddle read."
+ ],
+ "addresses": [
+  {
+   "addr": "$D419",
+   "role": "POTX: paddle X / 1351 X counter, read-only"
+  },
+  {
+   "addr": "$D41A",
+   "role": "POTY: paddle Y / 1351 Y counter, read-only"
+  },
+  {
+   "addr": "$DC00",
+   "role": "bits 6-7 paddle port select; port 2 paddle buttons bits 2-3; mouse buttons"
+  },
+  {
+   "addr": "$DC01",
+   "role": "port 1 paddle buttons bits 2-3"
+  },
+  {
+   "addr": "$DC02",
+   "role": "set to $C0 so select bits are outputs; $00 for NEOS reads"
+  },
+  {
+   "addr": "$DC0D",
+   "role": "disable CIA1 IRQ ($7F) during paddle reads, restore $81"
+  },
+  {
+   "addr": "$D000",
+   "role": "sprite 0 X updated by 1351 driver"
+  },
+  {
+   "addr": "$D010",
+   "role": "sprite X MSB bit 0 toggled by 1351 driver"
+  }
+ ],
+ "related_topics": [
+  "input-handling",
+  "joystick",
+  "keyboard-matrix"
+ ],
+ "model_notes": [
+  "The 512-cycle period is 256 cycles discharging the cap plus 256 cycles counting until it charges past threshold.",
+  "Unconnected POT lines read $FF (cap never reaches threshold within the count window)."
+ ],
+ "tips": [
+  "Average many samples (e.g. 256 reads summed, high byte kept) to remove paddle jitter."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D419-$D41A"
+   ],
+   "access": "read",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DC00"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "read-a-1351-mouse-from-the-sid-pot-registers",
+   "title": "Read a 1351 mouse from the SID pot registers",
+   "shows": "Reads buttons from the CIA port, subtracts the previous pot readings for X and Y, folds the 7-bit difference to a signed delta with a sign-extend step, and returns the deltas in X and Y.",
+   "code": "mouse\tlda #$9f\t\t;this depends on idle value. can be $ff too\n\tsta $dc00\n\tlda $dc00\n\ttay\n\tand #$01\n\tsta buttonr\t\t;right mouse button\n\ttya\n\tand #$10\t\n\tsta buttonl\t\t;left mouse button\n\t\t\n\tlda $d41a\n\tsec\n\tsbc zp1+1\n\tjsr mcomm\n    ...\n\tsta mhere+1\n\t\t\t\n\tlda $d41a\n\tsta zp1+1\n\tlda $d419\n\tsec\n\tsbc zp1\n\tjsr mcomm\n\t\t\n\ttay\nmhere\tldx #$00\n\tlda $d419\n\tsta zp1\n\trts\n\nmcomm\tand #$7f\n\tcmp #$40\n\tbcc +\n\tora #$80\n\tsec\n\tror\n\trts\n+       lsr\n        rts",
+   "addresses": [
+    "$DC00",
+    "$D419",
+    "$D41A"
+   ],
+   "notes": "Port 1 or 2 depends on the idle value written to $DC00. The pot value wraps at 7 bits so the delta is computed modulo 128.",
+   "also": [
+    "input-handling",
+    "sid-registers"
+   ]
+  },
+  {
+   "ref": "input-handling/read-a-mouse-on-port-2"
+  },
+  {
+   "id": "read-four-paddles-via-sid-pot-registers",
+   "title": "Read four paddles via SID POT registers",
+   "shows": "Saves the CIA direction register, selects each paddle pair through port A, waits for the POT lines to settle, then reads the SID POT registers and the fire buttons.",
+   "code": "pdlrd   ldx #1\n        lda ciddra\n        sta buffer\n        lda #$c0\n        sta ciddra\n        lda #$80\npdlrd1  sta porta\n        ldy #$80\npdlrd2  nop\n        dey\n        bpl pdlrd2\n        lda sid+25\n        sta pdlx,x\n        lda sid+26\n        sta pdly,x\n        lda porta\n        ora #80\n        sta btna\n        lda #$40\n        dex\n        bpl pdlrd1\n        lda buffer\n        sta ciddra\n        lda porta+1\n        sta btnb\n        cli\n        rts",
+   "addresses": [
+    "$DC00",
+    "$DC01",
+    "$DC02",
+    "$D419",
+    "$D41A"
+   ],
+   "notes": "Interrupts are disabled during the read.",
+   "also": [
+    "input-handling",
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "1351-mouse-delta-reader-from-potx-poty",
+   "title": "1351 mouse delta reader from POTX/POTY",
+   "shows": "Reads the buttons from CIA 1 port A, then subtracts the previous SID POT value from the current one and folds the result into a signed 7-bit movement returned in X and Y.",
+   "code": "mouse\tlda #$9f\t\t;this depends on idle value. can be $ff too\n\tsta $dc00\n\tlda $dc00\n\ttay\n\tand #$01\n\tsta buttonr\t\t;right mouse button\n\ttya\n\tand #$10\n\tsta buttonl\t\t;left mouse button\n\n\tlda $d41a\n\tsec\n\tsbc zp1+1\n\tjsr mcomm\n    ...\n\tsta mhere+1\n\n\tlda $d41a\n\tsta zp1+1\n\tlda $d419\n\tsec\n\tsbc zp1\n\tjsr mcomm\n\n\ttay\nmhere\tldx #$00\n\tlda $d419\n\tsta zp1\n\trts\n    ...\nmcomm\tand #$7f\n\tcmp #$40\n\tbcc +\n\tora #$80\n\tsec\n\tror\n\trts\n+       lsr\n        rts",
+   "addresses": [
+    "$DC00",
+    "$D419",
+    "$D41A"
+   ],
+   "notes": "Uses two zero page bytes, zp1 and zp1+1, for the previous readings; the movement for X is stored by self-modifying the operand of the LDX #$00 after the Y delta is returned in A.",
+   "also": [
+    "input-handling",
+    "sid-registers"
+   ]
+  }
+ ]
+}

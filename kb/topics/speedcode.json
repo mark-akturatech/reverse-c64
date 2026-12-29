@@ -1,0 +1,309 @@
+{
+ "id": "speedcode",
+ "title": "Speedcode (unrolled and generated code)",
+ "group": "techniques",
+ "keywords": [
+  "speedcode",
+  "unrolled loop",
+  "loop unrolling",
+  "code generator",
+  "runtime code generation",
+  "self-modifying code",
+  "plasma",
+  "jumpcode",
+  "rts patch",
+  "nmi exit",
+  "kickassembler pseudocommand"
+ ],
+ "summary": "Fully unrolled straight-line code with all addresses and offsets baked in as constants, trading RAM for cycles; usually generated at startup by a small copier/patcher rather than loaded.",
+ "how_it_works": [
+  "Removes loop overhead (INX/CPX/BNE, about 6-7 cycles per iteration) and indexed addressing: STA abs is 4 cycles vs 5 for STA abs,X.",
+  "Every operand (table offset, screen address, bit mask) is a constant, so no counters are kept; parameters baked in cannot change without regenerating or patching.",
+  "Evolution: hand-typed, BASIC POKE-generated, assembler-scripted (KickAss loops/macros), then runtime generators that copy a template chunk and patch operands.",
+  "Runtime generation keeps files small: Cruzer's plasma generator is ~$140 bytes vs over $3000 bytes of static speedcode, saving disk space, load time and crunch size.",
+  "Generated block always ends with RTS ($60) and is called with JSR once per frame."
+ ],
+ "steps": [
+  "Reserve a RAM buffer for the generated code (plan the memory map; speedcode is large).",
+  "Per row/line: copy an init chunk (e.g. LDX zp / LDY zp / CLC / LDA tbl,X / ADC tbl2,Y / TAX).",
+  "Per cell: copy the cell chunk, patching operand bytes (table low byte += step, store address += 1).",
+  "Advance the output pointer; on page crossing either use (zp),Y or bump the high bytes of the STA target,Y write instructions.",
+  "Write a final RTS ($60); JSR the buffer each frame, or patch only changed operands each frame."
+ ],
+ "gotchas": [
+  "Plasma cell chunk does ADC without CLC per cell; carry from the previous ADC leaks in. Only one CLC per row; tolerated because a +1 colour index error is invisible.",
+  "Wobbler source sets $01=$34 (all RAM) before calling generated code that targets $E000-$FFFF screens and $36 after. Writes there land in RAM even with KERNAL mapped; $34 matters when the speedcode or its source tables sit under ROM, or when it writes $D000-$DFFF (I/O would catch those).",
+  "Patching RTS into the middle of speedcode (to stop at a column) requires restoring the original opcode afterwards (e.g. $8A TXA in a line drawer).",
+  "NMI-timed exit: save SP with TSX before jumping in, TXS in the NMI handler, then CLI or PLA/PLP so the interrupted IRQ state does not stay blocked.",
+  "Speedcode eats RAM fast: 1000 plasma cells at 12 bytes is ~12KB; keep a memory map and check for overlaps in a monitor."
+ ],
+ "tips": [
+  "Generator speed-up: write code with STA buffer+n,Y and keep a list of those STA high-byte operands; on Y wrap INC all of them (pp00-pp11 / codeOuts) instead of (zp),Y.",
+  "Update mode: if the code layout is fixed, patch only changed operands each frame instead of regenerating (KickAss :gc generate / :uc update pseudocommands).",
+  "Unroll the generator's own inner loop a little; it is small and runs often enough to matter.",
+  "Generators may use INC on operand bytes of the template to step offsets, with INC $D020 as a progress indicator.",
+  "Not always faster: a loop whose operands are set by SMC (LDA #imm, ORA abs,Y) ran 24 cycles/pixel vs 25 unrolled (22 with SBX), since setup is paid once per value.",
+  "Clear 10 chars: unrolled LDA #0 + 10x STA abs = 42 cycles vs 103 for the STA abs,X/DEX/BPL loop.",
+  "3-row left scroller over 39 columns: 936 cycles unrolled LDA/STA abs vs 1404 indexed loop.",
+  "Variable run length: start a one-shot CIA2 timer A NMI ($DD0E=$08 to prime, $09 to start; latch $DD04/05 = cycles; read $DD0D, then $81 to $DD0D; vector at $FFFA) and JMP into fixed-cycle code; the NMI exits it, no RTS patching needed.",
+  "ACME macro with a reference parameter (~.label) exports a label inside the macro so outside code can patch its operands (STA label+1).",
+  "KickAss helper pseudocommands :gc emits LDA src / STA target,Y to write code bytes (16-bit immediate emits two); mb/mw/ab/aw move/add byte/word with (zp),Y via INY.",
+  "Fake indirect JSR: JSR a stub holding JMP (ptr); with per-row routines spaced one page apart, stepping only the pointer high byte picks the row."
+ ],
+ "variants": [
+  "Plasma (8x8, bitmap $55/$AA checker, colours in screen RAM; $D011=$3B, $D018=$18): row init sums sine128+sine64, cells do LDA sine64+k,X / ADC add / TAY / LDA colorTable+m,Y / STA scr+n.",
+  "Looped plasma alternative: self-modified operands plus 40-entry per-column offset tables; slower but small.",
+  "Wobbler/stretcher: per row a 9-byte LDX wp / CPX wpo / BEQ-skip header then 6-byte LDA anim,X / STA screen pairs; even the sine table is turned into LDA sine2,Y / STA wp code.",
+  "3D dot scroller: template LDA char / ASL / test bit / EOR pixel per plotted point (1024 plots), patched with pixel address and mask; clearing is generated LDA #0 + 1024 STA abs + RTS.",
+  "3D rotation: matrix-column table addresses patched into ADC/SBC abs,X/abs,Y operands once per frame instead of indexing.",
+  "Line drawer: one $13-byte snippet per start column with SMC addresses (vertical/flat sets at $4800/$4D00, address tables $4000); RTS patched at end column, EOR plots.",
+  "Filled vectors: precomputed per-slope y tables (~8K, pre-multiplied by 5) let the line drawer plot straight into the filler's EOR #imm operands, ~25% faster.",
+  "DYPP: store routines generated per gfx byte with LDA #byte / STA (ptr),Y, reusing A for repeated bytes (and TXA/TAY for colour).",
+  "Screen scrollers: unrolled LDA abs / STA abs rows per column; source pointer advanced by SMC (+40). Bidirectional: LDA scr,X / STY scr / LDY scr+1,X / STA scr+1 with X=0 right, X=2 left.",
+  "Jumpcode: LDA xpos / ANC #$06 / STA jt+1 / jt: BCC *+2 into a chain of LSRs; ANC clears carry so the branch is always taken, a computed jump into unrolled shifts.",
+  "FLI: per-line macro $D011=$18+((row+3)&7) with sine values patched into the unrolled operands each frame (15 bytes per line).",
+  "Sprites over FLI: speedcode of mixed STA/STX/STY/SAX/SRE to $D018/$DD02/$D011; SRE both stores and changes A for the next value; $DD02 used to swap bank without upsetting loaders.",
+  "Unrolled 8x8=16 multiply without tables (djmips): ADC with carry preset by decrementing the multiplier, 65 bytes, 97-113 cycles, X=0 special-cased.",
+  "Bitmap span fill: per char row an unrolled STA col,Y chain (Y = line in cell, A = pattern); entry by computed jump at column*size, exit by an RTS patched over the end STA.",
+  "Fill layouts: DEX/BEQ per column = 6 B (240 per row, a page, X = count); plain STA abs,Y = 3 B (2 rows per page); LDY #n / STA (ptr),Y = 4 B, works in any bank."
+ ],
+ "timing": [
+  "Loop overhead removed is ~6-7 cycles per iteration; abs vs abs,X saves 1 cycle per store (more for page-crossing loads).",
+  "8x8 plasma: looped version managed 20x20 chars per frame; speedcode does the full 40x25.",
+  "Plasma cell = 12 bytes: LDA abs,X(3) ADC zp(2) TAY(1) LDA abs,Y(3) STA abs(3); row init also 12 bytes.",
+  "40-column fill: STA (ptr),Y version worst case ~325 cycles vs ~200 for a fixed-address STA abs,Y blaster; ~5% difference overall in a filled-vector frame."
+ ],
+ "re_signals": [
+  "Long run of near-identical blocks LDA tbl+n,X / ADC zp / TAY / LDA tbl2+m,Y / STA $04xx with n+=3, m+=1, store +1: generated plasma speedcode.",
+  "Large RAM region that is all zeros/garbage in the file but JSR'd every frame: runtime-generated speedcode; find the generator that copies a template and writes $60.",
+  "A loop doing LDA template,X / STA (zp),Y or STA buf+n,Y, then INC/ADC on the written operand bytes and a final LDA #$60 store: a speedcode generator.",
+  "INC of several STA abs,Y high-byte operands when Y wraps: generator page-advance trick.",
+  "Generators may call ROM helpers to step pointers (e.g. $E9F0 line pointer, JSR $B699) while emitting $AD/$8D LDA/STA abs pairs.",
+  "Code writing $60 into the middle of a code block and later restoring another opcode: RTS-patch exit from unrolled code.",
+  "CIA2 timer A one-shot NMI set up right before a JMP into a long STA run: timed speedcode exit.",
+  "JSR to a JMP ($xxxx) stub whose pointer high byte is INC'd per row, plus LDA #$60 / STA into a code page: row-indexed unrolled fill."
+ ],
+ "addresses": [
+  {
+   "addr": "$0001",
+   "role": "set to $34 around speedcode that runs from, reads, or writes $D000-$DFFF RAM under ROM/I-O; $36 after"
+  },
+  {
+   "addr": "$D020",
+   "role": "INC as generator progress indicator"
+  },
+  {
+   "addr": "$DD0E",
+   "role": "one-shot timer A control for NMI-timed exit ($08 prime, $09 start)"
+  },
+  {
+   "addr": "$DD04",
+   "role": "timer A latch = speedcode run length in cycles"
+  },
+  {
+   "addr": "$DD0D",
+   "role": "read to clear, $81 to enable timer A NMI"
+  },
+  {
+   "addr": "$FFFA",
+   "role": "NMI vector pointed at the exit handler (RAM under KERNAL)"
+  }
+ ],
+ "related_topics": [
+  "self-modifying-code",
+  "demo-effects",
+  "plasma-effect",
+  "maths",
+  "banking-01",
+  "ram-under-rom",
+  "fli"
+ ],
+ "model_notes": [
+  "In unrolled plasma the colour-table offsets wrap mod $40 in the generated operands, so the colour table must tolerate index up to 255+offset (replicated or page-safe); inferred, not stated."
+ ],
+ "triggers": [
+  {
+   "kind": "record",
+   "type": "generated_region",
+   "strength": "strong"
+  },
+  {
+   "kind": "record",
+   "type": "patched_ins",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "unrolled-dot-plot-template-with-patched-operand-addresses",
+   "title": "Unrolled dot-plot template with patched operand addresses",
+   "shows": "A per-column code template that tests one bit at a time with the illegal AND-immediate-to-X opcode ($8B) and, if set, does an LDA/EOR/STA on a bitmap address; the generator later copies the template many times and overwrites each absolute operand (the DOTn labels point at operand bytes).",
+   "code": "FCOD\nLITERA1 = *+1\n\n\t LDA $77\n\t ASL        ;WHY ASL AND TAX? COS LOWEST BIT IN NYBBLES NOT WORKING\n\t TAX        ;IN ILLEGAL OPCODE $8B (ANE... ANX) SO AFTER ASL\n\t AND #$10   ;HI BIT IN CARRY LOWEST BIT IS SECOND SAVE ACC TO XREG\n\t BEQ +      ;AND CHECK THE LOWEST BIT IN HI NYBBLE (AND #$10)\n\nDOT4 = *+1 \n\t LDA $1000  ;HERE WILL BE OVERWRITE ADDRES OF PLOT\n\t EOR #$10   ;AND HERE BIT POSS. OF PLOT\n\t STA $1000\n +\n\t BCC +\nDOT8 = *+1\t\n\t LDA $1000\n\t EOR #$10\n\t STA $1000\n+\n\t .BYTE $8B , $80 ;ANX #$80\n\t BEQ +\nDOT7 = *+1\n\t LDA $1000   ;AND LIKE BEFORE...\n\t EOR #$10\n\t STA $1000",
+   "addresses": [
+    "$8B"
+   ],
+   "notes": "Labels such as DOT4 = *+1 name the operand byte inside the LDA so the generator can store a plot address into it. $8B is the unstable ANE/XAA opcode; the author uses it as AND #imm into X, which is only safe because of the value in A.",
+   "also": [
+    "self-modifying-code",
+    "illegal-opcodes",
+    "demo-effects"
+   ]
+  },
+  {
+   "ref": "maths/unrolled-8x8-multiply-without-tables"
+  },
+  {
+   "id": "runtime-generation-of-per-character-plasma-speedcode",
+   "title": "Runtime generation of per-character plasma speedcode",
+   "shows": "Copies a small code template into memory once per screen cell, advancing a destination pointer by the template length; operand bytes inside the template are patched per cell.",
+   "code": "\tlda #<plasmer\n\tsta codePnt+0\n\tlda #>plasmer\n\tsta codePnt+1\n\n\t//start looping through all char lines...\n\tlda #0\n\tsta yPos\nyLoop:\n\t//copy the line-init chunk to memory...\n\tldy #0\n!:\tlda lineInitSrc,y\n\tsta (codePnt),y\n\tiny\n\tcpy #lineInitLength\n\tbne !-\n\tjsr addCodePnt\n    ...\n//the source chunks...\n\nlineInitSrc:\n\tldx plasmaCnt+0\n\tldy plasmaCnt+1\n\tclc\nlSine0:\tlda sine128,x\nlSine1:\tadc sine64,y\n\ttax\n_lineInitSrc:\n\nplasmerSrc:\npSine:\tlda sine64,x\n\tadc add\n\ttay\npColor:\tlda colorTable,y\npScr:\tsta screen\n_plasmerSrc:",
+   "notes": "Template lengths come from assembler label differences. The destination ends with an RTS written at the end of generation.",
+   "also": [
+    "plasma-effect",
+    "self-modifying-code"
+   ]
+  },
+  {
+   "id": "generating-per-character-plasma-speedcode",
+   "title": "Generating per-character plasma speedcode",
+   "shows": "A generator writes the opcode and operand bytes of an lda/adc/tay/lda/sta sequence for every screen cell into RAM, patching the operand bytes via labelled self-modified stores, so the plasma loop is later one long unrolled routine.",
+   "code": "\t//\"lda sine64,x\"\n\tlda #LDA_ABSX\npp00:\tsta plasmer+0,y\npSine:\tlda #0\n\tadc sineSetoffs,x\npp01:\tsta plasmer+1,y\n\tlda #>sine64\npp02:\tsta plasmer+2,y\n\n\t//\"adc add\"\n\tlda #ADC_ZP\npp03:\tsta plasmer+3,y\n\tlda #add\npp04:\tsta plasmer+4,y\n\n\t//\"tay\"\n\tlda #TAY\npp05:\tsta plasmer+5,y\n\t\n\t//\"lda colorTable,y\"\n\tlda #LDA_ABSY\npp06:\tsta plasmer+6,y\npColor:\tlda #0\n\tclc\n\tadc colorSetoffs,x\npp07:\tsta plasmer+7,y\n\tlda #>colorTable\npp08:\tsta plasmer+8,y\n\n\t//\"sta screen\"\n\tlda #STA_ABS\npp09:\tsta plasmer+9,y\n\ttxa\n\tclc\nscrLo:\tadc #<screen\npp10:\tsta plasmer+10,y\nscrHi:\tlda #>screen\n\tadc #0\npp11:\tsta plasmer+11,y",
+   "addresses": [
+    "$0400"
+   ],
+   "notes": "Code is emitted as bytes through a pointer; the page-crossing fix-up (incPps) rewrites the high operands when the output index wraps.",
+   "also": [
+    "plasma-effect",
+    "self-modifying-code"
+   ]
+  },
+  {
+   "ref": "plasma-effect/unrolled-plasma-with-sine-tables"
+  },
+  {
+   "ref": "self-modifying-code/computed-branch-into-a-ladder-of-shifts"
+  },
+  {
+   "id": "jump-into-an-unrolled-store-chain-via-patched-branch",
+   "title": "Jump into an unrolled store chain via patched branch",
+   "shows": "A table value is written into a BPL operand so the branch lands part-way into a run of STA (dst),Y / DEY pairs, filling a variable count of bytes with no loop counter.",
+   "code": "         ldx ymul3,y\n         stx .bra+1\n         ldy #$07\n.bra     bpl *\n         sta (dst),y\n         dey\n         sta (dst),y\n         dey\n         sta (dst),y\n         dey\n         sta (dst),y\n         dey\n         sta (dst),y\n         dey\n         sta (dst),y\n         dey\n         sta (dst),y\n         dey",
+   "notes": "The patched BPL is an always-taken branch because the preceding LDY #$07 leaves N clear; the table holds multiples of 3, the size of each STA/DEY pair.",
+   "also": [
+    "self-modifying-code",
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "raster-timing/variable-cycle-delay-by-branching-into-an-instruction-operan"
+  },
+  {
+   "ref": "polygon-fill/zero-page-self-modified-polygon-edge-filler-loop"
+  },
+  {
+   "id": "unrolled-slope-table-generator-entered-by-computed-jump",
+   "title": "Unrolled slope table generator entered by computed jump",
+   "shows": "A 128-step unrolled Bresenham slope loop that stores X per scanline into a table; the caller jumps into it at an offset so only dy steps run, replacing a loop counter.",
+   "code": "calc_xstart1_d\n!for .x,128 {\n         sbc dx\n         bcs +\n         adc dy\n         dex\n+\n         stx xstart+128-.x,y\n}\n         rts",
+   "notes": "Entry point is computed as (128-dy+1)*9 bytes from the start, so every unrolled step must have identical byte size.",
+   "also": [
+    "line-drawing",
+    "polygon-fill"
+   ]
+  },
+  {
+   "ref": "smooth-scrolling/unrolled-map-to-screen-copy-with-patched-row-source-addresse"
+  },
+  {
+   "ref": "line-drawing/pixel-plot-with-sax-in-unrolled-line-code"
+  },
+  {
+   "ref": "line-drawing/fall-through-entry-points-for-pixel-runs"
+  },
+  {
+   "id": "unrolled-store-sequence",
+   "title": "Unrolled store sequence",
+   "shows": "The unrolled form of a short clear loop: a run of STA absolute with constant offsets, trading memory for the loop's DEX/BPL overhead.",
+   "code": "\tlda #0\n\tsta screen+0\n\tsta screen+1\n\tsta screen+2\n\tsta screen+3\n\tsta screen+4\n\tsta screen+5\n\tsta screen+6\n\tsta screen+7\n\tsta screen+8\n\tsta screen+9",
+   "notes": "Recognise long runs of consecutive STA/LDA absolute addresses as unrolled loops.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "optimisation/custom-screen-and-colour-ram-clear"
+  },
+  {
+   "id": "generate-repeated-code-by-copying-a-block",
+   "title": "Generate repeated code by copying a block",
+   "shows": "A setup loop copies a 39-byte code block repeatedly to consecutive addresses using a zero-page pointer, plus the block itself which uses a raster-compare trick.",
+   "code": "loop      \n          ldy #$00            ;Always set Y at zero\n          \n          lda CodeSource,Y    ;Read hex number for CodeSource memory + offset Y\n          sta ($02),y\n\n          iny\n\n          ;compare\n          cpy #$27            ;Number of bytes the raw code uses.\n          bne loop\n\n          tya                 ;Add offset\n          clc\n          adc $02             ;Sets carry, if: (value in $02 >= (256 % 256))\n          sta $02\n          lda $03\n          adc #$00            ;Becomes #$01 is there is a carry from before.\n          sta $03\n          \n          dex\n          bne loop\n    ...\n          lda $d012\n          cmp $d012\n          beq *+2\n          lda #$02\n          sta $d020\n          sta $d021\n          lda #$03\n          sta $d021\n          lda #$04\n          sta $d021\n          lda #$05\n          sta $d021\n          lda #$06\n          sta $d021\n          sta $d020",
+   "addresses": [
+    "$D012",
+    "$D020",
+    "$D021"
+   ],
+   "notes": "The $D012 compare then BEQ *+2 idiom adds a one-cycle jitter correction.",
+   "also": [
+    "self-modifying-code",
+    "raster-timing"
+   ]
+  },
+  {
+   "ref": "sprite-multiplexing/unrolled-per-slot-sprite-writer"
+  },
+  {
+   "id": "variable-length-speedcode-run-ended-by-a-cia2-nmi",
+   "title": "Variable-length speedcode run ended by a CIA2 NMI",
+   "shows": "Starts timer B, jumps into a run of unrolled stores, and lets the timer NMI cut it short by restoring the stack pointer after the delay.",
+   "code": "          ;setup\n          lda #$08\n          sta $dd0e\n          lda #$00\n          sta $dd04\n          sta $dd05\n          lda $dd0d\n          lda #$81\n          sta $dd0d\n          lda #<exit\n          sta $fffa\n          lda #>exit\n          sta $fffb\n    ...\n          lda runlength_lo,x\n          sta $dd04\n    ...\n          tsx\n          \n          lda #$09\n          sta $dd0e\n          \nptr       jmp speedcode\n    ...\nspeedcode\n          sta $0400\n          sta $0401\n    ...\n          txs\n          cli\n          lda $dd0d",
+   "addresses": [
+    "$DD04",
+    "$DD05",
+    "$DD0D",
+    "$DD0E",
+    "$FFFA",
+    "$FFFB"
+   ],
+   "notes": "Run length comes from a table indexed by X.",
+   "also": [
+    "cia-timers",
+    "nmi"
+   ]
+  },
+  {
+   "ref": "self-modifying-code/patch-rts-into-unrolled-fill-and-restore"
+  },
+  {
+   "ref": "plasma-effect/plasma-speedcode-sine-tables-chosen-per-cell"
+  },
+  {
+   "ref": "sprite-multiplexing/radix-sort-of-sprite-y-values-with-linked-lists-in-zero-page"
+  },
+  {
+   "ref": "kickassembler/kickassembler-pseudocommands-for-byte-and-word-moves"
+  },
+  {
+   "ref": "polygon-fill/polygon-span-loop-bresenham-for-the-right-edge-and-a-jump-in"
+  },
+  {
+   "id": "one-shot-cia2-timer-nmi-leaves-a-variable-length-speedcode-r",
+   "title": "One-shot CIA2 timer NMI leaves a variable length speedcode run",
+   "shows": "Loads a cycle count into timer A of CIA2, saves the stack pointer, jumps into the speedcode and an NMI at timeout vectors to an exit that restores S.",
+   "code": "          lda #$08\n          sta $dd0e\n          lda #$00\n          sta $dd04\n          sta $dd05\n          lda $dd0d\n          lda #$81\n          sta $dd0d\n          lda #<exit\n          sta $fffa\n          lda #>exit\n          sta $fffb\n\n    ...\n          lda runlength_lo,x\n          sta $dd04\n          ;this can even be ommitted if we do not run more than 255 cycles\n          ;lda runlength_hi,x\n          ;sta $dd05\n\n          tsx\n\n          lda #$09\n          sta $dd0e\n\nptr       jmp speedcode\n    ...\nexit\n          txs\n          cli\n          lda $dd0d",
+   "addresses": [
+    "$DD04",
+    "$DD05",
+    "$DD0D",
+    "$DD0E",
+    "$FFFA",
+    "$FFFB"
+   ],
+   "notes": "The timer low byte table is indexed per entry point.",
+   "also": [
+    "nmi",
+    "cia-timers"
+   ]
+  }
+ ]
+}

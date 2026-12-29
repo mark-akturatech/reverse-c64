@@ -1,0 +1,3781 @@
+{
+ "space": "c64",
+ "region": "cia2",
+ "records": [
+  {
+   "key": "DD00",
+   "space": "c64",
+   "addr": "$DD00",
+   "end": null,
+   "symbol": "CI2PRA",
+   "alt_symbols": [
+    "D2PRA"
+   ],
+   "name": "CIA2 data port A: VIC bank select, IEC serial bus, RS-232 TXD",
+   "group": "cia2",
+   "subgroup": "port-a",
+   "keywords": [
+    "vic bank",
+    "bank select",
+    "16k bank",
+    "iec",
+    "serial bus",
+    "atn",
+    "clk",
+    "data",
+    "rs-232 txd",
+    "pa2",
+    "user port pin m",
+    "fastloader",
+    "2-bit transfer",
+    "56576"
+   ],
+   "summary": "CIA2 port A: bits 0-1 pick the VIC-II 16K bank (inverted); bits 2-7 are RS-232 TXD and the IEC serial ATN/CLK/DATA lines.",
+   "access": {
+    "read": "bits 6-7 return the actual CLK/DATA bus levels (1 = line high/released); output bits read back their latch.",
+    "write": "bits 0-5 are outputs by default ($DD02=$3F); outputs 3-5 drive the bus through inverters: 1 = line pulled low."
+   },
+   "bits": [
+    {
+     "bits": "0-1",
+     "name": "VA14/VA15",
+     "meaning": "VIC bank, inverted copy of VIC address bits A14/A15; bank = 3 - value",
+     "values": {
+      "%11": "bank 0 $0000-$3FFF (default)",
+      "%10": "bank 1 $4000-$7FFF",
+      "%01": "bank 2 $8000-$BFFF",
+      "%00": "bank 3 $C000-$FFFF"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "PA2/TXD",
+     "meaning": "RS-232 TXD out, user port pin M; general-purpose user port output (e.g. joypad latch)"
+    },
+    {
+     "bits": "3",
+     "name": "ATN OUT",
+     "meaning": "IEC ATN out; 1 = ATN asserted (low)"
+    },
+    {
+     "bits": "4",
+     "name": "CLK OUT",
+     "meaning": "IEC CLOCK out; 1 = line pulled low"
+    },
+    {
+     "bits": "5",
+     "name": "DATA OUT",
+     "meaning": "IEC DATA out; 1 = line pulled low"
+    },
+    {
+     "bits": "6",
+     "name": "CLK IN",
+     "meaning": "IEC CLOCK in; 1 = line high (released)"
+    },
+    {
+     "bits": "7",
+     "name": "DATA IN",
+     "meaning": "IEC DATA in; 1 = line high (released)"
+    }
+   ],
+   "values": [
+    {
+     "value": "$07",
+     "meaning": "IOINIT value: bank 0, ATN/CLK/DATA released, TXD high",
+     "bytes": [
+      "$07"
+     ]
+    },
+    {
+     "value": "$03/$02/$01/$00",
+     "meaning": "bare bank 0/1/2/3 writes seen in demos and games (clears serial/TXD bits)",
+     "bytes": [
+      "$03",
+      "$02",
+      "$01",
+      "$00"
+     ]
+    },
+    {
+     "value": "$97/$96/$95/$94",
+     "meaning": "bank 0/1/2/3 with high bits %10010: common in FLI demos and tape loaders; $94 bank 3 and $97 bank 0 pair is typical",
+     "bytes": [
+      "$97",
+      "$96",
+      "$95",
+      "$94"
+     ]
+    },
+    {
+     "value": "$23",
+     "meaning": "idle state in drive-calc custom protocol (bank 0 kept, DATA out set)",
+     "bytes": [
+      "$23"
+     ]
+    },
+    {
+     "value": "$0B",
+     "meaning": "bank 0 + ATN asserted: Flexloader/drivecode ready signal before reading with X=3",
+     "bytes": [
+      "$0B"
+     ]
+    },
+    {
+     "value": "$C0/$C4/$C8/$CC",
+     "meaning": "user-port quad-DAC channel select via PA2/PA3 (PA3 inverted on the bus); bank bits %00 leave the VIC in bank 3",
+     "bytes": [
+      "$C0",
+      "$C4",
+      "$C8",
+      "$CC"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "DDR $DD02 = 0 after reset: bits 0-1 are inputs, pulled high, so VIC sees bank 0",
+    "kernal": "IOINIT ($FDA3) writes $DD00=$07, $DD02=$3F"
+   },
+   "usage": [
+    "VIC bank switch: LDA $DD00 / AND #$FC / ORA #(3-bank) / STA $DD00, then reload $D018, sprite pointers and $0288 if KERNAL prints there.",
+    "Bank number from an address: value = (addr XOR $FFFF) >> 14, masked to 2 bits.",
+    "KERNAL bit-bangs IEC through this port: CLKHI/CLKLO AND #$EF / ORA #$10, DATAHI/DATALO AND #$DF / ORA #$20, ATN via bit 3; always read-modify-write.",
+    "Serial reads: BIT $DD00 puts CLK in into V and DATA in into N; KERNAL DEBPIA reads until two reads match, then ASL (DATA to C, CLK to N).",
+    "2-bit fastloader receive: LDA #$FF-style seed then EOR $DD00 / LSR / LSR repeated 4 times, 8 cycles apart, unrolled, to build a byte from bit pairs.",
+    "1-bit-per-ack receive: LDA #$10 / EOR $DD00 / STA $DD00 takes the data bit while toggling CLK out in one sequence.",
+    "2-bit ATN protocol: toggle ATN via $DD02 ($37/$3F) after each read of bits 6-7; data in $DD00 itself is never written.",
+    "Async C64-to-drive bit send: pull CLK low for 0 or DATA low for 1, wait for drive to pull both low ($C0 test), release, wait for both high.",
+    "PA2 (bit 2) doubles as a user-port strobe: SuperPad64 pulses it high then low as a latch before shifting pad bits in from $DD01.",
+    "Burst-mode (1570/71/81) receive: byte arrives in CIA1 SDR $DC0C; EOR #$10 / STA $DD00 toggles CLK out as the ack for the next byte."
+   ],
+   "gotchas": [
+    {
+     "text": "Bits 0-1 are inverted (a 74LS258 mux drives VA14/VA15 only on VIC cycles; the VIC has no bank notion): %11 is bank 0, #$00 selects bank 3.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "A bare LDA #n / STA $DD00 clobbers ATN/CLK/DATA/TXD; can hang the bus or blank the screen if the drive is in use. Mask with AND #$FC.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Every fast-serial write must carry the current bank bits (tables end in %11 for bank 0) or the display jumps mid-load.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "2-bit serial reads see the bank bits too: mask them out or EOR with the stored low bits, else the byte is corrupted.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "With ATN asserted, ORA $DD00 sets bit 3 in the received byte; time the ATN toggle so the ORed read sees ATN out = 0.",
+     "when": [
+      "read",
+      "bit:3"
+     ]
+    },
+    {
+     "text": "Krill's loader: switch bank with a plain LDA #bank / STA $DD00, not read-modify-write, or the bank change fails.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Banks 0 and 2 see char ROM at bank+$1000-$1FFF ($1000, $9000); banks 1 and 3 have only RAM there, so charsets must be copied in.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Bank 2: VIC sees RAM under BASIC ROM $A000-$BFFF but the CPU reads ROM there, so the OS cannot read back a screen placed there.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "STOP/RESTORE resets VIC to bank 0 / $0400 but not $0288: editor prints to the old page and locks up. Fix $0288 in an NMI hook or disable RESTORE.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Open-border garbage byte is the last byte of the selected bank ($3FFF/$7FFF/$BFFF/$FFFF), not always $3FFF.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Colour RAM $D800 is not banked: VIC sees the same colours in every bank, so double-buffering screens across banks still needs a colour copy.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Any normal KERNAL disk call asserts ATN, which kicks custom drive code back to ROM; re-init the fastloader afterwards.",
+     "when": [
+      "bit:3"
+     ]
+    },
+    {
+     "text": "FLI needs a bitmap plus 8 screens (all 16K), so FLI/IFLI/SHIFLI use bank 1 or 3; in banks 0/2 the char ROM image forces any bitmap to bank+$2000.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "$01 has no effect on VIC fetches: in every bank the VIC reads RAM, even under BASIC/KERNAL/I/O; only the char ROM image differs, and Ultimax drops it.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Make sure $DD02 bits 0-1 are outputs (ORA #3) before writing bank bits; KERNAL normally already did.",
+    "Per-line bank switches in FLI: write $DD02 instead of $DD00 (with bank bits 0 in the latch) so the IEC/loader lines are untouched; an input bit reads as 1.",
+    "Bank 3 offers $C000-$CFFF free plus RAM under KERNAL for graphics; bank 0 has small free spots $02C0-$02FF and $0340-$03FF for sprites.",
+    "Idle bus is CLK and DATA high; C64 starts a 2-bit transfer by pulling CLK, drive answers DATA low when ready, so no pre-delay is needed.",
+    "Double buffer: EOR #$01 on $DD00 flips between the $C000/$8000 (or $4000/$0000) banks in one instruction.",
+    "Bank 1 has no char ROM image and is all free RAM but leaves BASIC about 14K; in bank 3 avoid $CC00-$CFFF if a DOS wedge lives there.",
+    "PET-style screen at $8000: bank 2, $D018=$04, $0288=$80, with BASIC moved to $0401 and RESTORE disabled."
+   ],
+   "scene": [
+    "Split screens switch bank per IRQ: e.g. $DD00=$03 for text/logo band, $02 for a bitmap band at $4000, alongside $D011/$D016/$D018.",
+    "IFLI/interlace: EOR #$02 on $DD00 each frame flips between $4000 and $C000 banks; Drazlace and double-buffered scrollers EOR #$03.",
+    "Plasmas rewrite $DD00 mid-frame ($94/$96/$95/$07) to pick sprite-pointer screens in different banks per line.",
+    "FLI displayers commonly use $DD00=$96 (bitmap $4000, screens $6000+) or $94 (bank $C000); $97 restores bank 0 for text.",
+    "HIV drive virus: BIT $DD00 / BPL tests DATA in as a semaphore to see if its drive code already runs.",
+    "Tech-tech: IRQ stores $96 to $DD00 for the effect lines and $97 after; bank switching lets tech-techs run on bitmaps or shift wider than 8 pixels.",
+    "BFLI: 400-line, 32K FLI picture scrolled with linecrunch; the FLI loop does LDA tab,X / STA $DD00 ($94/$96/$92/$97) to reach data in other banks.",
+    "Interlace pictures in banks $4000 and $C000 alternate at 25 Hz PAL (30 NTSC); paired colours must be within about 2 luma steps or they flicker.",
+    "Switching VIC bank or font per line while the VIC repeats the last char row gives FPP-like effects with no extra fetches; only 4 banks to pick from.",
+    "Elite keeps everything in bank 1: bitmap $4000, screen RAMs $6000 (text view) and $6400 (space view), sprites from $6800."
+   ],
+   "timing": [
+    {
+     "text": "2-bit receive: after releasing CLK wait 14 cycles (PAL) or 15 (NTSC), then sample $DD00 four times 8 cycles apart.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Timed transfers need IRQs off, no sprites, and no badline in the window: wait until ($D011-$D012)&7 != 0 or stay in the border; RESTORE NMI breaks it.",
+     "when": [
+      "read",
+      "write"
+     ]
+    },
+    {
+     "text": "KERNAL ISOUR per bit: set DATA, release CLK (CLKHI), 4 NOPs, then pull CLK low and release DATA in one store; fast loaders replace the whole routine.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "chip_diff": [
+    "PAL/NTSC 2-bit loaders share drive code; only the C64-side delay differs by one cycle (patched BPL taken vs BMI not taken)."
+   ],
+   "re_signals": [
+    "AND #$FC / ORA #n / STA $DD00: VIC bank switch to bank 3-n; look for matching $D018 write and sprite pointer base.",
+    "STA $DD00 with $02/$03/$94/$97 inside a raster IRQ: bank split or FLI/interlace display.",
+    "BIT $DD00 / BVC or BPL loops, ORA #$10 / AND #$EF, EOR $DD00 / LSR / LSR chains: IEC serial or fastloader code.",
+    "Writes to $DD02 of $37/$3F alternating: 2-bit ATN fastloader receive.",
+    "Toggling bit 2 with $DD01 reads: user-port device (RS-232 TXD or a joypad adapter).",
+    "SuperCPU code may set bank bits with 16-bit TSB/TRB on $DD00 instead of AND/ORA.",
+    "Loop polling $DC0D bit 3, reading $DC0C, then EOR #$10 on $DD00: burst-mode serial transfer from a 1570/71/81.",
+    "Bank 2 (bank bits %01) with bitmap at $A000, colour matrix at $8C00 ($D018=$38) and $01=$30: GEOS-style layout."
+   ],
+   "related": [
+    {
+     "addr": "$DD02",
+     "why": "DDR for port A; bits 0-1 must be outputs for bank select; ATN toggling in fastloaders"
+    },
+    {
+     "addr": "$D018",
+     "why": "screen/charset/bitmap offsets are relative to the bank chosen here"
+    },
+    {
+     "addr": "$0288",
+     "why": "KERNAL screen page; must follow a moved screen"
+    },
+    {
+     "addr": "$DD01",
+     "why": "CIA2 port B: RS-232 control lines, user port data"
+    },
+    {
+     "addr": "$DD0D",
+     "why": "CIA2 ICR; FLAG (SRQ/RS-232 RX) and timers raise NMI"
+    },
+    {
+     "addr": "$1800",
+     "why": "1541 VIA serial port, the drive end of the same lines"
+    },
+    {
+     "addr": "$D011",
+     "why": "badline avoidance during timed serial transfers; bitmap mode with bank switches"
+    },
+    {
+     "addr": "$3FFF",
+     "why": "idle-fetch byte; moves to the end of the selected bank"
+    },
+    {
+     "addr": "$D800",
+     "why": "colour RAM, the same in every bank"
+    },
+    {
+     "addr": "$0318",
+     "why": "NMI vector, hooked to repair $0288 after RESTORE"
+    },
+    {
+     "addr": "$DC0C",
+     "why": "CIA1 SDR: burst-mode bytes arrive here; $DD00 bit 4 toggle acks each"
+    }
+   ],
+   "depends_on": [
+    "$DD02 bits 0-1 configured as outputs"
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT: $DD00=$07, $DD02=$3F"
+    },
+    {
+     "addr": "$EE85",
+     "how": "CLKHI: AND #$EF releases CLK; CLKLO $EE8E ORA #$10"
+    },
+    {
+     "addr": "$EE97",
+     "how": "DATAHI: AND #$DF releases DATA; DATALO $EEA0 ORA #$20"
+    },
+    {
+     "addr": "$EEA9",
+     "how": "DEBPIA: debounced read, ASL gives DATA in C, CLK in N"
+    },
+    {
+     "addr": "$ED0C",
+     "how": "LISTEN/TALK: set ATN (bit 3) then send command byte via ISOUR $ED40"
+    },
+    {
+     "addr": "$EDBE",
+     "how": "SCATN: clears bit 3 (releases ATN) after the secondary address"
+    },
+    {
+     "addr": "$EDC7",
+     "how": "TKSA/TKATN: talker turnaround, DATA low, ATN released, wait for CLK low"
+    },
+    {
+     "addr": "$EE13",
+     "how": "ACPTR: debounced bit reads, ROR into $A4, DATA pulled low as ack"
+    },
+    {
+     "addr": "$F483",
+     "how": "CLN232: sets bit 2 (TXD idle high)"
+    },
+    {
+     "addr": "$FE72",
+     "how": "RS-232 T1 NMI: clears bit 2 then ORs in the next bit from $B5"
+    },
+    {
+     "addr": "$ED40",
+     "how": "ISOUR: byte out LSB first, one CLK pulse per bit; no DATA response sets ST=$80, ack timeout (CIA1 timer B) ST=$03"
+    },
+    {
+     "addr": "$EDEF",
+     "how": "UNTLK/UNLSN ($EDFE): CLK and ATN low, send $5F/$3F, release ATN, short delay, then release CLK and DATA"
+    }
+   ],
+   "topics": [
+    "vic-banks",
+    "iec-bus",
+    "fastloaders",
+    "irq-loaders",
+    "fli",
+    "cia-serial-port",
+    "raster-irq",
+    "joystick",
+    "kernal-io",
+    "charsets",
+    "tech-tech",
+    "digi-samples"
+   ],
+   "model_notes": [
+    "$97/$94 family: bit 4 set means CLK out asserted low; harmless with no IEC use, but don't copy those values into code that talks to a drive.",
+    "Changing both bank bits at once (e.g. %01 to %10) can let the VIC fetch from an intermediate bank for a cycle; avoid switching on visible fetches if exact.",
+    "Reset clears $DD02, so before IOINIT the bank bits float high via pull-ups, giving bank 0."
+   ],
+   "part_of": "DD00-DD01",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-1",
+     "name": "VA14-15",
+     "kind": "address",
+     "scale": "$4000",
+     "relative_to": "absolute",
+     "inverted": true,
+     "note": "VIC bank = (3 - value) * $4000 on the effective value (PRA | ~DDRA) & 3: an input bit counts as 1"
+    },
+    {
+     "bits": "2",
+     "name": "TXD",
+     "kind": "flag",
+     "labels": {
+      "0": "RS-232 TXD 0",
+      "1": "RS-232 TXD 1"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "ATN",
+     "kind": "flag",
+     "labels": {
+      "0": "ATN released",
+      "1": "ATN asserted (low)"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "CLK",
+     "kind": "flag",
+     "labels": {
+      "0": "CLK released",
+      "1": "CLK asserted (low)"
+     }
+    },
+    {
+     "bits": "5",
+     "name": "DATA",
+     "kind": "flag",
+     "labels": {
+      "0": "DATA released",
+      "1": "DATA asserted (low)"
+     }
+    },
+    {
+     "bits": "6-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-1",
+     "source": "port",
+     "ddr": "$DD02"
+    },
+    {
+     "bits": "2",
+     "source": "live"
+    },
+    {
+     "bits": "3-5",
+     "source": "port",
+     "ddr": "$DD02"
+    },
+    {
+     "bits": "6-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "fastloaders/c64-asynchronous-send-of-a-byte-over-clk-and-data",
+    "fastloaders/c64-receives-a-byte-as-four-2-bit-groups-raster-synced",
+    "fastloaders/c64-side-one-bit-per-ack-receive",
+    "fastloaders/raster-synced-byte-receive-macros-on-dd00",
+    "fastloaders/receive-a-byte-as-2-bit-groups-from-the-serial-port",
+    "irq-loaders/c64-receives-a-byte-from-the-drive-one-bit-per-clk-toggle",
+    "irq-loaders/c64-sends-a-byte-to-the-drive-bit-by-bit-on-clk-data",
+    "vic-banks/select-a-vic-ii-bank-through-cia2-port-a",
+    "vic-banks/select-vic-bank-in-cia2-port-a",
+    "vic-banks/select-vic-bank-through-dd00",
+    "vic-banks/switch-vic-to-bank-2-via-cia2",
+    "vic-memory-pointers/select-vic-bank-and-screen-charset-pointers-from-addresses"
+   ]
+  },
+  {
+   "key": "DD00-DD01",
+   "space": "c64",
+   "addr": "$DD00",
+   "end": "$DD01",
+   "symbol": "CI2PRA",
+   "alt_symbols": [
+    "CI2PRB"
+   ],
+   "name": "CIA2 data ports A and B",
+   "group": "cia2",
+   "subgroup": "ports",
+   "keywords": [
+    "cia2 port a",
+    "cia2 port b",
+    "user port",
+    "vic bank",
+    "iec serial bus",
+    "rs-232",
+    "pc2 strobe",
+    "56576",
+    "56577"
+   ],
+   "summary": "CIA2 I/O ports: $DD00 (PA) = VIC bank bits, RS-232 TXD and IEC ATN/CLK/DATA; $DD01 (PB) = user-port PB0-PB7, RS-232 handshake and RXD.",
+   "bits": [
+    {
+     "bits": "$DD00 0-1",
+     "name": "VA14/VA15",
+     "meaning": "VIC bank, inverted: %11 bank 0 $0000, %10 $4000, %01 $8000, %00 $C000"
+    },
+    {
+     "bits": "$DD00 2",
+     "name": "PA2/TXD",
+     "meaning": "RS-232 transmit; user port pin M"
+    },
+    {
+     "bits": "$DD00 3-5",
+     "name": "ATN/CLK/DATA out",
+     "meaning": "IEC outputs, inverted: 1 pulls the line low"
+    },
+    {
+     "bits": "$DD00 6-7",
+     "name": "CLK/DATA in",
+     "meaning": "IEC inputs, 1 = line high (released)"
+    },
+    {
+     "bits": "$DD01 0-7",
+     "name": "PB0-PB7",
+     "meaning": "user port pins C-L; RS-232: PB0 RXD, PB1 RTS, PB2 DTR, PB3 RI, PB4 DCD, PB5 unused, PB6 CTS, PB7 DSR"
+    }
+   ],
+   "default": {
+    "kernal": "IOINIT: $DD00=$07 (bank 0, IEC released, TXD high), $DD02=$3F, $DD03=0; RS-232 open sets $DD03=$DD01=$06"
+   },
+   "usage": [
+    "User port = all of port B plus PA2, with CNT1/SP1, CNT2/SP2, PC2 and FLAG2 lines.",
+    "KERNAL RS-232 splits across both ports: TXD on PA2 (NMI timer A sends bits), RXD on PB0 sampled by timer-B NMI, start bit on FLAG2.",
+    "Joystick adapters: SuperPad64 strobes PA2 as latch then clocks pads in via $DD01; 4-player adapter reads ports 3/4 at $DD01, PB7 selects port.",
+    "User-port DAC: sample bytes stored to $DD01 with $DD03=$FF; the PC2 pulse on each write clocks the DAC's /WR, so no strobe code is needed."
+   ],
+   "gotchas": [
+    {
+     "text": "Port A mixes VIC bank and IEC/TXD lines: always read-modify-write $DD00 (AND #$FC / ORA); a bare store can hang the bus or blank the screen.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "PC2 (user port pin 8) pulses low for one cycle after every read or write of $DD01: a strobe for parallel cables. CIA1's PC is unconnected.",
+     "when": [
+      "read",
+      "write"
+     ]
+    },
+    {
+     "text": "CIA2 interrupts (FLAG2, timers) go to NMI, not IRQ.",
+     "when": []
+    },
+    {
+     "text": "Bank values run opposite to memory order: writing %11 picks $0000, %00 picks $C000; decode as (3 - value) * $4000.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Code touching both $DD00 bit 2 and $DD01 with $DD03 setup: RS-232, a parallel/user-port cable, or a multi-joystick adapter.",
+    "$DD00 alone with AND #$FC: VIC bank switch; with bits 3-5 and BIT/ASL reads: IEC or fastloader code.",
+    "STA $DD01 sample stream with $DD03=$FF and no strobe code: user-port DAC or parallel output relying on the PC2 pulse."
+   ],
+   "related": [
+    {
+     "addr": "$DD00",
+     "why": "port A detail: bank bits, IEC protocol, fastloader idioms"
+    },
+    {
+     "addr": "$DD01",
+     "why": "port B detail: RS-232 handshake, user-port devices"
+    },
+    {
+     "addr": "$DD02-$DD03",
+     "why": "data direction registers for these ports"
+    },
+    {
+     "addr": "$DD0D",
+     "why": "CIA2 ICR; FLAG2 and timer NMIs"
+    },
+    {
+     "addr": "$D018",
+     "why": "screen/charset offsets relative to the $DD00 bank"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT initialises both ports and DDRs"
+    },
+    {
+     "addr": "$F483",
+     "how": "RS-232 open: DDRB=$06, $DD01=$06, TXD high"
+    },
+    {
+     "addr": "$EE85",
+     "how": "CLKHI/CLKLO/DATAHI/DATALO RMW $DD00 bits 4-5"
+    },
+    {
+     "addr": "$FE72",
+     "how": "RS-232 NMI: TXD on PA2, RXD from PB0"
+    }
+   ],
+   "topics": [
+    "cia-serial-port",
+    "vic-banks",
+    "iec-bus",
+    "rs232",
+    "joystick",
+    "digi-samples"
+   ],
+   "depends_on": [
+    "$DD02/$DD03 direction bits; $DD02 bits 0-1 must be outputs for bank select (default after IOINIT)"
+   ],
+   "members": [
+    "DD00",
+    "DD01"
+   ],
+   "part_of": "DD00-DD0F"
+  },
+  {
+   "key": "DD00-DD0F",
+   "space": "c64",
+   "addr": "$DD00",
+   "end": "$DD0F",
+   "name": "CIA #2 (6526) registers",
+   "group": "cia2",
+   "keywords": [
+    "cia2",
+    "nmi",
+    "vic bank",
+    "iec",
+    "rs-232",
+    "user port"
+   ],
+   "summary": "CIA2, same chip as CIA1 but wired to IEC bus, RS-232, user port and VIC bank select (port A); its interrupt goes to NMI.",
+   "mirrors": "Repeats every 16 bytes through $DDFF.",
+   "gotchas": [
+    {
+     "text": "CIA2 interrupts go to NMI, so SEI cannot mask them; mask only via $DD0D and install the handler via the NMI vector.",
+     "when": []
+    }
+   ],
+   "usage": [
+    "KERNAL uses CIA2 timers A/B for RS-232 timing; serial bus timing uses CIA1 timer B. TOD and shift register unused by the OS.",
+    "Register layout matches CIA1: +0/+1 ports, +2/+3 DDRs, +4-+7 timers A/B, +8-+B TOD, +C SDR, +D ICR, +E/+F CRA/CRB."
+   ],
+   "related": [
+    {
+     "addr": "$DD00-$DD01",
+     "why": "ports"
+    },
+    {
+     "addr": "$DD0D",
+     "why": "interrupt mask/ack"
+    },
+    {
+     "addr": "$DC00",
+     "why": "CIA1 counterpart"
+    }
+   ],
+   "topics": [
+    "nmi"
+   ],
+   "members": [
+    "DD00-DD01",
+    "DD02-DD03",
+    "DD04-DD07",
+    "DD08-DD0B",
+    "DD0C",
+    "DD0D",
+    "DD0E",
+    "DD0F"
+   ],
+   "part_of": "D000-DFFF"
+  },
+  {
+   "key": "DD01",
+   "space": "c64",
+   "addr": "$DD01",
+   "end": null,
+   "symbol": "CI2PRB",
+   "alt_symbols": [],
+   "name": "CIA 2 data port B (user port PB0-PB7)",
+   "group": "cia2",
+   "subgroup": "ports",
+   "keywords": [
+    "user port",
+    "port b",
+    "pb0-pb7",
+    "rs-232",
+    "rs232",
+    "rts",
+    "dtr",
+    "cts",
+    "dsr",
+    "dcd",
+    "rxd",
+    "parallel cable",
+    "4-player adapter",
+    "superpad64",
+    "timer output",
+    "pc2 handshake",
+    "56577"
+   ],
+   "summary": "CIA 2 port B: the eight user-port data lines PB0-PB7 (pins C-L); KERNAL uses them as RS-232 handshake lines and RXD.",
+   "access": {
+    "read": "pin levels for all bits, including output bits (an external device can pull an output low); PB6/PB7 show timer output when enabled",
+    "write": "output latch; affects only bits set as outputs in $DD03"
+   },
+   "bits": [
+    {
+     "bits": "0",
+     "name": "RXD",
+     "meaning": "RS-232 receive data in (pin C); also on FLAG2 (pin B) for start-bit edge"
+    },
+    {
+     "bits": "1",
+     "name": "RTS",
+     "meaning": "RS-232 request to send, output (pin D)"
+    },
+    {
+     "bits": "2",
+     "name": "DTR",
+     "meaning": "RS-232 data terminal ready, output (pin E)"
+    },
+    {
+     "bits": "3",
+     "name": "RI",
+     "meaning": "RS-232 ring indicator in (pin F)"
+    },
+    {
+     "bits": "4",
+     "name": "DCD",
+     "meaning": "RS-232 carrier detect in (pin H)"
+    },
+    {
+     "bits": "5",
+     "name": "PB5",
+     "meaning": "unused by KERNAL (pin J)"
+    },
+    {
+     "bits": "6",
+     "name": "CTS",
+     "meaning": "RS-232 clear to send in (pin K); or timer A underflow output if $DD0E bit 1 set"
+    },
+    {
+     "bits": "7",
+     "name": "DSR",
+     "meaning": "RS-232 data set ready in (pin L); or timer B underflow output if $DD0F bit 1 set"
+    }
+   ],
+   "values": [
+    {
+     "value": "$06",
+     "meaning": "KERNAL RS-232 idle: DTR and RTS high (with $DD03=$06)",
+     "bytes": [
+      "$06"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "DDRB $DD03=$00, all inputs (lines float high)",
+    "kernal": "RS-232 OPEN sets $DD03=$06 and $DD01=$06 (DTR/RTS outputs high)"
+   },
+   "usage": [
+    "RS-232: TXD is not here but PA2 ($DD00 bit 2); RXD sampled from bit 0 by the timer B NMI, start bit caught via FLAG2.",
+    "KERNAL tests handshake with BIT $DD01: V=CTS (bit 6), N=DSR (bit 7). Missing DSR sets RSSTAT $40, missing CTS $10.",
+    "X-line handshake (command register bit 0) checks DSR/CTS, raises RTS before sending; 3-line mode skips all of it.",
+    "General 8-bit parallel port: parallel cables (fast transfer to drives/PCs), printers, user-port joystick/pad adapters.",
+    "4-player adapter: ports 3/4 read via $DD01 with PB7 output ($DD03=$80) high for port 3, low for port 4; port 4 fire arrives on bit 5.",
+    "SuperPad64 (8 SNES pads): pulse PA2 ($DD00 bit 2) high/low to latch, then read $DD01 serially; each bit = one pad: B, Y, select, start, up, down, left, right.",
+    "BBS/modem: online with $DD03=$DD01=$06 (RTS/DTR high); carrier is $DD01 bit 4 (DCD, 1 = connected); hang up by dropping DTR.",
+    "Quad DAC (e.g. MAX505): PB0-7 carry the sample, PC2 pulses /WR on each $DD01 write, PA2/PA3 pick the channel; four-track MOD playback at ~8 kHz."
+   ],
+   "gotchas": [
+    {
+     "text": "Every read or write of $DD01 pulses /PC2 (user port pin 8) low for one cycle: a handshake strobe. A dummy LDA $DD01 has a side effect.",
+     "when": [
+      "read",
+      "write"
+     ]
+    },
+    {
+     "text": "Writes only reach pins whose $DD03 bit is 1; reads return the actual pin levels for every bit, so an output bit driven high can read 0 if a device pulls it low.",
+     "when": [
+      "read",
+      "write"
+     ]
+    },
+    {
+     "text": "Enabling PB6/PB7 timer output ($DD0E/$DD0F bit 1) overrides the port latch and DDR for those bits.",
+     "when": [
+      "bit:6",
+      "bit:7"
+     ]
+    },
+    {
+     "text": "RS-232 reliable only to about 1200 baud with KERNAL routines; 2400 needs custom code, beyond that a UART cartridge.",
+     "when": []
+    },
+    {
+     "text": "Some sources wrongly call the user port CIA 1 port B; it is CIA 2 ($DD01).",
+     "when": []
+    }
+   ],
+   "tips": [
+    "SuperPad64 detect: latch, read $DD01 17 times; byte 16 differing from byte 17 means adapter with a pad present.",
+    "4-player adapter is undetectable, but its read routine still reads the normal two ports correctly, so use it as the fallback.",
+    "LDA $DD01 / STA $DD01 pair at 4-player init forces SuperCPU clock stretching and releases the port.",
+    "PB6/PB7 timer output: pulse mode high for one PHI2 cycle per underflow, toggle mode inverts each underflow; usable as a square-wave generator."
+   ],
+   "scene": [
+    "Parallel-cable fastloaders and transfer tools (e.g. Over5 at 38.4 kbps via raw user port) drive $DD01 with $DD03 and the PC2/FLAG2 handshake.",
+    "Multi-joystick games use user-port adapters on $DD01 (4-player, SuperPad64)."
+   ],
+   "re_signals": [
+    "BIT $DD01 followed by BVC/BMI/BPL: RS-232 CTS/DSR handshake check (KERNAL-style).",
+    "LDA $DD01 / AND #$01 inside an NMI: software RS-232 receive bit sample.",
+    "STA $DD03 #$FF/#$00 then $DD01 traffic with FLAG2 ($DD0D bit 4) waits: parallel-cable transfer.",
+    "ORA #$80 / AND #$7F into $DD01 with $DD03=$80: 4-player joystick adapter.",
+    "Polling $DD01 AND #$10 while toggling bits 1-2: terminal/BBS watching carrier and driving DTR/RTS.",
+    "Bare STA $DD01 sample stream with $DD03=$FF: user-port DAC; PC2 does the strobe."
+   ],
+   "related": [
+    {
+     "addr": "$DD03",
+     "why": "data direction for port B"
+    },
+    {
+     "addr": "$DD00",
+     "why": "PA2 is RS-232 TXD and user port pin M; latch line for SuperPad64"
+    },
+    {
+     "addr": "$DD0D",
+     "why": "FLAG2 interrupt (RS-232 start bit, parallel handshake) delivered as NMI"
+    },
+    {
+     "addr": "$DD0E",
+     "why": "bit 1 routes timer A underflow to PB6"
+    },
+    {
+     "addr": "$DD0F",
+     "why": "bit 1 routes timer B underflow to PB7"
+    },
+    {
+     "addr": "$DC01",
+     "why": "CIA 1 port B equivalent (keyboard/joystick 1)"
+    }
+   ],
+   "depends_on": [
+    "$DD03 direction bits"
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$EF06",
+     "how": "RSTBGN: checks DSR/CTS before sending next byte"
+    },
+    {
+     "addr": "$EFE1",
+     "how": "CKO232: waits for CTS, raises RTS (bit 1)"
+    },
+    {
+     "addr": "$F04D",
+     "how": "CKI232: drops RTS in half-duplex, waits, then enables FLAG NMI"
+    },
+    {
+     "addr": "$F409",
+     "how": "OPN232: checks DSR (bit 7) in x-line mode"
+    },
+    {
+     "addr": "$F483",
+     "how": "CLN232: $DD03=$06, $DD01=$06 (DTR/RTS high)"
+    },
+    {
+     "addr": "$FED6",
+     "how": "T2NMI: samples RXD bit 0 into INBIT $A7"
+    }
+   ],
+   "topics": [
+    "rs232",
+    "kernal-io",
+    "cia-timers",
+    "joystick",
+    "cia-serial-port",
+    "digi-samples"
+   ],
+   "model_notes": [
+    "CKI232 half-duplex wait loop tests bit 2 (DTR, an output) where DCD (bit 4) was presumably meant; sources describe it as waiting for DCD or DTR."
+   ],
+   "part_of": "DD00-DD01",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "PRB",
+     "kind": "number",
+     "note": "user port, RS-232 lines"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "digi-samples/sawtooth-test-on-a-user-port-dac",
+    "joystick/detect-a-superpad-style-serial-pad-adapter",
+    "joystick/read-a-four-player-joystick-adapter"
+   ]
+  },
+  {
+   "key": "DD02",
+   "space": "c64",
+   "addr": "$DD02",
+   "end": null,
+   "symbol": "C2DDRA",
+   "name": "CIA2 data direction register A",
+   "group": "cia2",
+   "subgroup": "ddr",
+   "keywords": [
+    "ddra",
+    "vic bank",
+    "fli",
+    "atn toggle",
+    "fast loader",
+    "pa2"
+   ],
+   "summary": "Direction of CIA2 port A ($DD00) lines: 1 = output; bits 0-1 must be outputs for VIC bank selection.",
+   "bits": [
+    {
+     "bits": "0-1",
+     "name": "VIC bank",
+     "meaning": "outputs drive VIC A14/A15 (inverted)"
+    },
+    {
+     "bits": "2",
+     "name": "TXD/PA2",
+     "meaning": "user port PA2 / RS-232 TXD"
+    },
+    {
+     "bits": "3",
+     "name": "ATN OUT",
+     "meaning": "serial ATN"
+    },
+    {
+     "bits": "4-5",
+     "name": "CLK/DATA OUT",
+     "meaning": "serial outputs"
+    },
+    {
+     "bits": "6-7",
+     "name": "CLK/DATA IN",
+     "meaning": "serial inputs, kept as inputs"
+    }
+   ],
+   "default": {
+    "power_on": "$3F set by KERNAL: bits 0-5 out, 6-7 in",
+    "kernal": "IOINIT writes $3F with $DD00=$07"
+   },
+   "usage": [
+    "Bank switch: ensure bits 0-1 are outputs, write ($DD00 AND $FC) OR (3-bank), then set $D018, then $0288.",
+    "Fast-loader 2-bit ATN: alternate $37 and $3F writes to $DD02 toggle ATN out (bit 3) once per bit pair; data read back from $DD00 bits 7,6, OR-ed with shifts of 2, last masked $C0. No other drive may be on the bus."
+   ],
+   "gotchas": [
+    {
+     "text": "After reset bits 0-1 are inputs and pull-ups read high, so bank 0 is selected; old KERNALs left them uninitialised. Set them (OR #3) before writing bank bits.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "SuperPad64 init sets PA2 as output (source comment 'PA2 = high' for AND #$FB is wrong, it clears PA2).",
+     "when": []
+    }
+   ],
+   "scene": [
+    "FLI and 6-sprites-over-FLI: write $DD02 instead of $DD00 per raster line to flip the VIC bank bits without upsetting IEC lines or loaders; speedcode mixes STA/STX/STY/SAX/SRE/RRA on $D011/$D018/$DD02, RMW side effects replacing LDA#."
+   ],
+   "re_signals": [
+    "Writes of $37/$3F alternately to $DD02 are an ATN-toggle fast-load receiver.",
+    "RMW or store to $DD02 inside a per-line raster loop is per-line VIC bank switching (FLI).",
+    "LDA $DD02 / ORA #$03 / STA $DD02 just before an AND #$FC/ORA write to $DD00 is a VIC bank switch."
+   ],
+   "related": [
+    {
+     "addr": "$DD00",
+     "why": "port A data and bank bits"
+    },
+    {
+     "addr": "$D018",
+     "why": "pointers set per line in FLI"
+    },
+    {
+     "addr": "$D011",
+     "why": "FLI/sprite timing writes"
+    },
+    {
+     "addr": "$DD03",
+     "why": "DDRB"
+    },
+    {
+     "addr": "$FDA3",
+     "why": "IOINIT sets $3F"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT writes $DD02=$3F"
+    }
+   ],
+   "topics": [
+    "vic-banks",
+    "fli",
+    "fastloaders",
+    "illegal-opcodes"
+   ],
+   "part_of": "DD02-DD03",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "DDRA",
+     "kind": "number",
+     "note": "1 = output"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ],
+   "snippets": [
+    "digi-samples/sawtooth-test-on-a-user-port-dac",
+    "fastloaders/receive-a-byte-as-two-bit-pairs-with-atn-toggles",
+    "fli/read-modify-write-opcodes-as-cycle-exact-register-writes-in-",
+    "joystick/detect-a-superpad-style-serial-pad-adapter",
+    "kernal-api/hardware-i-o-init-at-reset",
+    "vic-banks/select-a-vic-ii-bank-through-cia2-port-a"
+   ]
+  },
+  {
+   "key": "DD02-DD03",
+   "space": "c64",
+   "addr": "$DD02",
+   "end": "$DD03",
+   "symbol": "C2DDRA",
+   "alt_symbols": [
+    "C2DDRB"
+   ],
+   "name": "CIA2 data direction registers A and B",
+   "group": "cia2",
+   "subgroup": "ports",
+   "keywords": [
+    "ddra",
+    "ddrb",
+    "data direction",
+    "cia2",
+    "user port",
+    "56578",
+    "56579"
+   ],
+   "summary": "Direction bits for CIA2 ports: $DD02 for $DD00, $DD03 for $DD01; 1 = output, 0 = input.",
+   "default": {
+    "kernal": "IOINIT: $DD02=$3F (bits 0-5 out, IEC CLK/DATA in), $DD03=0 (all inputs); RS-232 open sets $DD03=$06",
+    "power_on": "reset clears both DDRs (all inputs); pull-ups read 1, so the bank bits give bank 0 until IOINIT"
+   },
+   "gotchas": [
+    {
+     "text": "Bank bits $DD02 bits 0-1 must be outputs for $DD00 bank select to work; KERNAL already sets them.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "scene": [
+    "6-sprites-over-FLI style routines change the VIC bank per line by writing $DD02 (often with SRE/RRA RMW opcodes) instead of $DD00, leaving IEC/loader bits alone; plain FLI only rewrites $D011/$D018."
+   ],
+   "re_signals": [
+    "Alternating $DD02 writes like $37/$3F: 2-bit ATN fastloader toggling ATN via the DDR.",
+    "$DD03 set up before $DD01 access: user-port device (RS-232, parallel cable, joystick adapter).",
+    "LDA $DD02 / ORA #$03 / STA $DD02 just before a $DD00 write: VIC bank switch setup."
+   ],
+   "related": [
+    {
+     "addr": "$DD02",
+     "why": "DDRA detail and bank/ATN tricks"
+    },
+    {
+     "addr": "$DD03",
+     "why": "DDRB detail"
+    },
+    {
+     "addr": "$DD00-$DD01",
+     "why": "the ports these registers control"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT: $DD02=$3F, $DD03=0"
+    },
+    {
+     "addr": "$F483",
+     "how": "RS-232 open: $DD03=$06 (RTS, DTR outputs)"
+    }
+   ],
+   "topics": [
+    "vic-banks",
+    "fli",
+    "fastloaders",
+    "rs232"
+   ],
+   "model_notes": [
+    "A DDR bit set to input lets the pull-up read 1, so with the $DD00 bank bits at 0 the DDR alone picks the bank; same for ATN with $DD00 bit 3 at 1."
+   ],
+   "usage": [
+    "User-port DAC or parallel output sets $DD03=$FF; modem code goes online with $DD03=$06 (RTS, DTR out) and hangs up with $DD03=$20."
+   ],
+   "members": [
+    "DD02",
+    "DD03"
+   ],
+   "part_of": "DD00-DD0F"
+  },
+  {
+   "key": "DD03",
+   "space": "c64",
+   "addr": "$DD03",
+   "symbol": "C2DDRB",
+   "name": "CIA2 data direction register B",
+   "group": "cia2",
+   "subgroup": "ddr",
+   "keywords": [
+    "ddrb",
+    "user port direction",
+    "4-player adapter",
+    "superpad64"
+   ],
+   "summary": "Direction of each port B ($DD01) line: 1 = output, 0 = input.",
+   "values": [
+    {
+     "value": "$06",
+     "meaning": "RS-232 active: PB1 RTS and PB2 DTR outputs, rest (RXD, DCD, RI, CTS, DSR) inputs",
+     "bytes": [
+      "$06"
+     ]
+    },
+    {
+     "value": "$FF",
+     "meaning": "all outputs: 8-bit parallel user port output, e.g. DAC fed via $DD01",
+     "bytes": [
+      "$FF"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "$00 (all inputs)",
+    "kernal": "IOINIT clears it to 0; CLN232 sets $06 (DTR, RTS outputs); opening RS-232 makes bits 1 and 2 outputs"
+   },
+   "usage": [
+    "4-player adapter: ports 3/4 read via $DD01 with PB7 (DDRB bit 7 as output) high for port 3, low for port 4; port 4 fire arrives on bit 5, folded into bit 4.",
+    "SuperPad64 init: DDRB input, PA2 ($DD02 bit 2) output; detect by pulsing PA2 as latch and reading $DD01 17 times, byte 16 != 17 means pad present.",
+    "User-port 8-bit DAC: DDRB $FF, then each STA $DD01 pulses PC2, which can strobe the DAC /WR with no extra code.",
+    "Terminal hang-up seen as $DD01=0 with DDRB=$20: bits 1-2 revert to inputs, so DTR is released (adapter pull-down) rather than driven low."
+   ],
+   "gotchas": [
+    {
+     "text": "SuperPad64 source comment says PA2 high for the AND #$FB write, but that clears PA2 (low) (ocr_suspect).",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "DDRB $06 plus polling $DD01 bit 4 (DCD) is user-port modem/BBS code; DDRB $FF plus a timed STA $DD01 loop is user-port DAC sample output."
+   ],
+   "related": [
+    {
+     "addr": "$DD01",
+     "why": "port B data"
+    },
+    {
+     "addr": "$DD02",
+     "why": "DDRA, PA2 control"
+    },
+    {
+     "addr": "$F483",
+     "why": "CLN232 sets $06"
+    },
+    {
+     "addr": "$FDA3",
+     "why": "IOINIT clears"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$F483",
+     "how": "CLN232 writes $06, with $DD01=$06 (DTR/RTS high)"
+    },
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT writes 0"
+    }
+   ],
+   "topics": [
+    "joystick",
+    "rs232"
+   ],
+   "part_of": "DD02-DD03",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "DDRB",
+     "kind": "number",
+     "note": "1 = output"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ],
+   "snippets": [
+    "cia-timers/cia2-timers-chained-with-nmi-alarm",
+    "digi-samples/sawtooth-test-on-a-user-port-dac",
+    "joystick/detect-a-superpad-style-serial-pad-adapter",
+    "kernal-api/hardware-i-o-init-at-reset"
+   ]
+  },
+  {
+   "key": "DD04",
+   "space": "c64",
+   "addr": "$DD04",
+   "end": null,
+   "symbol": "TI2ALO",
+   "name": "CIA2 Timer A low byte",
+   "group": "cia2",
+   "subgroup": "timer",
+   "keywords": [
+    "timer a",
+    "cia2",
+    "nmi timer",
+    "rs-232 baud",
+    "tape turbo threshold",
+    "pulse length",
+    "digi playback",
+    "nmi lock",
+    "restore disable",
+    "6526a detect",
+    "jitter",
+    "56580"
+   ],
+   "summary": "CIA2 Timer A counter low byte (read) / latch low byte (write); paired with $DD05. Underflow can raise NMI via $DD0D.",
+   "access": {
+    "read": "current down-counter low byte (live, not latched against $DD05)",
+    "write": "timer A latch low byte; copied into the counter on force-load, underflow reload, or when stopped and $DD05 is written"
+   },
+   "default": {
+    "kernal": "unused by the system except during RS-232, so free for programs"
+   },
+   "usage": [
+    "RS-232: KERNAL loads latch from BAUDOF $0299/$029A, enables timer A NMI ($81 to $DD0D), starts with CRA $DD0E=$11 (BSO100/BSO110).",
+    "BAUDOF = (clock/baud)/2 - 100; clock 1022730 Hz NTSC, 985250 PAL; interval under half a bit time; >2400 baud unsupported.",
+    "Turbo tape loaders: latch is the short/long pulse threshold, restarted one-shot on each CIA1 FLAG edge ($DC0D bit 4); bit = underflow flag in $DD0D bit 0.",
+    "Thresholds seen: $0168 (U.S. Gold), $0180 (turbo tape), $01E0 (Ocean/Imagine, Wildload), $015E=350 cycles, $FE low byte.",
+    "Ocean/Imagine: after FLAG pulse, $DD0D read then LSR moves the underflow bit into carry, ROL/ROR collects the byte.",
+    "Tape savers (FreeLoad): latch $70 for a 0 bit, $FF for a 1 bit, high 0, $DD0E=$19 per half-pulse, toggle $01 bit 3 on underflow.",
+    "NMI digi player: latch sets sample rate (e.g. $003C); handler writes 4-bit sample to $D418, reads $DD0D to ack. Set timer before enabling.",
+    "Speedcode exit timer: latch = run length in cycles; CRA $08 prepares one-shot, $09 starts; NMI ends the speedcode.",
+    "TOD 50/60 Hz detection measures with CIA2 timer A because the system leaves it free; sync to a change in TOD tenths.",
+    "Tape prescaler: latch 7 with $DD05=0 and CRA $11 underflows every 8 cycles; timer B counts these (CRB $59) to measure long pulses."
+   ],
+   "gotchas": [
+    {
+     "text": "Reading $DD04 then $DD05 is not atomic: the counter can roll over between reads; a $DD0D read acks and clears the pending NMI.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "An unacknowledged timer A NMI keeps the NMI line low, so all later NMIs (RESTORE, carts, freezers) are blocked until $DD0D is read.",
+     "when": [
+      "in_irq"
+     ]
+    },
+    {
+     "text": "NMI handler cycle timing differs between 6526 and 6526A (new CIA fires one cycle earlier); code may detect and self-patch.",
+     "when": [
+      "chip:6526",
+      "chip:6526a"
+     ]
+    }
+   ],
+   "tips": [
+    "NMI lock / RESTORE disable: NMI vector to RTI, latch 0 or 1, $DD0D=$81, start ($DD0E=$01 or $19); never read $DD0D. BIT $DD0D undoes it.",
+    "6526 vs 6526A test: one-shot timer A of 4 cycles fires NMI just before INC flag; 6526A skips the INC (0), old 6526 runs it (1).",
+    "Cheap random byte: EOR/ADC mix of free-running $DC04/$DC05 and $DD04-$DD07.",
+    "Digi sample rate: a continuous timer fires every latch+1 cycles, so latch = clock / rate - 1; latch 141 gives about 6.9-7.2 kHz (6938 Hz PAL, 7202 NTSC); continuous CRA $11 gives a steady NMI."
+   ],
+   "scene": [
+    "FLI/4x4 chunky: latch $01F7 = 8*63-1 (PAL) fires NMI every 8th raster line to force badlines via $D018/$D011 writes; $DD0E=$00 stops it at frame end.",
+    "Stable NMI: handler reads $DD04, EOR #$E7, AND #7, computed branch into a run of $C9 bytes to absorb 0-7 cycles of jitter.",
+    "Ninja jitter method: CIA2 timer A NMI every 8 lines; CIA1 timer B started slightly later, its low byte executed as JMP $xx00 to pick 1 of 8 handlers.",
+    "MIDI drivers keep timer A ($00F0, NMI $81) running so the handler can tell timer/cart NMIs from RESTORE by $DD0D bit 0.",
+    "Anti-freezer tape loader: never-acked timer A NMI resumes the real code while a fake decrypt loop overwrites executed code.",
+    "NMI lock variant: latch 1 and $DD0E=$DD (force-load, one-shot, SP output): also turns $DD0C into a plain read/write byte usable as memory."
+   ],
+   "timing": [
+    {
+     "text": "Counts phi2 cycles (CRA bit 5 = 0): 63 cycles/line PAL, so 8 lines = 504 cycles, latch 503 ($01F7) for an 8-line period.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Latch 1 makes the timer underflow almost immediately after start; latch 4 used for cycle-exact CIA type detection.",
+     "when": [
+      "value:$01",
+      "value:$04"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Writes to $DD04/$DD05 then $DD0D=$81 and $DD0E=$11/$19: NMI-driven timer (RS-232, digi, FLI, NMI lock).",
+    "$DD04/$DD05 latch set near $0150-$01E0 plus polling $DC0D bit 4 and $DD0D: turbo tape loader pulse discrimination.",
+    "LDA $DD04 / EOR #$E7 / AND #$07 in an NMI handler: stable-raster jitter correction.",
+    "NMI vector to a bare RTI plus tiny latch and no $DD0D read: RESTORE key disabled."
+   ],
+   "related": [
+    {
+     "addr": "$DD05",
+     "why": "timer A high byte"
+    },
+    {
+     "addr": "$DD0D",
+     "why": "ICR: enable timer A NMI ($81), read to ack; bit 0 = underflow"
+    },
+    {
+     "addr": "$DD0E",
+     "why": "CRA: start, one-shot, force-load; $11 continuous, $19 one-shot"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "CIA1 FLAG bit 4 = tape read edge used with timer A thresholds"
+    },
+    {
+     "addr": "$0299",
+     "why": "BAUDOF RS-232 latch value"
+    },
+    {
+     "addr": "$0318",
+     "why": "NMI vector used by handlers and NMI lock"
+    },
+    {
+     "addr": "$DC04",
+     "why": "CIA1 timer A; IRQ-side jitter read, random mix"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$F028",
+     "how": "RS-232 transmit start (BSO100): latch from $0299/$029A, NMI on, calls $EF06, CRA=$11"
+    }
+   ],
+   "topics": [
+    "cia-timers",
+    "nmi",
+    "stable-raster",
+    "tape",
+    "rs232"
+   ],
+   "model_notes": [
+    "Writing $DD04 alone only sets the latch; the counter takes it on force-load (CRA bit 4), underflow, or a $DD05 write while stopped.",
+    "$DD0E=$11 is continuous (bit 3 = 0) with force-load; $19 adds one-shot. Both count phi2 cycles, not CNT."
+   ],
+   "part_of": "DD04-DD07",
+   "write_mode": "latch",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "TALO",
+     "kind": "number",
+     "note": "written to the latch"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "chip-revisions/detect-6526-vs-6526a-cia-with-a-one-shot-timer-nmi",
+    "chip-revisions/tell-6526-from-6526a-with-a-one-shot-timer-nmi",
+    "cia-timers/lock-out-nmis-with-a-cia2-timer-nmi-that-is-never-acknowledg",
+    "cia-tod/detect-50-or-60-hz-tod-input-by-counting-cia2-timer-ticks",
+    "cia-tod/detect-tod-clock-frequency-with-a-cia-timer",
+    "fli/nmi-handler-that-forces-an-fli-badline-with-timed-d018-d011-",
+    "irq-handling/disable-the-restore-key-with-a-cia2-timer-nmi",
+    "nmi/disable-the-restore-key-by-triggering-a-dummy-nmi",
+    "random-numbers/cheap-random-byte-from-free-running-cia-timers",
+    "speedcode/one-shot-cia2-timer-nmi-leaves-a-variable-length-speedcode-r",
+    "speedcode/variable-length-speedcode-run-ended-by-a-cia2-nmi",
+    "tape/cia2-timer-based-tape-pulse-reader"
+   ]
+  },
+  {
+   "key": "DD04-DD07",
+   "space": "c64",
+   "addr": "$DD04",
+   "end": "$DD07",
+   "name": "CIA2 Timer A and Timer B (lo/hi)",
+   "group": "cia2",
+   "subgroup": "timer",
+   "keywords": [
+    "cia2 timers",
+    "timer a",
+    "timer b",
+    "ti2alo",
+    "ti2ahi",
+    "ti2blo",
+    "ti2bhi",
+    "nmi timer",
+    "rs-232 baud",
+    "tape pulse",
+    "56580-56583"
+   ],
+   "summary": "CIA2's two 16-bit down-counters: Timer A $DD04/$DD05, Timer B $DD06/$DD07. Read = live counter, write = latch; underflow can raise NMI via $DD0D.",
+   "access": {
+    "read": "current counter value, low then high byte (not latched as a pair)",
+    "write": "16-bit latch, loaded into the counter on force-load, underflow, or high-byte write while stopped"
+   },
+   "usage": [
+    "Same layout as CIA1 $DC04-$DC07, but underflows go to NMI, not IRQ, so SEI does not mask them.",
+    "KERNAL: Timer A clocks RS-232 transmit bits, Timer B samples receive bits; both reloaded from BAUDOF $0299/$029A. Otherwise unused by the OS.",
+    "Because the system leaves them free, programs grab CIA2 timers for NMI-driven work: turbo-tape pulse thresholds, digi playback, FLI NMIs, NMI lock, speedcode exit.",
+    "TOD frequency / PAL-NTSC detection: Timer A from $FFFF run across one TOD tenth; the residual high byte is the measurement.",
+    "Tape pulse timing: A latch 7 ($DD04=7, $DD05=0, CRA $11) prescales by 8; B from $FFFF counts A underflows (CRB $59), so $DD06 alone spans 2048 cycles."
+   ],
+   "gotchas": [
+    {
+     "text": "Some protected tape loaders preset CIA timers and check them after loading to detect interruption or tampering.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "tips": [
+    "Cheap random byte: EOR/ADC mix of free-running $DC04/$DC05 and $DD04-$DD07.",
+    "RS-232 timer value = (clock/baud)/2 - 100, clock 1022730 Hz NTSC or 985250 Hz PAL; the KERNAL stores it in BAUDOF."
+   ],
+   "re_signals": [
+    "Writes to $DD04/$DD05 with $DD0D=$81 and a start in $DD0E: a Timer A NMI source (RS-232, tape, digi, NMI lock). See $DD04.",
+    "Writes to $DD06/$DD07 with $DD0F: Timer B; in ROM-style code usually RS-232 receive, else a second NMI timebase.",
+    "Pulse-length loop: wait for the tape FLAG edge (LDA #$10 / BIT $DC0D), read $DD06, then restart B via $DD0F: a turbo-tape bit decoder."
+   ],
+   "related": [
+    {
+     "addr": "$DD04",
+     "why": "Timer A low byte: detailed uses, values and tricks"
+    },
+    {
+     "addr": "$DD05",
+     "why": "Timer A high byte"
+    },
+    {
+     "addr": "$DD06",
+     "why": "Timer B low byte (RS-232 receive)"
+    },
+    {
+     "addr": "$DD07",
+     "why": "Timer B high byte"
+    },
+    {
+     "addr": "$DD0E",
+     "why": "CRA: start/one-shot/force-load for Timer A"
+    },
+    {
+     "addr": "$DD0F",
+     "why": "CRB: Timer B control and input select"
+    },
+    {
+     "addr": "$DD0D",
+     "why": "ICR: enables and acks timer NMIs"
+    },
+    {
+     "addr": "$DC04-$DC07",
+     "why": "CIA1 counterpart (IRQ side)"
+    },
+    {
+     "addr": "$0299-$029A",
+     "why": "BAUDOF: RS-232 timer reload value"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$F028",
+     "how": "RS-232 transmit start: Timer A latch from BAUDOF, NMI enabled, CRA=$11"
+    },
+    {
+     "addr": "$FED6",
+     "how": "T2NMI receive: samples RXD, reloads Timer B from BAUDOF for mid-bit"
+    },
+    {
+     "addr": "$FF07",
+     "how": "start-bit handler: loads Timer B from $0295/$0296"
+    }
+   ],
+   "topics": [
+    "cia-timers",
+    "nmi",
+    "rs232",
+    "tape"
+   ],
+   "model_notes": [
+    "Timer B can be clocked by Timer A underflows ($DD0F bits 5-6 = %10), chaining them into a 32-bit counter."
+   ],
+   "members": [
+    "DD04",
+    "DD05",
+    "DD06-DD07"
+   ],
+   "part_of": "DD00-DD0F"
+  },
+  {
+   "key": "DD05",
+   "space": "c64",
+   "addr": "$DD05",
+   "end": null,
+   "symbol": "TI2AHI",
+   "name": "CIA2 Timer A high byte",
+   "group": "cia2",
+   "subgroup": "timer",
+   "keywords": [
+    "timer a",
+    "nmi",
+    "sample player",
+    "digi",
+    "tape loader",
+    "restore key",
+    "nmi lock",
+    "rs-232 baud"
+   ],
+   "summary": "CIA2 timer A high byte (latch write / live read); underflow raises NMI when enabled in $DD0D; KERNAL uses it for RS-232 bit timing.",
+   "usage": [
+    "NMI sample player: latch $DD04/$DD05 sets the rate (e.g. $003C very fast), set before enabling; handler writes 4-bit sample to $D418, advances pointer, reads $DD0D to ack, can switch itself off.",
+    "Raster-spaced NMI: latch $01F7 (503 = 8*63-1) gives an NMI every 8th PAL line; handler reads $DD04 (EOR #$E7, branch into $C9 pad) to cancel jitter.",
+    "Turbo tape threshold (latch, started one-shot with $DD0E=$19 per FLAG edge on $DC0D bit 4): $0180, $0168, $015E (350), $01E0 (Ocean/Imagine, Wildload); bit from underflow flag in $DD0D or $DD05 after pulse.",
+    "KERNAL RS-232 transmit (BSO100): stops CRA, loads latch from BAUDOF ($0299/A), enables NMI via $DD0D=$81, CRA=$11 to start.",
+    "Delayed NMI jump: tape loaders set high byte $01 and start one-shot so an NMI fires a few hundred cycles later and redirects execution.",
+    "Tape prescaler: $DD05=0 with $DD04=7 makes timer A underflow every 8 cycles as the clock source for timer B pulse timing."
+   ],
+   "gotchas": [
+    {
+     "text": "Loader start-up writing $DD05=1 with CIA2 NMI breaks Freeze Frame IIIb.",
+     "when": [
+      "value:$01"
+     ]
+    },
+    {
+     "text": "Timer A set to 1 (low=1, hi=0) underflows immediately when started.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "scene": [
+    "NMI lock: SEI, set vector, $DD0E=0, latch 0, $DD0D=$81, $DD0E=1; one NMI fires at once, handler does RTI without reading $DD0D, blocking all later NMIs.",
+    "Disable Restore: vector $0318 to RTI, $DD0D=$81, timer A=1, force-start via $DD0E so the NMI line stays low and no new edge occurs.",
+    "MIDIPROG runs timer A ($00F0, NMI $81) to keep a valid NMI source so cartridge NMIs are told from RESTORE.",
+    "TOD-frequency and video-norm detect: after one TOD tenth the timer A hi byte splits at $29 (50Hz) or $78 (60Hz) for PAL/NTSC; CIA2 chosen because the OS leaves its timers unused."
+   ],
+   "re_signals": [
+    "Writes of $DD04/$DD05 plus $DD0D=$81 and $DD0E=$11/$19 set up an NMI timer: digi playback, tape loader or NMI lock.",
+    "Latch constants $0168/$0180/$01E0 with a FLAG edge on $DC0D indicate a turbo tape loader."
+   ],
+   "related": [
+    {
+     "addr": "$DD04",
+     "why": "low byte, main timer A notes"
+    },
+    {
+     "addr": "$DD0D",
+     "why": "NMI mask/ack"
+    },
+    {
+     "addr": "$DD0E",
+     "why": "CRA start/mode"
+    },
+    {
+     "addr": "$D418",
+     "why": "SID volume digi output"
+    },
+    {
+     "addr": "$F028",
+     "why": "RS-232 transmit start"
+    },
+    {
+     "addr": "$DD08",
+     "why": "TOD tenths used with timer A for calibration"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$F028",
+     "how": "BSO100/BSO110 loads baud time and starts timer A with NMI"
+    }
+   ],
+   "topics": [
+    "cia-timers",
+    "nmi",
+    "digi-samples",
+    "tape",
+    "pal-ntsc"
+   ],
+   "part_of": "DD04-DD07",
+   "write_mode": "latch",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "TAHI",
+     "kind": "number",
+     "note": "written to the latch"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "chip-revisions/detect-6526-vs-6526a-cia-with-a-one-shot-timer-nmi",
+    "chip-revisions/tell-6526-from-6526a-with-a-one-shot-timer-nmi",
+    "cia-timers/lock-out-nmis-with-a-cia2-timer-nmi-that-is-never-acknowledg",
+    "cia-tod/detect-50-or-60-hz-tod-input-by-counting-cia2-timer-ticks",
+    "cia-tod/detect-tod-clock-frequency-with-a-cia-timer",
+    "irq-handling/disable-the-restore-key-with-a-cia2-timer-nmi",
+    "nmi/disable-the-restore-key-by-triggering-a-dummy-nmi",
+    "random-numbers/cheap-random-byte-from-free-running-cia-timers",
+    "speedcode/one-shot-cia2-timer-nmi-leaves-a-variable-length-speedcode-r",
+    "speedcode/variable-length-speedcode-run-ended-by-a-cia2-nmi",
+    "tape/cia2-timer-based-tape-pulse-reader",
+    "tape/turbo-tape-byte-writer-driven-by-cia-2-timer"
+   ]
+  },
+  {
+   "key": "DD06",
+   "space": "c64",
+   "addr": "$DD06",
+   "end": null,
+   "symbol": "TI2BLO",
+   "name": "CIA2 Timer B low byte",
+   "group": "cia2",
+   "subgroup": "timer",
+   "keywords": [
+    "timer b",
+    "cia2",
+    "nmi timer",
+    "rs-232 receive",
+    "bit clock",
+    "cascade",
+    "56582"
+   ],
+   "summary": "CIA2 timer B counter low byte (read) / latch low byte (write); paired with $DD07. Underflow can raise NMI via $DD0D bit 1.",
+   "access": {
+    "read": "live down-counter low byte, never the latch",
+    "write": "latch low byte; reaches the counter on force-load (CRB bit 4), underflow reload, or a $DD07 write while stopped"
+   },
+   "default": {
+    "kernal": "used only by RS-232 receive; otherwise idle and free"
+   },
+   "usage": [
+    "KERNAL RS-232 receive bit clock: start-bit FLAG edge (PB0/FLAG wired together) arms timer B; each underflow NMI samples RXD on $DD01 bit 0.",
+    "Free for programs when RS-232 is closed: second NMI timer next to timer A, or cascaded under timer A ($DD0F=$51/$59) for a 32-bit count.",
+    "Timing loops and PAL/NTSC or CPU-speed measurement use CIA2 timers because the system leaves them idle.",
+    "Tape pulse timer: latch $FFFF, CRB $59 counts timer A underflows (A latch 7 = 8 cycles); reading $DD06 after an edge gives pulse length as a negative count in 8-cycle units."
+   ],
+   "gotchas": [
+    {
+     "text": "Reading low then high byte is not atomic: the counter may roll between reads; read high, low, high again and retry on change.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "An enabled but unacknowledged timer B NMI holds NMI low and blocks RESTORE and further NMIs until $DD0D is read.",
+     "when": [
+      "in_irq"
+     ]
+    },
+    {
+     "text": "Opening an RS-232 channel takes over timer B and its NMI; code using it must not coexist with KERNAL RS-232 receive.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Read $DD06 and write $DD0F straight after it to restart the pulse timer with minimal latency; only the low byte is needed for short CBM pulses."
+   ],
+   "re_signals": [
+    "Writes to $DD06/$DD07 then $DD0D=$82 and $DD0F=$11/$19: NMI-driven timer B (second NMI source, RS-232-style bit sampling).",
+    "$DD0F with bit 6 set ($41/$51/$59) and both CIA2 timers loaded with $FFFF: 32-bit cycle counter or long delay.",
+    "LDA $DD06 / SBC / ADC $0299 inside an NMI: KERNAL-style RS-232 receive latency correction.",
+    "LDA #$10 / BIT $DC0D loop (tape FLAG), then LDA $DD06 and a store to $DD0F: cassette pulse-length decoder."
+   ],
+   "related": [
+    {
+     "addr": "$DD07",
+     "why": "timer B high byte"
+    },
+    {
+     "addr": "$DD0F",
+     "why": "CRB: start, one-shot, force-load, count source (phi2, CNT, timer A underflows)"
+    },
+    {
+     "addr": "$DD0D",
+     "why": "ICR: bit 1 = timer B underflow, raises NMI when enabled ($82)"
+    },
+    {
+     "addr": "$DD04-$DD07",
+     "why": "CIA2 timer group"
+    },
+    {
+     "addr": "$0299",
+     "why": "BAUDOF bit time added to timer B per received bit"
+    },
+    {
+     "addr": "$02A1",
+     "why": "ENABL: RS-232 NMI enable mask copy"
+    },
+    {
+     "addr": "$DC06",
+     "why": "CIA1 timer B, same behaviour, IRQ side"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FF07",
+     "how": "FLAG (start bit) NMI: loads timer B from $0295/$0296, CRB=$11, swaps ENABL $02A1 bits FLAG->timer B, latch $FFFF"
+    },
+    {
+     "addr": "$FED6",
+     "how": "timer B NMI per received bit: samples PB0, reprograms counter = current - $1C + BAUDOF ($0299/$029A), CRB=$11, latch $FFFF, JMP $EF59"
+    },
+    {
+     "addr": "$FE72",
+     "how": "NMI handler dispatches timer B underflow (ICR bit 1) to RS-232 receive"
+    }
+   ],
+   "topics": [
+    "cia-timers",
+    "nmi",
+    "rs232"
+   ],
+   "model_notes": [
+    "Timer behaviour (latch/counter split, force-load, one-shot) is identical to CIA1 timer B; only the interrupt line differs (NMI, not IRQ).",
+    "KERNAL $FF2E sets BAUDOF from the $0295/$0296 half-bit value; timer B is first loaded with $0295/$0296 to sample mid start bit."
+   ],
+   "authority": "inferred",
+   "basis": "Neighbouring CIA2/CIA1 records, KERNAL ROM bytes and model knowledge; no source notes",
+   "part_of": "DD06-DD07",
+   "write_mode": "latch",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "TBLO",
+     "kind": "number",
+     "note": "written to the latch"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "cia-timers/cascaded-cia2-timers-as-a-16-bit-millisecond-counter",
+    "cia-timers/cia2-timers-chained-with-nmi-alarm",
+    "random-numbers/cheap-random-byte-from-free-running-cia-timers",
+    "tape/polled-tape-turbo-bit-and-byte-reader",
+    "tape/tape-pulse-measure-and-byte-assembly-with-marker-bit"
+   ]
+  },
+  {
+   "key": "DD06-DD07",
+   "space": "c64",
+   "addr": "$DD06",
+   "end": "$DD07",
+   "symbol": "TI2BLO",
+   "alt_symbols": [
+    "TI2BHI"
+   ],
+   "name": "CIA2 Timer B (16-bit pair)",
+   "group": "cia2",
+   "subgroup": "timer",
+   "keywords": [
+    "cia2 timer b",
+    "ti2blo",
+    "ti2bhi",
+    "tape pulse length",
+    "rs-232 receive",
+    "nmi timer",
+    "56582-56583",
+    "pulse decoder"
+   ],
+   "summary": "CIA2 Timer B as a 16-bit pair: $DD06 low, $DD07 high. Read gives the live count, write sets the latch; underflow can raise NMI. KERNAL uses it for RS-232 receive.",
+   "access": {
+    "read": "live counter, low/high not latched together",
+    "write": "latch; copied to counter on force-load (CRB bit 4), underflow, or high-byte write while stopped"
+   },
+   "usage": [
+    "KERNAL RS-232 receive (NMI $FED6): sample RXD $DD01 bit 0 into $A7, reload B with (current low - $1C) + BAUDOF $0299/$029A, restart via $DD0F=$11, continue at $EF59.",
+    "KERNAL RS-232 start bit ($FF07): load B from the non-standard bit time $0295/$0296, start it, toggle ICR enables ($12 EOR $02A1), reload $A8 from $0298.",
+    "Turbo-tape pulse timer: A latch 7 (8-cycle prescale), B latch $FFFF counting A underflows (CRB $59); $DD06 alone measures pulses as 255-n units of 8 cycles.",
+    "Simpler non-IRQ loader: small B threshold in $DD06 (e.g. $07), new value written to $DD07 per bit to restart."
+   ],
+   "gotchas": [
+    {
+     "text": "Reading low then high is not atomic; a borrow between the reads gives a wrong 16-bit value. Read twice or stop the timer.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Writing $DD07 while the timer is stopped loads the counter immediately; while running it only sets the latch.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Read $DD06 then restart at once with STX $DD0F (preloaded value): minimal latency, so pulse measurements drift little.",
+    "With $DD07=$FF and force-load each pulse, CMP #$FF-threshold on $DD06 sorts short/medium/long pulses with the carry flag.",
+    "RS-232 bit time value = (clock/baud)/2 - 100; clock 1022730 Hz NTSC, 985250 Hz PAL."
+   ],
+   "timing": [
+    {
+     "text": "KERNAL receive path: worst case 213 cycles from edge to T2 reload; CB1 NMI service approximated as 100 cycles; $1C (22+6) offset subtracted from the live low byte.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "re_signals": [
+    "BIT $DC0D mask $10 wait loop, then LDA $DD06 / STX $DD0F: cassette pulse-length decoder (turbo tape).",
+    "LDA $DC0D / AND #$10 / BEQ, then LDA $DD0D, STX $DD07, LDA #$19 / STA $DD0F: turbo-tape bit reader restarting B one-shot.",
+    "Code mixing $DD06/$DD07 with $0299/$029A or $0295/$0296: RS-232 bit timing (KERNAL-style)."
+   ],
+   "related": [
+    {
+     "addr": "$DD06",
+     "why": "Timer B low byte detail"
+    },
+    {
+     "addr": "$DD07",
+     "why": "Timer B high byte detail"
+    },
+    {
+     "addr": "$DD04-$DD07",
+     "why": "both CIA2 timers together"
+    },
+    {
+     "addr": "$DD0F",
+     "why": "CRB: start, one-shot, force-load, count A underflows ($59)"
+    },
+    {
+     "addr": "$DD0D",
+     "why": "ICR: Timer B NMI enable/ack (bit 1)"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "CIA1 FLAG bit 4 = tape read edge used with B timing"
+    },
+    {
+     "addr": "$0299-$029A",
+     "why": "BAUDOF: RS-232 reload value"
+    },
+    {
+     "addr": "$0295-$0296",
+     "why": "non-standard bit time for start bit"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FED6",
+     "how": "RS-232 receive NMI: reload/restart Timer B per bit"
+    },
+    {
+     "addr": "$FF07",
+     "how": "start-bit: load B from $0295/$0296 and start"
+    }
+   ],
+   "topics": [
+    "tape",
+    "rs232",
+    "cia-timers",
+    "nmi",
+    "fastloaders"
+   ],
+   "model_notes": [
+    "Non-atomic 16-bit read and stopped-vs-running high-byte write behaviour are standard CIA facts added for completeness."
+   ],
+   "members": [
+    "DD06",
+    "DD07"
+   ],
+   "part_of": "DD04-DD07"
+  },
+  {
+   "key": "DD07",
+   "space": "c64",
+   "addr": "$DD07",
+   "end": null,
+   "symbol": "TI2BHI",
+   "name": "CIA2 Timer B high byte",
+   "group": "cia2",
+   "subgroup": "timer",
+   "keywords": [
+    "timer b",
+    "cia2",
+    "nmi timer",
+    "rs-232 receive",
+    "cascade",
+    "56583"
+   ],
+   "summary": "CIA2 timer B counter high byte (read) / latch high byte (write); paired with $DD06. Underflow can raise NMI via $DD0D bit 1.",
+   "access": {
+    "read": "live down-counter high byte",
+    "write": "latch high byte; if the timer is stopped the whole latch is also copied into the counter"
+   },
+   "default": {
+    "kernal": "used only by RS-232 receive; otherwise idle and free"
+   },
+   "usage": [
+    "KERNAL RS-232 receive bit clock: start-bit FLAG edge (PB0/FLAG wired together) arms timer B; each underflow NMI samples RXD on $DD01 bit 0.",
+    "Free for programs when RS-232 is closed: second NMI timer next to timer A, or cascaded under timer A ($DD0F=$51/$59) for a 32-bit count.",
+    "Timing loops and PAL/NTSC or CPU-speed measurement use CIA2 timers because the system leaves them idle.",
+    "Tape pulse timer: high latch $FF (with $DD06 $FF) so each restart counts down from $FFFF; CRB $19 or $59 restarts it one-shot per pulse."
+   ],
+   "gotchas": [
+    {
+     "text": "Reading low then high byte is not atomic: the counter may roll between reads; read high, low, high again and retry on change.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "An enabled but unacknowledged timer B NMI holds NMI low and blocks RESTORE and further NMIs until $DD0D is read.",
+     "when": [
+      "in_irq"
+     ]
+    },
+    {
+     "text": "Opening an RS-232 channel takes over timer B and its NMI; code using it must not coexist with KERNAL RS-232 receive.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Writes to $DD06/$DD07 then $DD0D=$82 and $DD0F=$11/$19: NMI-driven timer B (second NMI source, RS-232-style bit sampling).",
+    "$DD0F with bit 6 set ($41/$51/$59) and both CIA2 timers loaded with $FFFF: 32-bit cycle counter or long delay.",
+    "LDA $DD06 / SBC / ADC $0299 inside an NMI: KERNAL-style RS-232 receive latency correction.",
+    "Tape turbo loop: wait for FLAG ($DC0D AND #$10), read $DD0D to ack and capture underflow state, restart timer B via $DD0F."
+   ],
+   "related": [
+    {
+     "addr": "$DD06",
+     "why": "timer B low byte, main notes"
+    },
+    {
+     "addr": "$DD0F",
+     "why": "CRB: start, one-shot, force-load, count source (phi2, CNT, timer A underflows)"
+    },
+    {
+     "addr": "$DD0D",
+     "why": "ICR: bit 1 = timer B underflow, raises NMI when enabled ($82)"
+    },
+    {
+     "addr": "$DD04-$DD07",
+     "why": "CIA2 timer group"
+    },
+    {
+     "addr": "$029A",
+     "why": "BAUDOF high byte added per received bit"
+    },
+    {
+     "addr": "$DC07",
+     "why": "CIA1 timer B high byte"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FF07",
+     "how": "FLAG (start bit) NMI: loads timer B from $0295/$0296, CRB=$11, swaps ENABL $02A1 bits FLAG->timer B, latch $FFFF"
+    },
+    {
+     "addr": "$FED6",
+     "how": "timer B NMI per received bit: samples PB0, reprograms counter = current - $1C + BAUDOF ($0299/$029A), CRB=$11, latch $FFFF, JMP $EF59"
+    },
+    {
+     "addr": "$FE72",
+     "how": "NMI handler dispatches timer B underflow (ICR bit 1) to RS-232 receive"
+    }
+   ],
+   "topics": [
+    "cia-timers",
+    "nmi",
+    "rs232"
+   ],
+   "model_notes": [
+    "Timer behaviour (latch/counter split, force-load, one-shot) is identical to CIA1 timer B; only the interrupt line differs (NMI, not IRQ).",
+    "KERNAL $FF2E sets BAUDOF from the $0295/$0296 half-bit value; timer B is first loaded with $0295/$0296 to sample mid start bit."
+   ],
+   "authority": "inferred",
+   "basis": "Neighbouring CIA2/CIA1 records, KERNAL ROM bytes and model knowledge; no source notes",
+   "part_of": "DD06-DD07",
+   "write_mode": "latch",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "TBHI",
+     "kind": "number",
+     "note": "written to the latch"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "cia-timers/cascaded-cia2-timers-as-a-16-bit-millisecond-counter",
+    "cia-timers/cia2-timers-chained-with-nmi-alarm",
+    "random-numbers/cheap-random-byte-from-free-running-cia-timers",
+    "tape/polled-tape-turbo-bit-and-byte-reader"
+   ]
+  },
+  {
+   "key": "DD08",
+   "space": "c64",
+   "addr": "$DD08",
+   "symbol": "TO2TEN",
+   "name": "CIA2 TOD tenths of seconds",
+   "group": "cia2",
+   "subgroup": "tod",
+   "keywords": [
+    "tod tenths",
+    "start tod",
+    "50hz 60hz detect",
+    "pal ntsc detect"
+   ],
+   "summary": "CIA2 TOD tenths; writing it starts a stopped clock, and its change gives a clock edge.",
+   "usage": [
+    "Writing 0 to tenths starts the TOD if stopped; polling for a tenths change gives an edge to sync a timer measurement."
+   ],
+   "tips": [
+    "Compare timer A hi byte against $51 to tell 50 vs 60Hz TOD input; $29 splits the 50Hz cases (NTSC below, PAL above) and $78 the 60Hz cases, giving the video norm too.",
+    "Hidden-RTS trick: write tenths (e.g. $40, stored as 0) just before use so the $60 parked in TOD seconds does not tick over for almost a second."
+   ],
+   "timing": [
+    {
+     "text": "With TOD set for 60Hz, one tenth measured in CIA timer A counting down from $FFFF: hi ~$7F (PAL clock, real 60Hz), ~$70 (NTSC, 60Hz), ~$32 (PAL, real 50Hz), ~$20 (NTSC, 50Hz).",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Code writing $DD08, then spinning on it while timer A at $DD04 runs, is a TOD-frequency / PAL-NTSC detector (CIA2 timers are unused by the system)."
+   ],
+   "related": [
+    {
+     "addr": "$DD04-$DD07",
+     "why": "timer A used for the measurement"
+    },
+    {
+     "addr": "$DD0E",
+     "why": "timer control"
+    }
+   ],
+   "topics": [
+    "pal-ntsc"
+   ],
+   "part_of": "DD08-DD0B",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "TENTHS",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "live"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed0"
+    }
+   ],
+   "snippets": [
+    "cia-tod/detect-50-or-60-hz-tod-input-by-counting-cia2-timer-ticks",
+    "cia-tod/detect-tod-clock-frequency-with-a-cia-timer",
+    "cia-tod/set-tod-alarm-and-poll-for-alarm-flag",
+    "cia-tod/tod-alarm-via-nmi-with-ram-vector"
+   ]
+  },
+  {
+   "key": "DD08-DD0B",
+   "space": "c64",
+   "addr": "$DD08",
+   "end": "$DD0B",
+   "name": "CIA2 Time of Day clock",
+   "group": "cia2",
+   "subgroup": "tod",
+   "keywords": [
+    "tod",
+    "bcd",
+    "pm flag",
+    "clock"
+   ],
+   "summary": "CIA2 time-of-day clock in BCD (tenths, seconds, minutes, hours); same as CIA1. The OS does not use it.",
+   "bits": [
+    {
+     "bits": "$DD0B bit 7",
+     "name": "PM",
+     "meaning": "hours register PM flag"
+    }
+   ],
+   "usage": [
+    "Behaves exactly like CIA1 TOD: BCD fields, read latch on hours, write-stop on hours; free for programs since the OS never touches it."
+   ],
+   "gotchas": [
+    {
+     "text": "A read of $DD0B freezes all TOD outputs until $DD08 is read, so stored bytes hold still; a write to tenths restarts the clock.",
+     "when": [
+      "read",
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Hidden RTS/RTI: store $60 (or $40) in TOD seconds (clock, not alarm), read $DD0B to freeze the latch, then JSR/JMP into $DD09 as a return stub."
+   ],
+   "related": [
+    {
+     "addr": "$DD08",
+     "why": "tenths"
+    },
+    {
+     "addr": "$DD0B",
+     "why": "hours"
+    }
+   ],
+   "members": [
+    "DD08",
+    "DD09",
+    "DD0A",
+    "DD0B"
+   ],
+   "part_of": "DD00-DD0F"
+  },
+  {
+   "key": "DD09",
+   "space": "c64",
+   "addr": "$DD09",
+   "end": null,
+   "symbol": "TO2SEC",
+   "name": "CIA2 TOD seconds",
+   "group": "cia2",
+   "subgroup": "tod",
+   "keywords": [
+    "tod seconds",
+    "bcd",
+    "cia2",
+    "real-time clock",
+    "alarm",
+    "56585"
+   ],
+   "summary": "CIA2 time-of-day seconds, BCD 00-59; same layout as CIA1 $DC09. Unused by the OS.",
+   "bits": [
+    {
+     "bits": "0-3",
+     "name": "SEC_UNITS",
+     "meaning": "seconds units, BCD 0-9"
+    },
+    {
+     "bits": "4-6",
+     "name": "SEC_TENS",
+     "meaning": "seconds tens, BCD 0-5"
+    },
+    {
+     "bits": "7",
+     "name": "unused",
+     "meaning": "reads 0"
+    }
+   ],
+   "usage": [
+    "Elapsed-time counters and clocks in programs that want CIA1 TOD left alone; never touched by KERNAL or BASIC."
+   ],
+   "gotchas": [
+    {
+     "text": "Reads latch at an hours ($DD0B) read and stay frozen until tenths ($DD08) is read; reading this register alone may return a stale latched value.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Writing hours stops the clock until tenths is written; set hours, minutes, seconds, tenths in that order.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "KERNAL IOINIT writes $08 to $DD0E, leaving CRA bit 7 = 0 (60Hz); fed 50Hz mains (PAL), the TOD then counts 6 ticks per tenth and runs about 17% slow unless a program sets $DD0E bit 7.",
+     "when": [
+      "pal"
+     ]
+    },
+    {
+     "text": "Writes go to the alarm instead of the clock while $DD0F bit 7 = 1; the alarm cannot be read back.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Hidden return stub: $60 (RTS) or $40 (RTI) fits the 7-bit seconds (clock, not alarm); read $DD0B to freeze the latch and JSR $DD09 to return."
+   ],
+   "re_signals": [
+    "Writes of BCD values to $DD0B..$DD08 in order: setting the CIA2 clock or alarm (check $DD0F bit 7 for which).",
+    "SED/ADC or nibble masks ($0F/$70) on a $DD09/$DD0A read: converting TOD BCD for a game or demo timer display."
+   ],
+   "related": [
+    {
+     "addr": "$DD0A",
+     "why": "minutes"
+    },
+    {
+     "addr": "$DD08",
+     "why": "tenths: read releases the latch, write starts the clock"
+    },
+    {
+     "addr": "$DC09",
+     "why": "CIA1 TOD seconds"
+    },
+    {
+     "addr": "$DD08-$DD0B",
+     "why": "CIA2 TOD block"
+    },
+    {
+     "addr": "$DD0E",
+     "why": "CRA bit 7: TOD input 50Hz (1) or 60Hz (0)"
+    },
+    {
+     "addr": "$DD0F",
+     "why": "CRB bit 7: writes set the alarm (1) or the clock (0)"
+    },
+    {
+     "addr": "$DD0D",
+     "why": "ICR bit 2: TOD alarm, NMI when enabled"
+    }
+   ],
+   "topics": [
+    "cia-tod"
+   ],
+   "authority": "inferred",
+   "basis": "Neighbouring CIA2/CIA1 records, KERNAL ROM bytes and model knowledge; no source notes",
+   "part_of": "DD08-DD0B",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-6",
+     "name": "SEC BCD",
+     "kind": "number"
+    },
+    {
+     "bits": "7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-6",
+     "source": "live"
+    },
+    {
+     "bits": "7",
+     "source": "fixed0"
+    }
+   ],
+   "snippets": [
+    "cia-tod/set-tod-alarm-and-poll-for-alarm-flag",
+    "cia-tod/tod-alarm-via-nmi-with-ram-vector"
+   ]
+  },
+  {
+   "key": "DD0A",
+   "space": "c64",
+   "addr": "$DD0A",
+   "end": null,
+   "symbol": "TO2MIN",
+   "name": "CIA2 TOD minutes",
+   "group": "cia2",
+   "subgroup": "tod",
+   "keywords": [
+    "tod minutes",
+    "bcd",
+    "cia2",
+    "real-time clock",
+    "alarm",
+    "56586"
+   ],
+   "summary": "CIA2 time-of-day minutes, BCD 00-59; same layout as CIA1 $DC0A. Unused by the OS.",
+   "bits": [
+    {
+     "bits": "0-3",
+     "name": "MIN_UNITS",
+     "meaning": "minutes units, BCD 0-9"
+    },
+    {
+     "bits": "4-6",
+     "name": "MIN_TENS",
+     "meaning": "minutes tens, BCD 0-5"
+    },
+    {
+     "bits": "7",
+     "name": "unused",
+     "meaning": "reads 0"
+    }
+   ],
+   "usage": [
+    "Elapsed-time counters and clocks in programs that want CIA1 TOD left alone; never touched by KERNAL or BASIC."
+   ],
+   "gotchas": [
+    {
+     "text": "Reads latch at an hours ($DD0B) read and stay frozen until tenths ($DD08) is read; reading this register alone may return a stale latched value.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Writing hours stops the clock until tenths is written; set hours, minutes, seconds, tenths in that order.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "KERNAL IOINIT writes $08 to $DD0E, leaving CRA bit 7 = 0 (60Hz); fed 50Hz mains (PAL), the TOD then counts 6 ticks per tenth and runs about 17% slow unless a program sets $DD0E bit 7.",
+     "when": [
+      "pal"
+     ]
+    },
+    {
+     "text": "Writes go to the alarm instead of the clock while $DD0F bit 7 = 1; the alarm cannot be read back.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Writes of BCD values to $DD0B..$DD08 in order: setting the CIA2 clock or alarm (check $DD0F bit 7 for which).",
+    "SED/ADC or nibble masks ($0F/$70) on a $DD09/$DD0A read: converting TOD BCD for a game or demo timer display."
+   ],
+   "related": [
+    {
+     "addr": "$DD09",
+     "why": "seconds"
+    },
+    {
+     "addr": "$DD0B",
+     "why": "hours: read latches all TOD registers, write stops the clock"
+    },
+    {
+     "addr": "$DC0A",
+     "why": "CIA1 TOD minutes"
+    },
+    {
+     "addr": "$DD08-$DD0B",
+     "why": "CIA2 TOD block"
+    },
+    {
+     "addr": "$DD0E",
+     "why": "CRA bit 7: TOD input 50Hz (1) or 60Hz (0)"
+    },
+    {
+     "addr": "$DD0F",
+     "why": "CRB bit 7: writes set the alarm (1) or the clock (0)"
+    },
+    {
+     "addr": "$DD0D",
+     "why": "ICR bit 2: TOD alarm, NMI when enabled"
+    }
+   ],
+   "topics": [
+    "cia-tod"
+   ],
+   "authority": "inferred",
+   "basis": "Neighbouring CIA2/CIA1 records, KERNAL ROM bytes and model knowledge; no source notes",
+   "part_of": "DD08-DD0B",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-6",
+     "name": "MIN BCD",
+     "kind": "number"
+    },
+    {
+     "bits": "7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-6",
+     "source": "live"
+    },
+    {
+     "bits": "7",
+     "source": "fixed0"
+    }
+   ],
+   "snippets": [
+    "cia-tod/set-tod-alarm-and-poll-for-alarm-flag",
+    "cia-tod/tod-alarm-via-nmi-with-ram-vector"
+   ]
+  },
+  {
+   "key": "DD0B",
+   "space": "c64",
+   "addr": "$DD0B",
+   "symbol": "TO2HRS",
+   "name": "CIA2 TOD hours",
+   "group": "cia2",
+   "subgroup": "tod",
+   "keywords": [
+    "tod hours",
+    "am/pm",
+    "bcd"
+   ],
+   "summary": "CIA2 time-of-day hours, BCD with PM flag.",
+   "bits": [
+    {
+     "bits": "0-3",
+     "name": "HOURS_UNITS",
+     "meaning": "hour units, BCD"
+    },
+    {
+     "bits": "4",
+     "name": "HOURS_TENS",
+     "meaning": "hour tens"
+    },
+    {
+     "bits": "5-6",
+     "name": "unused",
+     "meaning": "unused"
+    },
+    {
+     "bits": "7",
+     "name": "PM",
+     "meaning": "1 = PM, 0 = AM"
+    }
+   ],
+   "gotchas": [
+    {
+     "text": "Reading hours latches all TOD outputs until $DD08 is read; writing hours stops the clock until tenths is written.",
+     "when": [
+      "read",
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Read $DD0B to freeze the latch so a byte parked in TOD seconds (e.g. $60 RTS) can be executed or read back unchanged."
+   ],
+   "related": [
+    {
+     "addr": "$DD08-$DD0B",
+     "why": "whole TOD block"
+    },
+    {
+     "addr": "$DD08",
+     "why": "tenths: read releases the latch, write restarts the clock"
+    },
+    {
+     "addr": "$DD09",
+     "why": "seconds used as a hidden RTS cell"
+    }
+   ],
+   "part_of": "DD08-DD0B",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-4",
+     "name": "HRS BCD",
+     "kind": "number"
+    },
+    {
+     "bits": "5-6",
+     "name": "-",
+     "kind": "unused"
+    },
+    {
+     "bits": "7",
+     "name": "PM",
+     "kind": "flag",
+     "labels": {
+      "0": "AM",
+      "1": "PM"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-4",
+     "source": "live"
+    },
+    {
+     "bits": "5-6",
+     "source": "fixed0"
+    },
+    {
+     "bits": "7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "cia-tod/set-tod-alarm-and-poll-for-alarm-flag",
+    "cia-tod/tod-alarm-via-nmi-with-ram-vector"
+   ]
+  },
+  {
+   "key": "DD0C",
+   "space": "c64",
+   "addr": "$DD0C",
+   "symbol": "CI2SDR",
+   "name": "CIA2 serial data register",
+   "group": "cia2",
+   "subgroup": "sdr",
+   "keywords": [
+    "sdr",
+    "rti trick",
+    "nmi exit",
+    "auto ack",
+    "shift register"
+   ],
+   "summary": "CIA2 serial shift register, MSB first; unused by the OS, so scene code parks an RTI opcode here for self-acking NMI exits.",
+   "tips": [
+    "Store $40 (RTI) here and vector NMI to it, or end handlers with JMP $DD0C: RTI's dummy operand fetch reads $DD0D and acks CIA2.",
+    "Cheaper than BIT $DD0D/RTI by one cycle (JMP 3 vs BIT 4); RTI still costs 6.",
+    "RTS variant: park $60 here and JSR $DD0C; the RTS operand fetch also reads $DD0D, acking any pending CIA2 NMI.",
+    "To keep the stored byte stable: SP as input ($DD0E AND #$BF) with CNT2 idle, or SP output ($DD0E bit 6 set) with Timer A stopped (bit 0 clear)."
+   ],
+   "scene": [
+    "Fastest NMI handler: RTI at $DD0C, NMI vector $FFFA/B -> $DD0C with ROM banked out.",
+    "Loaders force SP output via $DD0E=$DD with Timer A latch 1, then store $40 here as an RTI stub for NMI vectors."
+   ],
+   "gotchas": [
+    {
+     "text": "Works only while nothing else changes the SDR, so do not use the CIA2 shift register at the same time. The same idea applies to $DC0C/$DC0D for CIA1 IRQ.",
+     "when": []
+    },
+    {
+     "text": "Executing RTS/RTI here reads $DD0D, silently acking CIA2 interrupts (and letting NMI fire again); code relying on $DD0D flags loses them.",
+     "when": [
+      "in_irq"
+     ]
+    },
+    {
+     "text": "Stopping CIA2 Timer A for the SP trick conflicts with KERNAL RS-232, which needs it; on CIA1 stopping Timer A kills the system IRQ.",
+     "when": []
+    }
+   ],
+   "timing": [
+    {
+     "text": "JMP $DD0C replaces the 4-cycle BIT $DD0D ack, saving 1 cycle per interrupt.",
+     "when": [
+      "in_irq"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Store of $40 to $DD0C plus handlers ending in JMP $DD0C is the self-acking RTI trick, not serial register use."
+   ],
+   "related": [
+    {
+     "addr": "$DD0D",
+     "why": "read acks the interrupt"
+    },
+    {
+     "addr": "$DC0C",
+     "why": "CIA1 SDR, same behaviour"
+    }
+   ],
+   "topics": [
+    "nmi",
+    "irq-handling",
+    "illegal-opcodes"
+   ],
+   "model_notes": [
+    "One source calls $DD0C a ToD register; it is the serial data register."
+   ],
+   "part_of": "DD00-DD0F",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "SDR",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "banking-01/leave-code-that-runs-with-i-o-visible-by-returning-through-a",
+    "irq-handling/rti-planted-in-the-cia2-register-area-as-a-quick-irq-exit",
+    "nmi/nmi-acknowledged-by-reading-an-rti-in-cia-register-space"
+   ]
+  },
+  {
+   "key": "DD0D",
+   "space": "c64",
+   "addr": "$DD0D",
+   "symbol": "CI2ICR",
+   "alt_symbols": [
+    "D2ICR"
+   ],
+   "name": "CIA 2 interrupt control register",
+   "group": "cia2",
+   "subgroup": "interrupts",
+   "keywords": [
+    "icr",
+    "nmi",
+    "interrupt mask",
+    "acknowledge",
+    "nmi lock",
+    "restore",
+    "rs-232",
+    "flag pin",
+    "timer a underflow",
+    "tape turbo",
+    "56589"
+   ],
+   "summary": "CIA2 interrupt flags (read, clears on read) and enable mask (write); its output drives the 6510 /NMI line, not IRQ.",
+   "access": {
+    "read": "Returns pending flags and clears them all; releases /NMI. Mask cannot be read back.",
+    "write": "Bit 7=1 sets, bit 7=0 clears, each mask bit written as 1; bits written as 0 are unchanged."
+   },
+   "bits": [
+    {
+     "bits": "0",
+     "name": "TA",
+     "meaning": "Timer A underflow (RS-232 transmit bit clock in KERNAL)"
+    },
+    {
+     "bits": "1",
+     "name": "TB",
+     "meaning": "Timer B underflow (RS-232 receive bit clock in KERNAL)"
+    },
+    {
+     "bits": "2",
+     "name": "ALRM",
+     "meaning": "TOD clock alarm"
+    },
+    {
+     "bits": "3",
+     "name": "SP",
+     "meaning": "Serial shift register byte complete"
+    },
+    {
+     "bits": "4",
+     "name": "FLAG",
+     "meaning": "Negative edge on /FLAG2: user port pin B, tied to RS-232 receive data (start bit detect)"
+    },
+    {
+     "bits": "5-6",
+     "name": "-",
+     "meaning": "Unused"
+    },
+    {
+     "bits": "7",
+     "name": "IR / SC",
+     "meaning": "Read: 1 = an enabled source fired (CIA asserted /NMI). Write: set/clear select for bits 0-4"
+    }
+   ],
+   "values": [
+    {
+     "value": "$7F",
+     "meaning": "disable all CIA2 NMI sources (IOINIT, CLN232, KERNAL NMI entry, every demo/loader init)",
+     "bytes": [
+      "$7F"
+     ]
+    },
+    {
+     "value": "$81",
+     "meaning": "enable timer A NMI (RS-232 transmit, sample players, NMI lock, CIA type test)",
+     "bytes": [
+      "$81"
+     ]
+    },
+    {
+     "value": "$90",
+     "meaning": "enable FLAG NMI (KERNAL RS-232 waiting for start bit)",
+     "bytes": [
+      "$90"
+     ]
+    },
+    {
+     "value": "$10",
+     "meaning": "disable FLAG NMI only (KERNAL RSP232 before serial/tape I/O)",
+     "bytes": [
+      "$10"
+     ]
+    },
+    {
+     "value": "$01 / $02",
+     "meaning": "disable timer A / timer B NMI only (KERNAL OENABL calls)",
+     "bytes": [
+      "$01",
+      "$02"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "mask 0 (no sources enabled)",
+    "kernal": "IOINIT writes $7F; KERNAL enables sources only while RS-232 is open"
+   },
+   "usage": [
+    "Standard init: SEI, $7F to $DC0D and $DD0D, then read both to drop pending flags before CLI; else a stale CIA interrupt fires after setup.",
+    "NMI handler acks by reading $DD0D (LDA/BIT); the read clears flags so the next source can produce a new /NMI edge.",
+    "Flags set even for masked sources: turbo tape loaders poll it (BIT $DD0D / LSR $DD0D) with no NMI enabled.",
+    "Tape turbo bit read: wait $DC0D bit 4 (FLAG edge), read $DD0D, restart timer A ($DD0E=$19); bit 0 (underflow=long pulse) shifted into carry.",
+    "FreeLoad saver: LDA #$01 / BIT $DD0D / BEQ waits for timer A underflow to time each half-pulse written via $01 bit 3.",
+    "KERNAL keeps the enabled RS-232 sources in ENABL $02A1 because the mask cannot be read back; NMI exit rewrites $02A1 to $DD0D.",
+    "Digi sample player: timer A NMI at sample rate, handler writes nibble to $D418 and reads $DD0D to ack.",
+    "Speedcode exit timer: timer A one-shot with latch = cycles to run, read $DD0D to clear, $81 to enable; the NMI breaks out of the speedcode.",
+    "Timer-B variant of the polled tape loader: after the $DC0D FLAG wait, read $DD0D, LSR twice puts bit 1 (timer B underflow) in carry, restart via $DD0F=$19."
+   ],
+   "gotchas": [
+    {
+     "text": "SEI does not mask CIA2: sources reach /NMI. Disable them here and install handlers via $0318/$0319 or $FFFA/$FFFB.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "/NMI is edge-triggered: an unread ICR holds the line low, so no further NMI (timer or RESTORE) can occur until $DD0D is read.",
+     "when": [
+      "in_irq"
+     ]
+    },
+    {
+     "text": "RESTORE held low over a CIA2 timer NMI swallows its edge; ICR never acked and timer NMIs stop. Fix: occasional failsafe $DD0D read from main code.",
+     "when": [
+      "in_irq"
+     ]
+    },
+    {
+     "text": "Any stray read (BIT $DD0D, debugger, indexed dummy read) acks and loses pending flags; can break NMI-driven code. Reading as the flag sets can miss the cause.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Write is not a plain store: $00-$7F only clears bits. $4F clears timer A/B, TOD, SP but leaves FLAG enabled.",
+     "when": [
+      "write",
+      "value:$4F"
+     ]
+    },
+    {
+     "text": "RMW on $DD0D (LSR/ASL/INC) writes the read flag byte back first (NMOS double write), which sets/clears mask bits as a side effect.",
+     "when": [
+      "rmw"
+     ]
+    },
+    {
+     "text": "KERNAL holds off RS-232 NMIs (RSP232 $F0A4) during tape and IEC I/O; RS-232 and serial bus cannot run concurrently.",
+     "when": []
+    },
+    {
+     "text": "Bypassing the KERNAL NMI handler (own $0318/$FFFA handler) loses RESTORE/STOP handling, cartridge autostart check and KERNAL RS-232 servicing.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "NMI lock (disable RESTORE): vector to RTI, timer A latch 0 or 1, $81 to $DD0D, force-start $DD0E; NMI fires once, never acked, line stays low.",
+    "Undo NMI lock: write $01 (clear timer A mask) then read $DD0D; RESTORE works again. A bare BIT $DD0D also releases it.",
+    "Safe enable: LDA #$81 / BIT $DD0D / STA $DD0D clears stale flags before enabling.",
+    "Self-acking exit: $40 (RTI) stored in $DD0C, handler ends JMP $DD0C; RTI's dummy fetch of the next byte reads $DD0D. Saves 1 cycle over BIT $DD0D + RTI.",
+    "Fastest handler: $FFFA/$FFFB -> $DD0C holding RTI (ROM out, TOD/serial stopped so $DD0C stays constant); fetch from $DD0D acks.",
+    "LDA $DCFD,X with X=$10 (or LDX #$F0 / LDA $DC1D,X): page-cross dummy read hits $DC0D, real read $DD0D; acks both CIAs in one instruction.",
+    "STA $DDFD,X with X=$10: dummy read acks $DD0D, real write lands at $DE0D (I/O1, unused)."
+   ],
+   "scene": [
+    "Loaders and demos lock out RESTORE with a one-shot timer A NMI that is never acknowledged (some loaders and border demos).",
+    "4x4 FLI / chunky: timer A latch $01F7 (8*63-1) gives an NMI every 8th PAL line that forces badlines via $D011/$D018.",
+    "Ninja jitter method: CIA2 timer A NMI every 8 lines; CIA1 timer B low byte executed as JMP $xx00 selects one of 8 jitter-compensating handlers.",
+    "Auto-ack code in CIA2 TOD seconds/minutes/hours $DD09-$DD0B plus SDR $DD0C (e.g. LSR/BPL to RTI) with NMI vector at $DD09; fetching $DD0D acks.",
+    "MIDI cartridge drivers keep a timer A NMI ($00F0 cycles, $81) running and test ICR bit 0 / 6850 status to tell their NMIs from RESTORE.",
+    "NMI as a jump: one-shot timer A ($DD05=$01, $DD0E=$99, $DD0D=$81) expires inside a BNE-to-self spin; $FFFA points at the load loop, so control transfers there."
+   ],
+   "timing": [
+    {
+     "text": "Ack via BIT/LDA $DD0D costs 4 cycles; JMP $DD0C (RTI planted) costs 3 + RTI 6.",
+     "when": [
+      "in_irq"
+     ]
+    },
+    {
+     "text": "Old 6526 raises the interrupt one cycle after timer underflow, 6526A on the underflow cycle; NMI timers must start 1 cycle earlier on the old chip.",
+     "when": [
+      "chip:6526",
+      "chip:6526a"
+     ]
+    }
+   ],
+   "chip_diff": [
+    "6526 vs 6526A detect: $81 to $DD0D, timer A=4 one-shot started just before INC flag; 6526A interrupts 1 cycle earlier so INC is skipped (flag 0), old 6526 gives 1.",
+    "Test needs $01 set so $FFFA comes from RAM, screen and sprites off for cycle exactness; fire code then patches NMI handler timing per CIA type."
+   ],
+   "re_signals": [
+    "LDA #$7F / STA $DC0D / STA $DD0D then LDA $DC0D / LDA $DD0D: kill CIA interrupts before installing a raster IRQ.",
+    "STA $DD0D=$81 + $DD04/$DD05=0 + $DD0E start + NMI vector at RTI: RESTORE lockout, not a real NMI user.",
+    "LSR $DD0D (or LDA $DD0D / LSR) after a $DC0D bit-4 wait loop: turbo tape bit reader.",
+    "$40 stored to $DD0C and handlers ending JMP $DD0C: self-acking RTI exit, not serial-port use.",
+    "$90/$10/$02A1 traffic around $DD0D: KERNAL-style RS-232 code.",
+    "Indexed access $DCFD,X / $DC1D,X / $DDFD,X: deliberate dummy-read ack, not a table lookup.",
+    "Timer setup, $81 to $DD0D, then a branch-to-self loop: execution continues in the NMI handler, a loader using the NMI as a jump."
+   ],
+   "related": [
+    {
+     "addr": "$DC0D",
+     "why": "CIA1 ICR, same layout, drives IRQ; usually masked/acked alongside"
+    },
+    {
+     "addr": "$02A1",
+     "why": "ENABL: KERNAL shadow of enabled CIA2 NMI sources for RS-232"
+    },
+    {
+     "addr": "$0318",
+     "why": "NMINV RAM NMI vector (default $FE47)"
+    },
+    {
+     "addr": "$FFFA",
+     "why": "hardware NMI vector, used with ROM banked out"
+    },
+    {
+     "addr": "$DD04",
+     "why": "timer A latch, most common NMI source"
+    },
+    {
+     "addr": "$DD0E",
+     "why": "timer A control; start/force-load to fire the NMI"
+    },
+    {
+     "addr": "$DD0C",
+     "why": "serial data register, used as an RTI slot whose fetch reads $DD0D"
+    },
+    {
+     "addr": "$DD00",
+     "why": "port A; PA2 = RS-232 TXD on the user port (RXD is PB0 $DD01, also wired to FLAG2)"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT writes $7F to $DC0D and $DD0D"
+    },
+    {
+     "addr": "$FE47",
+     "how": "NMI entry: $7F to $DD0D, LDY $DD0D; bit 7 set -> RS-232 path $FE72, clear -> RESTORE (cartridge check, STOP test)"
+    },
+    {
+     "addr": "$FE72",
+     "how": "NNMI20: ICR AND $02A1; bit 0 send bit, bit 1 receive bit, bit 4 start bit"
+    },
+    {
+     "addr": "$FEB6",
+     "how": "NMIRTI: writes $02A1 back to $DD0D, restores Y/X/A, RTI"
+    },
+    {
+     "addr": "$EF3B",
+     "how": "OENABL: write A to clear sources, EOR into $02A1, rewrite with bit 7 set"
+    },
+    {
+     "addr": "$EF7E",
+     "how": "RSRABL: $90 enables FLAG NMI for next start bit, disables timer B"
+    },
+    {
+     "addr": "$F028",
+     "how": "start transmit: $81 enables timer A NMI"
+    },
+    {
+     "addr": "$F04D",
+     "how": "RS-232 CHKIN: $90 enables FLAG NMI"
+    },
+    {
+     "addr": "$F0A4",
+     "how": "RSP232: waits for Tx/Rx idle, $10 disables FLAG, zeroes $02A1"
+    },
+    {
+     "addr": "$F483",
+     "how": "CLN232: $7F disables all CIA2 NMIs"
+    }
+   ],
+   "topics": [
+    "nmi",
+    "cia-timers",
+    "irq-handling",
+    "raster-irq",
+    "irq-loaders",
+    "tape",
+    "digi-samples",
+    "chip-revisions",
+    "cia-serial-port",
+    "illegal-opcodes",
+    "stable-raster"
+   ],
+   "model_notes": [
+    "Mirrors every 16 bytes through $DD1D-$DDFD (CIA2 decodes only A0-A3); indexed $DDFD,X style acks rely on this layout.",
+    "Bit 7 on read is set only when a flagged source is also enabled; masked flags still show in bits 0-4, which is what polling loaders rely on.",
+    "RMW double-write side effect on $DD0D inferred from NMOS RMW behaviour; in loaders with mask 0 it is usually harmless (bit 7 clear only clears bits)."
+   ],
+   "part_of": "DD00-DD0F",
+   "write_mode": "set_clear_mask",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "TA",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "Timer A"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "TB",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "Timer B"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "ALRM",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "TOD alarm"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "SP",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "serial port"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "FLAG",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "FLAG line"
+     }
+    },
+    {
+     "bits": "5-6",
+     "name": "-",
+     "kind": "unused"
+    },
+    {
+     "bits": "7",
+     "name": "S/C",
+     "kind": "flag",
+     "labels": {
+      "0": "clear",
+      "1": "set"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-4",
+     "source": "clears"
+    },
+    {
+     "bits": "5-6",
+     "source": "fixed0"
+    },
+    {
+     "bits": "7",
+     "source": "clears"
+    }
+   ],
+   "snippets": [
+    "4x4-mode/jitter-compensated-nmi-routine-that-flips-d011-d018",
+    "chip-revisions/tell-6526-from-6526a-with-a-one-shot-timer-nmi",
+    "cia-timers/acknowledge-and-re-enable-cia2-nmi-in-one-go",
+    "digi-samples/start-and-stop-a-timer-driven-nmi-sample-player",
+    "fli/nmi-handler-that-forces-an-fli-badline-with-timed-d018-d011-",
+    "game-loop/frame-synchronised-game-loop-driven-by-an-irq-flag",
+    "midi/nmi-handler-that-checks-whether-the-midi-chip-raised-it",
+    "nmi/disable-the-restore-key-by-triggering-a-dummy-nmi",
+    "tape/read-tape-bits-and-bytes-through-the-cia-1-flag-line",
+    "tape/tape-loader-bit-and-byte-fetch-using-cia-timer",
+    "tape/tape-turbo-bit-and-byte-reader",
+    "tape/turbo-tape-load-loop-with-checksum"
+   ]
+  },
+  {
+   "key": "DD0E",
+   "space": "c64",
+   "addr": "$DD0E",
+   "end": null,
+   "symbol": "CI2CRA",
+   "name": "CIA2 Control Register A",
+   "group": "cia2",
+   "subgroup": "timer",
+   "keywords": [
+    "cia2 cra",
+    "timer a control",
+    "start timer",
+    "force load",
+    "one-shot",
+    "continuous",
+    "pb6 output",
+    "cnt",
+    "serial port direction",
+    "tod 50hz 60hz",
+    "nmi timer",
+    "56590"
+   ],
+   "summary": "CIA2 Timer A control: start/stop, run mode, force load, PB6 output, clock source, SDR direction and TOD 50/60 Hz select. Layout as $DC0E.",
+   "access": {
+    "read": "current settings; bit 4 reads 0; bit 0 drops to 0 after a one-shot underflow",
+    "write": "all bits at once; bit 4 is a load strobe"
+   },
+   "bits": [
+    {
+     "bits": "0",
+     "name": "START",
+     "meaning": "1 = Timer A runs, 0 = stopped; cleared by hardware on one-shot underflow"
+    },
+    {
+     "bits": "1",
+     "name": "PBON",
+     "meaning": "1 = Timer A underflow output on PB6 ($DD01, user port)"
+    },
+    {
+     "bits": "2",
+     "name": "OUTMODE",
+     "meaning": "PB6 form: 1 = toggle, 0 = one-cycle pulse"
+    },
+    {
+     "bits": "3",
+     "name": "RUNMODE",
+     "meaning": "1 = one-shot, 0 = continuous"
+    },
+    {
+     "bits": "4",
+     "name": "LOAD",
+     "meaning": "strobe: 1 copies latch $DD04/$DD05 into the counter"
+    },
+    {
+     "bits": "5",
+     "name": "INMODE",
+     "meaning": "Timer A clock: 0 = phi2 cycles, 1 = CNT pulses"
+    },
+    {
+     "bits": "6",
+     "name": "SPMODE",
+     "meaning": "serial port $DD0C: 1 = output, 0 = input"
+    },
+    {
+     "bits": "7",
+     "name": "TODIN",
+     "meaning": "TOD input: 1 = 50 Hz, 0 = 60 Hz"
+    }
+   ],
+   "values": [
+    {
+     "value": "$11",
+     "meaning": "start + force load, continuous, phi2: KERNAL RS-232, NMI digi playback, NMI FLI chains, TOD-frequency measurement",
+     "bytes": [
+      "$11"
+     ]
+    },
+    {
+     "value": "$19",
+     "meaning": "start + force load, one-shot, phi2: the turbo-tape pulse timer, rewritten after every pulse",
+     "bytes": [
+      "$19"
+     ]
+    },
+    {
+     "value": "$99",
+     "meaning": "$19 plus TOD 50 Hz; seen in tape loaders and CIA-type tests (TOD bit harmless on CIA2)",
+     "bytes": [
+      "$99"
+     ]
+    },
+    {
+     "value": "$DD",
+     "meaning": "one-shot, force load, start, SP output, TOD 50 Hz: one immediate NMI (RESTORE lock); SDR $DD0C then reads back what was written",
+     "bytes": [
+      "$DD"
+     ]
+    },
+    {
+     "value": "$08 / $09",
+     "meaning": "one-shot stopped / one-shot started without force load (speedcode exit timer)",
+     "bytes": [
+      "$08",
+      "$09"
+     ]
+    },
+    {
+     "value": "$01",
+     "meaning": "start only; relies on the counter already loaded (NMI lock)",
+     "bytes": [
+      "$01"
+     ]
+    },
+    {
+     "value": "$00",
+     "meaning": "stop Timer A (ends NMI chain or loader)",
+     "bytes": [
+      "$00"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "IOINIT ($FDA3) writes $08: stopped, one-shot, TOD 60 Hz",
+    "kernal": "left stopped unless RS-232 is open; IOINIT sets TOD to 60 Hz regardless of mains"
+   },
+   "usage": [
+    "RS-232 transmit start ($F028): CRA stopped, latch from BAUDOF $0299/$029A, $DD0D=$81, then CRA=$11.",
+    "Turbo tape: on each CIA1 FLAG edge ($DC0D bit 4) read $DD0D (underflow = bit), then write $19 to restart the threshold countdown.",
+    "Tape savers (FreeLoad): $19 per half-pulse with latch $70 or $FF; underflow toggles $01 bit 3.",
+    "Speedcode run length: $08 primes one-shot, latch = cycles, $81 to $DD0D, then $09 starts; the NMI exits the code.",
+    "TOD frequency detect: $11 with bit 7 = 0, Timer A from $FFFF, measure one TOD tenth; then set bit 7 to match.",
+    "Tape prescaler: latch 7 ($DD05=0) with $11 underflows every 8 cycles; $DD0F=$59 makes Timer B count them, timing pulses in units of 8 cycles.",
+    "NMI digi player: latch = cycles per sample, $DD0D=$81, CRA=$11; the NMI writes the next nybble to $D418 with ROMs banked out."
+   ],
+   "gotchas": [
+    {
+     "text": "Bit 3 clear means continuous: $11 is not one-shot even when loader comments say so; restarting it each pulse hides the difference.",
+     "when": [
+      "bit:3",
+      "value:$11"
+     ]
+    },
+    {
+     "text": "Bit 5 clear counts phi2: $11/$19 count system cycles, despite 'cnt cycles' comments in tape loaders.",
+     "when": [
+      "bit:5",
+      "value:$11",
+      "value:$19"
+     ]
+    },
+    {
+     "text": "KERNAL forces 60 Hz TOD; on 50 Hz mains TOD runs slow (divides by 6, about 8.3 tenths per second) unless bit 7 is set by the program.",
+     "when": [
+      "bit:7"
+     ]
+    },
+    {
+     "text": "Starting Timer A with its NMI enabled and never reading $DD0D leaves NMI low and blocks RESTORE and later NMIs.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "NMI lock: SEI, vector $0318 to RTI, $DD0E=0, latch 0 or 1, $DD0D=$81, $DD0E=$01 (or $19 or $DD). One NMI fires; never ack.",
+    "6526 vs 6526A: one-shot Timer A of a few cycles ($DD0E=%10011001) fires an NMI before an INC; the newer CIA is one cycle earlier.",
+    "SDR $DD0C as a RAM byte (RTS/RTI stub): clear bit 6 (AND #$BF, input, CNT2 must stay idle), or set bit 6 with Timer A stopped (clear bit 0)."
+   ],
+   "re_signals": [
+    "LDA #$19 / STA $DD0E right after LSR or LDA $DD0D in a FLAG wait loop: turbo tape bit reader.",
+    "LDA #$11 / STA $DD0E after $DD04/$DD05 and $DD0D=$81: periodic CIA2 NMI (RS-232, digi, FLI).",
+    "Write of $DD0E bit 7 after timing a TOD tenth: TOD 50/60 Hz auto-detection.",
+    "$DD0E=$00 at end of frame or after load: stop the NMI timer.",
+    "LDA #$DD or #$99 / STA $DD0E after $DD0D=$81 and a tiny latch, then a spin loop: one-shot NMI as RESTORE lock or jump."
+   ],
+   "related": [
+    {
+     "addr": "$DD04-$DD07",
+     "why": "Timer A latch/counter it controls"
+    },
+    {
+     "addr": "$DD0D",
+     "why": "ICR: Timer A NMI enable and underflow flag"
+    },
+    {
+     "addr": "$DD0F",
+     "why": "CRB; Timer B can count Timer A underflows"
+    },
+    {
+     "addr": "$DC0E",
+     "why": "CIA1 CRA, same layout"
+    },
+    {
+     "addr": "$DD08",
+     "why": "TOD tenths, rate set by bit 7"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "CIA1 FLAG = tape read edge paired with $19 restarts"
+    },
+    {
+     "addr": "$DD0C",
+     "why": "SDR; bit 6 sets its direction (RAM-byte trick)"
+    },
+    {
+     "addr": "$FFFA",
+     "why": "NMI hardware vector targeted by timer-NMI jumps with ROMs out"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT writes $08"
+    },
+    {
+     "addr": "$F028",
+     "how": "RS-232 transmit start writes $11"
+    }
+   ],
+   "topics": [
+    "cia-timers",
+    "nmi",
+    "tape",
+    "cia-tod",
+    "chip-revisions",
+    "digi-samples",
+    "irq-loaders",
+    "cia-serial-port"
+   ],
+   "model_notes": [
+    "Writing the latch high byte while the timer is stopped loads the counter, which is why $01 or $09 without force load still works.",
+    "Pavloda transfer writes $81 and $7F to $DD0E, values normally meant for an ICR; as CRA they set start and other bits literally, so decode them that way."
+   ],
+   "scene": [
+    "NMI as a jump: $DD0D=$81, latch high $01, $DD0E=$99, then BNE-to-self spin; NMI vector $FFFA points at the load loop, entered with a clean stack.",
+    "Loader parks SDR as RAM: CRA=$DD sets SP output and fires one NMI; $40 (RTI) stored in $DD0C serves as the NMI return stub while ROMs are out."
+   ],
+   "part_of": "DD00-DD0F",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "START",
+     "kind": "flag",
+     "labels": {
+      "0": "Timer A stop",
+      "1": "Timer A start"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "PBON",
+     "kind": "flag",
+     "labels": {
+      "0": "PB6 normal",
+      "1": "Timer A on PB6"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "OUTMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "PB6 pulse",
+      "1": "PB6 toggle"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "RUNMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "continuous",
+      "1": "one-shot"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "LOAD",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "force load latch to timer"
+     },
+     "strobe": true
+    },
+    {
+     "bits": "5",
+     "name": "INMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "count clock",
+      "1": "count CNT"
+     }
+    },
+    {
+     "bits": "6",
+     "name": "SPMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "serial in",
+      "1": "serial out"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "TODIN",
+     "kind": "flag",
+     "labels": {
+      "0": "TOD 60 Hz",
+      "1": "TOD 50 Hz"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0",
+     "source": "live"
+    },
+    {
+     "bits": "1-3",
+     "source": "written"
+    },
+    {
+     "bits": "4",
+     "source": "fixed0"
+    },
+    {
+     "bits": "5-7",
+     "source": "written"
+    }
+   ],
+   "snippets": [
+    "banking-01/leave-code-that-runs-with-i-o-visible-by-returning-through-a",
+    "chip-revisions/tell-6526-from-6526a-with-a-one-shot-timer-nmi",
+    "cia-tod/detect-50-or-60-hz-tod-input-by-counting-cia2-timer-ticks",
+    "cia-tod/detect-tod-clock-frequency-with-a-cia-timer",
+    "digi-samples/start-and-stop-a-timer-driven-nmi-sample-player",
+    "irq-handling/disable-the-restore-key-with-a-cia2-timer-nmi",
+    "nmi/disable-the-restore-key-by-triggering-a-dummy-nmi",
+    "speedcode/variable-length-speedcode-run-ended-by-a-cia2-nmi",
+    "tape/read-tape-bits-and-bytes-through-the-cia-1-flag-line",
+    "tape/tape-loader-bit-and-byte-fetch-using-cia-timer",
+    "tape/tape-turbo-bit-and-byte-reader",
+    "tape/turbo-tape-load-loop-with-checksum"
+   ]
+  },
+  {
+   "key": "DD0F",
+   "space": "c64",
+   "addr": "$DD0F",
+   "symbol": "CI2CRB",
+   "alt_symbols": [
+    "D2CRB"
+   ],
+   "name": "CIA2 control register B",
+   "group": "cia2",
+   "subgroup": "control",
+   "keywords": [
+    "timer b control",
+    "tod alarm",
+    "one-shot",
+    "pb7",
+    "tape pulse timer",
+    "timer a underflow count",
+    "cascade timers",
+    "56591"
+   ],
+   "summary": "CIA2 control register B (timer B); layout identical to $DC0F.",
+   "bits": [
+    {
+     "bits": "0",
+     "name": "START",
+     "meaning": "1 = start timer B"
+    },
+    {
+     "bits": "1",
+     "name": "PBON",
+     "meaning": "1 = timer B output on PB7"
+    },
+    {
+     "bits": "2",
+     "name": "OUTMODE",
+     "meaning": "0 = pulse, 1 = toggle on PB7"
+    },
+    {
+     "bits": "3",
+     "name": "RUNMODE",
+     "meaning": "1 = one-shot, 0 = continuous"
+    },
+    {
+     "bits": "4",
+     "name": "LOAD",
+     "meaning": "1 = force load of latch"
+    },
+    {
+     "bits": "5-6",
+     "name": "INMODE",
+     "meaning": "timer B input",
+     "values": {
+      "00": "phi2 cycles",
+      "01": "CNT pulses",
+      "10": "timer A underflows",
+      "11": "timer A underflows while CNT high"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "ALARM",
+     "meaning": "0 = TOD write sets clock, 1 = TOD write sets alarm"
+    }
+   ],
+   "default": {
+    "kernal": "IOINIT writes $08: timer stopped, one-shot"
+   },
+   "usage": [
+    "PB6/PB7 on $DD01 can output timer A/B underflow (toggle or pulse) when enabled in $DD0E/$DD0F.",
+    "Tape bit read: poll $DC0D bit 4 (FLAG), read $DD0D bit 1 (Timer B underflow) as the bit, write $19 to $DD0F to restart the threshold timer.",
+    "Pulse length: Timer B latch $FFFF, CRB $59, TA latch 7 / CRA $11; low byte $DD06 read at each edge gives the negative count in 8-cycle units."
+   ],
+   "re_signals": [
+    "RS-232 receive NMI (T2NMI) writes $11 to start timer B in the bit-sampling path.",
+    "Turbo 250 tape loader uses timer B ($DD06/$DD07) with $DD0F and $DD0D to time pulses.",
+    "LDA $DC0D / AND #$10 / BEQ, then LDA $DD0D and LDA #$19 / STA $DD0F: polled turbo tape bit reader using Timer B.",
+    "TA latch 7, $59 to $DD0F, pulse thresholds $30/$42/$56 compared against $DD06: CBM-format tape decoder."
+   ],
+   "related": [
+    {
+     "addr": "$DC0F",
+     "why": "identical layout on CIA1"
+    },
+    {
+     "addr": "$DD0E",
+     "why": "control A"
+    },
+    {
+     "addr": "$DD01",
+     "why": "PB6/PB7 timer outputs"
+    },
+    {
+     "addr": "$FDA3",
+     "why": "IOINIT sets $08"
+    },
+    {
+     "addr": "$FED6",
+     "why": "T2NMI starts timer"
+    },
+    {
+     "addr": "$DD06-$DD07",
+     "why": "Timer B latch/counter it controls"
+    },
+    {
+     "addr": "$DD0D",
+     "why": "ICR bit 1 = Timer B underflow, read by tape loaders"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "CIA1 FLAG = tape read edge that triggers each restart"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT writes $08 (stopped, one-shot)"
+    },
+    {
+     "addr": "$FED6",
+     "how": "T2NMI writes $11 to enable timer"
+    }
+   ],
+   "topics": [
+    "tape",
+    "rs232",
+    "cia-timers",
+    "fastloaders"
+   ],
+   "values": [
+    {
+     "value": "$19",
+     "meaning": "start + force load, one-shot, phi2: tape pulse timer restarted after each pulse; underflow = long pulse",
+     "bytes": [
+      "$19"
+     ]
+    },
+    {
+     "value": "$59",
+     "meaning": "start + force load, one-shot, counts Timer A underflows: with TA latch 7 times tape pulses in 8-cycle units",
+     "bytes": [
+      "$59"
+     ]
+    },
+    {
+     "value": "$11",
+     "meaning": "start + force load, continuous, phi2: KERNAL RS-232 receive bit timer",
+     "bytes": [
+      "$11"
+     ]
+    }
+   ],
+   "tips": [
+    "Chaining Timer B to Timer A underflows extends range: TA latch 7 gives 8x prescale, so one byte of Timer B spans 2048 cycles.",
+    "Read $DD06 and write $DD0F back to back so the restart lags the edge by few cycles and pulse measurements do not drift."
+   ],
+   "part_of": "DD00-DD0F",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "START",
+     "kind": "flag",
+     "labels": {
+      "0": "Timer B stop",
+      "1": "Timer B start"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "PBON",
+     "kind": "flag",
+     "labels": {
+      "0": "PB7 normal",
+      "1": "Timer B on PB7"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "OUTMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "PB7 pulse",
+      "1": "PB7 toggle"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "RUNMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "continuous",
+      "1": "one-shot"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "LOAD",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "force load latch to timer"
+     },
+     "strobe": true
+    },
+    {
+     "bits": "5-6",
+     "name": "INMODE",
+     "kind": "enum",
+     "labels": {
+      "0": "count clock",
+      "1": "count CNT",
+      "2": "count Timer A",
+      "3": "Timer A while CNT"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "ALARM",
+     "kind": "flag",
+     "labels": {
+      "0": "TOD writes clock",
+      "1": "TOD writes alarm"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0",
+     "source": "live"
+    },
+    {
+     "bits": "1-3",
+     "source": "written"
+    },
+    {
+     "bits": "4",
+     "source": "fixed0"
+    },
+    {
+     "bits": "5-7",
+     "source": "written"
+    }
+   ],
+   "snippets": [
+    "cia-timers/cascaded-cia2-timers-as-a-16-bit-millisecond-counter",
+    "cia-timers/cia2-timers-chained-with-nmi-alarm",
+    "cia-tod/set-tod-alarm-and-poll-for-alarm-flag",
+    "cia-tod/tod-alarm-via-nmi-with-ram-vector",
+    "kernal-api/hardware-i-o-init-at-reset",
+    "tape/polled-tape-turbo-bit-and-byte-reader",
+    "tape/tape-pulse-measure-and-byte-assembly-with-marker-bit"
+   ]
+  },
+  {
+   "key": "DD10-DDFF",
+   "space": "c64",
+   "addr": "$DD10",
+   "end": "$DDFF",
+   "name": "CIA #2 register images",
+   "group": "cia2",
+   "keywords": [
+    "cia2 mirror",
+    "dd00 repeat",
+    "16 byte repeat"
+   ],
+   "summary": "CIA #2 registers repeat every 16 bytes through $DDFF.",
+   "mirrors": "$DD00-$DD0F repeated 16 times to $DDFF",
+   "gotchas": [
+    {
+     "text": "Do not rely on the mirrors; use only $DD00-$DD0F.",
+     "when": [
+      "read",
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Access to $DDxx above $DD0F usually means a lazy or obfuscated CIA #2 reference, or a probe of the mirrors."
+   ],
+   "related": [
+    {
+     "addr": "$DD00",
+     "why": "CIA #2 base registers"
+    }
+   ],
+   "part_of": "D000-DFFF"
+  }
+ ]
+}

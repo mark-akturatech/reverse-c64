@@ -1,0 +1,132 @@
+{
+ "id": "dycp",
+ "title": "DYCP / DYPP scrollers",
+ "group": "scene",
+ "keywords": [
+  "DYCP",
+  "DYPP",
+  "FLI",
+  "y-sine",
+  "char variants",
+  "sine scroller",
+  "bouncing chars",
+  "xscroll",
+  "38 columns",
+  "sprite dycp",
+  "char bitmap"
+ ],
+ "summary": "DYCP: a horizontal scroller where each char also moves up and down on its own (usually by sine), done by plotting the glyphs into a small char-based bitmap; DYPP does it per pixel column.",
+ "how_it_works": [
+  "Three code variants (up, straight, down) per source char, selected via a pointer table of generated routines.",
+  "A y-sine lookup chooses the variant.",
+  "Screen columns cannot be shifted vertically one by one, so the scroll area is a mini bitmap of ascending char codes and glyphs are plotted into its charset.",
+  "Char DYCP: rows of unique chars (e.g. 6x40 = 240), XSCROLL in $D016 gives the pixel scroll, text moves one char every 8 pixels; 38-column mode hides edge jitter.",
+  "Each frame: clear the glyph area, then per column copy the 8 (or 7) glyph bytes from the source charset to 16*column + (Y AND 7) in the area."
+ ],
+ "steps": [
+  "Copy the ROM charset to RAM ($01=$32 during the copy) and point $D018 at it; reserve the chars used as the plot area (e.g. codes $80+ at charset+$400).",
+  "Build tables: sine Y positions, column*16 low bytes and column/16 high bytes of the plot address, screen row offsets for Y/8.",
+  "In a raster IRQ below the scroll: clear the area, set $D016 XSCROLL, write each column's char codes at row Y/8 and plot its glyph at Y AND 7.",
+  "Decrement XSCROLL 7..0; on wrap shift the text buffer one char left, fetch the next char (*8) and step the sine start back to compensate."
+ ],
+ "gotchas": [
+  "Clearing and plotting must not happen while the VIC draws the scroll area (no double buffer); double buffering removes that restriction.",
+  "Sprite DYCP: Y difference between neighbouring chars in one sprite must stay under 14 lines (21-line sprite, 8-line char).",
+  "Sprite DYCP in an opened border with varying Y: stretch the first and last sprite lines so all sprites are on every line (loses 2 lines, 12+ cycles/line), or count sprites per line in unrolled code.",
+  "Per-pixel-column Y via ORA/STA masking for each bit is far more than 8 times slower than char-cell DYCP."
+ ],
+ "tips": [
+  "Graphics is pre-designed to be clash-free for those three cases.",
+  "Build the full sine from a quarter-cycle table by mirroring horizontally and vertically; unroll the glyph copy with Y counting down and CLC only where needed.",
+  "Changing char data changes the screen at once without touching screen RAM, which is what DYCP relies on.",
+  "Restore $D016 to $08 (40 columns, XSCROLL 0) when the effect ends."
+ ],
+ "variants": [
+  "FLI DYPP colour-clash fix: limit precision to every 2nd multicolour pixel and max shift 1 pixel, giving three cases per char.",
+  "Two chars per column (16 bytes) placed at screen row Y/8 with pad chars above and below; only Y AND 7 is plotted, so clear and plot cost far less.",
+  "Sprite DYCP: eight X-expanded sprites span the width incl. side borders, 3 chars each; sprite Y = min of its chars' Y. Slower than char DYCP.",
+  "More sprite-DYCP chars by multiplexing: split vertically into areas; a sine keeps the sprite count per area small and fixed, reuse sprites once shown.",
+  "Per-pixel-column Y (DYPP) by plotting the same glyph into several charsets and switching them; only practical up to about 96x32 pixels."
+ ],
+ "re_signals": [
+  "Raster IRQ that zeroes a few hundred bytes inside a RAM charset, then copies 7-8 bytes per column via (zp),Y to 16*col + (sine AND 7): char DYCP.",
+  "Tables of col*16 and col/16+>area next to a sine table, $D016 counted 7 down to 0 with a text shift on wrap: DYCP scroller.",
+  "Screen rows filled with consecutive char codes (often ORA #$80) with pad chars above and below, rewritten every frame."
+ ],
+ "addresses": [
+  {
+   "addr": "$D016",
+   "role": "XSCROLL for the horizontal scroll; bit 3 clear for 38 columns"
+  },
+  {
+   "addr": "$D018",
+   "role": "points the VIC at the RAM charset holding the plot area (e.g. $1E: screen $0400, charset $3800)"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster compare for the IRQ that redraws the scroll (e.g. line $A8)"
+  },
+  {
+   "addr": "$0001",
+   "role": "$32 maps the char ROM in to copy it to RAM"
+  }
+ ],
+ "related_topics": [
+  "fli",
+  "smooth-scrolling",
+  "charsets",
+  "raster-irq",
+  "sprites",
+  "sprite-multiplexing",
+  "open-borders",
+  "dysp"
+ ],
+ "model_notes": [
+  "Sprite Y must be the minimum of its chars' Y and the 14-line limit follows from 21 sprite lines minus 8 char lines."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D016"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D018"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D012"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "dycp-scroller-frame-per-column-y-from-a-sine-table-charset-b",
+   "title": "DYCP scroller frame: per-column Y from a sine table, charset byte copy",
+   "shows": "Each frame the IRQ steps a sine pointer, splits each column's Y into low 3 bits (row inside the char) and high part (video row), sets $D016 for the x fine scroll, and copies seven glyph bytes into a char definition at an offset given by the Y low bits.",
+   "code": "IRQ     INC START       ; Increase counter\n        LDY #AMOUNT\n        LDX START\nLOOP4   LDA SINUS,X     ; Count a pointer for each text char and according\n        AND #7          ;  to it fetch a y-position from the sinus table\n        STA YPOS,Y      ;   Then divide it to two bytes\n        LDA SINUS,X\n        LSR\n        LSR\n        LSR\n        STA YPOSH,Y\n        INX             ; Chars are two positions apart\n        INX\n        DEY\n        BPL LOOP4\n    ...\nMAKE    LDA COUNTER     ; Set x-scroll register\n        STA $D016\n        LDX #AMOUNT\n        CLC             ; Clear carry\nLOOP5   LDY YPOSH,X     ; Determine the position in video matrix\n        TXA\n        ADC LINESL,Y    ; Carry won't be set here\n        STA ZP          ; low byte\n        LDA #4\n        ADC LINESH,Y\n        STA ZP+1        ; high byte\n    ...\n        LDA CHAR,X      ; What character to plot ? (source)\n        STA ZP2         ;  (char is already multiplicated by eight)\n        LDA X16,X       ; Destination low byte\n        ADC YPOS,X      ;  (16*char code + y-position's 3 lowest bits)\n        STA ZP\n        LDA D16,X       ; Destination high byte\n        STA ZP+1\n\n        LDY #6          ; Transfer 7 bytes from source to destination\n        LDA (ZP2),Y : STA (ZP),Y\n        DEY             ; This is the fastest way I could think of.\n        LDA (ZP2),Y : STA (ZP),Y",
+   "addresses": [
+    "$D016",
+    "$0314",
+    "$EA7E"
+   ],
+   "notes": "Two stacked characters per column are used so the glyph can slide vertically inside a 16-byte area. The copy is unrolled over seven bytes.",
+   "also": [
+    "smooth-scrolling",
+    "raster-irq",
+    "sprites"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,52 @@
+{
+ "about": "Core stages of the whole run and the planned stages not built yet. An AI skill declares its own stage in a stage.json beside its SKILL.md; a found stage of a planned stage's name replaces it.",
+ "stages": [
+  {
+   "schema": 1, "name": "load", "row": "S0",
+   "title": "load the input into a new workspace (rc64 init)",
+   "needs": [], "after": [], "makes": ["workspace"],
+   "run": {"load": true}
+  },
+  {
+   "schema": 1, "name": "static", "row": "S1",
+   "title": "static analysis, the source tree and the byte gate (no model)",
+   "needs": ["workspace"], "after": ["start"], "makes": ["facts"],
+   "run": {"rc64": [
+    {"argv": ["profile", "{ws}"], "optional": true},
+    {"argv": ["analyze", "{ws}"], "ok": [0, 1]},
+    {"argv": ["build", "{ws}"]},
+    {"argv": ["verify", "{ws}"], "gate": true},
+    {"argv": ["graph", "{ws}"], "optional": true},
+    {"argv": ["docs", "{ws}"], "optional": true},
+    {"argv": ["audit", "{ws}"], "optional": true}
+   ]}
+  },
+  {
+   "schema": 1, "name": "clean", "row": "A8b",
+   "title": "the clean source: without what a crack left (--deep: without anything nothing uses); the exact one in exact/",
+   "needs": ["facts"], "after": ["*"], "makes": ["clean"],
+   "run": {"rc64": [
+    {"argv": ["analyze", "{ws}"], "ok": [0, 1]},
+    {"argv": ["build", "{ws}"]},
+    {"argv": ["verify", "{ws}"], "gate": true},
+    {"argv": ["clean", "{ws}"]}
+   ]}
+  },
+  {
+   "schema": 1, "name": "finish", "row": "Z",
+   "title": "the last refresh: review items, analyze, build, the byte gate, lint, graph, docs, audit, the release",
+   "needs": ["facts"], "after": ["*", "clean"], "makes": ["release"],
+   "run": {"rc64": [
+    {"argv": ["ai", "routines", "review", "-w", "{ws}"], "optional": true},
+    {"argv": ["analyze", "{ws}"], "ok": [0, 1]},
+    {"argv": ["build", "{ws}"]},
+    {"argv": ["verify", "{ws}"], "gate": true},
+    {"argv": ["lint", "{ws}"]},
+    {"argv": ["graph", "{ws}"], "optional": true},
+    {"argv": ["docs", "{ws}"], "optional": true},
+    {"argv": ["audit", "{ws}"], "optional": true},
+    {"argv": ["publish", "{ws}"], "ok": [0, 1]}
+   ]}
+  }
+ ]
+}

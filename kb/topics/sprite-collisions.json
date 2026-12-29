@@ -1,0 +1,332 @@
+{
+ "id": "sprite-collisions",
+ "title": "Sprite collisions",
+ "group": "vic",
+ "keywords": [
+  "sprite-sprite collision",
+  "sprite-background collision",
+  "sprite-data collision",
+  "SPSPCL",
+  "SPBGCL",
+  "MMC",
+  "MBC",
+  "bounding box",
+  "hitbox",
+  "collision irq",
+  "53278",
+  "53279",
+  "software collision",
+  "char under sprite"
+ ],
+ "summary": "VIC latches per-sprite collision masks in $D01E (sprite-sprite) and $D01F (sprite-foreground), cleared on read, optionally raising IRQs; most games use software box and char-map tests instead.",
+ "how_it_works": [
+  "$D01E: when two or more sprite sequencers output non-transparent pixels at once, the bit of every sprite involved is set (MMC).",
+  "$D01F: when a sprite pixel is non-transparent over a graphics foreground pixel, that sprite's bit is set (MBC).",
+  "Bits latch until the register is read; the read returns the mask and clears it. Registers are read-only, writes do nothing.",
+  "Masks say which sprites collided, not with whom: A touching B touching C sets all three bits.",
+  "Only set data bits count: an all-zero sprite never collides; an all-$FF sprite coloured like the background is invisible but still collides.",
+  "Foreground is decided by data bits and the MCM bit only, not colour: hires bit 1 is foreground; multicolour pairs 10/11 foreground, 00/01 background. Same in bitmap, ECM and idle state.",
+  "Collision flags also set $D019 bit 2 (sprite-sprite) or bit 1 (sprite-background) whether or not enabled; $D01A bits 2/1 enable the IRQ, which sets $D019 bit 7.",
+  "The IRQ flag latches only on the first collision since the register was last zero; further collisions raise no IRQ until $D01E/$D01F is read back to 0."
+ ],
+ "steps": [
+  "Read $D01E and $D01F once before play to discard stale collisions.",
+  "Polling: LDA $D01E (or $D01F) once per frame, store it, then LSR/BCS or AND #mask to test sprites.",
+  "IRQ: set $D01A bit 2 (sprite-sprite) and/or bit 1 (sprite-bg); in the handler read $D019, read $D01E/$D01F for the sprite masks, write 1 to the $D019 bit to acknowledge."
+ ],
+ "gotchas": [
+  "Reading clears: a second read returns 0 for bits already reported. Copy to RAM or a register before testing several bits.",
+  "LDA $D01E / LSR leaves sprite 0's bit in carry: BCS means hit. Code using BCC there branches on no collision.",
+  "Collisions are detected off-screen and under borders, e.g. sprites parked outside the visible area still collide with each other.",
+  "Sprite-foreground collisions do not occur where the vertical border flip-flop is set (upper/lower border), but do in the display window with idle-state graphics ($3FFF data).",
+  "Graphics scrolled under the 38-column side border still produce sprite-foreground collisions.",
+  "Multicolour graphics pair 01 ($D022 colour in text MC) is drawn but never collides; artists use it for non-solid background art.",
+  "Invalid modes (ECM with BMM and/or MCM) display black, yet the sequencer still generates data and $D01F collisions still fire.",
+  "Collisions are pixel exact and very sensitive; a one-pixel overlap counts, so games add shields/counters or ignore hardware hits.",
+  "Software box tests on 8-bit X ignore the $D010 MSB, and SBC underflow near the left edge wraps the box bound: false hits or misses.",
+  "Absolute value via EOR #$FF alone gives -x-1, off by one; needs CLC/ADC #1 (or SEC/ADC #0).",
+  "With multiplexed sprites the hardware masks are near useless: one bit covers every reuse of that sprite in the frame, so games fall back to software tests."
+ ],
+ "tips": [
+  "Hybrid: use $D01E bit 0 only as a trigger that the player hit something, then loop sprites 7..1 comparing X/Y distance to find the partner.",
+  "Typical hardware-hybrid distance test: |dY| < $15 (21) and |dX| < $17 (23), with the X difference extended by EORing $D010 MSBs and the CMP carry.",
+  "Box test: precompute x1/x2/y1/y2 around the player (e.g. x-6..x+6, y-12..y+12) and compare each enemy/bullet with CMP/BCC/BCS.",
+  "Per-sprite boxes: a table of y1,y2,x1,x2 offsets per sprite type lets a big ship and a bullet use different sizes; the overlap test is four compares.",
+  "X box bounds need a 9th bit (ADC then ADC #0 into an MSB table); the '2*x' trick stores X/2 in 8 bits so plain CMP works.",
+  "A point-in-box test only checks the other sprite's origin; size the box to cover both sprites' extents.",
+  "Self-modifying collision code patches actor sizes into the immediate operands of later CMP/SBC instead of using temporaries.",
+  "Sprite to background in software: column = (X - $18)/8 using 9-bit X, row = (Y - $32)/8; with halved X use (X - $0C)/4 style 8-bit math.",
+  "Read the char at (rowptr),column from lo/hi screen-row tables; +1/+2 for further columns, +40/+80 for lower rows under the sprite; test screen-code ranges.",
+  "Projectile cleanup after a hit or exit: despawn when Y<$32, Y>$F8 or X outside $010-$160, parking the sprite at X=0, Y=$FF.",
+  "$D01F may be read many times per frame; each read returns and clears what was drawn since the last, giving per-line collision data."
+ ],
+ "variants": [
+  "Hardware polling once per frame (often in the raster IRQ).",
+  "Hardware collision IRQ via $D01A bits 1/2.",
+  "Software bounding boxes for sprite-sprite (shoot-em-ups, many actors).",
+  "Software char-map lookup for sprite-background (tile type: food, wall, water, rock).",
+  "Hybrid: hardware flag as trigger, software distance to identify the partner.",
+  "Reading RAM at $00/$01 (masked by the CPU port): show a bitmap at $0000, move a 1-pixel sprite over each bit and read $D01F.",
+  "Reading the pixels of an invalid (black) mode back through $D01F collisions.",
+  "Sprite pixels as data: a foreground stripe under each sprite's last pixel column; $D01F read per line gives 8 bits, e.g. stored to $D017 as a crunch schedule.",
+  "3D software test: compare already-transformed object centres against a threshold on each axis; the viewer is the origin, so no extra subtraction."
+ ],
+ "re_signals": [
+  "LDA $D01E or LDA $D01F followed by LSR/BCS chains or AND #mask: hardware collision test, sprite numbered by LSR count.",
+  "A lone LDA $D01E / LDA $D01F with the result discarded at level start: clearing stale collision latches.",
+  "$D01A with bits 1 or 2 set plus $D019 bit tests in the IRQ: collision interrupts (rare; most handlers are raster only).",
+  "No $D01E/$D01F access but tables of x1/x2/y1/y2 and CMP/BCC/BCS chains over sprite slots: software bounding-box collision.",
+  "Sprite Y minus $32 and X minus $18 shifted right 3 times, then (zp),Y through screen-row tables: char-under-sprite background collision.",
+  "Hardware collision use is uncommon in games; its presence usually means a simple game or a hybrid check.",
+  "LDA $D01F / STA $D017 (or ROL chains) repeated once per raster line in timed code: collision register used as a data channel, not for game logic."
+ ],
+ "addresses": [
+  {
+   "addr": "$D01E",
+   "role": "sprite-sprite collision mask, read clears"
+  },
+  {
+   "addr": "$D01F",
+   "role": "sprite-foreground collision mask, read clears"
+  },
+  {
+   "addr": "$D019",
+   "role": "IRQ flags: bit 1 sprite-bg, bit 2 sprite-sprite; acknowledge by writing 1"
+  },
+  {
+   "addr": "$D01A",
+   "role": "IRQ enable: bit 1 sprite-bg, bit 2 sprite-sprite"
+  },
+  {
+   "addr": "$D016",
+   "role": "MCM bit sets which graphics bit pairs are foreground"
+  },
+  {
+   "addr": "$D010",
+   "role": "sprite X MSBs, needed for 9-bit software box tests"
+  },
+  {
+   "addr": "$D000",
+   "role": "sprite X/Y positions used by software tests"
+  },
+  {
+   "addr": "$D01B",
+   "role": "sprite priority; affects drawing only, not collision detection"
+  }
+ ],
+ "related_topics": [
+  "raster-irq",
+  "open-borders",
+  "screen-modes",
+  "banking-01",
+  "game-engines",
+  "game-loop",
+  "self-modifying-code",
+  "lightpen"
+ ],
+ "model_notes": [
+  "Multicolour sprite pixels 01/10/11 are all opaque for collisions; only 00 is transparent.",
+  "Sprite priority ($D01B) only changes which pixel is shown; collisions are detected regardless.",
+  "Flags set as pixels are drawn, so a mid-frame read sees only lines already generated; read at a fixed raster line for consistent results."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D01E-$D01F"
+   ],
+   "access": "read",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D01A"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "software-bullet-in-box-collision-test",
+   "title": "Software bullet-in-box collision test",
+   "shows": "A bullet position is compared against precomputed min and max bounds for X and Y with cmp and carry branches; any failed bound jumps to a miss, otherwise the bullet is retired and the score screen byte incremented.",
+   "code": "p2col    lda plr1b_x     ;Is the bullet \n         cmp plr2col+$00 ;at the correct \n         bcc missp2      ;position where \n         cmp plr2col+$01 ;the player is? \n         bcs missp2      ; \n         lda plr1b_y     ;If not then \n         cmp plr2col+$02 ;the bullet \n         bcc missp2      ;misses the \n         cmp plr2col+$03 ;player. \n         bcs missp2      ; \n         lda #$f6        ;Else move \n         sta plr1b_y     ;bullet off \n         lda #$00        ;screen, turn \n         sta plr1lockup  ;off fire lock \n         inc $0400       ;add 1 point \n         lda $0400       ;check score \n         cmp #$3a        ;is it over 9? \n         bne missp2      ;if not then \n                         ;miss, else \n         jmp victory1    ;jump to win \nmissp2   rts ",
+   "addresses": [
+    "$0400"
+   ],
+   "notes": "Bounds are precomputed per frame as position minus and plus a half size; no VIC collision registers used.",
+   "also": [
+    "game-engines"
+   ]
+  },
+  {
+   "id": "sprite-to-sprite-collision-test-of-sprite-0",
+   "title": "Sprite-to-sprite collision test of sprite 0",
+   "shows": "Reads $D01E, shifts bit 0 (the player sprite) into carry, and branches on it to apply damage.",
+   "code": "COLLISION LDA $D01E\n         LSR A\n         BCC ALIVE\n         DEC SHIELD\n         LDA SHIELD ;IF SHIELD IS ZEROED\n         CMP #$00   ;GAME IS OVER.\n         BEQ DEAD\nALIVE    RTS",
+   "addresses": [
+    "$D01E"
+   ],
+   "notes": "$D01E is cleared on read, so it must be read once per frame; it also reports every sprite pair, making it very sensitive.",
+   "also": [
+    "sprites"
+   ]
+  },
+  {
+   "id": "hardware-flag-plus-software-distance-check-for-sprite-collis",
+   "title": "Hardware flag plus software distance check for sprite collision",
+   "shows": "Reads $D01E for a hit on the player, then finds which enemy sprite by comparing Y and X differences with absolute values against fixed distances, including the X high bit through a SBC.",
+   "code": "CHECK_PLR_COLLISION\n    LDA $D01E\n    AND #%00000001                      ; Some HW detected collision with player sprite?\n    BEQ CHECK_PLR_COLLISION_EXIT        ; No -> Exit.\n    JSR SPR_COLL_DETECT                 ; Check which sprite collided with player.\n    BNE CHECK_PLR_SPRITE_01             ; If .X==$00 no collision detected (which is almost impossible...)\nCHECK_PLR_COLLISION_EXIT\n    RTS\n    ...\nSPR_COLL_DETECT\n    LDX #$07\nSPR_COLL_LOOP\n    LDA SPRITEY,X                       ; Load Enemy Y position\n    SEC\n    SBC SPRITEY                         ; Subtract Player Y position\n    BPL CHECK_Y_NO_MINUS\n    EOR #$FF                            ; Invert result sign\nCHECK_Y_NO_MINUS\n    CMP #$15                            ; Check for enemy sprite distance Y\n    BCS CHECK_PLR_NO_COLL\n    LDA SPRITEX,X                       ; Load Enemy X position\n    SEC\n    SBC SPRITEX                         ; Subtract Player X position\n    BPL CHECK_NO_MINUS\n    EOR #$FF                            ; Invert result sign\nCHECK_NO_MINUS\n    CMP #$17                            ; Check for enemy sprite distance X\n    LDA SPRITEMSB\n    EOR SPRITEMSB,X\n    SBC #$00\n    BCS CHECK_PLR_NO_COLL\n    RTS\nCHECK_PLR_NO_COLL\n    DEX                                 ; Goes to next sprite/enemy\n    BNE SPR_COLL_LOOP\n    RTS",
+   "addresses": [
+    "$D01E"
+   ],
+   "notes": "Reading $D01E clears it. Distances are $15 vertically and $17 horizontally for 24x21 sprites. X differences larger than 255 are handled by the MSB compare.",
+   "also": [
+    "game-engines"
+   ]
+  },
+  {
+   "id": "reading-sprite-sprite-and-sprite-background-collision-regist",
+   "title": "Reading sprite-sprite and sprite-background collision registers",
+   "shows": "Reads the two collision registers, masks the player and food sprite bits, and folds the outcome into a state byte that the main loop later branches on.",
+   "code": "+ ldy #$00\t; next state = $00\nlda $d01e\t; sprite-sprite collision\ntax\t\t; save to x\nand #$08\t; test food\nbeq ++\t\t; skip if no collision\n; test pallo\ntxa\t\t; a = sprite-sprite collision\nand #$07\t; test pallo collision\nbeq ++\t\t; skip if no collision\n; test warning (ignore if food+pallo+warning)\ntxa\t\t; a = sprite-sprite collision\nand #$10\t; test warning collision\nbne ++\t\t; skip if collision\nldy #$40\t; next state = $40\n++ lda $d01f\t; sprite-data collision\nand #$07\t; test pallo\nbeq +\t\t; skip if no collision\ntya\t\t; a = next state\nora #$80\t; next state |= $80\ntay\t\t; y = next state\n+ cpy #$00\t; if next state = 0\nbne +\t\t; jump if collisions\nldy #$02\t; next state = $02\n+ sty intstate\t; set next state",
+   "addresses": [
+    "$D01E",
+    "$D01F"
+   ],
+   "notes": "Both registers clear on read, so a read inside the IRQ consumes the hit; the program reads them once to clear them at the start of each level.",
+   "also": [
+    "state-machines",
+    "game-engines"
+   ]
+  },
+  {
+   "id": "hardware-sprite-to-background-collision-test",
+   "title": "Hardware sprite-to-background collision test",
+   "shows": "Reads $D01F and shifts a bit into carry to test one sprite.",
+   "code": "       lda $d01f\n       lsr a ;Sprite 0 crash into background\n       bcs dead\n       rts\ndead   jmp kill_sprite",
+   "addresses": [
+    "$D01F"
+   ],
+   "notes": "The register clears when read.",
+   "also": [
+    "sprites"
+   ]
+  },
+  {
+   "id": "hardware-sprite-to-sprite-collision-test",
+   "title": "Hardware sprite-to-sprite collision test",
+   "shows": "Reads $D01E, shifts bit 0 into carry and branches on it.",
+   "code": "          LDA $D01E ;Read hardware sprite/sprite collision\n          LSR       ; (LSR A for TASM users) Collision for sprite 1\n          BCC HIT\n          RTS       ;No collision",
+   "addresses": [
+    "$D01E"
+   ],
+   "notes": "The register clears on read.",
+   "also": [
+    "sprites"
+   ]
+  },
+  {
+   "id": "sprite-x-position-to-character-column",
+   "title": "Sprite X position to character column",
+   "shows": "16-bit subtraction of the $18 border offset including the MSB, then a 9-bit shift right by three.",
+   "code": "lda spriteX     //16bit subtraction\nsec            \nsbc #$18\t//x-offset, visible screen area starts at x=$18\nsta tmp1\nlda spriteMSB\t//MSB in bit 0 of spriteMSB\nsbc #$00        \nlsr             //MSB -> carry\nlda tmp1\nror\t\t//9bit value : 8\nlsr\nlsr\nsta column",
+   "notes": "Y analog: subtract $32 then LSR three times.",
+   "also": [
+    "sprites"
+   ]
+  },
+  {
+   "id": "software-collision-box-setup",
+   "title": "Software collision box setup",
+   "shows": "Builds min and max X/Y of a hit box by subtracting and adding sprite sizes.",
+   "code": "             LDA SPRITEX\n             SEC\n             SBC #XSIZE1\n             STA COLLISIONX1\n             CLC\n             ADC #XSIZE2\n             STA COLLISIONX2\n             LDA SPRITEY\n             SEC\n             SBC #YSIZE1\n             STA COLLISIONY1\n             CLC\n             ADC #YSIZE2\n             STA COLLISIONY2",
+   "also": [
+    "sprites"
+   ]
+  },
+  {
+   "id": "software-collision-box-test",
+   "title": "Software collision box test",
+   "shows": "Compares enemy X/Y against the box with CMP and BCC/BCS.",
+   "code": "            LDA ENEMYSPRITEX\n            CMP COLLISIONX1\n            BCC NOTHIT\n            CMP COLLISIONX2\n            BCS NOTHIT\n            LDA ENEMYSPRITEY\n            CMP COLLISIONY1\n            BCC NOTHIT\n            CMP COLLISIONY2\n            BCS NOTHIT\nHIT         INC $D020\n            JMP HIT\nNOTHIT      RTS",
+   "addresses": [
+    "$D020"
+   ],
+   "also": [
+    "sprites"
+   ]
+  },
+  {
+   "id": "sprite-bounding-box-from-position-plus-offsets",
+   "title": "Sprite bounding box from position plus offsets",
+   "shows": "Computes the top, bottom, left and right box edges for a sprite by adding table offsets to Y and to a 9-bit X, carrying into an MSB byte.",
+   "code": "\t\tlda spritey,x             //fetch y\n\t\tclc\n\t\tadc offsettable,y         //add first offset for y1\n\t\tsta spritey1,x\n\t\tadc offsettable+1,y       //and second offset for y2\n\t\tsta spritey2,x\n\t\t\n\t\tlda spritex,x\n\t\tclc\n\t\tadc offsettable+2,y\n\t\tsta spritex1,x\n\t\tlda spritemsb,x\n\t\tadc #$00\n\t\tsta spritemsb1,x\n\t\t\n\t\tlda spritex,x\n\t\tclc\n\t\tadc offsettabel+3,y\n\t\tsta spritex2,x\n\t\tlda spritemsb,x\n\t\tadc #$00\n\t\tsta spritemsb2,x",
+   "notes": "Offsets are per sprite type, so the box can be smaller than the 24x21 sprite.",
+   "also": [
+    "sprites"
+   ]
+  },
+  {
+   "id": "software-box-overlap-test-player-against-enemies",
+   "title": "Software box overlap test, player against enemies",
+   "shows": "Loops over enemy boxes and rejects each by four comparisons (above, below, left, right), with 16-bit X compares done by SBC on low then MSB bytes.",
+   "code": "\tldx #$00\nloop:\tlda spritey2\t\t\t\n\tcmp spritey1+1,x\n\tbcc skip\t\t//player above enemy\n\t\t\n\tlda spritey2+1,x\n\tcmp spritey1\n\tbcc skip\t\t//enemy above player\n\t\t\n\tlda spritex1+1,x\t\t\n\tsec\n\tsbc spritex2\n\tlda spritemsb1+1,x\n\tsbc spritemsb2\n\tbcs skip\t\t//enemy on player's left\n\t\t\n\tlda spritex1\t\t//player on enemy's right?\n\tsec\n\tsbc spritex2+1,x\n\tlda spritemsb1\n\tsbc spritemsb2+1,x\t\t\n\tbcc hitbysprite\t\t//no, boxes hit each other\n\t\t\nskip:\tinx\n\tcpx #$07\t\t\t\n\tbne loop\n\trts\n\t\t\nhitbysprite:\n\tinc $d020\n\trts",
+   "addresses": [
+    "$D020"
+   ],
+   "notes": "Reaching hitbysprite means all four rejections failed, so the boxes overlap.",
+   "also": [
+    "sprites"
+   ]
+  },
+  {
+   "id": "software-box-collision-against-a-sprite",
+   "title": "Software box collision against a sprite",
+   "shows": "Builds a box around the sprite with SBC and ADC of size constants, then compares enemy x and y against both limits with carry branches.",
+   "code": "             LDA SPRITEX\n             SEC\n             SBC #XSIZE1\n             STA COLLISIONX1\n             CLC\n             ADC #XSIZE2\n             STA COLLISIONX2\n             LDA SPRITEY\n             SEC\n             SBC #YSIZE1\n             STA COLLISIONY1\n             CLC\n             ADC #YSIZE2\n             STA COLLISIONY2\n    ...\n            LDA ENEMYSPRITEX\n            CMP COLLISIONX1\n            BCC NOTHIT\n            CMP COLLISIONX2\n            BCS NOTHIT\n            LDA ENEMYSPRITEY\n            CMP COLLISIONY1\n            BCC NOTHIT\n            CMP COLLISIONY2\n            BCS NOTHIT\nHIT         INC $D020\n            JMP HIT\nNOTHIT      RTS",
+   "addresses": [
+    "$D020"
+   ],
+   "notes": "Ignores the X MSB, so it works for positions below 256 only.",
+   "also": [
+    "game-engines"
+   ]
+  },
+  {
+   "id": "sprite-sprite-collision-check-then-software-distance-test-to",
+   "title": "Sprite-sprite collision check, then software distance test to find which sprite",
+   "shows": "Test $D01E for the player bit, then loop over the other sprites comparing absolute X/Y differences against box sizes (with the X MSB folded in) to identify the colliding sprite.",
+   "code": "CHECK_PLR_COLLISION\n    lda $d01e\n    and #%00000001                      ; Some HW detected collision with player sprite?\n    beq CHECK_PLR_COLLISION_EXIT        ; No -> Exit.\n    jsr SPR_COLL_DETECT                 ; Check which sprite collided with player.\n    bne CHECK_PLR_SPRITE_01             ; If .X==$00 no collision detected (which is almost impossible...)\nCHECK_PLR_COLLISION_EXIT\n    rts\n    ...\nSPR_COLL_DETECT\n    jsr start_fly_eat\n    ldx #$07\nSPR_COLL_LOOP\n    lda SPRITE_0_Y,X                       ; Load Enemy Y position\n    sec\n    sbc SPRITE_0_Y                         ; Subtract Player Y position\n    bpl CHECK_Y_NO_MINUS\n    eor #$FF                            ; Invert result sign\nCHECK_Y_NO_MINUS\n    cmp #$15                            ; Check for enemy sprite distance Y\n    bcs CHECK_PLR_NO_COLL\n    lda SPRITE_0_X,X                       ; Load Enemy X position\n    sec\n    sbc SPRITE_0_X                         ; Subtract Player X position\n    bpl CHECK_NO_MINUS\n    eor #$FF                            ; Invert result sign\nCHECK_NO_MINUS\n    cmp #$17                            ; Check for enemy sprite distance X\n    lda SPRITEMSB\n    eor SPRITEMSB,X\n    sbc #$00\n    bcs CHECK_PLR_NO_COLL\n    rts\nCHECK_PLR_NO_COLL\n    dex                                ; Goes to next sprite/enemy\n    bne SPR_COLL_LOOP\n    rts",
+   "addresses": [
+    "$D01E",
+    "$D010"
+   ],
+   "notes": "The hardware register only says that a collision happened, not with whom; reading $D01E clears it.",
+   "also": [
+    "sprites"
+   ]
+  },
+  {
+   "id": "sprite-collision-interrupt-via-d01a-and-d019",
+   "title": "Sprite collision interrupt via $D01A and $D019",
+   "shows": "Enable the sprite-sprite collision IRQ source, hook $0314, and in the handler acknowledge $D019 and read $D01E, which is what re-arms the latch for the next collision.",
+   "code": "                lda #%11110100          // Enable sprite collision irq\n                sta $d01a\n\n                lda #<irq\n                ldx #>irq\n                sta $314\n                stx $315\n\n                cli\n                lda $d01e\n                jmp *\n\nirq:\n                dec $d020\n                lda $d019\n                ora #%00000100\n                sta $d019\n\n                // lda #3           // Load/store does not work...\n                // sta $d01e\n\n                lda $d01e          // Have to just read it to clear and enable?\n\n                pla\n                tay\n                pla\n                tax\n                pla\n                rti",
+   "addresses": [
+    "$D01A",
+    "$D019",
+    "$D01E",
+    "$0314",
+    "$0315",
+    "$DC0D"
+   ],
+   "notes": "Handler ends with pla/tay/pla/tax/pla/rti because it replaces the KERNAL IRQ return; CIA 1 interrupts are disabled first.",
+   "also": [
+    "irq-handling",
+    "vic"
+   ]
+  }
+ ]
+}

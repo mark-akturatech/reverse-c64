@@ -1,0 +1,58 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "rc64 probe state file: a base machine, an optional analysis fill and overrides in file order",
+ "description": "Addresses are $hex, ranges inclusive ($4000-$5FFF), values $hex or integers. Each override names exactly one target (reg, flag, port, io, colour, cell, range, fill, region); rc64 checks that, and everything else a schema cannot say, in code.",
+ "type": "object",
+ "required": ["base"],
+ "additionalProperties": false,
+ "properties": {
+  "$schema": {"type": "string"},
+  "comment": {"type": "string"},
+  "base": {
+   "type": "object",
+   "required": ["kind"],
+   "additionalProperties": false,
+   "properties": {
+    "kind": {"enum": ["snapshot", "checkpoint", "input", "post_boot"]},
+    "path": {"type": "string", "description": "snapshot: the .vsf file, relative to the state file"},
+    "name": {"type": "string", "description": "checkpoint: NAME or SESSION/NAME"},
+    "variant": {"type": "integer", "minimum": 0, "description": "checkpoint: which variant (default 0)"},
+    "entry": {"type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,4}$", "description": "post_boot: the PC (default: the workspace's first entry, else the SYS address)"}
+   }
+  },
+  "routine": {"type": "string", "pattern": "^(r:)?\\$[0-9A-Fa-f]{1,4}$"},
+  "context": {"type": "string"},
+  "overrides": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "reg": {"enum": ["a", "x", "y", "sp", "pc", "p"]},
+     "flag": {"enum": ["n", "v", "d", "i", "z", "c"]},
+     "port": {"enum": ["dir", "data"]},
+     "io": {"type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,4}(-\\$[0-9A-Fa-f]{1,4})?$"},
+     "colour": {"type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,4}(-\\$[0-9A-Fa-f]{1,4})?$"},
+     "cell": {"type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,4}$"},
+     "range": {"type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,4}(-\\$[0-9A-Fa-f]{1,4})?$"},
+     "fill": {"type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,4}-\\$[0-9A-Fa-f]{1,4}$"},
+     "region": {"type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,4}-\\$[0-9A-Fa-f]{1,4}$"},
+     "value": {"type": ["string", "integer"]},
+     "hex": {"type": "string", "pattern": "^[0-9A-Fa-f\\s]*$"},
+     "base64": {"type": "string"},
+     "file": {"type": "string", "description": "bytes from this file, relative to the state file"},
+     "from": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "snapshot": {"type": "string"},
+       "checkpoint": {"type": "string"},
+       "variant": {"type": "integer", "minimum": 0}
+      }
+     },
+     "comment": {"type": "string"}
+    }
+   }
+  }
+ }
+}

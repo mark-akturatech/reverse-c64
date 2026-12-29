@@ -1,0 +1,227 @@
+{
+ "id": "file-formats",
+ "title": "File formats",
+ "group": "formats",
+ "keywords": [
+  "prg",
+  "load address",
+  "koala",
+  "doodle",
+  "art studio",
+  "fli",
+  "afli",
+  "ifli",
+  "interlace",
+  "crt",
+  "cartridge image",
+  "chip packet",
+  "rle",
+  "escape byte",
+  ".sid header",
+  "psid",
+  "tape header",
+  "sprite file",
+  "tilemap",
+  "packed picture",
+  "secondary address",
+  "seq",
+  "rel",
+  "side sector",
+  "file type byte",
+  "vlir",
+  "tap",
+  "BF_KOALA"
+ ],
+ "summary": "Byte layouts of C64 files seen in code: PRG load addresses, paint-program picture layouts and their RLE packers, CRT cartridge images, .sid, tape headers and game/loader data streams.",
+ "how_it_works": [
+  "PRG: first two bytes are the little-endian load address, then raw data; a raw dump (e.g. .spr, title picture) may omit it.",
+  "KERNAL LOAD with SA 0 ignores the header and loads to X/Y (or $2B/$2C from BASIC); any nonzero SA loads to the header address. Returns end+1 in X/Y.",
+  "Serial LOAD reads the 2 header bytes first; with SA ($B9) 0 they are discarded and $C3/$C4 used; write pointer is $AE/$AF.",
+  "Serial SAVE forces SA $61, needs a filename, sends the 2-byte start address then data, checking STOP each byte.",
+  "KERNAL tape header: 192-byte buffer padded with spaces; byte 0 type, 1-2 start, 3-4 end, 5+ filename (16 max).",
+  "Paint files are memory snapshots: bitmap $1F40 bytes, screen $3E8, colour RAM $3E8, plus bg/border bytes; the load address identifies the program.",
+  "FLI-family files store 8 screen RAMs ($400 each, one per raster line of a char row) beside the bitmap; interlace formats store two bitmaps/screen sets.",
+  "CRT: $40-byte big-endian header then one CHIP packet per ROM bank; multi-byte fields are high byte first, unlike 6502 order.",
+  "PRG on disk: block 1 = 2-byte link, 2-byte load address, 252 data bytes; later blocks 254 data bytes. SEQ: same chain, no load address.",
+  "Last block: byte 0 = $00, byte 1 = offset of the last valid byte. The rest is stale buffer data; only directory and REL blocks are zero-padded.",
+  "Reading a file's last byte raises EOI, so ST ($90) gets 64; reading on makes the drive time out.",
+  "Directory type byte: $80 DEL, $81 SEQ, $82 PRG, $83 USR, $84 REL; bit 7 clear = unclosed (*PRG), bit 6 = locked ('<', $C0-$C4), bit 5 = @ replacement in progress.",
+  "REL: fixed-length data chain plus side-sector chain; dir entry bytes 19-20 = first side sector, 21 = record length.",
+  "Side sector: 0-1 link, 2 = number (0-5), 3 = record length, 4-15 T/S of all six side sectors, 16-255 = 120 data-block T/S pairs.",
+  "REL limits: 6 side sectors, so 720 data blocks; side sectors = ceil(blocks/120); records = (data blocks * 254) / record length.",
+  "Tape block type at $033C: 1 relocatable PRG header, 3 non-relocatable PRG header, 4 data file header, 2 data block, 5 end of tape.",
+  "Tape headers: type, start, end, name padded to 187 bytes; data-file blocks carry 191 bytes. Program bodies bypass the buffer.",
+  "Tape program saved with an even SA is relocatable (loads to start of BASIC unless LOAD SA is 1); odd SA always loads at the header address.",
+  "Saved BASIC is tokenised lines with next-line links; a C64 BASIC PRG starts $01 $08."
+ ],
+ "variants": [
+  "Koala (multicolor): load $6000; bitmap $6000-$7F3F, screen $7F40, colour $8328, bg $8710; 10003 bytes incl. load address.",
+  "Doodle (hires): load $5C00; screen $5C00-$5FE7, bitmap $6000-$7F3F.",
+  "Art Studio 1.x (hires): load $2000; bitmap $2000, screen $3F40, border maybe $4328; 9002 or 9009 bytes.",
+  "Advanced Art Studio (multi): $2000 bitmap, screen $3F40, border $4328, bg $4329, colour $4338.",
+  "Hires: Hi-Eddi bitmap $2000/screen $4000; Interpaint $4000/$5F40; Image System $4000/$6000.",
+  "Multi load addresses: Amica Paint $4400, Interpaint $4000, Blazing Paddles $A000, Image System $3C00, Saracen $7800.",
+  "Vidcom 64 / Draz Paint: load $5800; colour $5800, screen $5C00, bitmap $6000. Draz 1.3 saves to $7FFE, 2.0 to $7F40.",
+  "Drazlace: Draz layout plus second bitmap at $8000 and $D016 shift flag at $7F42.",
+  "FLI/AFLI: 8 screens $4000-$5FE7, bitmap $6000; FLI Designer adds colour RAM $3C00; FLI Graph adds per-line $D021 table at $3B00.",
+  "FLI Designer 2 .fli: load $3FF0, colour $3FF0, screens $43F0, bitmap $63F0; FLI Designer 1.1/2.0 .fd2 loads $3C00.",
+  "Interlace: Hires-Lace $4000/$A000; True Paint MCI $A000/$C000 with $D016 shift; ECI (interlaced AFLI) $4000/$8000.",
+  "IFLI (Funpaint 2, Gunpaint): 2 bitmaps each with 8 screen RAMs, per-line $D021 and $D016 shift.",
+  "Funpaint 2: $3FF0 header \"FUNPAINT (MT) \", $3FFE packed flag, $3FFF escape. Gunpaint header \"GUNPAINT (JZ) \".",
+  "Sprite-layer FLI (FLI-Profi, UFLI, SHFLI, SHFLI-XL, EAFLI, SHIFLI, UIFLI) hide the FLI bug with sprites; UFLI/UIFLI: 60 X-expanded sprites + 1 blank, pointers in screen 4 all $3D.",
+  "CDU-Paint: display routine $7FEF-$7FFF, bitmap $8000.",
+  "Sprite files: 63 bytes (24x21) + 1 pad = 64 per sprite, optionally with 2-byte load address.",
+  ".sid (PSID/RSID): header is $7C bytes in v2+ ($76 in v1); when the header load-address field is 0 the data starts with a 2-byte load address. Strip a v2 file with ACME !bin \"f.sid\",,$7C+2. Not every tune loads at $1000.",
+  "JCH 20.G4 song: arp $18CB/$19CB, filter $1ACB, pulse $1BCB, instr $1CCB, seq ptr lo/hi $1DCB/$1ECB, super $1FCB, voices $20CB/$24CB/$28CB, seqs $2CCB+.",
+  "JCH sequence step AA,BB: AA $7F end, $90 tie, $80 none, $A0-$BF instrument, $C0-$DF supertable; BB $00 gate off, $01+ note, $7E hold.",
+  "One tape turbo stream (not the standard Turbo Tape 64 pilot/sync): pilot $20 repeated, $FF sync, 16-byte name, 4 bytes start/end, data, XOR checksum.",
+  "IRQ loader stream: per block a count byte ($00 end OK, $01 error, else count+1 bytes), sector data sent reversed; first block holds load address.",
+  "X-Modem: SOH(1), block no., 255-block, 128 data bytes, 8-bit sum; NAK $15 starts, EOT 4, ACK 6, CAN 24.",
+  "Koala: file bytes after the address are bitmap +$0000, screen +$1F40, colour RAM +$2328, background +$2710; also seen relocated to load at $2000.",
+  "Koala disk names start with byte $81 (untypeable) then 'PIC', a letter and a space; packed versions use 'GG'.",
+  "Doodle: 37 blocks, 1 KB screen then 8 KB bitmap; only 9000 of the 9216 stored bytes are used. Names start 'DD', packed 'JJ'.",
+  "One IFLI converter: loads at $2000, RLE-unpacks to $4000-$7FFF, $C000-$FFFF and $D800-$DBFF (two bitmaps, two screen sets, one colour RAM).",
+  "GEOS VLIR: index table of records, each its own chain; header block holds icon, types, addresses, author. Only one VLIR file open at a time.",
+  "GEOS bitmap RLE: 0-127 repeat next byte n times; 128-220 then n-128 literals; 221-255 then a count byte and n-220 pattern bytes repeated.",
+  "TAP: each data byte = pulse length in cycles / 8 (PAL); CBM short/medium/long pulses are $2B/$3F/$53.",
+  "C128 boot sector (1/0): 'CBM' key, 4 bytes for a further boot block, message text, filename, then code, loaded to $0B00.",
+  "ACE app: loads at its app address and starts with JMP main plus three ID bytes; missing IDs mean it is not an ACE app."
+ ],
+ "steps": [
+  "Identify a picture by load address and file length, then map bitmap/screen/colour offsets from the table.",
+  "Check for a packer signature/escape byte before treating data as raw.",
+  "For CRT, verify \"C64 CARTRIDGE\" signature, read hardware type at $16-17 and EXROM/GAME at $18/$19, then walk CHIP packets."
+ ],
+ "gotchas": [
+  "Packed pictures use per-tool RLE: Doodle .jj/.dd and Koala .gg escape $FE,value,count.",
+  "Amica Paint: $C2,count,byte; $C2,$00 ends. Zoomatic: escape $03 placed after the byte, count 0 = 256. Drazlace packed starts with PETSCII \"DRAZLACE! 1.0\".",
+  "Hires Manager AFLI: backward RLE, escape $00; $00,count,byte repeat, else count+1 literals; images only 192 lines high.",
+  "FLI Graph 2.2: backward RLE, escape at $38F0, ESC,COUNT,BYTE stored as BYTE,COUNT,ESC in memory; unpacked end $7F3F.",
+  "File sizes are inconsistent across tools (Art Studio, Hires Manager): verify by length, not only load address.",
+  "IFLI per-line $D021 data location differs between tools; Gunpaint's own display code gives the last four lines the same colour.",
+  "CRT $18/$19 store line levels (0 = pulled low = active); doc text saying \"inactive (0)\" is misleading, trust byte values.",
+  "Disk autostart overwrites a KERNAL/BASIC vector during LOAD; the vector must be written fully or a half-changed vector crashes.",
+  "Koala has no border colour and needs multicolour bit 4 in $D016 set to display; set $D020 yourself.",
+  "Koala names starting with $81 cannot be scratched normally; send S0: with the exact name over the error channel.",
+  "LOAD \"x\",8 loads to start of BASIC (normally $0801) whatever the header; a PET file with load address $0401 loaded with ,8,1 lands in screen RAM.",
+  "A BASIC program relocated by LOAD fails VERIFY against disk, since its line links were rewritten after loading."
+ ],
+ "tips": [
+  "CRT header: $00 16-byte \"C64 CARTRIDGE   \", $10-13 header len ($40), $14-15 version 1.0, $16-17 type, $18 EXROM, $19 GAME, $20-3F name.",
+  "CHIP packet: \"CHIP\", +4 packet length (4 bytes), +8 type (0 ROM,1 RAM,2 Flash), +A bank, +C load addr, +E size ($2000/$4000), +10 data.",
+  "CRT types: 0 normal,1 Action Replay,2 KCS,3 FC III,4 Simons Basic,5 Ocean,6 Expert,7 Fun Play,8 Super Games,9 Atomic Power,10 Epyx Fastload.",
+  "CRT types cont.: 11 Westermann,12 Rex,13 FC I,14 Magic Formel,15 C64GS,16 WarpSpeed,17 Dinamic,18 Zaxxon,19 Magic Desk,20 SS5,21 Comal-80,22 Structured Basic,23 Ross.",
+  "EXROM/GAME bytes: 8K = 0/1 ($8000); 16K = 0/0 ($8000-$BFFF); Ultimax = 1/0 ($E000, 16K Ultimax also at $8000-$9FFF).",
+  "Banking: Action Replay 4x8K, Atomic Power 4x8K at $8000; KCS 2x8K $8000/$A000; FC I 16K; FC III 4x16K at $8000 (bytes 1/1); Magic Formel 8x8K at $E000.",
+  "Simons Basic CRT: two 8K CHIPs at $8000 and $A000, EXROM 0/GAME 1.",
+  "Zaxxon: 4K at $8000 mirrored $9000 + two 8K banks at $A000; reading $8000-$8FFF selects bank 0, $9000-$9FFF bank 1; 16K mode; 3 CHIP blocks.",
+  "Game data: byte RLE tilemaps like Steel Ranger ($00-$FE literal, $FF,len,tile run, $FF,$00 end) then Exomizer per level on disk.",
+  "MW ULTRA maps: $00-$CF literal, $D0 end, $D1,t literal $D0-$FF, dictionary copy len 3-24 up to 256 back, RLE len 3-24.",
+  "Cross-dev: Exomizer packs tighter (smaller, slower decruncher) than Pucrunch; VICE c1541 builds D64 images.",
+  "Koala's packed layout is awkward to process; programs often move bitmap and colour blocks to page-aligned addresses first.",
+  "REL record lookup: one side-sector read, then one or two data block reads when the record spans blocks.",
+  "Change a PRG's load address on disk: M-R $18/$19 for its first T/S after OPEN, U1 into a buffer, M-W buffer offset 2-3 (e.g. $0502), U2 back.",
+  "KickAssembler LoadBinary(file, BF_KOALA / BF_FLI / BF_DOODLE / BF_C64FILE) splits picture blocks; BF_C64FILE skips the 2-byte load address.",
+  "KickAssembler .file [name=..., segments=...] writes a PRG; type=\"bin\" omits the load address. Disk images take type, hide, interleave, noStartAddr.",
+  "KickAssembler allowOverlap lets a later Patch segment overwrite bytes of an imported .prg segment."
+ ],
+ "re_signals": [
+  "LDA #0 / JSR $FFD5 after SETLFS with SA 1: file loads to its own header address; SA 0 with X/Y set is a relocated load.",
+  "Copies of $1F40/$3E8 blocks to a bitmap, $D800 and screen: a picture loader; source address reveals the paint format (e.g. $6000/$7F40/$8328 = Koala).",
+  "Loop comparing against an escape byte then reading count and value: RLE depacker; match escape value to a paint tool.",
+  "Game title pictures may be raw 8K bitmap + 1K screen + 1K colour (no load address) copied to e.g. $5C00 and $D800.",
+  "Tiny BASIC SYS2061 stub copying itself to $0800 and code to $0100: 2MHz Time Cruncher V5.1 packed file (packed at $1001, moved to $0E00).",
+  "Protection/buster code checking $1001 for $08/$12 and JMP opcodes at $12AB/$12B5/$12C0/$12EE: EA Fat Tracks loader version check; $1003-$1005 load hi/end/checksum.",
+  "Code reading $DE00/$DFxx with banked ROM at $8000: cartridge; match bank scheme to CRT hardware type.",
+  "Disk file with a $81-prefixed name 'PIC? ' of about 40 blocks: Koala picture; 'DD' name of 37 blocks: Doodle.",
+  "LOAD returning X/Y = last byte + 1 is often stored to $2D/$2E or used as an end pointer."
+ ],
+ "addresses": [
+  {
+   "addr": "$FFD5",
+   "role": "KERNAL LOAD; SA selects header vs X/Y address"
+  },
+  {
+   "addr": "$00B9",
+   "role": "current secondary address"
+  },
+  {
+   "addr": "$002B",
+   "role": "start of BASIC; target of SA 0 LOAD from BASIC"
+  },
+  {
+   "addr": "$00AE",
+   "role": "LOAD/SAVE write pointer (lo/hi $AE/$AF)"
+  },
+  {
+   "addr": "$00C3",
+   "role": "caller load address for SA 0 (lo/hi $C3/$C4)"
+  },
+  {
+   "addr": "$6000",
+   "role": "Koala bitmap/load address; common FLI bitmap"
+  },
+  {
+   "addr": "$5C00",
+   "role": "Doodle load/screen; Vidcom screen"
+  },
+  {
+   "addr": "$2000",
+   "role": "Art Studio load/bitmap"
+  },
+  {
+   "addr": "$4000",
+   "role": "FLI screen RAMs; Interpaint/Image System load"
+  },
+  {
+   "addr": "$D016",
+   "role": "interlace shift flag in Drazlace/MCI/IFLI"
+  },
+  {
+   "addr": "$D021",
+   "role": "per-line background tables in FLI Graph/IFLI"
+  },
+  {
+   "addr": "$8000",
+   "role": "cartridge ROML; CRT CHIP load address"
+  },
+  {
+   "addr": "$E000",
+   "role": "Ultimax ROMH"
+  },
+  {
+   "addr": "$033C",
+   "role": "tape buffer; byte 0 = block type, header start/end at +1/+3, name from $0341"
+  },
+  {
+   "addr": "$0090",
+   "role": "ST; 64 = EOI after the last byte of a file"
+  }
+ ],
+ "related_topics": [
+  "bitmap-graphics",
+  "fli",
+  "cartridge-exrom-game",
+  "decrunching",
+  "kernal-io",
+  "kernal-api",
+  "tape",
+  "irq-loaders",
+  "sid-music-players",
+  "sprites",
+  "vectors",
+  "disk-format",
+  "1541-dos",
+  "kickassembler"
+ ],
+ "model_notes": [
+  "Doodle bitmap is at $6000 (file $5C00-$7FFF, 9218 bytes); the source note giving $7000 is wrong.",
+  "CRT types 20-23 (Super Snapshot 5, Comal-80, Structured Basic, Ross) match the VICE CRT type list."
+ ],
+ "pull_only": true,
+ "snippets": [
+  {
+   "ref": "kernal-io/write-a-sequential-file-byte-by-byte-via-kernal"
+  }
+ ]
+}

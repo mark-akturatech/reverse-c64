@@ -1,0 +1,396 @@
+{
+ "id": "copy-protection",
+ "title": "Copy protection, cracks, trainers and viruses",
+ "group": "software",
+ "keywords": [
+  "copy protection",
+  "crack",
+  "trainer",
+  "serial check",
+  "obfuscation",
+  "decrypt loop",
+  "CBM80",
+  "reset protection",
+  "autoboot",
+  "virus",
+  "BHP",
+  "HIV",
+  "tape loader",
+  "illegal nop",
+  "jam",
+  "kil",
+  "unlimited lives",
+  "error track",
+  "disk protection",
+  "drive code",
+  "job queue",
+  "multi-ID",
+  "shadow files",
+  "RapidLok",
+  "disk ID check",
+  "freezer",
+  "halt loop"
+ ],
+ "summary": "Protection schemes (serial checks, encrypted and obfuscated code, reset hijacks, custom loaders), how crackers and trainers defeat them, and resident C64 viruses that hook the same vectors.",
+ "how_it_works": [
+  "Soft checks compare user input (serial, code wheel) against stored bytes, often kept XOR-encoded on disk or in an overlay file.",
+  "Code is encrypted and decoded at run time by EOR loops; the key may be a constant, a byte table or even the visible BASIC SYS line text.",
+  "Obfuscation hides real code from disassemblers and freezers: junk illegal-NOP operands, self-modifying loops, NMI-driven control flow.",
+  "Reset protection plants a CBM80 signature at $8004 plus a vector at $8000/$8001 in RAM so the KERNAL RESET runs the program's own handler.",
+  "Custom tape/disk loaders with encoded headers and nonstandard pulse formats replace KERNAL LOAD so copiers cannot duplicate the file.",
+  "Disk protection: deliberate read errors, odd header/gap data, tracks 36-40, no-sync track, wrong density, fat or spiral tracks, custom (non-5:4 GCR) formats.",
+  "A protection loader uploads drive code that reads the nonstandard data copiers cannot reproduce, usually alongside encryption and illegal opcodes.",
+  "Error-based checks read a deliberately bad track/sector and treat the returned DOS error number as the key.",
+  "Tape loaders may time the load with CIA timers and check them afterwards to detect interruption, reload fresh copies of themselves, or chain two encrypted load systems."
+ ],
+ "steps": [
+  "Crack a serial check: break in the monitor at the input prompt and read SP.",
+  "On the stack at SP+1/SP+2 is the caller's JSR return address minus 1; add 1, subtract 3 to land on the JSR.",
+  "Disassemble the caller to find the compare loop and read off the expected bytes (or patch the branch).",
+  "Trainer: snapshot memory at lives=4,3,2, diff to find the counter, then set a store watchpoint to find the DEC.",
+  "Patch the DEC abs (CE lo hi) to EA EA EA just before the intro's final JMP into the game.",
+  "One-file game crack: depack, strip data the startup code clears, find trainers with a freezer, add trainer menu and intro, RLE-pack, crunch.",
+  "Multi-file game: remove the loader, learn how it picks levels from the game's level counter, substitute an own loader with decruncher.",
+  "Tape single-loader: move the unstarted loader to disk, patch it to halt after each stage loads, dump memory, pack."
+ ],
+ "gotchas": [
+  "Junk bytes look like 2-byte illegal NOPs ($80 nn, $82 nn, $04 nn); a linear disassembly desyncs, so trace from real entry points.",
+  "JAM/KIL opcodes $02 $12 $22 $32 $42 $52 $62 $72 $92 $B2 $D2 $F2 freeze the CPU until reset; seen as protection traps or crashed code.",
+  "Decrypt loops self-modify their own operands (ISB/INC on the address high byte), so static listings show only the first pass's address.",
+  "A tape loader may run a fake decrypt loop that overwrites already-executed code ($02A7) while a never-acked CIA2 Timer A NMI resumes real code; fools freezers.",
+  "Turbo Assembler 'protect file' EOR-encrypts saved source; some versions default to key $33, so a source may need EOR $33 to read.",
+  "Turbo 250 source: code decoded by EOR with the 'MR.Z' text of the BASIC line ($080D-$0810); changing the stub breaks decoding.",
+  "Directory block counts are ignored by DOS on LOAD; a virus appending sectors without updating the count is invisible in a listing.",
+  "Illegal opcodes do not run on a 65816, so protections using them fail on a SuperCPU.",
+  "Head-knocking protection (repeated bumps) shifts the stepper pulley and is the usual cause of 1541 misalignment; loops hunting a track also hang misaligned drives.",
+  "Drive SEEK can hang forever on unformatted or residual-pattern tracks (power cycle only); job READs of partial-21 or scattered-20 tracks vary run to run, 22/23/27 are clean.",
+  "Multi-ID disks: a READ job alone gives error 29; SEEK first refreshes the expected ID ($12/$13) from the track header.",
+  "Shadow files: one name can load several hidden files; a crack must load them or reproduce their effect (one was just a $00A5-$00AA parameter block).",
+  "A patched BASIC loader may have to keep its original length (trim REMs): data stored above the program end is used by the game.",
+  "Freezer Set Freeze traps fail if the program banked out the hook via $01; fall back to a CLC/BCC self loop and RESTORE into the monitor.",
+  "Writing to the drive head has no safety net: PCR write mode with wrong code destroys the track."
+ ],
+ "tips": [
+  "Soft-reset hijack: store 'CBM80' ($C3 $C2 $CD $38 $30) at $8004-$8008, handler at $8000/$8001; handler should first restore $00=$2F.",
+  "HIV inoculation: set T18/S0 byte $A7 low nibble to %1111; the virus sees all 4 slots used and does not write its code, though its 5th-infection rule still deletes a file.",
+  "BHP virus killers checked its whole BASIC stub; a variant with only a different line number evaded them since BHP's own checksum skips the first 3 bytes.",
+  "Freezer Set Freeze: overwrite the opcode of the JMP/JSR leaving the decruncher with SF; it becomes a JSR into the cartridge after unpacking.",
+  "Halt after load: CLC / BCC self ($18 $90 $FD) fits tiny gaps; with INC $D020 in the loop and LDA #$37 / STA $01 before it, ROM is back for the monitor.",
+  "Load end comes from the loader's pointer; find the start by scanning memory or saving the pointer at load start.",
+  "Move an autostarting tape file: edit start/end in the header buffer at $033C (e.g. $029F->$129F), then SYS 62828 to load it at the new address.",
+  "Copiers defeat most error schemes by writing an unreadable sector back with a bad CRC, or by recreating the error track with small drive code and copying files as-is.",
+  "Drive job queue bypasses the parser and the head-bump retries, so errors 20-29 come back silently and tracks beyond 35 can be read.",
+  "Copies must keep the original disk ID or games that check it (T18/S0) refuse saves and highscores.",
+  "Protection tools: disk monitors for drive RAM, GCR editors for raw tracks, drive RAM expansion boards."
+ ],
+ "variants": [
+  "Autoboot via stack: boot code at $0102 loaded with $01 fill to $01FF; a later RTS pops $0101 and runs $0102, which loads the main file via $FFBA/$FFBD/$FFD5.",
+  "All American BBS serial: digits buffered backwards at $BE00, compared with EOR #$FF against $BE64-based bytes; correct value stored XOR $6E in an overlay.",
+  "Example obfuscated decryptor: LAX $A000,Y / EOR #$57 / STA, ISB bumps operand high bytes until CPX #$AF, decrypting $A000-$AEFF.",
+  "Burner tape loader: header at $0300-$03FF EOR $59 encoded; byte at $035E ($A9/$85/$D0) gives loader version 1/2/3-4.",
+  "Ocean/Imagine tape: pilot of 255 zero bits then ones, sync #$AA (v2/v3), 256-byte blocks each preceded by control byte and load-address high; chain ends at hi=0 or non-consecutive hi.",
+  "BHP virus (c.1987, regarded as first C64 virus): BASIC SYS stub, copies itself under I/O, restores host, hooks ILOAD/ISAVE/MAIN/NMI/CBINV/RESET.",
+  "BHP disk layout: allocates 8 free sectors on the host's track, moves host's first sector to the last one, its own first sector takes its place.",
+  "BHP payload: BASIC direct mode, jiffy seconds 2-4 and raster >= 128; prints text char by char with border colour cycling; serial counter bumps per check.",
+  "HIV (Rogue/Cult): 2 blocks, written via 1541 drive code, infects first 4 files, per-file flag bits in T18/S0 byte $A7 low nibble; 5th infection deletes file 1.",
+  "HIV2 (Crossbow) uses track 19 so HIV1 scanners miss it, reportedly damages other files. Starfire redirects a file's first T/S link to a virus copy, original link in virus sector 2.",
+  "Magic Disk virus: lives at $CBAF/$CFF0, hooks LOAD/SAVE via $0330-$0333, plants CBM80 header with reset/NMI handlers at $8000; SAVE hook appends itself; detects infection by 18-byte compare at $0801.",
+  "FROG virus hides its infector inside a fastcruel-packed program, so scanners must unpack first; WAG, Antivirus 4.0 and Kaufhaus demo are pranks that infect nothing.",
+  "Error frequency: full-track 21, sector 23, track 23, sector 20, track 27, 29 multi-ID, sector 22, partial-track 21.",
+  "Error 21: non-sync ($55) bytes over the whole track; single-sector 21 needs two consecutive destroyed sectors.",
+  "Error 23: rewrite data with checksum $3A incremented. Error 22: lower data block id $47 (normally $07) around a write, then restore.",
+  "Error 20 sector: header rewritten slightly late, corrupting its id. Full-track 20/27: custom header table then ROM format; for 27 id stays $08, checksum bad.",
+  "Multi-ID format: per-track ID table (drive $0431, high bytes 35 later) loaded into $12/$13 indexed by $51 before FORMT $FAC7.",
+  "Extra-track check: drive code reads around track 35 while stepping inward by single phases, records errors, restores the head, leaves $FF at $01FF on success.",
+  "Abacus-style: B-E runs drive code, then B-P/U3 reads 27 sectors back; the last sector decrypts the loaded code.",
+  "Wrong-density track: reads garbage unless drive code sets $1C00 bits 5-6 to the matching zone.",
+  "RapidLok: extra hidden shadow files per real file, only dumpable by hooking the loader to capture load addresses and data."
+ ],
+ "re_signals": [
+  "Writes of 'CBM80' to $8004-$8008 plus $8000/$8001 from RAM code: reset protection or a resident virus, not a cartridge.",
+  "Code redirecting ILOAD/ISAVE ($0330/$0332) plus NMI ($0318), BRK ($0316), MAIN ($0302) and RESET to its own routine: resident virus or reset-proof protection.",
+  "An ILOAD hook acting only when the drive must read the directory (listing, wildcard, first access) then opening the first file: virus infection routine.",
+  "Bytes $80/$82/$04 with throwaway operands between real instructions, LAX/ISB on own operands, EOR loops over a block: obfuscated decryptor.",
+  "Opcodes written into CIA2 ToD ($DD08-$DD0B) or SDR ($DD0C) registers and NMI/BPL tricks: obfuscation or time-dependent decryption.",
+  "FLAG IRQ reading $DC05, $11 written to $DC0E, bits shifted into $A9 starting at $7F with $80 sync check: custom tape turbo loader.",
+  "Cracked intro: $0E border/background, colour RAM copied from $C800-$CBFF to $D800, GETIN wait for space, then JMP $1000; trainer patches sit before that JMP.",
+  "LDA #$EA then three STA to consecutive addresses before a JMP into the game: trainer NOPing a DEC lives (e.g. Helikopter Jagd DEC $27E1 at $1FF3).",
+  "M-W then M-E, B-E, U3-U8 or the '&' USR command on channel 15, with a '#' buffer open: custom drive code, i.e. a protection check, track writer or fastloader.",
+  "Drive code with job codes ($80 read, $B0 seek, $E0 execute) at $00-$04, T/S at $06+, LDA job / BMI wait, result $01 = OK: raw protection reads.",
+  "Drive code calling $D6D3/$D57D/$D599 with T/S in $80/$81: queueing DOS jobs from a protection loader.",
+  "Drive code setting $1C0C to write mode (AND #$1F / ORA #$C0), $1C03=$FF and BVC/CLV stores to $1C01: track or error writer.",
+  "Drive code altering $1C00 bits 5-6 (density) or 0-1 (phase) with a $1805 settle delay: wrong density, half-track or extra-track access.",
+  "U1 of T18/S0 then B-P 2 163 and GET#: reading the disk ID for a copy check.",
+  "POKE 53269,0 around OPEN15 in a BASIC loader: sprites off to protect disk timing.",
+  "Loader at $0200-$0329 using $0310-$0312 as a JMP at load end; patch $0311/$0312 to intercept.",
+  "Tape loader storing $35 in $01 before starting the program; autostart files loading over $0300-$0304 to hijack $0302."
+ ],
+ "addresses": [
+  {
+   "addr": "$8000",
+   "role": "RAM reset/NMI vectors read by KERNAL RESET when CBM80 present"
+  },
+  {
+   "addr": "$8004",
+   "role": "CBM80 signature checked by RESET ($FD02)"
+  },
+  {
+   "addr": "$0330",
+   "role": "ILOAD vector, hooked by viruses and loaders"
+  },
+  {
+   "addr": "$0332",
+   "role": "ISAVE vector, hooked by viruses to append themselves"
+  },
+  {
+   "addr": "$0302",
+   "role": "MAIN (BASIC warm start) vector, hooked to survive RUN/STOP-RESTORE"
+  },
+  {
+   "addr": "$0316",
+   "role": "BRK vector, hooked by resident viruses"
+  },
+  {
+   "addr": "$0318",
+   "role": "NMI vector, hooked for RESTORE-proofing and NMI obfuscation"
+  },
+  {
+   "addr": "$0100",
+   "role": "stack page; RTS-based autoboot fills it with $01 and runs code at $0102"
+  },
+  {
+   "addr": "$DD04",
+   "role": "CIA2 Timer A, NMI source in tape-loader obfuscation"
+  },
+  {
+   "addr": "$DD08",
+   "role": "CIA2 ToD (tenths; $DD08-$DD0B), abused to hold opcodes in obfuscation"
+  },
+  {
+   "addr": "$DC05",
+   "role": "CIA1 Timer A high, read in tape turbo pulse measurement"
+  },
+  {
+   "addr": "$1C00",
+   "role": "drive VIA2 port B: density bits 5-6, stepper phase bits 0-1, sync bit 7"
+  },
+  {
+   "addr": "$1C01",
+   "role": "drive VIA2 port A: GCR byte to/from head, paced by BVC/CLV"
+  },
+  {
+   "addr": "$1C0C",
+   "role": "drive VIA2 PCR: read $EE / write $CE mode"
+  },
+  {
+   "addr": "$0000",
+   "role": "drive job queue; T/S per buffer from $0006"
+  },
+  {
+   "addr": "$0012",
+   "role": "drive expected disk ID; per-track for multi-ID formats"
+  },
+  {
+   "addr": "$0047",
+   "role": "drive data block id ($07); altered for error 22"
+  },
+  {
+   "addr": "$003A",
+   "role": "drive data checksum; incremented for error 23"
+  },
+  {
+   "addr": "$1805",
+   "role": "drive VIA1 timer high, head-settle delay"
+  },
+  {
+   "addr": "$FAC7",
+   "role": "drive ROM FORMT, called by custom format code"
+  },
+  {
+   "addr": "$0310",
+   "role": "USR JMP used by a loader's load-complete path"
+  },
+  {
+   "addr": "$033C",
+   "role": "tape header buffer; edited to relocate autostart loads"
+  }
+ ],
+ "related_topics": [
+  "illegal-opcodes",
+  "self-modifying-code",
+  "vectors",
+  "cartridge-exrom-game",
+  "1541-internals",
+  "disk-format",
+  "tape",
+  "fastloaders",
+  "nmi",
+  "1541-dos",
+  "decrunching",
+  "irq-loaders",
+  "supercpu"
+ ],
+ "model_notes": [
+  "A wrong serial that causes a reset-like screen collapse then hang suggests a soft check without disk-copy defence (extractor's inference).",
+  "Unacknowledged CIA2 NMIs never retrigger until $DD0D is read, which is why such loaders can confuse freezer cartridges that rely on NMI."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$8004-$8008"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$0330-$0333"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "opcode",
+   "class": "illegal",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "cartridge-exrom-game/fake-a-cartridge-header-to-survive-a-soft-reset"
+  },
+  {
+   "ref": "illegal-opcodes/xor-decrypt-loop-built-on-lax-and-isb"
+  },
+  {
+   "ref": "1541-internals/drive-job-queue-read-of-track-37-sector-15"
+  },
+  {
+   "ref": "1541-internals/read-and-write-sync-and-data-bytes-on-the-drive-via"
+  },
+  {
+   "ref": "1541-internals/step-head-one-half-track-with-a-settle-delay"
+  },
+  {
+   "ref": "1541-dos/queue-and-wait-for-a-sector-read-with-dos-rom-routines"
+  },
+  {
+   "id": "erase-a-whole-track-with-non-sync-bytes-21-error",
+   "title": "Erase a whole track with non-sync bytes (21 error)",
+   "shows": "Write mode via ROM, $55 loaded into the data port, then the ROM loop writes 18432 non-sync bytes so the track has no SYNC at all and reads give error 21.",
+   "code": "JSR $FDA3 ; ENABLE WRITE\nLDA #$55  ; NON SYNC BYTE\nSTA $1C01\nLDX #$FF\nLDY #$48\nJSR $FDC9 ; WRITE 18432 NON SYNC BYTES\nJSR $FE00 ; ENABLE READ\nLDA #$01\nJMP $F969",
+   "drive": [
+    "$FDA3",
+    "$1C01",
+    "$FDC9",
+    "$FE00",
+    "$F969"
+   ],
+   "notes": "Runs as a job at $0500. X/Y = $FF/$48 is the byte count passed to $FDC9. Ends the job with LDA #$01 / JMP $F969 (job OK). The book's BASIC loader for the same routine has LDY #$30 here, not $48.",
+   "also": [
+    "1541-internals",
+    "disk-format"
+   ],
+   "ocr_fixed": true
+  },
+  {
+   "id": "kill-one-sector-s-data-sync-by-overwriting-it-21-error",
+   "title": "Kill one sector's data SYNC by overwriting it (21 error)",
+   "shows": "Find header and data sync via ROM, count bytes with BVC/CLV to get past the block, switch the head to write ($1C03=$FF, $1C0C AND #$1F ORA #$C0) and write 256 $55 bytes over the next sync.",
+   "code": "JSR $F510 ; FIND HEADER\nJSR $F556 ; FIND SYNC\n;\n;* WAIT OUT DATA *\n;\nLDX #$00\nREAD1 BVC READ1\nCLV\nDEX\nBNE READ1\n;\nLDX #$45\nREAD2 BVC READ2\nCLV\nDEX\nBNE READ2\n;\nLDA #$FF ; DATA DIRECTION OUT\nSTA $1C03\nLDA $1C0C ; ENABLE WRITE MODE\nAND #$1F\nORA #$C0\nSTA $1C0C\n;\nLDX #$00\nLDA #$55\nWRITE1 BVC WRITE1\nCLV\nSTA $1C01\nDEX\nBNE WRITE1\n;\nWRITE2 BVC WRITE2\n;\nJSR $FE00 ; ENABLE READ MODE\n;\nLDA #$01\nJMP $F969",
+   "drive": [
+    "$F510",
+    "$F556",
+    "$1C01",
+    "$1C03",
+    "$1C0C",
+    "$FE00",
+    "$F969"
+   ],
+   "notes": "The byte-ready wait is BVC * then CLV (the V flag is set by the byte-ready line). The final BVC waits for the last byte to leave before going back to read mode.",
+   "also": [
+    "1541-internals"
+   ],
+   "ocr_fixed": true
+  },
+  {
+   "id": "bad-data-checksum-find-header-wait-out-gap-switch-to-write",
+   "title": "Bad data checksum, find header, wait out gap, switch to write",
+   "shows": "Increment the data checksum in $3A, GCR-encode the buffer via $F78F, find the header, skip the 8-byte header gap with BVC/CLV, then put the head in write mode.",
+   "code": "LDA $3A\nTAX\nINX ; INCREMENT CHECKSUM\nTXA\nSTA $3A\n;\nJSR $F78F ; CONVERT TO GCR\nJSR $F510 ; FIND HEADER #\n;\nLDX #$08\nWAITGAP BVC WAITGAP ; WAIT OUT GAP\nCLV\nDEX\nBNE WAITGAP\n;\nLDA #$FF ; ENABLE WRITE\nSTA $1C03\nLDA $1C0C\nAND #$1F\nORA #$C0\nSTA $1C0C",
+   "drive": [
+    "$003A",
+    "$F78F",
+    "$F510",
+    "$1C03",
+    "$1C0C"
+   ],
+   "notes": "The standard rewrite-a-data-block sequence; skipping 8 bytes after the header lands the write head just before the data block sync.",
+   "also": [
+    "1541-internals",
+    "disk-format"
+   ],
+   "ocr_fixed": true
+  },
+  {
+   "ref": "1541-internals/write-sync-then-the-325-byte-gcr-data-block"
+  },
+  {
+   "id": "rebuild-and-rewrite-a-sector-header-in-place",
+   "title": "Rebuild and rewrite a sector header in place",
+   "shows": "Header checksum is the EOR of sector, track and the two ID bytes ($16-$19) stored in $1A; $F934 GCR-encodes the header to $24-$2B, then after the sync the 8 GCR bytes are written over the old header.",
+   "code": "HEADER LDA #$00\nEOR $16\nEOR $17\nEOR $18\nEOR $19\nSTA $1A\n;\nJSR $F934 ; CREATE NEW HEADER # IMAGE\nJSR $F556 ; FIND HEADER BLOCK\nLDA #$FF ; WRITE MODE\nSTA $1C03\nLDA $1C0C\nAND #$1F\nORA #$C0\nSTA $1C0C\nLDX #$00\nWRITE LDA $0024,X\nWAIT1 BVC WAIT1\nCLV\nSTA $1C01\nINX\nCPX #$08\nBNE WRITE\nWAIT2 BVC WAIT2",
+   "drive": [
+    "$0016",
+    "$0017",
+    "$0018",
+    "$0019",
+    "$001A",
+    "$F934",
+    "$F556",
+    "$1C03",
+    "$1C0C",
+    "$1C01",
+    "$0024",
+    "$FE00"
+   ],
+   "notes": "Here the header written carries the next sector number, so the wanted sector's header is never found (error 20).",
+   "also": [
+    "1541-internals",
+    "disk-format"
+   ],
+   "ocr_fixed": true
+  },
+  {
+   "ref": "disk-format/build-a-custom-header-table-for-the-rom-formatter"
+  },
+  {
+   "ref": "1541-internals/gcr-the-headers-then-run-the-rom-track-writer-as-an-execute-"
+  },
+  {
+   "id": "format-with-a-different-disk-id-on-every-track",
+   "title": "Format with a different disk ID on every track",
+   "shows": "Plants JMP $FAC7 at $0600 and queues execute job $E0, then while the ROM formatter runs in the IRQ the main loop keeps loading the ID for the current track ($51) from two tables into $12/$13.",
+   "code": "LDA #$00\nSTA $7F ; DRIVE NUMBER\n;\nJSR $C100 ; LED\n;\nLDA #$4C ; JUMP TO $FAC7\nSTA $0600\nLDA #$C7\nSTA $0601\nLDA #$FA\nSTA $0602\n;\nLDA #$E0\nSTA $03\n;\nTABLE LDY $51 ; TRACK NUMBER\n;\nLDA IDL,Y ; ID LO\nSTA $13\n;\nLDA IDH,Y ; ID HI\nSTA $12\n;\nCPY #$23 ; TRACK 35\nBNE TABLE\n;\nWAIT LDA $03\nBMI WAIT\n;\nJMP $C194",
+   "drive": [
+    "$007F",
+    "$C100",
+    "$0600",
+    "$FAC7",
+    "$0003",
+    "$0051",
+    "$0012",
+    "$0013",
+    "$C194"
+   ],
+   "notes": "Works because the job runs under the drive's IRQ while the main code is free to poll and patch zero page. IDL/IDH are 35-byte tables after the code.",
+   "also": [
+    "1541-internals",
+    "disk-format"
+   ],
+   "ocr_fixed": true
+  }
+ ]
+}

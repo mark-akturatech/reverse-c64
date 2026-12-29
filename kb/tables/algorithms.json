@@ -1,0 +1,1024 @@
+{
+ "about": "Known 6502 algorithms and the KB snippets that show each (known-algorithms spec). The reference shapes are read from those snippets, which are excerpts of real source code; none is written for this table. A shape supports a match; it never makes one: the `known_algorithms` pass matches on data flow.",
+ "algorithms": [
+  {
+   "algorithm": "multiply_8x8",
+   "family": "maths",
+   "snippets": [
+    {
+     "ref": "maths/shift-and-add-8x8-to-16-bit-multiply",
+     "title": "Shift-and-add 8x8 to 16-bit multiply",
+     "segments": [
+      [
+       "lda imm #00",
+       "tay imp",
+       "sty m *",
+       "beq rel @+10",
+       "clc imp",
+       "adc m *",
+       "tax imp",
+       "tya imp",
+       "adc m *",
+       "tay imp",
+       "txa imp",
+       "asl m *",
+       "rol m *",
+       "lsr m *",
+       "bcs rel @-10",
+       "bne rel @-4"
+      ]
+     ],
+     "hash": "0323762e026b"
+    },
+    {
+     "ref": "maths/8x8-unsigned-multiply-with-sentinel-bit-counter",
+     "title": "8x8 unsigned multiply with sentinel bit counter",
+     "segments": [
+      [
+       "lda imm #80",
+       "sta m *",
+       "asl acc",
+       "dec m *",
+       "lsr m *",
+       "bcc rel @+2",
+       "adc m *",
+       "ror acc",
+       "ror m *",
+       "bcc rel @-5",
+       "sta m *"
+      ]
+     ],
+     "hash": "95cc33d6e7c4"
+    },
+    {
+     "ref": "optimisation/signed-8x8-multiply-with-a-table-of-quarter-squares",
+     "title": "Signed 8x8 multiply with a table of quarter squares",
+     "segments": [
+      [
+       "stx m *",
+       "tya imp",
+       "eor m *",
+       "bmi rel *",
+       "lda m,x *",
+       "clc imp",
+       "adc m,y *",
+       "sta m *",
+       "lda m,x *",
+       "sec imp",
+       "sbc m,y *",
+       "tay imp",
+       "ldx m,y *",
+       "ldy m *",
+       "lda m,y *",
+       "sec imp",
+       "sbc m,x *",
+       "sta m *",
+       "lda m,y *",
+       "sbc m,x *",
+       "tay imp",
+       "ldx m *",
+       "rts imp"
+      ]
+     ],
+     "hash": "feede4d9e361"
+    }
+   ]
+  },
+  {
+   "algorithm": "multiply_16",
+   "family": "maths",
+   "snippets": [
+    {
+     "ref": "6502-instructions/16x16-to-32-bit-shift-and-add-multiply-2",
+     "title": "16x16 to 32-bit shift-and-add multiply",
+     "segments": [
+      [
+       "lda imm #00",
+       "sta m *",
+       "lda imm #00",
+       "sta m *",
+       "lda imm #00",
+       "sta m *",
+       "sta m *",
+       "ldx imm #10",
+       "lsr m *",
+       "ror m *",
+       "bcc rel @+7",
+       "lda m *",
+       "clc imp",
+       "adc m *",
+       "sta m *",
+       "lda m *",
+       "adc m *",
+       "ror acc",
+       "sta m *",
+       "ror m *",
+       "ror m *",
+       "ror m *",
+       "dex imp",
+       "bne rel @-15",
+       "rts imp"
+      ]
+     ],
+     "hash": "f3eefa4c664b"
+    }
+   ]
+  },
+  {
+   "algorithm": "divide",
+   "family": "maths",
+   "snippets": [
+    {
+     "ref": "maths/8-bit-shift-and-subtract-division",
+     "title": "8-bit shift-and-subtract division",
+     "segments": [
+      [
+       "stx m *",
+       "sty m *",
+       "lda imm #00",
+       "sta m *",
+       "sta m *",
+       "ldx imm #08",
+       "lsr m *",
+       "ror m *",
+       "sec imp",
+       "lda m *",
+       "sbc m *",
+       "tay imp",
+       "lda imm #00",
+       "sbc m *",
+       "bcc rel @+2",
+       "sty m *",
+       "rol m *",
+       "dex imp",
+       "bne rel @-12",
+       "lda m *"
+      ]
+     ],
+     "hash": "d0c18938f403"
+    },
+    {
+     "ref": "6502-instructions/16-bit-unsigned-shift-subtract-division",
+     "title": "16-bit unsigned shift-subtract division",
+     "segments": [
+      [
+       "lda imm #00",
+       "sta m *",
+       "sta m *",
+       "ldx imm #10",
+       "asl m *",
+       "rol m *",
+       "rol m *",
+       "rol m *",
+       "lda m *",
+       "sec imp",
+       "sbc m *",
+       "tay imp",
+       "lda m *",
+       "sbc m *",
+       "bcc rel @+4",
+       "sta m *",
+       "sty m *",
+       "inc m *",
+       "dex imp",
+       "bne rel @-15",
+       "rts imp"
+      ]
+     ],
+     "hash": "fbb1a82eb818"
+    }
+   ]
+  },
+  {
+   "algorithm": "prng",
+   "family": "maths",
+   "snippets": [
+    {
+     "ref": "random-numbers/16-bit-galois-lfsr-random-generator",
+     "title": "16-bit Galois LFSR random generator",
+     "segments": [
+      [
+       "lda m *",
+       "beq rel @+11",
+       "asl m *",
+       "lda m *",
+       "rol acc",
+       "bcc rel @+12",
+       "eor imm #?",
+       "sta m *",
+       "lda m *",
+       "eor imm #?",
+       "sta m *",
+       "rts imp",
+       "lda m *",
+       "beq rel @-7",
+       "asl acc",
+       "beq rel @+2",
+       "bcs rel @-10",
+       "sta m *",
+       "rts imp"
+      ]
+     ],
+     "hash": "69f9e1295a3a"
+    },
+    {
+     "ref": "random-numbers/8-bit-galois-lfsr-pseudo-random-generator",
+     "title": "8-bit Galois LFSR pseudo-random generator",
+     "segments": [
+      [
+       "lsr m *",
+       "lda m *",
+       "bcc rel @+3",
+       "eor imm #30",
+       "sta m *",
+       "rts imp"
+      ]
+     ],
+     "hash": "4b784f290b06"
+    },
+    {
+     "ref": "random-numbers/16-bit-xorshift-random-generator",
+     "title": "16-bit xorshift random generator",
+     "segments": [
+      [
+       "lda m *",
+       "lsr acc",
+       "lda m *",
+       "ror acc",
+       "eor m *",
+       "sta m *",
+       "ror acc",
+       "eor m *",
+       "sta m *",
+       "eor m *",
+       "sta m *",
+       "rts imp"
+      ]
+     ],
+     "hash": "45abf81b88d8"
+    },
+    {
+     "ref": "random-numbers/16-bit-shift-register-pseudo-random-step",
+     "title": "16-bit shift-register pseudo-random step",
+     "segments": [
+      [
+       "lda m *",
+       "asl acc",
+       "asl acc",
+       "eor m *",
+       "asl acc",
+       "eor m *",
+       "asl acc",
+       "asl acc",
+       "eor m *",
+       "asl acc",
+       "rol m *",
+       "rol m *",
+       "rts imp"
+      ]
+     ],
+     "hash": "c52180e8b46f"
+    },
+    {
+     "ref": "random-numbers/16-bit-pseudo-random-generator-via-multiply-add",
+     "title": "16-bit pseudo-random generator via multiply-add",
+     "segments": [
+      [
+       "lda m *",
+       "sta m *",
+       "lda m *",
+       "asl acc",
+       "rol m *",
+       "asl acc",
+       "rol m *",
+       "clc imp",
+       "adc m *",
+       "pha imp",
+       "lda m *",
+       "adc m *",
+       "sta m *",
+       "pla imp",
+       "adc imm #11",
+       "sta m *",
+       "lda m *",
+       "adc imm #36",
+       "sta m *",
+       "rts imp"
+      ]
+     ],
+     "hash": "dd2f4e222476"
+    },
+    {
+     "ref": "sid-random/random-value-from-sid-voice-3-noise",
+     "title": "Random value from SID voice 3 noise",
+     "segments": [
+      [
+       "lda imm #80",
+       "sta m *",
+       "sta m *",
+       "sta m *",
+       "lda m *",
+       "and imm #03",
+       "clc imp",
+       "adc imm #01",
+       "sta m *"
+      ]
+     ],
+     "hash": "b73f963600aa"
+    }
+   ]
+  },
+  {
+   "algorithm": "bcd_add",
+   "family": "maths",
+   "snippets": [
+    {
+     "ref": "maths/score-addition-in-decimal-mode",
+     "title": "Score addition in decimal mode",
+     "segments": [
+      [
+       "sed imp",
+       "clc imp",
+       "lda imm #50",
+       "adc m *",
+       "sta m *",
+       "lda m *",
+       "adc imm #00",
+       "sta m *",
+       "lda m *",
+       "adc imm #00",
+       "sta m *",
+       "cld imp"
+      ]
+     ],
+     "hash": "65492138cfde"
+    },
+    {
+     "ref": "text-output/decimal-score-held-as-screen-characters",
+     "title": "Decimal score held as screen characters",
+     "segments": [
+      [
+       "inc m *",
+       "ldx imm #05",
+       "lda m,x *",
+       "cmp imm #3a",
+       "bne rel @+4",
+       "lda imm #30",
+       "sta m,x *",
+       "inc m,x *",
+       "dex imp",
+       "bne rel @-7",
+       "rts imp"
+      ]
+     ],
+     "hash": "99076362bc55"
+    }
+   ]
+  },
+  {
+   "algorithm": "checksum",
+   "family": "maths",
+   "snippets": [
+    {
+     "ref": "1541-internals/block-checksum-by-eor",
+     "title": "Block checksum by EOR",
+     "segments": [
+      [
+       "lda imm #00",
+       "tay imp",
+       "eor (m),y *",
+       "iny imp",
+       "bne rel @-2",
+       "rts imp"
+      ]
+     ],
+     "hash": "f577d5a8ddfe"
+    }
+   ]
+  },
+  {
+   "algorithm": "hex_print",
+   "family": "text",
+   "snippets": [
+    {
+     "ref": "text-output/print-a-16-bit-value-as-four-hex-digits-via-chrout",
+     "title": "Print a 16-bit value as four hex digits via CHROUT",
+     "segments": [
+      [
+       "pha imp",
+       "txa imp",
+       "jsr m @+2",
+       "pla imp",
+       "pha imp",
+       "lsr acc",
+       "lsr acc",
+       "lsr acc",
+       "lsr acc",
+       "jsr m @+3",
+       "pla imp",
+       "and imm #0f",
+       "cmp imm #0a",
+       "bcc rel @+2",
+       "adc imm #06",
+       "adc imm #30",
+       "jmp m *"
+      ]
+     ],
+     "hash": "bacae9467cf5"
+    },
+    {
+     "ref": "text-output/byte-to-hex-digits-written-into-memory-via-a-lookup-table",
+     "title": "Byte to hex digits written into memory via a lookup table",
+     "segments": [
+      [
+       "sty m *",
+       "stx m *",
+       "ldy imm #00",
+       "pha imp",
+       "lsr acc",
+       "lsr acc",
+       "lsr acc",
+       "lsr acc",
+       "tax imp",
+       "lda m,x *",
+       "sta (m),y *",
+       "iny imp",
+       "pla imp",
+       "and imm #0f",
+       "tax imp",
+       "lda m,x *",
+       "sta (m),y *",
+       "rts imp"
+      ]
+     ],
+     "hash": "ef0ea472b5db"
+    }
+   ]
+  },
+  {
+   "algorithm": "decimal_print",
+   "family": "text",
+   "snippets": [
+    {
+     "ref": "maths/convert-a-to-decimal-digits-by-repeated-subtraction",
+     "title": "Convert A to decimal digits by repeated subtraction",
+     "segments": [
+      [
+       "ldy imm #2f",
+       "ldx imm #3a",
+       "sec imp",
+       "iny imp",
+       "sbc imm #64",
+       "bcs rel @-2",
+       "dex imp",
+       "adc imm #0a",
+       "bmi rel @-2",
+       "adc imm #2f",
+       "rts imp",
+       "ldx imm #3a",
+       "sec imp",
+       "sbc imm #64",
+       "dex imp",
+       "adc imm #0a",
+       "bmi rel @-2",
+       "adc imm #2f",
+       "rts imp"
+      ]
+     ],
+     "hash": "f64cec7abc49"
+    },
+    {
+     "ref": "text-output/convert-16-bit-value-to-five-decimal-digits-by-repeated-divi",
+     "title": "Convert 16-bit value to five decimal digits by repeated divide by 10",
+     "segments": [
+      [
+       "stx m *",
+       "sty m *",
+       "jsr m *",
+       "ldy imm #05",
+       "lda imm #00",
+       "ldx imm #10",
+       "asl m *",
+       "rol m *",
+       "rol acc",
+       "cmp imm #0a",
+       "bcc rel @+3",
+       "sbc imm #0a",
+       "inc m *",
+       "dex imp",
+       "bne rel @-8",
+       "clc imp",
+       "adc imm #30",
+       "sta m,y *",
+       "dey imp",
+       "cpy imm #00",
+       "bne rel @-16"
+      ]
+     ],
+     "hash": "0b50b7705526"
+    },
+    {
+     "ref": "maths/8-bit-binary-to-bcd-by-doubling-in-decimal-mode",
+     "title": "8-bit binary to BCD by doubling in decimal mode",
+     "segments": [
+      [
+       "sed imp",
+       "lda imm #00",
+       "sta m *",
+       "sta m *",
+       "ldx imm #08",
+       "asl m *",
+       "lda m *",
+       "adc m *",
+       "sta m *",
+       "lda m *",
+       "adc m *",
+       "sta m *",
+       "dex imp",
+       "bne rel @-8",
+       "cld imp"
+      ]
+     ],
+     "hash": "c4c033603f9c"
+    }
+   ]
+  },
+  {
+   "algorithm": "joystick_decode",
+   "family": "input",
+   "snippets": [
+    {
+     "ref": "joystick/read-joystick-port-2-into-direction-and-fire-flags",
+     "title": "Read joystick port 2 into direction and fire flags",
+     "segments": [
+      [
+       "lda imm #ff",
+       "sta m *",
+       "lda m *",
+       "eor imm #ff",
+       "sta m *",
+       "and imm #0f",
+       "beq rel @+15",
+       "lda imm #00",
+       "sta m *",
+       "sta m *",
+       "sta m *",
+       "sta m *",
+       "lda m *",
+       "lsr acc",
+       "rol m *",
+       "lsr acc",
+       "rol m *",
+       "lsr acc",
+       "rol m *",
+       "lsr acc",
+       "rol m *",
+       "lda m *",
+       "and imm #10",
+       "sta m *",
+       "rts imp"
+      ]
+     ],
+     "hash": "1002a85cc1a9"
+    },
+    {
+     "ref": "joystick/joystick-direction-and-fire-test-by-shifting-dc00",
+     "title": "Joystick direction and fire test by shifting $DC00",
+     "segments": [
+      [
+       "lda imm #00",
+       "sta m *",
+       "cmp m *",
+       "beq rel *",
+       "jsr m *",
+       "jsr m *",
+       "jsr m *",
+       "lda m *",
+       "lsr acc",
+       "bcs rel @+3",
+       "jsr m *",
+       "jmp m @-11",
+       "lsr acc",
+       "bcs rel @+3",
+       "jsr m *",
+       "jmp m @-15",
+       "lsr acc",
+       "bcs rel @+3",
+       "jsr m *",
+       "jmp m @-19",
+       "lsr acc",
+       "bcs rel @+3",
+       "jsr m *",
+       "jmp m @-23",
+       "lsr acc",
+       "bcs rel @+2",
+       "jmp m *",
+       "lda m *",
+       "lsr acc",
+       "bcs rel @+3",
+       "jsr m *",
+       "jmp m @-31",
+       "lsr acc",
+       "bcs rel @+3",
+       "jsr m *",
+       "jmp m @-35",
+       "lsr acc",
+       "bcs rel @+3",
+       "jsr m *",
+       "jmp m @-39",
+       "lsr acc",
+       "bcs rel @+3",
+       "jsr m *",
+       "jmp m @-43",
+       "lsr acc",
+       "bcs rel @+2",
+       "jmp m *",
+       "jmp m @-47"
+      ]
+     ],
+     "hash": "cd5a92bee272"
+    },
+    {
+     "ref": "joystick/joystick-read-through-offset-lookup-tables",
+     "title": "Joystick read through offset lookup tables",
+     "segments": [
+      [
+       "ldx m *",
+       "cpx imm #f0",
+       "ldy m,x *",
+       "lda m,x *",
+       "rts imp"
+      ]
+     ],
+     "hash": "6f03fdcb0d82"
+    }
+   ]
+  },
+  {
+   "algorithm": "keyboard_scan",
+   "family": "input",
+   "snippets": [
+    {
+     "ref": "keyboard-matrix/scan-the-whole-keyboard-matrix-into-an-8-byte-table",
+     "title": "Scan the whole keyboard matrix into an 8-byte table",
+     "segments": [
+      [
+       "sei imp",
+       "ldx imm #00",
+       "lda imm #fe",
+       "sta m *"
+      ],
+      [
+       "lda m *",
+       "sta m *",
+       "lda m *",
+       "cmp m *",
+       "bne rel @-2",
+       "eor imm #ff",
+       "sta m,x *",
+       "sec imp",
+       "rol m *",
+       "inx imp",
+       "cpx imm #08",
+       "bcc rel *",
+       "cli imp",
+       "rts imp"
+      ]
+     ],
+     "hash": "215b70472dc6"
+    },
+    {
+     "ref": "keyboard-matrix/keyboard-matrix-scan-loop",
+     "title": "Keyboard matrix scan loop",
+     "segments": [
+      [
+       "lda imm #00",
+       "sta m *",
+       "ldy imm #40",
+       "sty m *",
+       "sta m *",
+       "ldx m *",
+       "cpx imm #ff",
+       "beq rel *",
+       "tay imp",
+       "lda imm #?",
+       "sta m *",
+       "lda imm #?",
+       "sta m *",
+       "lda imm #fe",
+       "sta m *",
+       "ldx imm #08",
+       "pha imp",
+       "lda m *",
+       "cmp m *",
+       "bne rel @-2",
+       "lsr acc",
+       "bcs rel @+12",
+       "pha imp",
+       "lda (m),y *",
+       "cmp imm #05",
+       "bcs rel @+6",
+       "cmp imm #03",
+       "beq rel @+4",
+       "ora m *",
+       "sta m *",
+       "bpl rel @+2",
+       "sty m *",
+       "pla imp",
+       "iny imp",
+       "cpy imm #41",
+       "bcs rel @+8",
+       "dex imp",
+       "bne rel @-17",
+       "sec imp",
+       "pla imp",
+       "rol acc",
+       "sta m *",
+       "bne rel @-27",
+       "pla imp",
+       "jmp (m) *",
+       "ldy m *",
+       "lda (m),y *",
+       "tax imp",
+       "cpy m *",
+       "beq rel *"
+      ]
+     ],
+     "hash": "d5a44a5c01c6"
+    },
+    {
+     "ref": "keyboard-matrix/unrolled-full-keyboard-matrix-scan-into-zero-page",
+     "title": "Unrolled full keyboard matrix scan into zero page",
+     "segments": [
+      [
+       "ldy imm #fe",
+       "ldx imm #fd",
+       "lda imm #fb",
+       "sty m *",
+       "ldy m *",
+       "stx m *",
+       "ldx m *",
+       "sta m *",
+       "sty m *",
+       "stx m *",
+       "ldy m *",
+       "sty m *",
+       "rol acc",
+       "sta m *",
+       "ldx m *",
+       "rol acc",
+       "sta m *",
+       "ldy m *",
+       "stx m *",
+       "sty m *",
+       "rol acc",
+       "sta m *",
+       "ldy m *",
+       "rol acc",
+       "sta m *",
+       "ldx m *",
+       "rol acc",
+       "sta m *",
+       "lda m *",
+       "sty m *",
+       "stx m *",
+       "sta m *"
+      ]
+     ],
+     "hash": "ab90c62eda2e"
+    },
+    {
+     "ref": "keyboard-matrix/scan-the-keyboard-matrix-for-a-single-key",
+     "title": "Scan the keyboard matrix for a single key",
+     "segments": [
+      [
+       "lda imm #00",
+       "sta m *",
+       "lda imm #ff",
+       "sta m *",
+       "lda imm #00",
+       "sta m *",
+       "lda m *",
+       "cmp imm #ff",
+       "beq rel @+18",
+       "tay imp",
+       "lda imm #7f",
+       "sta m *",
+       "ldx imm #08",
+       "lda imm #00",
+       "sta m *",
+       "sec imp",
+       "ror m *",
+       "dex imp",
+       "bmi rel @+8",
+       "lda m *",
+       "cmp imm #ff",
+       "beq rel @-8",
+       "txa imp",
+       "ora m,y *",
+       "sec imp",
+       "rts imp",
+       "clc imp",
+       "rts imp"
+      ]
+     ],
+     "hash": "a1b26dd3263b"
+    }
+   ]
+  },
+  {
+   "algorithm": "sprite_sort",
+   "family": "graphics",
+   "snippets": [
+    {
+     "ref": "sprite-multiplexing/index-list-bubble-sort-of-sprites-by-y",
+     "title": "Index-list bubble sort of sprites by Y",
+     "segments": [
+      [
+       "ldx imm #00",
+       "ldy m,x *",
+       "lda m,y *",
+       "ldy m,x *",
+       "cmp m,y *",
+       "bcc rel @+5",
+       "inx imp",
+       "cpx m *",
+       "bne rel @-7",
+       "beq rel @+9",
+       "lda m,x *",
+       "sta m,x *",
+       "sty m,x *",
+       "tay imp",
+       "dex imp",
+       "bpl rel @-13",
+       "inx imp",
+       "beq rel @-16"
+      ]
+     ],
+     "hash": "62b02245d71b"
+    },
+    {
+     "ref": "sorting/insertion-sort-of-sprite-order-by-y",
+     "title": "Insertion sort of sprite order by Y",
+     "segments": [
+      [
+       "ldx imm #00",
+       "txa imp",
+       "ldy m,x *",
+       "cmp m,y *",
+       "beq rel @+20",
+       "bcc rel @+18",
+       "stx m *",
+       "sty m *",
+       "lda m,y *",
+       "ldy m,x *",
+       "sty m,x *",
+       "dex imp",
+       "beq rel @+7",
+       "ldy m,x *",
+       "sty m,x *",
+       "cmp m,y *",
+       "bcs rel @+3",
+       "dex imp",
+       "bne rel @-5",
+       "ldy m *",
+       "sty m,x *",
+       "ldx m *",
+       "ldy m,x *",
+       "lda m,y *",
+       "inx imp",
+       "cpx imm #?",
+       "bne rel @-24"
+      ]
+     ],
+     "hash": "530e711e1b24"
+    },
+    {
+     "ref": "sorting/sprite-order-sort-with-restart-index",
+     "title": "Sprite order sort with restart index",
+     "segments": [
+      [
+       "ldx imm #00",
+       "ldy m,x *",
+       "lda m,y *",
+       "ldy m,x *",
+       "cmp m,y *",
+       "bcs rel @+14",
+       "stx m *",
+       "lda m,x *",
+       "sta m,x *",
+       "sty m,x *",
+       "cpx imm #00",
+       "beq rel @+7",
+       "dex imp",
+       "ldy m,x *",
+       "lda m,y *",
+       "ldy m,x *",
+       "cmp m,y *",
+       "bcc rel @-10",
+       "ldx imm #00",
+       "inx imp",
+       "cpx imm #?",
+       "bcc rel @-20"
+      ]
+     ],
+     "hash": "cc03456c274b"
+    }
+   ]
+  },
+  {
+   "algorithm": "line_draw",
+   "family": "graphics",
+   "snippets": [
+    {
+     "ref": "line-drawing/line-drawing-along-x-with-an-error-accumulator",
+     "title": "Line drawing along X with an error accumulator",
+     "segments": [
+      [
+       "lda imm #00",
+       "sbc m *",
+       "ldx m *",
+       "ldy m *",
+       "jsr m *",
+       "clc imp",
+       "inx imp",
+       "adc m *",
+       "bcc rel @+3",
+       "iny imp",
+       "sbc m *",
+       "jsr m *",
+       "cpx m *",
+       "bne rel @-8",
+       "rts imp"
+      ]
+     ],
+     "hash": "f894090de9b3"
+    },
+    {
+     "ref": "line-drawing/bresenham-inner-loop-with-patched-inx-dex-and-iny-dey",
+     "title": "Bresenham inner loop with patched INX/DEX and INY/DEY",
+     "segments": [
+      [
+       "cmp imm #00",
+       "bcc rel *",
+       "sta m *",
+       "lsr acc",
+       "sta m *",
+       "clc imp",
+       "lda m,y *",
+       "adc m,x *",
+       "sta m *",
+       "lda m,x *",
+       "sta m *",
+       "lda m,y *",
+       "ora (m),y *",
+       "sta (m),y *",
+       "lda imm #00",
+       "sec imp",
+       "sbc imm #00",
+       "bcs rel @+3",
+       "adc imm #00",
+       "inx imp",
+       "sta m *",
+       "iny imp",
+       "cpy imm #00",
+       "bne rel @-18",
+       "rts imp"
+      ]
+     ],
+     "hash": "37bee78bdfb1"
+    }
+   ]
+  },
+  {
+   "algorithm": "circle_draw",
+   "family": "graphics",
+   "snippets": [
+    {
+     "ref": "bitmap-graphics/integer-circle-octant-loop-with-an-error-accumulator",
+     "title": "Integer circle octant loop with an error accumulator",
+     "segments": [
+      [
+       "ldx m *",
+       "ldy imm #00",
+       "sty m *",
+       "txa imp",
+       "jsr m *",
+       "sec imp",
+       "inc m *",
+       "sbc m *",
+       "bcs rel @-4",
+       "dex imp",
+       "stx m *",
+       "adc m *",
+       "cpx m *",
+       "bcs rel @-9",
+       "jsr m *"
+      ]
+     ],
+     "hash": "f5a98af7b709"
+    }
+   ]
+  }
+ ]
+}

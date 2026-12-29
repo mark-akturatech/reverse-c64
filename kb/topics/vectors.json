@@ -1,0 +1,491 @@
+{
+ "id": "vectors",
+ "title": "RAM and hardware vectors",
+ "group": "kernal",
+ "keywords": [
+  "vector",
+  "indirect jump",
+  "jmp ($0314)",
+  "cinv",
+  "cbinv",
+  "nminv",
+  "ierror",
+  "imain",
+  "icrnch",
+  "iqplop",
+  "igone",
+  "ieval",
+  "iload",
+  "isave",
+  "keylog",
+  "restor",
+  "vector $ff8d",
+  "hook",
+  "wedge",
+  "autostart",
+  "$fffe",
+  "$fffa",
+  "$fffc",
+  "cbm80",
+  "chain",
+  "keyboard preprocessor",
+  "device 8 default",
+  "crash catcher"
+ ],
+ "summary": "BASIC ($0300-$030B) and KERNAL ($0314-$0333) RAM vectors let code hook errors, the main loop, tokenising, I/O, IRQ/BRK/NMI, LOAD and SAVE; with ROMs banked out the CPU vectors at $FFFA-$FFFF are RAM and used directly.",
+ "how_it_works": [
+  "Hardware: NMI $FFFA->$FE43, RESET $FFFC->$FCE2, IRQ/BRK $FFFE->$FF48 (last six bytes of memory). CPU sets I, pushes PC+P (not on reset) and loads PC.",
+  "$FF48 pushes A/X/Y, checks B bit of stacked P via TSX/$0104,X: set -> JMP ($0316) CBINV (BRK), clear -> JMP ($0314) CINV (IRQ).",
+  "$FE43 does SEI then JMP ($0318) NMINV; default $FE47 pushes A/X/Y, reads $DD0D (CIA2 NMI -> RS-232 path), then checks CBM80 cart (JMP ($8002)), else RUN/STOP-RESTORE.",
+  "KERNAL block $0314-$0333, 16 words: IRQ $EA31, BRK $FE66, NMI $FE47, OPEN $F34A, CLOSE $F291, CHKIN $F20E, CHKOUT $F250, CLRCHN $F333.",
+  "...continued: CHRIN $F157, CHROUT $F1CA, STOP $F6ED, GETIN $F13E, CLALL $F32F, USRCMD $FE66, LOAD $F4A5, SAVE $F5ED. ROM copy at $FD30.",
+  "Jump-table entries using them: OPEN $FFC0, CLOSE $FFC3, CHKIN $FFC6, CHKOUT $FFC9, CLRCHN $FFCC, CHRIN $FFCF, CHROUT $FFD2, LOAD $FFD5, SAVE $FFD8, STOP $FFE1, GETIN $FFE4, CLALL $FFE7.",
+  "LOAD $FFD5 -> $F49E stores X/Y in $C3/$C4, then JMP ($0330); the default $F4A5 then stores A in $93 (0 load, 1 verify). SAVE $FFD8 -> $F5DD sets $AE/$AF and $C1/$C2, then JMP ($0332).",
+  "BASIC block $0300-$030B: IERROR $E38B, IMAIN $A483, ICRNCH $A57C, IQPLOP $A71A, IGONE $A7E4, IEVAL $AE86; copied from ROM $E447 by $E453 at cold start.",
+  "Each BASIC routine starts with JMP (vector) and the default points just past that JMP: $A480->$A483, $A579->$A57C, $A717->$A71A, $A7E1->$A7E4, $AE83->$AE86.",
+  "ERROR $A437 does JMP ($0300) with X = error number; READY at $A474 then JMP ($0302) main loop; GONE ($0308) runs before every statement; $030A is the only evaluator hook.",
+  "USR support: $0310 holds JMP ($4C), $0311/$0312 target (default $B248 ILLEGAL QUANTITY); $03/$04 -> $B1AA float->int (A=hi, Y=lo), $05/$06 -> $B391 int->float.",
+  "KEYLOG $028F/$0290 (default $EB48) is called by the keyscan IRQ after the matrix scan to pick the decode table into $F5/$F6.",
+  "RESTOR $FF8A/$FD15 loads XY=$FD30, CLC, falls into VECTOR $FD1A. VECTOR $FF8D: C=1 copies $0314-$0333 to table at XY, C=0 loads table into vectors; 32 bytes, Y from $1F down, XY kept in $C3/$C4.",
+  "Tape I/O swaps $0314 via BSIV from table at $FD9B (X=8 write leader $FC6A, $0A write $FBCD, $0C normal $EA31, $0E read $F92C); IRQTMP $029F/$02A0 holds the saved IRQ vector.",
+  "RESET $FCE2: SEI, set stack, CLD, CBM80 check (JMP ($8000)); else IOINIT, RAMTAS, RESTOR, CINT, CLI, JMP ($A000) BASIC cold start $E394.",
+  "BRK/RUN-STOP-RESTORE $FE66: RESTOR, IOINIT, part of CINT, then JMP ($A002) warm start $E37B: CLRCHN, CLI, X=$80 through ($0300).",
+  "Default IERROR $E38B: X>=$80 only prints READY via $A474; else prints the message via $A43A; then on through ($0302) to the main loop.",
+  "IGONE ($0308) gets control just before each statement runs, with TXTPTR ($7A) just before it; a byte below $80 there means implied LET."
+ ],
+ "steps": [
+  "SEI (vector words are read under interrupts; a half-written vector crashes).",
+  "Save the old vector (or snapshot all with SEC; LDX/LDY table; JSR $FF8D).",
+  "Store low byte then high byte of the new handler.",
+  "CLI.",
+  "In the handler, chain with JMP (old) or JMP $EA31/$EA81/$EA7E, or do the work and exit properly (PLA TAY PLA TAX PLA RTI for $0314)."
+ ],
+ "gotchas": [
+  "Handlers on $0314/$0316 enter with A/X/Y already pushed by $FF48; if not chaining to ROM, pull them yourself before RTI.",
+  "VECTOR/RESTOR do not SEI: wrap them with SEI/CLI when IRQ or NMI vectors change.",
+  "JSR $FF8A (RESTOR) and the BRK/RUN-STOP-RESTORE path reset all KERNAL vectors, wiping fastload ($0330/$0332), IRQ wedges and other hooks; tools need a re-init SYS.",
+  "VECTOR with C=0 executes STA ($C3),Y into the source table too: with XY=$FD30 it writes RAM under the KERNAL; breaks flash KERNAL replacements.",
+  "With KERNAL banked out ($01=$35/$34) $0314/$0318 are never used; IRQ/NMI must go via $FFFE/$FFFA. An unset $FFFA crashes on RESTORE.",
+  "A KEYLOG ($028F) hook used by an autoboot must be restored to $EB48 before the next keypress or the machine crashes.",
+  "Default ILOAD/ISAVE are $F4A5/$F5ED (after the entry setup), not the jump-table targets $F49E/$F5DD.",
+  "If the default IRQ is replaced without chaining, keyboard, jiffy clock ($A0-$A2), cursor blink and STOP stop working; GETIN returns 0 forever.",
+  "A stray BRK (running into $00 bytes) goes via $0316 to $FE66 and, by default, a BASIC warm start: a crash that lands at READY often means BRK.",
+  "Fastloaders may rewrite $0326-$0329 with stock values ($F1CA, $F6ED) after a load; save and restore your own hooks after every load.",
+  "An ILOAD/ISAVE device-default hook is undone by RUN/STOP-RESTORE; bare SHIFT-RUN/STOP still fails with MISSING FILE NAME.",
+  "Pointing $0318 at an RTI mutes RESTORE but also every other NMI, including CIA2 RS-232."
+ ],
+ "tips": [
+  "Monitors point CBINV $0316 at their own entry so BRK breakpoints return to the monitor.",
+  "USRCMD $032E (default $FE66) is a PET-monitor leftover with no C64 caller; free to use as a 2-byte pointer if VECTOR/RESTOR are not called.",
+  "STOP vector $0328: low byte $EF disables STOP; $EA disables STOP and RUN/STOP-RESTORE (breaks LIST); $ED restores the default $F6ED.",
+  "Hook $0308 (IGONE) to add statements, $0304 to tokenise new keywords, $0306 to LIST them, $030A for new functions, $0300 for custom errors/traps: cleaner than a CHRGET ($0073) wedge.",
+  "IERROR hook gets X = error number (BASIC doubles it to index the message pointer table at $A328; texts at $A19E); $0302 hook sees each direct-mode line.",
+  "$0308 hook can implement TRACE by printing CURLIN ($39/$3A) before chaining to $A7E4.",
+  "To mute RESTORE with KERNAL on: point $0318 at RTI (or at $FEC1, which is an RTI), or set low byte $C1. Stronger: start CIA2 timer A NMI and never ack, so NMI stays low.",
+  "Code supporting both ROM-on and ROM-off configs writes the handler into both $0318/$0319 and $FFFA/$FFFB.",
+  "Mixed scheme: first IRQ via $0314 with $01=$36/$37, second via $FFFE after DEC $01 to $35.",
+  "$0314 low byte $34 (POKE 788,52) enters the IRQ at $EA34, skipping UDTIM: the jiffy clock and STOP key stop; a classic STOP-disable trick.",
+  "Hook $0300 to trap errors: X holds the error number before any text prints; X=$80 arrives on every warm start (READY, RUN/STOP-RESTORE).",
+  "A compatible fast loader can live in the stack page (e.g. ILOAD at $0120): BASIC only uses the lowest stack bytes for number conversion.",
+  "Neutralise a vector-overwrite autostart for analysis by loading it relocated (secondary address 0) so it misses $0300-$0333.",
+  "Reading a vector finds the routine address portably across Commodore machines, since each ROM jumps through it."
+ ],
+ "variants": [
+  "Raster IRQ chains: each handler rewrites $0314/$0315 (KERNAL on) or $FFFE/$FFFF (ROM off) plus $D012 for the next stage; often only the low byte changes.",
+  "Autostart via LOAD overwriting vectors: file at $0326 makes CHROUT jump to boot code when READY prints; boot must restore $F1CA. Fails if the load aborts.",
+  "STOP-wedge: file loaded from $02ED through $0329 points the STOP vector at $02ED, so the load loop calls boot code after each byte; boot repairs $0329=$F6.",
+  "STOP-wedge boot can redirect $AE/$AF (next store address) mid-load to chain files, then JMP $F6ED or re-enter the loop at $F4F3 (extra stack: PLA PLA).",
+  "$02DC start also works: $F6DC is RTS in stock and JiffyDOS ROMs, but $0328 low must then be restored too.",
+  "IRQ-wedge: file at $028F overwrites KEYLOG and $0314 (to $EADD, an indirect-JMP location); first IRQ runs setup.",
+  "Tape autoboot over $0302: load end runs $E168 -> $A52A -> $A480 JMP ($0302) into the loaded code.",
+  "Per CSDb, CLALL $032C is called at the end of BASIC LOAD and can be hooked for autostart (2 bytes shorter than $0326).",
+  "CBM80 at $8004-$8008 ($C3 $C2 $CD $38 $30): RESET jumps via ($8000), default NMI via ($8002); viruses write it into RAM to survive resets.",
+  "Cartridges/fastloaders replace ILOAD/ISAVE; Final Cartridge III sets $0302=$DE41, $0304=$DF8D, $0306=$DE49, $0308=$DE73, $030A=$DE4F, $0330=$DE21, $0332=$DE35.",
+  "SuperCPU 65816 native mode uses its own IRQ/COP vectors at $FFE4-$FFEF instead of $FFFE.",
+  "Device 8 default: ILOAD -> LDX #8 / STX $BA / JMP $F4A5 and ISAVE -> LDX #8 / STX $BA / JMP $F5ED.",
+  "BASIC extension: copy $0304-$0309 into a JMP/old-vector save area, then hook; ICRNCH hook calls the old tokeniser first, then tokenises its own words (tokens >$7F).",
+  "Loader STOP hook: point $0328 at LDA $91 / ORA #$80 / JMP $F6EF so STOP always reads as not pressed during the load.",
+  "KEYLOG hook as keypress preprocessor: substitutes BASIC keywords for SHIFT/C= + letter outside quote mode before the key is queued.",
+  "ROM-off setup: point $FFFA/$FFFB at an RTI so an NMI during init returns harmlessly; originals saved (e.g. on the stack) and restored after.",
+  "IRQ fastloaders point $FFFE/$FFFF at a CIA1 FLAG-line ISR with ROMs off ($01=$05).",
+  "Some programs point the NMI vector at their start code so RESTORE restarts them; a 4K intro set $0302 to its RESTORE handler, then jumped there to start.",
+  "Install-once guard: compare $0314/$0315 with the own handler before installing, keeping the old vector in a self-modified JMP operand."
+ ],
+ "timing": [
+  "Default IRQ ($EA31) runs 60 times a second from CIA1 timer A; NMI from RESTORE and CIA2 ($DD0D)."
+ ],
+ "re_signals": [
+  "Stores to $0314/$0315 = IRQ handler install (raster or timer); $0316 = BRK trap; $0318/$0319 = NMI/RESTORE handling.",
+  "Stores to $FFFE/$FFFF or $FFFA/$FFFB with $01=$35/$34 = ROM-off IRQ/NMI handlers (demos, games, loaders).",
+  "$0326 hooked = CHROUT redirect (printer/screen filter or autostart); $0324/$032A = input redirect; $031A-$0322 = new device driver.",
+  "$0330/$0332 hooked = fastloader, cartridge or virus; LDA $0303 / CMP #$DE detects FC III.",
+  "Hooks of $0308 that test the token and fall back to $A7E4, or of $0304/$0306/$030A = BASIC extension.",
+  "Loop copying $FD30,Y to $0314,Y (Y=$1F..0) = inline RESTOR, common at decruncher/depacker end; skipping offsets 4/5 keeps the NMI vector.",
+  "Rewriting ILOAD/ISAVE plus $0302, $0316, $0318 and a RAM CBM80 header = resident virus (Magic Disk, BHP).",
+  "JMP $EA31 / $EA81 / $EA7E at handler end = chaining to the KERNAL IRQ tail.",
+  "STA $028F/$0290 = keyboard remap or keyboard preprocessor (sets $F5/$F6 then JMP $EAE0, else JMP $EB48).",
+  "LDA $0324 / STA save / new lo/hi into $0324, hook ending JSR $F157 or JMP (save): chained CHRIN hook (line checker, input filter).",
+  "$0304-$0309 rewritten together = keyword wedge (CRUNCH+QPLOP+GONE); code should chain, since JiffyDOS or carts may already own them.",
+  "JSR $E453 after a load re-copies BASIC vectors (undoes a $0302 autostart); JSR $FC93 restores the normal IRQ after tape I/O.",
+  "Replacing $0316 = crash catcher or monitor breakpoint hook."
+ ],
+ "addresses": [
+  {
+   "addr": "$0003",
+   "role": "USR float->int vector, $B1AA"
+  },
+  {
+   "addr": "$0005",
+   "role": "USR int->float vector, $B391"
+  },
+  {
+   "addr": "$028F",
+   "role": "KEYLOG keyboard decode vector, $EB48"
+  },
+  {
+   "addr": "$0300",
+   "role": "IERROR, $E38B"
+  },
+  {
+   "addr": "$0302",
+   "role": "IMAIN warm start/main loop, $A483"
+  },
+  {
+   "addr": "$0304",
+   "role": "ICRNCH tokeniser, $A57C"
+  },
+  {
+   "addr": "$0306",
+   "role": "IQPLOP LIST token printer, $A71A"
+  },
+  {
+   "addr": "$0308",
+   "role": "IGONE statement dispatch, $A7E4"
+  },
+  {
+   "addr": "$030A",
+   "role": "IEVAL term evaluator, $AE86"
+  },
+  {
+   "addr": "$0310",
+   "role": "USR JMP, target $0311/$0312"
+  },
+  {
+   "addr": "$0314",
+   "role": "CINV IRQ, $EA31"
+  },
+  {
+   "addr": "$0316",
+   "role": "CBINV BRK, $FE66"
+  },
+  {
+   "addr": "$0318",
+   "role": "NMINV NMI, $FE47"
+  },
+  {
+   "addr": "$031A",
+   "role": "IOPEN, $F34A"
+  },
+  {
+   "addr": "$031C",
+   "role": "ICLOSE, $F291"
+  },
+  {
+   "addr": "$031E",
+   "role": "ICHKIN, $F20E"
+  },
+  {
+   "addr": "$0320",
+   "role": "ICKOUT, $F250"
+  },
+  {
+   "addr": "$0322",
+   "role": "ICLRCH, $F333"
+  },
+  {
+   "addr": "$0324",
+   "role": "IBASIN CHRIN, $F157"
+  },
+  {
+   "addr": "$0326",
+   "role": "IBSOUT CHROUT, $F1CA"
+  },
+  {
+   "addr": "$0328",
+   "role": "ISTOP, $F6ED"
+  },
+  {
+   "addr": "$032A",
+   "role": "IGETIN, $F13E"
+  },
+  {
+   "addr": "$032C",
+   "role": "ICLALL, $F32F"
+  },
+  {
+   "addr": "$032E",
+   "role": "USRCMD, $FE66 (unused)"
+  },
+  {
+   "addr": "$0330",
+   "role": "ILOAD, $F4A5"
+  },
+  {
+   "addr": "$0332",
+   "role": "ISAVE, $F5ED"
+  },
+  {
+   "addr": "$E447",
+   "role": "ROM table of BASIC vectors"
+  },
+  {
+   "addr": "$FD30",
+   "role": "ROM table of KERNAL vectors"
+  },
+  {
+   "addr": "$FD15",
+   "role": "RESTOR"
+  },
+  {
+   "addr": "$FD1A",
+   "role": "VECTOR"
+  },
+  {
+   "addr": "$FD9B",
+   "role": "tape IRQ vector table (BSIT)"
+  },
+  {
+   "addr": "$FF48",
+   "role": "IRQ/BRK dispatcher"
+  },
+  {
+   "addr": "$FE43",
+   "role": "NMI entry"
+  },
+  {
+   "addr": "$FFFA",
+   "role": "CPU NMI vector"
+  },
+  {
+   "addr": "$FFFC",
+   "role": "CPU RESET vector"
+  },
+  {
+   "addr": "$FFFE",
+   "role": "CPU IRQ/BRK vector"
+  },
+  {
+   "addr": "$8000",
+   "role": "CBM80 cartridge reset/NMI vectors"
+  },
+  {
+   "addr": "$A000",
+   "role": "BASIC cold start vector -> $E394"
+  },
+  {
+   "addr": "$A002",
+   "role": "BASIC warm start vector -> $E37B"
+  },
+  {
+   "addr": "$E37B",
+   "role": "BASIC warm start, X=$80 via ($0300)"
+  },
+  {
+   "addr": "$E453",
+   "role": "copies $E447 to $0300-$030B"
+  },
+  {
+   "addr": "$FCE2",
+   "role": "RESET routine"
+  },
+  {
+   "addr": "$FD02",
+   "role": "CBM80 cartridge signature check"
+  },
+  {
+   "addr": "$FE66",
+   "role": "BRK / RUN-STOP-RESTORE warm start"
+  },
+  {
+   "addr": "$FEBC",
+   "role": "interrupt exit: pull Y/X/A, RTI ($FEC1)"
+  },
+  {
+   "addr": "$FF43",
+   "role": "fake IRQ entry"
+  },
+  {
+   "addr": "$FC93",
+   "role": "restore normal IRQ after tape I/O"
+  }
+ ],
+ "related_topics": [
+  "raster-irq",
+  "stable-raster",
+  "nmi",
+  "cartridge-exrom-game",
+  "copy-protection",
+  "basic-internals",
+  "basic-wedge",
+  "tape",
+  "fastloaders",
+  "irq-handling",
+  "kernal-api"
+ ],
+ "model_notes": [
+  "$FEC1 in the KERNAL is an RTI, which is why low byte $C1 in $0318 (high byte $FE) neutralises RESTORE.",
+  "$0313 is unused; $0334-$033B are free bytes after the vector table.",
+  "Default NMI $FE47 reads $DD0D first (CIA2 NMI -> RS-232 handler $FE72), then checks the CBM80 signature, then RUN/STOP-RESTORE (STOP key + RESTORE).",
+  "$E37B does not re-copy $0300-$030B (only cold start runs $E453), so BASIC wedges survive RUN/STOP-RESTORE while KERNAL hooks do not.",
+  "$EA31 is JSR $FFEA (UDTIM: clock + STOP column read into $91); $EA34 continues with cursor blink and keyscan."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$0300-$030B"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$0314-$0333"
+   ],
+   "access": "write",
+   "strength": "strong"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "raster-irq/raster-irq-install-through-0314-with-cia-timer-off"
+  },
+  {
+   "id": "hijack-the-stop-vector-to-autostart-a-loaded-file",
+   "title": "Hijack the STOP vector to autostart a loaded file",
+   "shows": "A file loaded over $02ED-$0328 repairs the STOP vector and end address on the first STOP check, then returns into the normal loader.",
+   "code": "* = $02ed\t\t; $02dc will also work, but in that case you need to restore $328 as well.\n\n\tlda #$f6\t;repair stop check vector right away (only the\n\tsta $329\t\t;hi-byte was altered, that's why *=$02ed)\n\tlda #<$xyz\t;change end of file to start adress\n\tsta $ae\t\t;of the main code (e.g. $801 or $c000)\n\tlda #>$xyz\n\tsta $af\n\tjmp $f6ed\t;surrender control back to normal loading routine\n    ...\n;HERE'S THE TRAP:\n.word $exec\t;$326 kernal chrout routine ($f1ca)\n.word $02ed\t;$328: kernal stop routine Vector ($f6ed)",
+   "addresses": [
+    "$0328",
+    "$0329",
+    "$AE",
+    "$AF",
+    "$F6ED"
+   ],
+   "notes": "The file must restore the whole vector table in between; only the vectors that change are shown.",
+   "also": [
+    "basic-vectors",
+    "kernal-io"
+   ]
+  },
+  {
+   "id": "autostart-via-keyboard-decode-vector-then-raster-wedge",
+   "title": "Autostart via keyboard decode vector then raster wedge",
+   "shows": "The loaded file replaces the keyboard-decode vector, on first interrupt installs the real IRQ and restores the decode vector, and runs a D016 wave per raster step.",
+   "code": ".C:080e   10 49      BPL $0859   ;if yes, then skip the memory upload, go to the restore of the original\n\n;this block sends the virus code into the drive buffer 0400 and 0500 (2 pages)\n;there is two byte alignment because the first two bytes of a block is load address\n\n.C:0810   A9 0F      LDA #$0F    ;.A=$ff=#$0f\n.C:0812   85 FF      STA $FF     ; 15 x 20 byte need to sent to the drive\n.C:0814   A0 00      LDY #$00    ;low byte of block set to #$0 and store to the M-W command\n\n.C:0816   8C A0 08   STY $08A0   ;storing address to the M-W command\n.C:0819   20 A4 08   JSR $08A4   ;open drive\n\n.C:081c   A2 05      LDX #$05     ;send \"M-W\" address: $0400 length: 20 command to the 1541\n.C:081e   BD 9E 08   LDA $089E,X\n.C:0821   20 DD ED   JSR $EDDD\n.C:0824   CA         DEX\n.C:0825   10 F7      BPL $081E\n    ...\n.C:083a   A9 FB      LDA #$FB\n.C:083c   8D 2A 08   STA $082A\n\n.C:083f   CA         DEX\n.C:0840   D0 E7      BNE $0829\n.C:0842   20 AE FF   JSR $FFAE    ;send unlisten, when 20 byte was sent\n.C:0845   C6 FF      DEC $FF\n.C:0847   D0 CD      BNE $0816\n.C:0849   20 A4 08   JSR $08A4\n\n;start the code in the drive\n\n.C:084c   A9 55      LDA #$55     ;send U4 code to drive then close the channel\n.C:084e   20 DD ED   JSR $EDDD    ;this starts the drive code at bank 4 (starts on $0503)\n.C:0851   A9 34      LDA #$34\n.C:0853   20 DD ED   JSR $EDDD\n.C:0856   20 AE FF   JSR $FFAE\n\n;preparation for the restore of the original program\n;this block copies the restore routine (54 bytes with pointers) to the $0100\n\n.C:0859   A0 36      LDY #$36     ;this block copies the following block to $FC-",
+   "addresses": [
+    "$028F",
+    "$0290",
+    "$0314",
+    "$0315",
+    "$D011",
+    "$D012",
+    "$D016",
+    "$D019",
+    "$D01A",
+    "$DC0D",
+    "$EA31"
+   ],
+   "notes": "The old key-decode vector must be restored or the first key press crashes.",
+   "also": [
+    "irq-handling",
+    "irq-loaders"
+   ]
+  },
+  {
+   "ref": "basic-wedge/hook-the-basic-dispatcher-and-test-for-a-prefix-character"
+  },
+  {
+   "ref": "kernal-io/flash-border-during-kernal-load-via-the-stop-vector"
+  },
+  {
+   "ref": "3d-graphics/sine-and-cosine-from-one-half-period-table"
+  },
+  {
+   "ref": "cia-timers/lock-out-nmis-with-a-cia2-timer-nmi-that-is-never-acknowledg"
+  },
+  {
+   "ref": "irq-handling/double-irq-setup-through-both-ram-vector-and-hardware-vector"
+  },
+  {
+   "ref": "irq-handling/cooperative-thread-switch-in-the-irq-via-stack-pointer-swap"
+  },
+  {
+   "id": "hooking-load-save-vectors-and-a-cbm80-autostart-header",
+   "title": "Hooking LOAD/SAVE vectors and a CBM80 autostart header",
+   "shows": "Copies a four byte table of new handlers over the KERNAL LOAD and SAVE indirect vectors, and writes a CBM80 signature plus reset and NMI vectors at $8000 so the code survives a reset.",
+   "code": "init      lda #01\n          sta copy\ninit2     ldy #03\nloop3     lda tab,y\n          sta $0330,y\n          dey \n          bpl loop3\n\n          ldy #08\nloop4     lda cbm,y\n          sta $8000,y\n          dey \n          bpl loop4\n\n          rts ",
+   "addresses": [
+    "$0330",
+    "$0331",
+    "$0332",
+    "$0333",
+    "$8000"
+   ],
+   "notes": "The table pairs the new LOAD and SAVE handler addresses; the cartridge header at $8000 is nine bytes (two vectors plus the CBM80 signature). A program that patches $0330 and $8000 like this is resident-hooking the system.",
+   "also": [
+    "kernal-io",
+    "basic-vectors"
+   ]
+  },
+  {
+   "ref": "irq-handling/disable-the-restore-key-with-a-cia2-timer-nmi"
+  },
+  {
+   "ref": "basic-wedge/save-the-basic-crunch-list-and-execute-vectors-before-hookin"
+  },
+  {
+   "ref": "basic-vectors/loader-stub-at-02ed-that-repairs-the-stop-vector-and-hands-b"
+  },
+  {
+   "ref": "cartridge-exrom-game/fake-cbm80-cartridge-signature-and-reset-hook"
+  },
+  {
+   "id": "copy-the-ram-vector-table-to-or-from-a-user-buffer",
+   "title": "Copy the RAM vector table to or from a user buffer",
+   "shows": "Uses the carry flag to choose between reading the vectors into (XY) or writing from (XY), looping over 32 bytes at $0314.",
+   "code": "        STX $C3         ; save pointer low byte\n        STY $C4         ; save pointer high byte\n        LDY #$1F        ; set byte count\n        LDA ($C3),Y     ; read vector byte from (XY)\n        BCC $FD29       ; branch if set vectors\n\n        LDA $0314,Y     ; else read vector byte from vectors\n        STA ($C3),Y     ; save byte to (XY)\n        STA $0314,Y     ; save byte to vector\n        DEY             ; decrement index\n        BPL $FD20       ; loop if more to do\n        RTS",
+   "addresses": [
+    "$0314",
+    "$C3",
+    "$C4"
+   ],
+   "notes": "KERNAL VECTOR routine.",
+   "also": [
+    "kernal-api"
+   ]
+  },
+  {
+   "id": "copy-kernal-vector-table-to-or-from-ram",
+   "title": "Copy KERNAL vector table to or from RAM",
+   "shows": "One routine loads the default vectors into RAM or reads current ones back to a user buffer, chosen by the carry flag.",
+   "code": "restor\tldx #<vectss\n\tldy #>vectss\n\tclc\n;\n; vector - set kernal indirect and vectors (user)\n;\nvector\tstx tmp2\n\tsty tmp2+1\n\tldy #vectse-vectss-1\nmovos1\tlda cinv,y      ;get from storage\n\tbcs movos2      ;c...want storage to user\n\tlda (tmp2),y     ;...want user to storage\nmovos2\tsta (tmp2),y     ;put in user\n\tsta cinv,y      ;put in storage\n\tdey\n\tbpl movos1\n\trts\n    ...\nvectss\t.word key,timb,nnmi\n\t.word nopen,nclose,nchkin\n\t.word nckout,nclrch,nbasin\n\t.word nbsout,nstop,ngetin\n\t.word nclall,timb ;goto break on a usrcmd jmp\n\t.word nload,nsave\nvectse",
+   "addresses": [
+    "$0314",
+    "$0316",
+    "$0318",
+    "$031A",
+    "$031C",
+    "$031E"
+   ],
+   "notes": "Carry set means RAM to user buffer; carry clear means buffer to RAM. This is what KERNAL RESTOR and VECTOR do.",
+   "also": [
+    "kernal-api"
+   ]
+  },
+  {
+   "ref": "irq-handling/irq-entry-that-separates-brk-from-irq"
+  }
+ ]
+}

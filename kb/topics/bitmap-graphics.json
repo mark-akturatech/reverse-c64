@@ -1,0 +1,451 @@
+{
+ "id": "bitmap-graphics",
+ "title": "Bitmap graphics (hires and multicolour bitmap)",
+ "group": "vic",
+ "keywords": [
+  "bitmap mode",
+  "hires",
+  "multicolour bitmap",
+  "BMM",
+  "320x200",
+  "160x200",
+  "8000 bytes",
+  "koala",
+  "pixel plot",
+  "line drawing",
+  "bresenham",
+  "circle",
+  "polygon fill",
+  "plot tables",
+  "colour clash",
+  "art studio",
+  "doodle",
+  "drazlace",
+  "eor fill",
+  "ellipse",
+  "spline",
+  "charset canvas",
+  "double buffer",
+  "dda"
+ ],
+ "summary": "8000-byte bitmap in cell (char-like) order: hires 320x200 with 2 colours per 8x8 cell from screen RAM, or multicolour 160x200 with 4 colours per 4x8 cell from $D021, screen RAM and colour RAM.",
+ "how_it_works": [
+  "Enable with $D011 bit 5 (BMM); add $D016 bit 4 (MCM) for multicolour. Usual values $D011=$3B, $D016=$08 hires / $18 multicolour.",
+  "$D018 bit 3 (CB13) picks bitmap at VIC bank +$0000 or +$2000; upper nybble picks the 1K screen RAM used as colour matrix; bits 1-2 ignored.",
+  "VIC g-access address = CB13 | VC0-9 | RC0-2: 8 consecutive bytes form one 8x8 cell, cells run 40 per row left to right, each cell row is +320 ($140).",
+  "Byte address of (x,y): base + (y>>3)*320 + (x&$1F8) + (y&7); pixel bit = $80>>(x&7). First byte top-left, last used byte base+$1F3F.",
+  "Hires colour: screen RAM high nybble = colour of 1 bits, low nybble = colour of 0 bits, per 8x8 cell; colour RAM is ignored.",
+  "Multicolour pairs: %00 = $D021, %01 = screen RAM high nybble, %10 = screen RAM low nybble, %11 = colour RAM ($D800) low nybble.",
+  "Multicolour address: same formula with x doubled (x 0-159 -> 2*x & $1F8); each byte holds 4 double-wide pixels.",
+  "Bitmap needs 8000 bytes of an 8K slot; only two slots per 16K bank. Per-cell attributes are why colour clash exists (16 colours per pixel would need 320*200*4 bits = 32000 bytes).",
+  "Screen RAM for the colour matrix must sit in the other 8K half of the bank: the bitmap half has only 192 spare bytes after $1F3F."
+ ],
+ "steps": [
+  "Pick VIC bank in $DD00 bits 0-1 (inverted: 3 = bank 0, 2 = bank 1 $4000).",
+  "Set $D018: e.g. $18 = screen +$0400, bitmap +$2000 (bank 0: $0400/$2000; bank 1: $4400/$6000).",
+  "Set $D011=$3B (bitmap, display on, 25 rows, YSCROLL 3); $D016=$08 hires or $18 multicolour.",
+  "Clear or load the 8000-byte bitmap (no hardware clear), fill screen RAM with colour nybbles, and for multicolour fill $D800 and $D021.",
+  "Koala display: copy file screen RAM (+$1F40) to screen and colour data (+$2328) to $D800 in 4 page loops, bg byte (+$2710) to $D021."
+ ],
+ "gotchas": [
+  "Bank 0 and bank 2 see character ROM at $1000-$1FFF, so a bitmap at bank offset $0000 is partly replaced by ROM glyphs; use +$2000 there.",
+  "4-page copy loops to $0400-$07FF also overwrite sprite pointers at $07F8-$07FF; harmless only with sprites off.",
+  "Multicolour: max 4 colours per 4x8 cell and %00 is global ($D021) for all cells; PC paint tools do not enforce this, so converted art can break.",
+  "Table plotter with (zp),Y and a negative-style x offset: y row low bytes must not start below $08 or the high-byte carry goes wrong.",
+  "320-wide plotter that uses carry as x bit 8 (ADC #0 without CLC) needs the caller to set carry exactly to x>=256.",
+  "Carry differs between line-loop paths: CLC before ADC after the DEY branch, SEC after LSR of the mask before SBC; a preceding CMP leaves carry set. Missing one skews lines.",
+  "A commonly shared generic Koala shower is flagged by its own page as broken (writes $D07A SCPU register with undefined A); do not treat it as reference.",
+  "Pixels are not square and multicolour pixels are double wide, so circles from plain equations look squashed; scale one axis.",
+  "One-pixel colour details blur on a TV (low chroma bandwidth); adjacent hires colours also create artifact colours. Use 2+ pixel runs for reliable colour.",
+  "Integer octant circle with the counter starting at r looks squarish for r below ~12; start it at r/2 (one LSR) to round and get a true circle.",
+  "Zero-length line (dx=dy=0) must be special-cased or a run/chunk line routine draws a vertical line instead of a point.",
+  "EOR fill needs exactly two outline bits per column per shape: lone points or vertical runs smear streaks downward. Skip steep-line endpoints, plot one pixel per x step.",
+  "EOR-fill each polygon in a scratch buffer then merge; EOR-filling the display buffer directly breaks on existing graphics. Plot outlines with EOR so isolated points cancel.",
+  "Scanline polygon fill: dy=0 edges are skipped; edges with equal integer slope parts can let left x overtake right x, so the span loop needs a check.",
+  "Hires to multicolour port halves horizontal resolution: halve x scale constants (e.g. projection D 170 -> 85).",
+  "Multicolour %11 comes from colour RAM, which the text screen shares: PRINT, scrolling or clear-screen in text mode wreck those colours, and plotting %11 recolours text.",
+  "Clearing the bitmap does not touch screen RAM: per-cell colours stay as old text or power-up garbage until screen RAM is filled.",
+  "Koala files carry no border colour and assume MCM: set $D016 bit 4 and $D020 yourself.",
+  "In bitmap mode $D018 bits 1-2 are ignored: EOR #$02 double-buffer flips only work for a charset canvas in text mode, not a real bitmap."
+ ],
+ "tips": [
+  "Plot via page-aligned tables: Y_Table_Lo/Hi (200 row starts incl. y&7), X_Table (x&$F8), BitMask ($80>>(x&7)); LDY X_Table,x / ORA (zp),y / STA (zp),y: ~33-34 cycles.",
+  "Fold bitmap base into the y table and use the x table as Y index (no add) when the plot area is 256 px or less, e.g. multicolour 160 wide.",
+  "For x>=256 with 8-bit tables, self-modify the high byte of the x-high table operand to the next page (+1), x index wraps.",
+  "Table generator can be ~54 bytes instead of 912 bytes of tables; mask cycle built with ROR through carry.",
+  "Row step: 320 = 256+64, so code does INC hi / ADD #$40 per text row; 320*row also built as 256*row + 64*row with shifts.",
+  "Char-matrix plotter: 16x16 chars (128x128) with screen codes filled column-wise makes the charset a linear canvas: offset = (x>>3)*$80 + y, both coords 8-bit.",
+  "Hires clear via ROM: LDA #$18 / STA $D018 / STA $2C, then JSR $E416 until $2C goes negative; $E416 clears ($2B) and advances, $E419 fills with A (Y=0).",
+  "Illegal-opcode plot for doubled x: SBX #0 / EOR #$A9 then RLA $BD36,X (ROM bytes 60 10 0E A9 give masks 80 20 08 02); also usable at $E736.",
+  "Line drawing: split steep/flat and x direction, swap endpoints so y always moves one way; self-modify INX/DEX/INY/DEY ($E8/$CA/$C8/$88) and immediates per line.",
+  "Steep lines: shift the pixel mask with LSR/ASL; the carry out signals a column change (+8), same test works for bitmap and 16x16 char grids.",
+  "Flat lines: accumulate pixels in a mask and write once per y step or column change; a full 8-pixel run is a plain $FF store.",
+  "Flat-line unroll: only 36 run patterns per column, so entry points f8..f1 with fixed masks; SBC dxdy (dx+1-dy) merges ADC dx/SBC dy via carry.",
+  "If lines never overlap, drop the ORA and store directly, choosing entry by x&7.",
+  "Looped steep line with SBX #imm (self-modified dx/dy) and SLO to shift mask and ORA at once; about 22 cycles per pixel.",
+  "Unrolled steep lines: absolute addressing ~23 cycles/pixel in 2176 bytes; SAX on inverted graphics ~18 cycles/pixel but ~$C000 bytes of code.",
+  "Run-length slice: for steep lines compute run = dy/dx, draw n or n+1 pixels per x step via a patched JMP into unrolled entry_N code.",
+  "Speedcode line drawer: per start column a $13-byte snippet; patch RTS ($60) at the end column, JSR in, restore the opcode (e.g. $8A TXA) after.",
+  "Fullscreen vector lines: set a block's ink = paper to hide it, so clearing is a screen RAM refill; keep a block map of used versus pristine cells.",
+  "Char-mode vectors: char $00 empty, each touched block gets the next char (+8 bytes); 1/4 the memory of a bitmap but max 256 blocks.",
+  "Polygon fill: with consistent vertex winding the left/right edge is known, no swap; spans = partial head ORed, full $FF/pattern bytes, partial tail ORed.",
+  "EOR fill: draw outlines into a scratch buffer, then walk each column top to bottom with a running EOR (M[n]^=M[n-1]); bits toggle on at one edge, off at the next. Clear the buffer while copying.",
+  "Circle: 8-way symmetry with integer midpoint (x=r,y=0,a=x; y++, a-=y; if a<0 then x--, a+=x until y>x); clip y to 0-199.",
+  "Proportional text in bitmap: ROL glyph row (16-bit) into position, ORA into cell, spill into next cell (+8).",
+  "2x2-char bitmap tiles: hash bitmap+colour bytes per tile and keep only unique ones plus a map.",
+  "Pattern fill with EOR: EOR (eorbuf),Y / AND pattern,Y / ORA (draw),Y; keep the unmasked EOR value as the running fill.",
+  "Masked merge with one bitmap read: ((pattern EOR bitmap) AND mask) EOR pattern; mask 1 bits keep the bitmap, 0 bits take the pattern. The ((bitmap EOR mode) AND mask) EOR bitmap form has the opposite polarity (mask 1 bits get mode: $FF sets, $00 clears).",
+  "Pattern fills: 8-byte table indexed by pixel row Y (solid = 8x $FF); switch table per frame for free 8-frame animated patterns, different dither per face for shading.",
+  "Cookie-cutter fill: fill buffer with 1s (or a 3-colour MC pattern), draw outline as 0s with an AND-mask table, then clear each row from both ends to the first 0.",
+  "Dirty-region clear: track min/max column and y of what was drawn (ymin..ymax from projection) and clear or fill only that area each frame.",
+  "Combined clear and fill: per-scanline status (255 clear, 0 old junk, 1 new); clear only junk lines and only outside the span about to be filled.",
+  "Scanline polygon: start at lowest vertex, step both edges by x+=N, rem+=R (rem from dy/2, carry at dy); edge update order depends on slope signs, so 8 edge variants.",
+  "Polygon span tables: XCOLUMN (x/8), COLTAB (col*8), LBITP/RBITP endpoint masks, LOBROW/HIBROW row bases; extra edge variants step edges off-screen (y outside 0-199) unplotted.",
+  "Free back-face cull: with fixed vertex winding a back face makes left x pass right x on the first step (or use the sign of the 2D cross product); skip it.",
+  "Unrolled row fill: STA col,Y per column (Y = line in cell); 3 bytes/column = 120 per row, 2 rows per page; patch RTS at the stop column, restore STA after.",
+  "Variant with DEX/BEQ per column: 6 bytes each, 240 per row (one page); enter at column*6 with X = count. Fake JSR (ind) via a JMP (ptr) stub, ptr hi steps rows.",
+  "DDA line: major axis steps +/-1, minor gets a 16.16 fraction from a signed divide; accumulators start at $80 fraction (pixel centre) so truncation rounds.",
+  "Loop counter stored negated: INC lo / BNE / INC hi then test zero; no compare per pixel. Carry-in entry can select set-cursor (C=0) versus draw-to (C=1).",
+  "Start the Bresenham error at d/2 (d = major delta), e.g. 256-d/2 via LSR / EOR #$FF / ADC #1 so the ADC carry flags the minor step; lines look better than from 0.",
+  "Chunk lines: keep x as a mask with a trail of ones (%00011111), LSR per x step; on a y step or column change write mask EOR oldmask, so one RMW per run.",
+  "Run masks from a page-aligned 128-entry table ($FF,$7F..$01 repeated). For a charset-canvas pixel plot, a 128-entry $80..$01 table lets bit 7 of the entry flag the next column: EOR #$80 pointer lo, INC hi on wrap.",
+  "Cheap clipping: column and row counters with the high bit set while off screen; ORA CX / ORA CY / BMI skips the plot so off-screen starts walk into view.",
+  "Clip x on a 128-wide canvas by giving the mask table 0 for x>127 and skipping plots when the mask is 0; y range -64..192 uses the high bit as off-screen flag.",
+  "Charset canvas plot: Y = y direct, X picks lo table ($00/$80 alternating every 8 px) and hi table (+1 every 16 px) plus 8-entry mask; LDA ($02),Y / ORA / STA.",
+  "A charset canvas smaller than 16x16 frees chars for borders or other graphics beside it; only the plot lo/hi tables change.",
+  "Double-buffered charset canvas: buffers $2000/$2800, draw pointer hi EOR #$08, display via $D018 bit 1; the $D018 bit itself serves as the which-buffer flag.",
+  "Clear a 2K canvas fast: 16 unrolled STA abs,Y at 128-byte steps, Y 0..127 with INY/BPL.",
+  "Ellipse: no 45-degree symmetry, run a full quadrant in two phases (x-step until T2>=Y, then y-step) with E=b^2/a^2 in 8.8 fixed point; carry chains the fraction.",
+  "Byte-sized ellipse needs b^2/a < 256 (no very flat ellipses) and y < 128 for a BPL loop; two-phase result can miss the end by a pixel unless rerun from (a,0) with a^2/b^2.",
+  "Quadratic splines by forward differencing: k1=P0-2P1+P2, c0=k1*dt^2, C=c0+2dt(P1-P0); per step S+=C, plot, C+=2c0. Adds only; translating P0-P2 shifts the curve.",
+  "Spline through s0,s1,s2: P1 = 2*s1-(s0+s2)/2; smooth joins put the next middle point on the line P2-P1 extended (P4=P3+c*(P2-P1)).",
+  "Text in a bitmap: cells match char layout, so copy 8 glyph bytes per char from char ROM into the cell; a lo/hi table of ROM glyph addresses replaces a font copy.",
+  "XOR plot mode lets the same draw call erase what it drew (cursors, rubber-band lines); common graphics packages offer modes 0 erase, 1 set, 2 XOR.",
+  "Colour conversion: nearest palette colour by smallest squared RGB distance (no sqrt); dithering needs an RGB table per C64 colour and per-cell remapping.",
+  "Sparse or repetitive pictures convert to charset plus screen, saving about $1800 bytes over a full bitmap.",
+  "Bank 0 bitmap at $2000 with screen at $0C00 ($D018=$38) avoids zero page/stack, the $0400 text screen and the start of BASIC; it leaves only $0800-$0BFF for a small BASIC program or viewer.",
+  "Quick look: default bank and $D018 with BMM set shows zero page/stack/screen as pixels at top and char ROM below; old text becomes colour ($20 = red on black)."
+ ],
+ "variants": [
+  "Dither 'plasma': fill bitmap with alternating $55/$AA and only rewrite screen RAM nybbles each frame; colours blend per 8x8 cell, no bitmap writes.",
+  "8x4 / 4x8 modes: fill bitmap with a fixed multicolour pattern (e.g. $5A) and change only colour data to double resolution on one axis.",
+  "4x4 char mode: plot by mask %1000, LSR once for odd x, twice more for odd y, ORA into the char.",
+  "FLI: force a bad line every raster line so screen RAM (colour) is re-read per line; 8 screen RAMs, colour per 4x1 or 8x1; FLI bug columns hidden by sprites.",
+  "Interlace (Drazlace, True Paint MCI, Hires-Lace): two bitmaps alternated per frame with the VIC bank, often with $D016 toggled $D8/$D9 for 1-pixel shift.",
+  "Vertical bitmap scroll with two screens: copy into alternate VIC banks per 8 rows and use $D011 YSCROLL ORed with $30 held in a patched operand.",
+  "Hires load addresses: Doodle $5C00 (screen $5C00, bitmap $6000); Art Studio $2000 (screen $3F40); Hi-Eddi $2000/$4000; Interpaint $4000/$5F40.",
+  "Koala: load $6000, 10003 bytes; offsets bitmap +$0000, screen +$1F40, colour RAM +$2328, background +$2710 (after the 2-byte load address).",
+  "Other multicolour: Advanced Art Studio $2000 (screen $3F40, border $4328, bg $4329, colour $4338); Vidcom/Draz $5800 (colour, screen $5C00, bitmap $6000); Blazing Paddles $A000.",
+  "FLI editors: 8 screen RAMs at $4000-$5FE7, bitmap $6000; FLI Designer colour RAM at $3C00; FLI Graph per-line $D021 at $3B00. Drazlace second bitmap at $8000, $D016 flag at $7F42.",
+  "Bitmap under KERNAL at $E000-$FF3F (bank 3, screen e.g. $CC00): VIC reads RAM, CPU reads need $01=$34 inside SEI/CLI; cell address base+row*320+col*8.",
+  "Double-buffer bitmaps at $A000 (bank 2) and $E000 (bank 3), same +$2000 offset, swapped by EOR #$01 on $DD00.",
+  "Interlace colour mixing: alternate two bitplanes per frame; mix only near-luminance pairs, dither per pixel (ABAB/BABA). 4 MC colours give 7 shades; 4 frames give grey ramps.",
+  "128x128 charset canvas: 16x16 chars in column-major order (char = col*16+row) as a 2K bitmap without bitmap mode; x/16 = page, odd 8-px column adds $80.",
+  "GEOS: foreground bitmap $A000-$BF3F in bank 2 with a background copy at $6000."
+ ],
+ "timing": [
+  "Table plotter: ~33/34 cycles per pixel excluding JSR, with page-aligned tables (varies with page cross on (zp),Y).",
+  "Copying the inner loop to zero page makes self-modified STA operands cost 3 cycles instead of 4.",
+  "Blank the screen ($D011=$2B, DEN off) while redrawing to avoid showing partial updates and to gain bad-line cycles.",
+  "Charset-canvas plot: 18 cycles, 26 crossing a column, 32 crossing a page; ~19.4 average.",
+  "Integer octant circle loop: 11 cycles best, 24 worst per step excluding the 8-point plot; trig-table circles cost ~50 per pixel.",
+  "Bitmap mode has the same DMA cost as text: 40 g-fetches per line, screen RAM read on bad lines only; just the g-fetch address changes."
+ ],
+ "re_signals": [
+  "LDA #$3B / STA $D011 plus LDA #$18 / STA $D018 (and $D016 $08 or $18): bitmap mode init.",
+  "Loops copying 4 pages from base+$1F40 to $0400 and base+$2328 to $D800, plus base+$2710 to $D021: Koala picture display.",
+  "200-entry lo/hi tables stepping +$140 every 8 entries and +1 within: bitmap row table; 256-byte table of $80,$40..$01 repeating: pixel mask table.",
+  "ORA (zp),Y / STA (zp),Y fed from LDA table,Y pairs into zp: pixel plotter.",
+  "Code patching $E8/$CA/$C8/$88 opcodes or immediates before a loop: Bresenham line drawer; long unrolled ORA abs,Y / STA abs,Y blocks: line speedcode.",
+  "Fill $2000-$3FFF with $55/$AA then per-frame writes only to screen RAM: dithered colour/plasma effect.",
+  "JSR $E416 in a loop testing $2C: ROM-assisted bitmap clear.",
+  "SEI / LDA #$34 / STA $01 / RMW on (ptr),Y / LDA #$37 / STA $01 / CLI: plot into a bitmap under ROM at $E000.",
+  "Two 4-byte fixed-point accumulators, a negated pixel counter and a signed fraction divide: DDA line, not Bresenham.",
+  "LDA (p),Y / EOR mode / AND mask / EOR (p),Y / STA (p),Y: masked set/clear plot or pattern merge.",
+  "Running EOR down columns from one buffer into another while clearing it: EOR polygon fill.",
+  "ORA #$20 into $D011 and ORA #$08 into $D018 (AND #$DF and $15 to undo): bitmap on/off toggle.",
+  "MEMSIZ $37/$38 lowered (e.g. $87FF or $9FFF) before graphics init: BASIC extension guarding its bitmap and colour map."
+ ],
+ "addresses": [
+  {
+   "addr": "$D011",
+   "role": "bit 5 BMM enables bitmap; $3B typical, $2B blanked"
+  },
+  {
+   "addr": "$D016",
+   "role": "bit 4 MCM selects multicolour bitmap; $08 hires, $18 multicolour; interlace toggles bit 0"
+  },
+  {
+   "addr": "$D018",
+   "role": "bit 3 bitmap half of bank; bits 4-7 screen RAM (colour matrix)"
+  },
+  {
+   "addr": "$DD00",
+   "role": "bits 0-1 VIC bank (inverted)"
+  },
+  {
+   "addr": "$D021",
+   "role": "multicolour %00 colour"
+  },
+  {
+   "addr": "$D800",
+   "role": "multicolour %11 colour per cell; unused in hires"
+  },
+  {
+   "addr": "$0400",
+   "role": "default screen RAM used as colour matrix with $D018=$18"
+  },
+  {
+   "addr": "$2000",
+   "role": "usual bank 0 bitmap base ($2000-$3F3F)"
+  },
+  {
+   "addr": "$E416",
+   "role": "ROM clear-byte-and-advance routine usable for bitmap clear"
+  },
+  {
+   "addr": "$BD36",
+   "role": "ROM bytes usable as mask table for doubled-x RLA plot"
+  },
+  {
+   "addr": "$E000",
+   "role": "bitmap under KERNAL ($E000-$FF3F); CPU reads need $01=$34"
+  },
+  {
+   "addr": "$A000",
+   "role": "bank 2 bitmap base (GEOS foreground, double-buffer partner of $E000)"
+  }
+ ],
+ "related_topics": [
+  "screen-modes",
+  "vic-banks",
+  "vic-memory-pointers",
+  "colour-ram",
+  "file-formats",
+  "fli",
+  "vectors",
+  "speedcode",
+  "self-modifying-code",
+  "illegal-opcodes",
+  "optimisation",
+  "plasma-effect",
+  "demo-effects",
+  "smooth-scrolling",
+  "charsets",
+  "4x4-mode",
+  "maths",
+  "polygon-fill",
+  "line-drawing",
+  "3d-graphics",
+  "ram-under-rom",
+  "dithering",
+  "geos"
+ ],
+ "model_notes": [
+  "The x term of the address formula is (x AND $1F8) for 320 wide; sources write it as x&$F8 with carry or a table for x>=256.",
+  "Koala file size 10003 = 2-byte load address + 8000 + 1000 + 1000 + 1 background byte.",
+  "CPU writes always land in RAM under ROM, so only reads (ORA/EOR of existing pixels) need $01 banked; VIC never sees ROM at $E000.",
+  "GEOS colour matrix is at $8C00 with $D018=$38 (screen +$0C00, bitmap +$2000 in bank 2)."
+ ],
+ "scene": [
+  "Elite: black/white hires play area with a yellow frame in the margin cells (per pixel row 30 blank, 2 yellow, 256 play, 2 yellow, 30 blank; per 320-byte cell row 24, 8, 256, 8, 24 bytes); BBC mode 4/5 plotting ports directly.",
+  "Split screen with one bitmap: swap screen RAM ($6000/$6400) at the split so the lower panel gets its own cell colours.",
+  "3D solid demos double-buffer two bitmaps with separate colour RAM and generated per-bitmap fill routines."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D011"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D018"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D016"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "vic_layout_fact",
+   "where": {
+    "bitmap_mode": true
+   },
+   "strength": "strong"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "hires-bitmap-pixel-address-and-bit-calculation",
+   "title": "Hires bitmap pixel address and bit calculation",
+   "shows": "Turns an X (16-bit) and Y coordinate into the byte address of the bitmap cell using a per-text-row base table plus (Y and 7) and (X and $F8), then toggles the pixel with EOR against a bit mask table indexed by X and 7.",
+   "code": "         LDA YPOSS\n         LSR A\n         LSR A\n         LSR A\n         TAX\n\n         LDA YPOSS\n         AND #$07\n         TAY\n\n         LDA XPOSS\n         AND #$F8\n         CLC\n         ADC TBADLO,X\n         STA STOREPLOT\n\n         LDA TBADHI,X\n         ADC XPOSS+1\n         STA STOREPLOT+1\n\n         LDA XPOSS\n         AND #$07\n         TAX\n\n;SET PLOT THIS IS NOT NECESSARY ONLY FOR WAIT LOOK\n         LDA (STOREPLOT),Y\n         EOR TBBIT,X\n         STA (STOREPLOT),Y",
+   "notes": "Assumes a 25-entry row base table (each row 320 bytes apart) and a table of the eight single-bit masks.",
+   "also": [
+    "3d-graphics"
+   ]
+  },
+  {
+   "ref": "4x4-mode/plot-a-4x4-pixel-into-a-character-cell-bitmask"
+  },
+  {
+   "ref": "illegal-opcodes/sre-as-shift-and-eor-of-a-pixel-mask"
+  },
+  {
+   "ref": "line-drawing/bresenham-inner-loop-with-patched-inx-dex-and-iny-dey"
+  },
+  {
+   "id": "plot-a-pixel-in-hires-bitmap-with-shift-based-address-maths",
+   "title": "Plot a pixel in hires bitmap with shift-based address maths",
+   "shows": "Computes 320*(Y/8) with shifts and ROR instead of a multiply, adds Y and 7 and X and 248, then ORs a bit mask from a table into the byte at the computed address.",
+   "code": "_Plot\n        ldy #0          ; 2     ; comput. dY\n        sty wOffs       ; 3     ; reset lobyte\n        lda pY          ; 3\n        lsr             ; 2\n        lsr             ; 2\n        lsr             ; 2     ; int(Y/8)\n        sta wOffs+1     ; 3     ; 256*int(Y/8) hibyte (lobyte=0)\n        lsr             ; 2\n        ror wOffs       ; 5\n        lsr             ; 2     ; 64*int(Y/8)  hibyte\n        ror wOffs       ; 5     ; 64*int(Y/8)  lobyte  (= 320*int(Y/8) lobyte)\n        adc wOffs+1     ; 3     ; 256*int(Y/8) + 64*int(Y/8)  hibyte\n        sta wOffs+1     ; 3     ; =320*int(Y/8) hibyte\n        lda pY          ; 3     ; add (Y and 7)\n        and #7          ; 2\n        ora wOffs       ; 3     ; lobyte [xx000xxx]\n        sta wOffs       ; 3  48   \n\u00a0\n        lda pX          ; 3     ; dX + dY + BaseAddr\n        and #248        ; 2\n        adc wOffs       ; 3\n        sta wOffs       ; 3\n        lda wOffs+1     ; 3\n        adc pX+1        ; 3\n        adc #>_Vmem     ; 2\n        sta wOffs+1     ; 3  22\n\u00a0\n        lda pX          ; 3     ; set pixel-bit\n        and #7          ; 2\n        tax             ; 2\n        lda (wOffs),y   ; 5     \n        ora ortab,x     ; 4\n        sta (wOffs),y   ; 6  22\n\u00a0\n_CPRet  rts\n\u00a0\nortab\n        byte 128, 64, 32, 16, 8, 4, 2, 1",
+   "addresses": [
+    "$2000"
+   ],
+   "notes": "Relies on carry state left by the preceding shifts for the ADC chain; bitmap base is $2000 in this version and checked for bounds by the caller.",
+   "also": [
+    "line-drawing"
+   ]
+  },
+  {
+   "id": "generate-the-bitmap-plot-lookup-tables",
+   "title": "Generate the bitmap plot lookup tables",
+   "shows": "Builds the bit-mask table and X byte-offset table with a rotating mask, then the row low/high address tables stepping by $140 per character row, using self-modified high byte.",
+   "code": "    ldx #$00\n    lda #$80\nLoop1:\n    sta BitMask,x\n    ror\n    bcc Skip1\n        ror\nSkip1:\n    tay\n    txa\n    and #%11111000\n    sta X_Table,x\n    tya\n    inx\n    bne Loop1\n\n    lda #<GFX_MEM  // Can be replaced with a TXA if GFX_MEM is page aligned\nLoop2:\n    ldy #$07\nLoop3:\n    sta Y_Table_Lo,x\n    pha\nSMC1:\n    lda #>GFX_MEM\n    sta Y_Table_Hi,x\n    pla\n    inx\n    dey\n    bpl Loop3\n    inc SMC1+1\n    clc\n    adc #$40\n    bcc Skip2\n        inc SMC1+1\nSkip2:\n    cpx #8*25\n    bne Loop2",
+   "notes": "Constants are KickAssembler; tables placed at $0A00-$0DFF and GFX_MEM defines bitmap base.",
+   "also": [
+    "optimisation",
+    "self-modifying-code"
+   ]
+  },
+  {
+   "ref": "vic-banks/per-frame-vic-bank-and-fine-x-flip-for-interlaced-bitmaps"
+  },
+  {
+   "ref": "line-drawing/flat-slope-line-sbc-chain-with-mask-collection"
+  },
+  {
+   "ref": "line-drawing/line-loop-using-sbx-and-slo"
+  },
+  {
+   "ref": "line-drawing/fall-through-entry-points-for-pixel-runs"
+  },
+  {
+   "id": "bitmap-pixel-address-from-x-and-y-via-lookup-tables",
+   "title": "Bitmap pixel address from X and Y via lookup tables",
+   "shows": "Adds low and high table entries for X and Y plus the bitmap base into a pointer, then ORs the pixel mask in through indirect addressing.",
+   "code": "bitmapstart = $2000\n\nldy y\nldx x\n\nlda ytablelow,y\nclc\nadc xtablelow,x\nsta address\n\nlda ytablehigh,y\nadc xtablehigh,x\nsta address+1\n\nlda address\nclc\nadc #<bitmapstart\nsta address\n\nlda address+1\nadc #>bitmapstart\nsta address+1\n\nldy #$00\nlda (address),y\nora mask,x\nsta (address),y",
+   "addresses": [
+    "$2000"
+   ],
+   "notes": "The x high table needs a patched variant for X over 255.",
+   "also": [
+    "maths",
+    "optimisation"
+   ]
+  },
+  {
+   "id": "copy-colour-data-and-enable-multicolour-bitmap-mode",
+   "title": "Copy colour data and enable multicolour bitmap mode",
+   "shows": "Copies screen and colour RAM data from a loaded image, then sets $D011, $D016 and $D018 for multicolour bitmap mode with bitmap at $2000.",
+   "code": "           lda #$00\n           sta $d020   \n           sta $d021    ; set border and screen colour to black\n\n           tax\ncopyloop:\n           lda $3f40,x  ; copy colours to screen RAM\n           sta $0400,x\n           lda $4040,x\n           sta $0500,x\n           lda $4140,x\n           sta $0600,x\n           lda $4240,x\n           sta $0700,x\n           lda $4328,x  ; copy colours to colour RAM\n           sta $d800,x\n           lda $4428,x\n           sta $d900,x\n           lda $4528,x\n           sta $da00,x\n           lda $4628,x\n           sta $db00,x\n           dex\n           bne copyloop\n\n           lda #$3b     ; bitmap mode\n           ldx #$18     ; multi-colour mode\n           ldy #$18     ; screen at $0400, bitmap at $2000\n           sta $d011\n           stx $d016\n           sty $d018",
+   "addresses": [
+    "$D011",
+    "$D016",
+    "$D018",
+    "$D020",
+    "$D021",
+    "$0400",
+    "$D800"
+   ],
+   "notes": "Colour RAM is only 4 bits wide; image data source addresses are specific to the example layout.",
+   "also": [
+    "screen-modes",
+    "colour-ram"
+   ]
+  },
+  {
+   "ref": "line-drawing/fixed-point-line-plotting-loop"
+  },
+  {
+   "ref": "vic-memory-pointers/double-buffer-flip-via-d018"
+  },
+  {
+   "id": "masked-pattern-merge-with-a-single-bitmap-read",
+   "title": "Masked pattern merge with a single bitmap read",
+   "shows": "Merges a fill pattern into a bitmap byte with EOR, AND mask and EOR again.",
+   "code": "         LDY YCOUNT\n         LDA (FILLPAT),Y\n         STA TEMP2\n         LDY COLTAB,X     ;Get column index\n         EOR (BPOINT),Y   ;Merge into bitmap\n         AND LBITS\n         EOR TEMP2\n         STA (BPOINT),Y",
+   "notes": "The mask selects the bits to change.",
+   "also": [
+    "polygon-fill"
+   ]
+  },
+  {
+   "id": "integer-circle-octant-loop-with-an-error-accumulator",
+   "title": "Integer circle octant loop with an error accumulator",
+   "shows": "Walks one octant of a circle using only add, subtract and compare on X, Y and A (no multiplies) and calls an eight-way symmetric plot for every step.",
+   "code": "LDX R\nLDY #00\nSTY Y\nTXA\n:loop\tJSR PLOT8\t;Eight-way symmetric plot\nSEC \t\t;Might not need this depending on PLOT8\nINC Y\t\t;Y is in zero page\nSBC Y\nBCS :loop\nDEX\nSTX X\t\t;X is also in zero-page\nADC X\t\t;Carry is already clear\nCPX Y\nBCS :loop\nJSR PLOT8\t;Catch the last point",
+   "notes": "X and Y are zero-page variables. The plot routine is not shown.",
+   "also": [
+    "line-drawing",
+    "maths"
+   ]
+  },
+  {
+   "id": "table-driven-pixel-plot-into-a-double-buffered-char-matrix",
+   "title": "Table-driven pixel plot into a double-buffered char matrix",
+   "shows": "Reads which buffer is displayed from bit 1 of $D018, then uses X as a column index into low and high byte tables, ORs a bit mask into the byte at (ptr),Y and returns.",
+   "code": "plot       pha\n           lda $d018\n           and #%00000010\n           bne plot2\nplot1      lda lobyte,x\n           sta $02\n           lda hibyte1,x\n           sta $03\n           lda ($02),y\n           ora bitmask,x\n           sta ($02),y\n           pla\n           rts\nplot2      lda lobyte,x\n           sta $02\n           lda hibyte0,x\n           sta $03\n           lda ($02),y\n           ora bitmask,x\n           sta ($02),y\n           pla\n           rts",
+   "addresses": [
+    "$D018"
+   ],
+   "notes": "Y holds the byte offset inside the chosen character. The table names are defined elsewhere.",
+   "also": [
+    "charsets",
+    "vic-memory-pointers"
+   ]
+  },
+  {
+   "ref": "line-drawing/line-drawing-along-x-with-an-error-accumulator"
+  },
+  {
+   "ref": "ram-under-rom/plot-a-pixel-in-ram-under-kernal"
+  },
+  {
+   "id": "hires-pixel-plot-with-lookup-tables",
+   "title": "Hires pixel plot with lookup tables",
+   "shows": "Y_Table gives the row address, X_Table the offset of the cell column and BitMask the pixel bit; the byte is ORed in through a zero page pointer.",
+   "code": "Plott:\n    lda Y_Table_Hi,y\n    sta $fc\n    lda Y_Table_lo,y\n    sta $fb\n\n    ldy X_Table,x\n    lda BitMask,x\n    ora ($fb),y\n    sta ($fb),y\n    rts",
+   "notes": "All tables are page aligned. The pointer is at $FB/$FC.",
+   "also": [
+    "optimisation",
+    "zeropage-usage"
+   ]
+  },
+  {
+   "id": "pixel-plot-with-16-bit-x-using-tables-and-a-patched-high-byt",
+   "title": "Pixel plot with 16-bit X using tables and a patched high byte",
+   "shows": "Row and column address tables are added together, with the X high bit selecting a second table page via a rewritten operand, then the pixel mask is ORed in.",
+   "code": "bitmapstart = $2000\n\nldy y\nldx x\nlda #>xtablehigh\nsta XTBmdf+2\nlda x+1\nbeq skipadj\n\nlda #>xtablehigh + $FF\nsta XTBmdf+2\nskipadj:\n\nlda ytablelow,y\nclc\nadc xtablelow,x\nsta address\n\nlda ytablehigh,y\nXTBmdf:\nadc xtablehigh,x\nsta address+1\n\nlda address\nclc\nadc #<bitmapstart\nsta address\n\nlda address+1\nadc #>bitmapstart\nsta address+1\n\nldy #$00\nlda (address),y\nora mask,x\nsta (address),y",
+   "addresses": [
+    "$2000"
+   ],
+   "notes": "Bitmap base is $2000.",
+   "also": [
+    "self-modifying-code"
+   ]
+  }
+ ]
+}

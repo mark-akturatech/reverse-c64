@@ -1,0 +1,171 @@
+# table_dispatch_six / routine_purpose
+
+==== r:$080E
+selection: c64:D000-DFFF card, topic:dispatch-tables card, topic:state-machines card
+
+## Registers
+
+[c64:D000-DFFF card] I/O, character ROM and RAM under I/O
+4K window with three states: I/O, character ROM or RAM, selected by $01 (CHAREN, HIRAM, LORAM).
+more: rc64 kb addr D000-DFFF
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines summary] State machines in C64 code
+Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.
+more: rc64 kb topic state-machines
+
+==== r:$0830
+selection: c64:D020 full, topic:dispatch-tables card, topic:state-machines card
+
+## Registers
+
+[c64:D020 full] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+write: bits 0-3 colour; upper bits ignored
+write bits 0-3 EC: 0 = black, 1 = white, 10 = light red, 11 = dark grey, 12 = grey, 13 = light green, 14 = light blue, 15 = light grey, 2 = red, 3 = cyan, 4 = purple, 5 = green, 6 = blue, 7 = yellow, 8 = orange, 9 = brown
+write bits 4-7 - (unused)
+gotcha: Source comments are unreliable: LDA #4 'set border black' sets purple (black is 0); some code even labels $D020 BKGND and $D021 BORDER.
+gotcha: Koala picture files do not store the border colour; the viewer code must set $D020 itself.
+gotcha: A $D012 poll syncs to the line, not the cycle: per-line colour changes jitter a few pixels sideways and badlines break about 1 line in 8.
+gotcha: Sprites steal cycles on every line they cover and badlines steal ~40, so bars across them need cycle-exact timing or must avoid them.
+chip: PAL bar loops need 63 cycles per line, NTSC 65 (64 on old NTSC 6567R56A).
+more: cut: timing 3; not for this use: gotchas 5; rc64 kb addr D020 --full
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines summary] State machines in C64 code
+Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.
+more: rc64 kb topic state-machines
+
+==== r:$0837
+selection: c64:D020 card, topic:dispatch-tables card, topic:state-machines card
+
+## Registers
+
+[c64:D020 card] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+more: rc64 kb addr D020
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines summary] State machines in C64 code
+Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.
+more: rc64 kb topic state-machines
+
+==== r:$083B
+selection: c64:D020 full, topic:dispatch-tables card, topic:state-machines card
+
+## Registers
+
+[c64:D020 full] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+read: bits 0-3 colour; bits 4-7 unconnected, read as 1 (value reads $F0|colour)
+write: bits 0-3 colour; upper bits ignored
+write bits 0-3 EC: 0 = black, 1 = white, 10 = light red, 11 = dark grey, 12 = grey, 13 = light green, 14 = light blue, 15 = light grey, 2 = red, 3 = cyan, 4 = purple, 5 = green, 6 = blue, 7 = yellow, 8 = orange, 9 = brown
+write bits 4-7 - (unused)
+read bits 0-3: written
+read bits 4-7: fixed1
+gotcha: Reading gives $F0|colour, so LDA $D020 / CMP #$0E fails; mask with AND #$0F first.
+gotcha: INC/DEC $D020 is read-modify-write: two writes one cycle apart (old value, then new); keep in mind for cycle-exact splits.
+gotcha: Source comments are unreliable: LDA #4 'set border black' sets purple (black is 0); some code even labels $D020 BKGND and $D021 BORDER.
+gotcha: INC $D020 / JMP loops can confuse Action Replay freeze: the frozen PC may be wrong or a BRK drops into the monitor.
+more: cut: gotchas 3, timing 3, chip 1; not for this use: gotchas 2; rc64 kb addr D020 --full
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines summary] State machines in C64 code
+Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.
+more: rc64 kb topic state-machines
+
+==== r:$083F
+selection: c64:D021 full, topic:dispatch-tables card, topic:state-machines card
+
+## Registers
+
+[c64:D021 full] BGCOL0 - Background colour 0
+VIC-II background colour 0: the screen colour behind text, %00 pixel colour in multicolour modes, ECM background for codes $00-$3F.
+write: Bits 0-3 colour 0-15; bits 4-7 ignored
+write bits 0-3 B0C: 0 = black, 1 = white, 10 = light red, 11 = dark grey, 12 = grey, 13 = light green, 14 = light blue, 15 = light grey, 2 = red, 3 = cyan, 4 = purple, 5 = green, 6 = blue, 7 = yellow, 8 = orange, 9 = brown
+write bits 4-7 - (unused)
+gotcha: Rev 2 KERNAL line clear ($E4DA via $E9FF) fills colour RAM with $D021, so screen-POKEd chars look invisible until colour RAM is set.
+gotcha: Colour-RAM fill trick: set $D021 to wanted colour, clear screen (CHR$(147)/$E544), restore $D021. KERNAL-revision dependent.
+gotcha: Portable clear across ROM revisions: STA $D021 then JSR $E536 instead of JSR $E544 with A=colour.
+gotcha: Changing $D021 mid-line splits visibly; for a clean edge write it while the beam is in the border or off-screen.
+chip: Grey-dot artefact on colour-register writes depends on VIC revision (see model_notes).
+more: cut: timing 3; not for this use: gotchas 3; rc64 kb addr D021 --full
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines summary] State machines in C64 code
+Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.
+more: rc64 kb topic state-machines
+
+==== r:$0845
+selection: c64:D021 full, topic:dispatch-tables card, topic:state-machines card
+
+## Registers
+
+[c64:D021 full] BGCOL0 - Background colour 0
+VIC-II background colour 0: the screen colour behind text, %00 pixel colour in multicolour modes, ECM background for codes $00-$3F.
+write: Bits 0-3 colour 0-15; bits 4-7 ignored
+write bits 0-3 B0C: 0 = black, 1 = white, 10 = light red, 11 = dark grey, 12 = grey, 13 = light green, 14 = light blue, 15 = light grey, 2 = red, 3 = cyan, 4 = purple, 5 = green, 6 = blue, 7 = yellow, 8 = orange, 9 = brown
+write bits 4-7 - (unused)
+gotcha: Rev 2 KERNAL line clear ($E4DA via $E9FF) fills colour RAM with $D021, so screen-POKEd chars look invisible until colour RAM is set.
+gotcha: Colour-RAM fill trick: set $D021 to wanted colour, clear screen (CHR$(147)/$E544), restore $D021. KERNAL-revision dependent.
+gotcha: Portable clear across ROM revisions: STA $D021 then JSR $E536 instead of JSR $E544 with A=colour.
+gotcha: Changing $D021 mid-line splits visibly; for a clean edge write it while the beam is in the border or off-screen.
+chip: Grey-dot artefact on colour-register writes depends on VIC revision (see model_notes).
+more: cut: timing 3; not for this use: gotchas 3; rc64 kb addr D021 --full
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines summary] State machines in C64 code
+Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.
+more: rc64 kb topic state-machines
+
+==== r:$084B
+selection: topic:dispatch-tables card, topic:state-machines card
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines summary] State machines in C64 code
+Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.
+more: rc64 kb topic state-machines
+
+==== r:$085D
+selection: topic:dispatch-tables card
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables

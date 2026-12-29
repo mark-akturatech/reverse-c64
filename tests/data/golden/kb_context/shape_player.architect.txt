@@ -1,0 +1,10 @@
+# shape_player / architect
+
+==== program
+selection: topic:sid-music-players card
+
+## Topics
+
+[topic:sid-music-players summary] SID music players
+Frame-driven routines that sequence SID music: an init entry (A = subtune) and a play entry called once per frame, walking per-voice sequences, patterns and instrument tables.
+more: rc64 kb topic sid-music-players

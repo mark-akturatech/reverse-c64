@@ -1,0 +1,1302 @@
+{
+ "space": "1541",
+ "region": "via2-disk",
+ "records": [
+  {
+   "key": "1C00",
+   "space": "1541",
+   "addr": "$1C00",
+   "symbol": "VIA2PB",
+   "name": "VIA2 port B (motor, LED, stepper, density)",
+   "group": "drive-via",
+   "subgroup": "via2",
+   "keywords": [
+    "drive LED",
+    "VIA2 port B",
+    "1541 LED",
+    "blink"
+   ],
+   "summary": "VIA2 port B, disk mechanism: bit 3 ($08) is the drive LED (1 = on); also motor, stepper phase, density and sync/write-protect sense.",
+   "bits": [
+    {
+     "bits": "3",
+     "name": "LED",
+     "meaning": "1 = drive LED on",
+     "values": {
+      "1": "on",
+      "0": "off"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "SYNC",
+     "meaning": "sync detect, active low: reads 0 while a sync mark (10+ one bits) is under the head"
+    },
+    {
+     "bits": "5-6",
+     "name": "DENSITY",
+     "meaning": "bit-rate zone: $60 tracks 1-17 (21 sectors), $40 tracks 18-24 (19), $20 tracks 25-30 (18), $00 tracks 31-35 (17)"
+    },
+    {
+     "bits": "4",
+     "name": "WPS",
+     "meaning": "write-protect sense input"
+    },
+    {
+     "bits": "2",
+     "name": "MOTOR",
+     "meaning": "drive motor on"
+    },
+    {
+     "bits": "0-1",
+     "name": "STEP",
+     "meaning": "stepper phase; +1 (mod 4) steps inward half a track, -1 steps outward"
+    }
+   ],
+   "usage": [
+    "LED on: ORA #$08; off: AND #$F7; or EOR #$08 to flip.",
+    "Loaders light the LED when a sector read starts and flip it back on success.",
+    "Drive-calc code toggles it each rotation as an activity blink.",
+    "Sync wait: loop BIT $1C00 / BMI until bit 7 goes 0, then CLV and read $1C01 for the first byte after the sync.",
+    "Density change: read $1C00, AND #$9F, ORA zone value, write back.",
+    "Head step: read $1C00, add or subtract 1, mask to 2 bits, merge with AND #$FC / ORA keeping other bits, then wait for the head to settle (VIA timer, e.g. $D0 into $1805)."
+   ],
+   "re_signals": [
+    "EOR/ORA #$08 on $1C00 = LED toggle, not a data bit",
+    "Read job idiom: set T/S at $08/$09, job code in $01, CLI, poll bit 7, copy ID $16/$17 to $12/$13",
+    "Drive code touching the density or phase bits of $1C00 is custom disk-level work: format change, half-track or spiral stepping, extra-track read; typical of copy protection."
+   ],
+   "related": [
+    {
+     "addr": "$0008",
+     "why": "job queue track"
+    },
+    {
+     "addr": "$0001",
+     "why": "job queue command"
+    },
+    {
+     "addr": "$1C01",
+     "why": "GCR data port, read after the sync wait"
+    },
+    {
+     "addr": "$1C0C",
+     "why": "PCR: bit 5 selects read/write mode"
+    },
+    {
+     "addr": "$1805",
+     "why": "VIA1 timer high byte, used as head-settle delay"
+    }
+   ],
+   "topics": [
+    "1541-internals",
+    "irq-loaders"
+   ],
+   "model_notes": [
+    "Other port B bits (standard VIA2 layout): 0-1 stepper phase, 2 motor, 5-6 density, 7 SYNC input."
+   ],
+   "gotchas": [
+    {
+     "text": "Wrong-density tracks are a protection type: data reads as garbage unless the loader sets the matching density first.",
+     "when": [
+      "bit:5",
+      "bit:6"
+     ]
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C100",
+     "how": "SETLDA: loads drive number from $7F and sets bit 3 of $1C00 (LED on)"
+    }
+   ],
+   "snippets": [
+    "1541-dos/1541-job-queue-sector-verify-loop",
+    "1541-dos/reading-a-sector-through-the-drive-job-queue",
+    "1541-internals/drive-side-sector-read-via-the-job-queue-with-retries",
+    "1541-internals/read-and-write-sync-and-data-bytes-on-the-drive-via",
+    "1541-internals/sector-read-with-sync-wait",
+    "1541-internals/set-the-density-bit-rate-bits-of-1c00-for-a-job-s-track",
+    "1541-internals/step-head-one-half-track-with-a-settle-delay",
+    "1541-internals/step-the-1541-head-by-changing-the-stepper-phase-bits-throug",
+    "1541-internals/writing-a-sector-sync-then-data"
+   ]
+  },
+  {
+   "key": "1C01",
+   "space": "1541",
+   "addr": "$1C01",
+   "symbol": "VIA2PA",
+   "name": "VIA2 port A (GCR data from read head)",
+   "group": "drive-via",
+   "subgroup": "via2",
+   "keywords": [
+    "GCR",
+    "read head",
+    "byte ready",
+    "SYNC",
+    "BVC"
+   ],
+   "summary": "VIA2 port A: raw GCR byte to or from the R/W head, valid once the byte-ready (overflow) flag has set.",
+   "usage": [
+    "Custom drive code reads GCR bytes directly after waiting for byte-ready: BVC *, CLV, then LDA $1C01; 5 bytes are read after SYNC.",
+    "Job $E0 (execute) can read all sector T/S links in one revolution.",
+    "Read sync: loop BIT $1C00 / BMI until sync, CLV, then LDA $1C01 for the first byte after the sync.",
+    "Write sync: store $FF here, then wait with BVC and CLV five times (5 bytes of $FF form a sync); non-sync fill uses $55/$48 pacing the same way. Used by protection writers.",
+    "Per byte: CLV, spin on BVC until byte-ready sets, then LDA or STA $1C01. CLV must be repeated for every byte.",
+    "Write mode: $1C03=$FF (all outputs) and $1C0C AND #$1F / ORA #$C0 (PCR bit 5 clear); $FE00 restores read mode. No safety net: misuse overwrites the track."
+   ],
+   "re_signals": [
+    "BVC * (branch to self) / CLV / LDA $1C01 loop = raw GCR read, byte-ready via the V flag",
+    "LDA or LAX $1C01 after a BVC loop and CLV marks a GCR read loop in drive code."
+   ],
+   "topics": [],
+   "access": {
+    "read": "Next raw GCR byte from the head, read right after the BVC/CLV handshake.",
+    "write": "GCR byte to the head; needs DDR $1C03 = $FF and write mode in PCR $1C0C."
+   },
+   "timing": [
+    {
+     "text": "One GCR byte arrives every 26-32 cycles depending on the track zone; the stock ROM fetch loop (BVC/CLV/LDA/STA (zp),Y/INY/BNE) takes 19 cycles.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "A custom read loop up to about 25 cycles per byte works in practice; 26 is borderline, more misses bytes in the fastest zone.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "tips": [
+    "After a BVC handshake, reads at specific cycles within the byte window return the next bytes 1-3 without re-syncing; the safe cycles depend on the zone."
+   ],
+   "gotchas": [
+    {
+     "text": "The V flag is set via the SO pin each time a byte is ready; keep the read loop short enough to finish before the next byte.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$1C00",
+     "why": "VIA2 port B: bit 7 sync detect, density, stepper"
+    },
+    {
+     "addr": "$1C03",
+     "why": "port A DDR: $00 read from head, $FF write"
+    },
+    {
+     "addr": "$1C0C",
+     "why": "PCR: bit 5 set = read, clear = write; bits 1-3 byte-ready overflow enabled"
+    },
+    {
+     "addr": "$FDC9",
+     "why": "ROM writer of sync/non-sync run (X,Y = count); $FF/$48 x 18432 makes a track with 21 error"
+    }
+   ],
+   "model_notes": [
+    "CLV only clears the 6502 V flag so the next byte-ready pulse can be seen; the byte-ready timing itself is driven by the drive's bit counter, which is resynchronised by the sync mark, not by CLV."
+   ],
+   "snippets": [
+    "1541-internals/byte-ready-wait-loop-for-reading-disk-data",
+    "1541-internals/drive-code-that-harvests-sector-track-sector-links-in-one-re",
+    "1541-internals/drive-raw-gcr-read-with-sync-detection",
+    "1541-internals/on-the-fly-gcr-nybble-decoding-with-self-modified-table-look",
+    "1541-internals/read-and-write-sync-and-data-bytes-on-the-drive-via",
+    "1541-internals/sector-read-with-sync-wait",
+    "1541-internals/write-sync-then-the-325-byte-gcr-data-block",
+    "1541-internals/writing-a-sector-sync-then-data",
+    "copy-protection/erase-a-whole-track-with-non-sync-bytes-21-error",
+    "copy-protection/kill-one-sector-s-data-sync-by-overwriting-it-21-error",
+    "copy-protection/rebuild-and-rewrite-a-sector-header-in-place"
+   ]
+  },
+  {
+   "key": "1C02",
+   "space": "1541",
+   "addr": "$1C02",
+   "end": "$1C02",
+   "symbol": "DDRB2",
+   "name": "VIA2 port B data direction",
+   "group": "drive-via",
+   "subgroup": "via2",
+   "keywords": [
+    "DDRB",
+    "VIA2",
+    "port B direction",
+    "$6F",
+    "LED",
+    "motor",
+    "7170"
+   ],
+   "summary": "Data direction for VIA2 port B ($1C00): 1 = output. DOS sets $6F: stepper, motor, LED and density outputs; write-protect and SYNC inputs.",
+   "bits": [
+    {
+     "bits": "0-1",
+     "name": "STEP",
+     "meaning": "output: stepper phase"
+    },
+    {
+     "bits": "2",
+     "name": "MOTOR",
+     "meaning": "output: spindle motor"
+    },
+    {
+     "bits": "3",
+     "name": "LED",
+     "meaning": "output: activity LED"
+    },
+    {
+     "bits": "4",
+     "name": "WPS",
+     "meaning": "input: write-protect sense"
+    },
+    {
+     "bits": "5-6",
+     "name": "DENSITY",
+     "meaning": "output: bit-rate zone"
+    },
+    {
+     "bits": "7",
+     "name": "SYNC",
+     "meaning": "input: sync detect"
+    }
+   ],
+   "values": [
+    {
+     "value": "$6F",
+     "meaning": "DOS default, set by the controller init at $F259",
+     "bytes": [
+      "$6F"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "$00 (all inputs) until the DOS init writes $6F"
+   },
+   "usage": [
+    "Drive code almost never needs to change it; LED, motor and stepper work through $1C00 alone once DOS init has run.",
+    "The patch at $FEEA stores A to both $1C00 and $1C02, then jumps back into the error-blink loop at $EA7D."
+   ],
+   "gotchas": [
+    {
+     "text": "Making bit 4 or 7 an output fights the drive electronics and breaks write-protect or sync sensing.",
+     "when": [
+      "bit:4",
+      "bit:7"
+     ]
+    },
+    {
+     "text": "If drive code clears bit 3 here, LED writes to $1C00 no longer show.",
+     "when": [
+      "bit:3"
+     ]
+    }
+   ],
+   "re_signals": [
+    "A store to $1C02 in uploaded code is rare: either a full VIA2 reinit copied from ROM or a deliberate pin trick."
+   ],
+   "related": [
+    {
+     "addr": "$1C00",
+     "why": "port B data whose pins this sets"
+    },
+    {
+     "addr": "$1C03",
+     "why": "port A direction"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$F259",
+     "how": "LDA #$6F / STA $1C02"
+    },
+    {
+     "addr": "$FEEA",
+     "how": "writes A to $1C00 and $1C02 in the LED blink path"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM image (901229-05) cross-references, 6522 VIA behaviour and model knowledge; no source notes"
+  },
+  {
+   "key": "1C03",
+   "space": "1541",
+   "addr": "$1C03",
+   "symbol": "DDRA",
+   "name": "VIA2 port A data direction",
+   "group": "via2",
+   "subgroup": "head",
+   "keywords": [
+    "head data direction",
+    "read write switch",
+    "gcr",
+    "6414"
+   ],
+   "summary": "VIA2 port A data direction register; port A carries the GCR byte to or from the head. $00 = input (read), $FF = output (write).",
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "input: read bytes from the head",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$FF",
+     "meaning": "output: write bytes to the head",
+     "bytes": [
+      "$FF"
+     ]
+    }
+   ],
+   "usage": [
+    "Read setup: set PCR read mode in $1C0C, then store $00 here.",
+    "Write setup: store $FF here before switching PCR to write mode, then push bytes to $1C01."
+   ],
+   "gotchas": [
+    {
+     "text": "Order matters when writing: DDR to $FF first, then PCR to write mode, then first data byte to $1C01 before pacing with BVC/CLV.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "LDA #$FF / STA $1C03 followed by PCR AND #$1F / ORA #$C0 marks a track writer (formatter or protection writer).",
+    "LDA #$00 / STA $1C03 after ORA #$E0 on $1C0C marks return to read mode."
+   ],
+   "related": [
+    {
+     "addr": "$1C01",
+     "why": "port A data, the GCR byte"
+    },
+    {
+     "addr": "$1C0C",
+     "why": "PCR selects read or write mode"
+    }
+   ],
+   "topics": [
+    "copy-protection",
+    "disk-format"
+   ],
+   "snippets": [
+    "1541-internals/read-and-write-sync-and-data-bytes-on-the-drive-via",
+    "copy-protection/bad-data-checksum-find-header-wait-out-gap-switch-to-write",
+    "copy-protection/kill-one-sector-s-data-sync-by-overwriting-it-21-error",
+    "copy-protection/rebuild-and-rewrite-a-sector-header-in-place"
+   ]
+  },
+  {
+   "key": "1C04",
+   "space": "1541",
+   "addr": "$1C04",
+   "end": "$1C04",
+   "symbol": "T1LC2",
+   "name": "VIA2 timer 1 counter low",
+   "group": "drive-via",
+   "subgroup": "via2",
+   "keywords": [
+    "timer 1",
+    "T1C-L",
+    "VIA2",
+    "controller irq",
+    "job loop tick",
+    "7172"
+   ],
+   "summary": "VIA2 timer 1 counter low byte. Reading it returns the live count and clears the timer-1 interrupt flag; the DOS IRQ tick comes from this timer.",
+   "access": {
+    "read": "current counter low byte; clears IFR bit 6",
+    "write": "loads the low latch ($1C06) only; counter unchanged"
+   },
+   "usage": [
+    "The job-loop entry at $F2B0 saves the stack pointer (TSX / STX $49), then at $F2B3 does LDA $1C04 to acknowledge the timer-1 interrupt.",
+    "VIA2 timer 1 drives the DOS controller IRQ: free-running, latch $3A00, so the job loop at $F2B0 runs every ~14.85 ms."
+   ],
+   "gotchas": [
+    {
+     "text": "A read here has a side effect: it silently acknowledges the controller IRQ.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Writing $1C04 does not restart the timer; the value takes effect when $1C05 is written or the counter reloads.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "timing": [
+    {
+     "text": "Counter decrements once per 1 MHz drive clock; free-run period is latch + 2 cycles.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "LDA $1C04 with the result discarded = acknowledge the VIA2 timer-1 IRQ in custom drive IRQ code."
+   ],
+   "related": [
+    {
+     "addr": "$1C05",
+     "why": "counter high; writing it starts the count"
+    },
+    {
+     "addr": "$1C06",
+     "why": "low latch"
+    },
+    {
+     "addr": "$1C0D",
+     "why": "IFR bit 6 is the timer-1 flag"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$F2B3",
+     "how": "LDA $1C04 in the job-loop entry ($F2B0) to clear the timer-1 flag"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM image (901229-05) cross-references, 6522 VIA behaviour and model knowledge; no source notes"
+  },
+  {
+   "key": "1C05",
+   "space": "1541",
+   "addr": "$1C05",
+   "end": "$1C05",
+   "symbol": "T1HC2",
+   "name": "VIA2 timer 1 counter high",
+   "group": "drive-via",
+   "subgroup": "via2",
+   "keywords": [
+    "timer 1",
+    "T1C-H",
+    "VIA2",
+    "stepper",
+    "seek acceleration",
+    "controller irq",
+    "7173"
+   ],
+   "summary": "VIA2 timer 1 counter high byte. Writing it loads the high latch, copies both latches into the counter, starts the count and clears the T1 flag.",
+   "access": {
+    "read": "current counter high byte",
+    "write": "sets the high latch ($1C07) too, reloads the counter from the latches, clears IFR bit 6"
+   },
+   "usage": [
+    "DOS init writes $3A here (after $00 into $1C06 and $3A into $1C07) to start the ~14.85 ms controller tick.",
+    "The seek ramp at $FA7B (speed up) and $FAA5 (slow down) writes $1C07 minus or plus the step factor at $5F, shortening or lengthening the tick.",
+    "$F99C copies $1C07 into $1C05 when stepping ends."
+   ],
+   "gotchas": [
+    {
+     "text": "Any write also overwrites the high latch, so the new period sticks for every following free-run cycle.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Changing this alters how often the DOS job loop runs, which is the head step rate during seeks.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Drive code writing $1C05 or $1C07 is tuning the controller tick, usually to step the head faster than DOS does."
+   ],
+   "related": [
+    {
+     "addr": "$1C04",
+     "why": "counter low"
+    },
+    {
+     "addr": "$1C07",
+     "why": "high latch, rewritten by this store"
+    },
+    {
+     "addr": "$005F",
+     "why": "seek acceleration factor"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$F259",
+     "how": "starts timer 1 with $3A"
+    },
+    {
+     "addr": "$FA7B",
+     "how": "seek acceleration: latch minus $5F"
+    },
+    {
+     "addr": "$FAA5",
+     "how": "seek deceleration: latch plus $5F"
+    },
+    {
+     "addr": "$F99C",
+     "how": "reload from latch at end of stepping"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM image (901229-05) cross-references, 6522 VIA behaviour and model knowledge; no source notes"
+  },
+  {
+   "key": "1C06",
+   "space": "1541",
+   "addr": "$1C06",
+   "end": "$1C06",
+   "symbol": "T1LL2",
+   "name": "VIA2 timer 1 latch low",
+   "group": "drive-via",
+   "subgroup": "via2",
+   "keywords": [
+    "timer 1",
+    "T1L-L",
+    "latch",
+    "VIA2",
+    "controller irq",
+    "7174"
+   ],
+   "summary": "VIA2 timer 1 low latch: low byte of the value the free-running timer reloads each period. DOS sets $00.",
+   "access": {
+    "read": "low latch; does not clear the T1 flag (unlike $1C04)",
+    "write": "low latch only; counter unchanged until the next reload or $1C05 write"
+   },
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "DOS default; with $3A in the high latch gives a $3A00 period",
+     "bytes": [
+      "$00"
+     ]
+    }
+   ],
+   "usage": [
+    "Fine adjustment of the controller tick; DOS itself only changes the high byte during seeks."
+   ],
+   "timing": [
+    {
+     "text": "Period = latch + 2 cycles at 1 MHz; $3A00 is 14850 cycles.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$1C07",
+     "why": "high latch"
+    },
+    {
+     "addr": "$1C04",
+     "why": "counter low; read clears T1 flag"
+    },
+    {
+     "addr": "$1C05",
+     "why": "write transfers latches into the counter"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$F259",
+     "how": "LDA #$00 / STA $1C06"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM image (901229-05) cross-references, 6522 VIA behaviour and model knowledge; no source notes"
+  },
+  {
+   "key": "1C07",
+   "space": "1541",
+   "addr": "$1C07",
+   "name": "VIA2 timer 1 latch high: IRQ and head-step rate",
+   "group": "drive-via",
+   "subgroup": "via2",
+   "keywords": [
+    "stepper",
+    "step rate",
+    "timer 1 latch",
+    "drive irq rate",
+    "M-W",
+    "flexloader",
+    "$1C07"
+   ],
+   "summary": "High byte of VIA2 timer 1 latch. DOS sets it to $3A at $F279 (period $3A00 cycles, about 15 ms, free-running), and the head stepping code reloads the timer from it each step, so it sets the drive IRQ rate and the head step speed; loaders such as Flexloader write a smaller value (e.g. $0F) with memory-write to step faster.",
+   "usage": [
+    "Memory-write recipe: open command channel 15 (SECOND $6F), send 'M','-','W',lo,hi,len,data, then UNLISTEN ($FFAE).",
+    "The stepper code copies it to the counter high byte $1C05 at $F99C, and during accelerated seeks writes $1C07 minus or plus the acceleration factor $5F to $1C05 ($FA7C, $FAA5), so each head step is paced by one timer period."
+   ],
+   "gotchas": [
+    {
+     "text": "$0F is unusually fast; values around $18 are reported as the lowest that still steps reliably, and $20-$28 is safer.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "The same timer drives the job-queue IRQ, so a smaller value also makes the controller poll the job queue more often.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "M-W string targeting $1C07 = loader tuning head step speed"
+   ],
+   "model_notes": [
+    "Source flagged ocr_suspect; the stepper-speed meaning is confirmed by the ROM's use of $1C07 as the reload value in the step routines. The reliable-minimum figure is a user report, not checked against hardware."
+   ],
+   "topics": [],
+   "card": "1541 VIA2 timer 1 latch high: DOS sets $3A (about 15 ms, free-running). Sets both the drive IRQ/job-loop rate and the head step speed; loaders lower it to step faster."
+  },
+  {
+   "key": "1C08",
+   "space": "1541",
+   "addr": "$1C08",
+   "end": "$1C08",
+   "symbol": "T2LC2",
+   "name": "VIA2 timer 2 counter low",
+   "group": "drive-via",
+   "subgroup": "via2",
+   "keywords": [
+    "timer 2",
+    "T2C-L",
+    "VIA2",
+    "one-shot",
+    "delay",
+    "7176"
+   ],
+   "summary": "VIA2 timer 2 low byte. Read: live count low, and clears the T2 flag. Write: sets the low latch for the next start via $1C09.",
+   "access": {
+    "read": "counter low byte; clears IFR bit 5",
+    "write": "low latch; takes effect when $1C09 is written"
+   },
+   "usage": [
+    "Unused by the stock DOS: no ROM code reads or writes VIA2 timer 2, so custom drive code may take it over freely.",
+    "Typical use: one-shot delays or bit-timing in fastloader and protection code that cannot share timer 1 with the controller tick."
+   ],
+   "gotchas": [
+    {
+     "text": "Timer 2 has no reload: after reaching zero it keeps counting down from $FFFF, but IFR bit 5 is set only once per start.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$1C09",
+     "why": "high byte; write starts the timer"
+    },
+    {
+     "addr": "$1C0D",
+     "why": "IFR bit 5 is the timer-2 flag"
+    },
+    {
+     "addr": "$1C0B",
+     "why": "ACR bit 5 selects one-shot or PB6 pulse counting"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM image (901229-05) cross-references, 6522 VIA behaviour and model knowledge; no source notes"
+  },
+  {
+   "key": "1C09",
+   "space": "1541",
+   "addr": "$1C09",
+   "end": "$1C09",
+   "symbol": "T2HC2",
+   "name": "VIA2 timer 2 counter high",
+   "group": "drive-via",
+   "subgroup": "via2",
+   "keywords": [
+    "timer 2",
+    "T2C-H",
+    "VIA2",
+    "one-shot",
+    "delay",
+    "7177"
+   ],
+   "summary": "VIA2 timer 2 high byte. Writing it loads the counter from the low latch and this byte, starts the one-shot and clears the T2 flag.",
+   "access": {
+    "read": "counter high byte",
+    "write": "starts timer 2; clears IFR bit 5"
+   },
+   "usage": [
+    "Unused by the stock DOS: no ROM code reads or writes VIA2 timer 2, so custom drive code may take it over freely.",
+    "Typical use: one-shot delays or bit-timing in fastloader and protection code that cannot share timer 1 with the controller tick.",
+    "Delay pattern: store low into $1C08, high into $1C09, then poll $1C0D bit 5 (or the $1C09 value) until the time has elapsed."
+   ],
+   "gotchas": [
+    {
+     "text": "ACR bit 5 set would count pulses on PB6, a density output on VIA2, so drive code keeps it clear for time counting.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "Stores to $1C08/$1C09 followed by a poll of $1C0D bit 5 = a timed wait in custom drive code."
+   ],
+   "related": [
+    {
+     "addr": "$1C08",
+     "why": "low byte"
+    },
+    {
+     "addr": "$1C0D",
+     "why": "IFR bit 5"
+    },
+    {
+     "addr": "$1C0B",
+     "why": "ACR bit 5"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM image (901229-05) cross-references, 6522 VIA behaviour and model knowledge; no source notes"
+  },
+  {
+   "key": "1C0A",
+   "space": "1541",
+   "addr": "$1C0A",
+   "end": "$1C0A",
+   "symbol": "SR2",
+   "name": "VIA2 shift register",
+   "group": "drive-via",
+   "subgroup": "via2",
+   "keywords": [
+    "shift register",
+    "SR",
+    "VIA2",
+    "CB2",
+    "unused",
+    "7178"
+   ],
+   "summary": "VIA2 8-bit shift register. Unused by the 1541: its shift modes drive CB1/CB2, and CB2 is the head read/write select line.",
+   "access": {
+    "read": "shift register contents",
+    "write": "shift register contents; starts a shift if a mode is enabled in ACR"
+   },
+   "usage": [
+    "No DOS code touches it; the DOS leaves ACR shift mode at 000 (disabled)."
+   ],
+   "gotchas": [
+    {
+     "text": "Enabling a shift-out mode in $1C0B bits 2-4 hands CB2 to the shift register, which can switch the head into write mode and corrupt a track.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Drive code using $1C0A is unusual; check $1C0B for the shift mode before assuming it is harmless."
+   ],
+   "related": [
+    {
+     "addr": "$1C0B",
+     "why": "ACR bits 2-4 select the shift mode"
+    },
+    {
+     "addr": "$1C0C",
+     "why": "PCR bits 5-7 control CB2, the write enable"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM image (901229-05) cross-references, 6522 VIA behaviour and model knowledge; no source notes"
+  },
+  {
+   "key": "1C0B",
+   "space": "1541",
+   "addr": "$1C0B",
+   "end": "$1C0B",
+   "symbol": "ACR2",
+   "name": "VIA2 auxiliary control register",
+   "group": "drive-via",
+   "subgroup": "via2",
+   "keywords": [
+    "ACR",
+    "VIA2",
+    "timer 1 free-run",
+    "port A latch",
+    "byte ready",
+    "$41",
+    "7179"
+   ],
+   "summary": "VIA2 auxiliary control register. DOS sets $41: timer 1 free-running (controller tick) and port A latched by the byte-ready strobe on CA1.",
+   "bits": [
+    {
+     "bits": "0",
+     "name": "PALATCH",
+     "meaning": "1 = $1C01 returns the byte latched at the CA1 byte-ready edge, not the live head data"
+    },
+    {
+     "bits": "1",
+     "name": "PBLATCH",
+     "meaning": "port B input latching; DOS leaves it 0"
+    },
+    {
+     "bits": "2-4",
+     "name": "SRMODE",
+     "meaning": "shift register mode; 000 in DOS, other modes take over CB2"
+    },
+    {
+     "bits": "5",
+     "name": "T2MODE",
+     "meaning": "0 = timer 2 one-shot, 1 = count PB6 pulses"
+    },
+    {
+     "bits": "6",
+     "name": "T1CONT",
+     "meaning": "1 = timer 1 free-running, reloading from $1C06/$1C07"
+    },
+    {
+     "bits": "7",
+     "name": "T1PB7",
+     "meaning": "1 = timer 1 toggles PB7; DOS leaves 0 since PB7 is the SYNC input"
+    }
+   ],
+   "values": [
+    {
+     "value": "$41",
+     "meaning": "DOS default, written by the init at $F259",
+     "bytes": [
+      "$41"
+     ]
+    }
+   ],
+   "usage": [
+    "Drive code normally leaves it at $41 so GCR reads through $1C01 get the latched byte."
+   ],
+   "gotchas": [
+    {
+     "text": "Clearing bit 0 makes $1C01 show the live shift-register pins, which can change mid-read and garble bytes.",
+     "when": [
+      "bit:0"
+     ]
+    },
+    {
+     "text": "Bits 2-4 nonzero can drive CB2, the write-enable line: risk of overwriting the track.",
+     "when": [
+      "bit:2",
+      "bit:3",
+      "bit:4"
+     ]
+    }
+   ],
+   "re_signals": [
+    "A store to $1C0B other than $41 in uploaded code means a custom disk routine changing latch or timer behaviour; inspect it closely."
+   ],
+   "related": [
+    {
+     "addr": "$1C01",
+     "why": "port A data, latched when bit 0 is set"
+    },
+    {
+     "addr": "$1C05",
+     "why": "timer 1 that bit 6 makes free-running"
+    },
+    {
+     "addr": "$1C0A",
+     "why": "shift register"
+    },
+    {
+     "addr": "$180B",
+     "why": "VIA1 ACR"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$F259",
+     "how": "LDA #$41 / STA $1C0B"
+    }
+   ],
+   "topics": [
+    "1541-internals",
+    "disk-format"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM image (901229-05) cross-references, 6522 VIA behaviour and model knowledge; no source notes"
+  },
+  {
+   "key": "1C0C",
+   "space": "1541",
+   "addr": "$1C0C",
+   "symbol": "PCR",
+   "name": "VIA2 peripheral control register",
+   "group": "via2",
+   "subgroup": "head",
+   "keywords": [
+    "read write mode",
+    "write enable",
+    "cb2",
+    "byte ready",
+    "so overflow",
+    "6412"
+   ],
+   "summary": "VIA2 PCR; bit 5 (CB2 level) selects head mode: set = read, clear = write. Bits 1-3 keep the byte-ready overflow enabled in both modes.",
+   "bits": [
+    {
+     "bits": "5-7",
+     "name": "CB2 control",
+     "meaning": "111 = read mode, 110 = write mode (head write enabled)"
+    },
+    {
+     "bits": "1-3",
+     "name": "CA2 control (SOE)",
+     "meaning": "111 = CA2 held high, which enables the byte-ready signal to reach the CPU SO input; left set in both modes"
+    }
+   ],
+   "values": [
+    {
+     "value": "%111x111x",
+     "meaning": "read mode, set with ORA #$E0"
+    },
+    {
+     "value": "%110x111x",
+     "meaning": "write mode, set with AND #$1F then ORA #$C0"
+    }
+   ],
+   "usage": [
+    "Read to write: LDA $1C0C / AND #$1F / ORA #$C0 / STA $1C0C, after setting $1C03 to $FF.",
+    "Write to read: ORA #$E0 on PCR then $1C03 = $00; the ROM routine at $FE00 does the restore.",
+    "Per byte: CLV, spin on BVC for byte-ready, then access $1C01; CLV must be repeated each byte."
+   ],
+   "gotchas": [
+    {
+     "text": "Clearing bit 5 turns on the write head: a wrong sequence overwrites the track and nothing stops it.",
+     "when": [
+      "bit:5"
+     ]
+    },
+    {
+     "text": "Always read-modify-write PCR so the byte-ready bits in the low nibble survive.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "AND #$1F / ORA #$C0 / STA $1C0C is a write-enable; ORA #$E0 / STA $1C0C is back to read.",
+    "Used with BVC/CLV pacing loops on $1C01: GCR track reader or writer, formatter or protection writer."
+   ],
+   "related": [
+    {
+     "addr": "$1C01",
+     "why": "GCR data byte, paced by byte-ready"
+    },
+    {
+     "addr": "$1C03",
+     "why": "DDR must match: $00 read, $FF write"
+    },
+    {
+     "addr": "$1C00",
+     "why": "VIA2 port B, head control"
+    },
+    {
+     "addr": "$FE00",
+     "why": "ROM routine that enables read mode again"
+    }
+   ],
+   "topics": [
+    "copy-protection",
+    "disk-format"
+   ],
+   "model_notes": [
+    "Bit 5 being the CB2 level and the write-enable meaning follow from the 1541 hardware; the notes only gave the bit patterns."
+   ],
+   "snippets": [
+    "1541-internals/drive-controller-scan-of-the-job-queue",
+    "1541-internals/read-and-write-sync-and-data-bytes-on-the-drive-via",
+    "1541-internals/sector-read-with-sync-wait",
+    "1541-internals/writing-a-sector-sync-then-data",
+    "copy-protection/bad-data-checksum-find-header-wait-out-gap-switch-to-write",
+    "copy-protection/kill-one-sector-s-data-sync-by-overwriting-it-21-error",
+    "copy-protection/rebuild-and-rewrite-a-sector-header-in-place"
+   ]
+  },
+  {
+   "key": "1C0D",
+   "space": "1541",
+   "addr": "$1C0D",
+   "end": "$1C0D",
+   "symbol": "IFR2",
+   "name": "VIA2 interrupt flag register",
+   "group": "drive-via",
+   "subgroup": "via2",
+   "keywords": [
+    "IFR",
+    "VIA2",
+    "timer 1 flag",
+    "byte ready",
+    "controller irq",
+    "7181"
+   ],
+   "summary": "VIA2 interrupt flags. Bit 6 is the timer-1 tick that runs the DOS job loop; bit 1 sets on each byte-ready edge (CA1). Write 1s to clear flags.",
+   "access": {
+    "read": "flags; bit 7 = any enabled flag set",
+    "write": "each 1 bit clears that flag; bit 7 ignored"
+   },
+   "bits": [
+    {
+     "bits": "7",
+     "name": "IRQ",
+     "meaning": "set when any flag that is enabled in $1C0E is set"
+    },
+    {
+     "bits": "6",
+     "name": "T1",
+     "meaning": "timer 1 timed out; cleared by reading $1C04 or writing $1C05"
+    },
+    {
+     "bits": "5",
+     "name": "T2",
+     "meaning": "timer 2 timed out; cleared by reading $1C08 or writing $1C09"
+    },
+    {
+     "bits": "4",
+     "name": "CB1",
+     "meaning": "CB1 edge"
+    },
+    {
+     "bits": "3",
+     "name": "CB2",
+     "meaning": "CB2 edge (input modes only; DOS uses CB2 as an output)"
+    },
+    {
+     "bits": "2",
+     "name": "SR",
+     "meaning": "shift register done"
+    },
+    {
+     "bits": "1",
+     "name": "CA1",
+     "meaning": "byte-ready edge; cleared by reading or writing $1C01"
+    },
+    {
+     "bits": "0",
+     "name": "CA2",
+     "meaning": "CA2 edge (unused, CA2 is the SO gate output)"
+    }
+   ],
+   "usage": [
+    "The IRQ handler at $FE76 does LDA $1C0D / ASL / BPL: it tests bit 6 (shifted into N) and calls the job loop at $F2B0 if set.",
+    "Init writes $C0 here to drop any pending timer-1 flag before enabling it in $1C0E."
+   ],
+   "tips": [
+    "Bit 1 offers a way to poll byte-ready without the SO/BVC path; reading $1C01 clears it (reading $1C0F does not)."
+   ],
+   "gotchas": [
+    {
+     "text": "Bit 7 only reflects flags enabled in $1C0E; test the specific bit, not bit 7, when polling a masked source.",
+     "when": [
+      "bit:7"
+     ]
+    }
+   ],
+   "re_signals": [
+    "LDA $1C0D / ASL / BPL is the ROM's timer-1 check; custom drive IRQ handlers copy it."
+   ],
+   "related": [
+    {
+     "addr": "$1C0E",
+     "why": "enable mask"
+    },
+    {
+     "addr": "$1C04",
+     "why": "read clears T1 flag"
+    },
+    {
+     "addr": "$180D",
+     "why": "VIA1 IFR checked first by the IRQ handler (ATN)"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FE76",
+     "how": "tests timer-1 flag via ASL/BPL"
+    },
+    {
+     "addr": "$F259",
+     "how": "writes $C0 to clear the timer-1 flag"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM image (901229-05) cross-references, 6522 VIA behaviour and model knowledge; no source notes"
+  },
+  {
+   "key": "1C0E",
+   "space": "1541",
+   "addr": "$1C0E",
+   "end": "$1C0E",
+   "symbol": "IER2",
+   "name": "VIA2 interrupt enable register",
+   "group": "drive-via",
+   "subgroup": "via2",
+   "keywords": [
+    "IER",
+    "VIA2",
+    "irq mask",
+    "timer 1 enable",
+    "controller irq",
+    "$C0",
+    "7182"
+   ],
+   "summary": "VIA2 interrupt enable mask. DOS enables only timer 1 ($C0), giving the periodic IRQ that runs the disk job loop.",
+   "access": {
+    "read": "enabled sources, bit 7 reads as 1",
+    "write": "bit 7 = 1 sets, 0 clears the sources named by bits 0-6"
+   },
+   "values": [
+    {
+     "value": "$7F",
+     "meaning": "disable every VIA2 interrupt source",
+     "bytes": [
+      "$7F"
+     ]
+    },
+    {
+     "value": "$C0",
+     "meaning": "enable timer 1 only (DOS setting)",
+     "bytes": [
+      "$C0"
+     ]
+    },
+    {
+     "value": "$40",
+     "meaning": "disable timer 1: stops the controller IRQ",
+     "bytes": [
+      "$40"
+     ]
+    }
+   ],
+   "usage": [
+    "Init writes $7F then $C0: clear all sources, then turn on the timer-1 tick.",
+    "Drive code that wants the job loop out of the way either runs with SEI or masks timer 1 here with $40 and restores $C0 before returning to DOS."
+   ],
+   "gotchas": [
+    {
+     "text": "Bits 0-6 written as 0 leave those sources unchanged; to clear, bit 7 must be 0 and the target bits 1.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Leaving timer 1 disabled when returning to DOS means queued jobs never run and the drive hangs on the next disk command.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "LDA #$7F / STA $1C0E or LDA #$40 / STA $1C0E in uploaded code = shutting off the DOS controller IRQ for exclusive disk access."
+   ],
+   "related": [
+    {
+     "addr": "$1C0D",
+     "why": "flags this mask gates"
+    },
+    {
+     "addr": "$1C05",
+     "why": "timer 1, the only source DOS enables"
+    },
+    {
+     "addr": "$180E",
+     "why": "VIA1 IER"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$F259",
+     "how": "LDA #$7F / STA $1C0E, later LDA #$C0 / STA $1C0E"
+    }
+   ],
+   "topics": [
+    "1541-internals"
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM image (901229-05) cross-references, 6522 VIA behaviour and model knowledge; no source notes"
+  },
+  {
+   "key": "1C0F",
+   "space": "1541",
+   "addr": "$1C0F",
+   "end": "$1C0F",
+   "name": "VIA2 port A without handshake",
+   "group": "drive-via",
+   "subgroup": "via2",
+   "keywords": [
+    "VIA2",
+    "port A",
+    "no handshake",
+    "GCR byte",
+    "byte ready flag",
+    "7183"
+   ],
+   "summary": "No-handshake alias of VIA2 port A ($1C01, the GCR data byte); access does not clear the CA1 byte-ready flag in $1C0D.",
+   "access": {
+    "read": "GCR byte (latched when ACR bit 0 set); IFR bit 1 untouched",
+    "write": "port A output (head data in write mode); no handshake effect"
+   },
+   "usage": [
+    "The stock DOS only uses $1C01; $1C0F appears in custom drive code that peeks a byte without disturbing the byte-ready flag."
+   ],
+   "gotchas": [
+    {
+     "text": "The SO/BVC byte-ready path is separate from the IFR flag; CLV is still needed per byte whichever alias is read.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "mirrors": "VIA2 repeats every 16 bytes across $1C00-$1FFF, so $1C1F and higher aliases also reach this register.",
+   "related": [
+    {
+     "addr": "$1C01",
+     "why": "same port A with handshake effect"
+    },
+    {
+     "addr": "$1C0D",
+     "why": "IFR bit 1, byte-ready flag"
+    },
+    {
+     "addr": "$180F",
+     "why": "VIA1 counterpart"
+    }
+   ],
+   "topics": [
+    "1541-internals",
+    "disk-format"
+   ],
+   "model_notes": [
+    "Mirroring follows from the 1541 address decoding; not confirmed by source notes."
+   ],
+   "authority": "inferred",
+   "basis": "DOS ROM image (901229-05) cross-references, 6522 VIA behaviour and model knowledge; no source notes"
+  }
+ ]
+}

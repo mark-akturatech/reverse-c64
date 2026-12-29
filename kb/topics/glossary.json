@@ -1,0 +1,33 @@
+{
+ "id": "glossary",
+ "title": "Terminology glossary",
+ "group": "programming",
+ "keywords": [
+  "glossary",
+  "terminology",
+  "multiplexing",
+  "frame",
+  "jiffy",
+  "illegal opcode names",
+  "mnemonic aliases"
+ ],
+ "summary": "Terms that mean different things across C64 sources, and alternative mnemonic names.",
+ "how_it_works": [
+  "'Multiplexing' in some older texts means alternating whole displays every other frame (flicker), not the usual sprite reuse down the screen.",
+  "Old 'screen' time unit = one video frame (1/60 s NTSC, 1/50 s PAL).",
+  "Illegal opcode names differ: ASO/AXS/DCM/INS/OAL/XAA/SAY/XAS/AXA versus modern SLO/SAX/DCP/ISC/LXA/ANE/SHY/SHX/SHA."
+ ],
+ "re_signals": [
+  "Disassembly or source using ASO, DCM, INS, AXS: older naming; map to SLO, DCP, ISC, SAX."
+ ],
+ "related_topics": [
+  "illegal-opcodes",
+  "sprite-multiplexing",
+  "pal-ntsc"
+ ],
+ "model_notes": [
+  "PAL frame is 1/50 s; the 1/60 s figure applies to NTSC only.",
+  "Name clash: in the old naming AXS means SAX ($87/$97/$83/$8F), but KickAssembler and several modern assemblers use AXS for SBX ($CB, (A AND X) - imm -> X). Decide by opcode byte, not by mnemonic."
+ ],
+ "pull_only": true
+}

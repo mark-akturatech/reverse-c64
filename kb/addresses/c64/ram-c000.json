@@ -1,0 +1,1968 @@
+{
+ "space": "c64",
+ "region": "ram-c000",
+ "records": [
+  {
+   "key": "C000",
+   "space": "c64",
+   "addr": "$C000",
+   "end": null,
+   "name": "Start of free RAM above BASIC / GEOS BootGEOS",
+   "group": "memory",
+   "subgroup": "user-ram",
+   "keywords": [
+    "49152",
+    "SYS 49152",
+    "free RAM",
+    "$C000-$CFFF",
+    "BootGEOS",
+    "ML utilities",
+    "BASIC extension",
+    "plot"
+   ],
+   "summary": "Start of the 4K free RAM block $C000-$CFFF, the standard home for SYS 49152 machine-language utilities.",
+   "usage": [
+    "Best spot for small ML programs: not touched by BASIC. Alternatives: lower BASIC top (MEMSIZ, default $A000), or cassette buffer $033C-$03FB (destroyed by tape I/O).",
+    "Pure ML programs can drop BASIC and use $0801-$CFFF contiguously (about 50K).",
+    "Contended by add-ons such as the DOS wedge ($CC00).",
+    "GEOS: $C000 is BootGEOS, a jump vector to reboot GEOS (prompts for system disk); valid only while $C000-$C02F is intact.",
+    "BLARG-style BASIC extension (about 2K) lives here and re-inits via SYS 49152; init copies hook addresses into $0304-$0309."
+   ],
+   "tips": [
+    "Resident code under I/O must swap I/O-touching routines into visible RAM (e.g. $D200-$D3FF with $C000-$C1FF), call them there, then swap back.",
+    "Detect-already-loaded trick: loader PEEKs a byte at the routine (e.g. PEEK(I+2)=216) and just calls it."
+   ],
+   "scene": [
+    "Typical SYS 49152 packages: point plotter SYS 49152,x,y,mode[,brush][,color] (x 0-319, y 0-199, mode 0 erase/1 set/2 XOR; out of range gives ILLEGAL QUANTITY); in multicolor x stays 0-319 but pixels are 2 wide.",
+    "Graphics package layout: plot $C000, line $C1C0, fill $C350, utilities $C4E0, params parsed from comma-separated SYS arguments.",
+    "Other residents: sprite editor, scroll-window routine (SYS 49152 scrolls once), maze generator (entry SYS 49160, uses $FB/$FD), quicksort for string arrays (about 8.3 s per 1000 strings vs 29.6 s for shell sort)."
+   ],
+   "re_signals": [
+    "SYS 49152 or JSR $C000 in a loader means ML helper in free RAM; with GEOS, $C000-$C02F are vectors, not code."
+   ],
+   "related": [
+    {
+     "addr": "$C000-$C5FF",
+     "why": "lib3d multiply tables in the same block"
+    },
+    {
+     "addr": "$0304",
+     "why": "hook vectors copied by BASIC extension init"
+    },
+    {
+     "addr": "$033C",
+     "why": "cassette buffer, alternative home"
+    },
+    {
+     "addr": "$C003",
+     "why": "GEOS ResetHandle"
+    },
+    {
+     "addr": "$C100",
+     "why": "GEOS jump table"
+    },
+    {
+     "addr": "$00FB",
+     "why": "zero page pointers used by routines"
+    }
+   ],
+   "topics": [
+    "memory-map",
+    "ram-under-rom",
+    "basic-internals",
+    "geos",
+    "bitmap-graphics"
+   ],
+   "part_of": "C000-C5FF",
+   "snippets": [
+    "relocation/copy-a-block-of-code-to-c000-using-indirect-pointers"
+   ]
+  },
+  {
+   "key": "C000-C5FF",
+   "space": "c64",
+   "addr": "$C000",
+   "end": "$C5FF",
+   "name": "lib3d fast-multiply tables",
+   "group": "memory",
+   "subgroup": "user-ram",
+   "keywords": [
+    "lib3d",
+    "MULTLO",
+    "MULTHI",
+    "multiply table",
+    "3d"
+   ],
+   "summary": "lib3d fast-multiply tables: MULTLO at $C000-$C2FF, MULTHI at $C300-$C5FF.",
+   "usage": [
+    "Tables are reached through zero page pointers, so they can be relocated; only pointer high bytes matter, so keep them page aligned."
+   ],
+   "related": [
+    {
+     "addr": "$00F7",
+     "why": "zero page pointers to the tables"
+    },
+    {
+     "addr": "$C000",
+     "why": "start of the table block"
+    }
+   ],
+   "topics": [
+    "3d-graphics"
+   ],
+   "members": [
+    "C000",
+    "C003",
+    "C100",
+    "C14E",
+    "C151",
+    "C15A",
+    "C15D",
+    "C16C",
+    "C17E",
+    "C181",
+    "C187",
+    "C199",
+    "C1AE",
+    "C1B1",
+    "C1B7",
+    "C1BA",
+    "C1C0",
+    "C1C6",
+    "C1CF",
+    "C1D8",
+    "C1E1",
+    "C1E4",
+    "C1ED",
+    "C208",
+    "C20B",
+    "C214",
+    "C241",
+    "C256",
+    "C25C",
+    "C274",
+    "C28F",
+    "C295",
+    "C2A1",
+    "C2A7",
+    "C2AA",
+    "C2B0",
+    "C2B3",
+    "C2BF",
+    "C2C2",
+    "C2C8",
+    "C2CB",
+    "C2CE",
+    "C2D1",
+    "C2D4",
+    "C428"
+   ],
+   "part_of": "C000-CFFF",
+   "snippets": [
+    "sprite-multiplexing/unrolled-per-slot-sprite-writer",
+    "sprite-multiplexing/writing-one-sorted-sprite-to-a-hardware-slot",
+    "sprite-multiplexing/zone-split-reusing-sprites-4-8-below-the-first-row"
+   ]
+  },
+  {
+   "key": "C000-CFFF",
+   "space": "c64",
+   "addr": "$C000",
+   "end": "$CFFF",
+   "name": "4K free RAM",
+   "group": "ram-c000",
+   "keywords": [
+    "free RAM",
+    "DOS wedge",
+    "machine code area"
+   ],
+   "summary": "4K RAM not contiguous with BASIC; not counted by FRE(0), free for machine code, drivers and data.",
+   "gotchas": [
+    {
+     "text": "Popular spot: DOS wedge usually loads at $CC00 and Simon's BASIC uses this range; expect clashes.",
+     "when": []
+    },
+    {
+     "text": "Direct-mode LOAD of a program into $C000+ leaves VARTAB just above it, giving OUT OF MEMORY; load the high block first, then BASIC, fixing MEMSIZ and NEW between.",
+     "when": []
+    }
+   ],
+   "usage": [
+    "Always RAM when no cartridge is present."
+   ],
+   "related": [
+    {
+     "addr": "$D000-$DFFF",
+     "why": "I/O and RAM next door"
+    },
+    {
+     "addr": "$CC00",
+     "why": "DOS wedge load address"
+    }
+   ],
+   "topics": [
+    "memory-map"
+   ],
+   "tips": [
+    "Conventional entry for ML helpers called from BASIC is SYS 49152 ($C000); a second entry at +8 (SYS 49160) is typical for re-entry. Survives NEW and LOAD of other programs."
+   ],
+   "members": [
+    "C000-C5FF",
+    "C600-CFFF"
+   ]
+  },
+  {
+   "key": "C003",
+   "space": "c64",
+   "addr": "$C003",
+   "end": null,
+   "symbol": "ResetHandle",
+   "name": "GEOS ResetHandle",
+   "group": "geos",
+   "subgroup": "vectors",
+   "keywords": [
+    "GEOS",
+    "ResetHandle",
+    "cold start"
+   ],
+   "summary": "GEOS jump vector to cold start initialization.",
+   "related": [
+    {
+     "addr": "$C000",
+     "why": "BootGEOS vector"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C100",
+   "space": "c64",
+   "addr": "$C100",
+   "end": null,
+   "symbol": "InterruptMain",
+   "name": "GEOS jump table start / InterruptMain",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "keywords": [
+    "GEOS",
+    "jump table",
+    "InterruptMain",
+    "interruptTopVector",
+    "irq hook"
+   ],
+   "summary": "Start of the GEOS jump table (InterruptMain); 3-byte JMP ($4C) entries, over 150 routines, like the KERNAL table.",
+   "usage": [
+    "Call through the table, not absolute routine addresses, because they change between GEOS versions.",
+    "interruptTopVector points here; to hook before GEOS reads input, save it, store your routine, and finish with JMP to the saved address."
+   ],
+   "scene": [
+    "4K demos use $C100-$CFFF for variables, with sine/cosine/projection tables below $C0FF."
+   ],
+   "re_signals": [
+    "JSR into $C0xx-$C2xx with GEOS loaded is an API call; stores of a new address to the interrupt top vector are IRQ hooks."
+   ],
+   "related": [
+    {
+     "addr": "$849B",
+     "why": "interruptTopVector storage"
+    }
+   ],
+   "topics": [
+    "geos",
+    "kernal-api",
+    "irq-handling"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C14E",
+   "space": "c64",
+   "addr": "$C14E",
+   "end": null,
+   "symbol": "StartMouseMode",
+   "name": "GEOS StartMouseMode",
+   "group": "geos",
+   "subgroup": "mouse",
+   "keywords": [
+    "GEOS",
+    "StartMouseMode",
+    "mouse",
+    "InitMouse",
+    "mouseVector"
+   ],
+   "summary": "Activates mouseVector and calls InitMouse; with carry set also calls slowMouse and puts the pointer at x=r11, y=Y register.",
+   "related": [
+    {
+     "addr": "$FE80",
+     "why": "referenced mouse routine"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C151",
+   "space": "c64",
+   "addr": "$C151",
+   "symbol": "DoMenu",
+   "name": "DoMenu: show and activate a menu",
+   "group": "geos",
+   "summary": "Show and activate the menu table at r0, cursor on item A.",
+   "usage": [
+    "Menu table pointed to by r0; A = item to place cursor on. Apps with menus call it from init code at $0400.",
+    "Menu header 7 bytes: top Y, bottom Y, left X word, right X word, flag byte (type OR item count).",
+    "Item entry 5 bytes: text ptr word, type byte, action word. Type $80 SUB_MENU (action = submenu table), $40 DYNAMIC_SUB_MENU (routine returns menu ptr in r0), $00 MENU_ACTION (action = routine)."
+   ],
+   "bits": [
+    {
+     "bits": "7",
+     "name": "VERTICAL",
+     "meaning": "menu header flag byte: vertical menu ($80)"
+    },
+    {
+     "bits": "6",
+     "name": "CONSTRAIN",
+     "meaning": "menu header flag byte: constrain pointer to menu ($40)"
+    }
+   ],
+   "gotchas": [
+    {
+     "text": "A MENU_ACTION routine must call a menu-disposal routine (GotoFirstMenu, DoPreviousMenu or ReDoMenu) itself, else the menu stays displayed.",
+     "when": []
+    },
+    {
+     "text": "Item height 14 pixels plus 1; menu bar 14 pixels tall.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$0400",
+     "why": "app init code that should call DoMenu"
+    },
+    {
+     "addr": "$C1BD",
+     "why": "menu-disposal routine"
+    },
+    {
+     "addr": "$C190",
+     "why": "menu-disposal routine"
+    },
+    {
+     "addr": "$C193",
+     "why": "menu-disposal routine"
+    }
+   ],
+   "re_signals": [
+    "r0 loaded with a menu table pointer, then JSR $C151: GEOS menu setup"
+   ],
+   "topics": [
+    "geos"
+   ],
+   "model_notes": [
+    "Address is a GEOS kernal jump-table entry (RAM resident), not a hardware register."
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C15A",
+   "space": "c64",
+   "addr": "$C15A",
+   "symbol": "DoIcons",
+   "name": "DoIcons: show and activate icon table",
+   "group": "geos",
+   "summary": "Display and activate an icon table.",
+   "usage": [
+    "Table header 4 bytes: icon count, mouse X word, mouse Y byte; then 8-byte entries: image ptr word, X (bytes), Y (pixels), width (bytes), height (pixels), handler word."
+   ],
+   "tips": [
+    "Icon image data under 92 bytes can skip compaction: start with count byte 128 plus length.",
+    "To show no icons: DoIcons a one-icon table with a single zero data byte and a handler pointing at an RTS."
+   ],
+   "topics": [
+    "geos"
+   ],
+   "model_notes": [
+    "Address is a GEOS kernal jump-table entry (RAM resident), not a hardware register."
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C15D",
+   "space": "c64",
+   "addr": "$C15D",
+   "symbol": "DShiftLeft",
+   "name": "DShiftLeft: shift pseudoregister left",
+   "group": "geos",
+   "summary": "Arithmetic shift left of the pseudoregister indexed by X, by Y places.",
+   "usage": [
+    "X = zero-page register index, Y = shift count.",
+    "Sibling math routines (BBMult, BMult, DMult, Ddiv, DSdiv, Dabs, Dnegate, Ddec, DShiftRight) likewise take register numbers in X and Y."
+   ],
+   "related": [
+    {
+     "addr": "$C262",
+     "why": "related math routine"
+    },
+    {
+     "addr": "$C160",
+     "why": "related math routine"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "model_notes": [
+    "Address is a GEOS kernal jump-table entry (RAM resident), not a hardware register."
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C16C",
+   "space": "c64",
+   "addr": "$C16C",
+   "symbol": "DSdiv",
+   "name": "DSdiv: signed 16-bit divide",
+   "group": "geos",
+   "summary": "Signed 16-bit divide of register X by register Y.",
+   "usage": [
+    "Dividend register in X, divisor register in Y; quotient to the X register; remainder stored in r8."
+   ],
+   "topics": [
+    "geos"
+   ],
+   "model_notes": [
+    "Address is a GEOS kernal jump-table entry (RAM resident), not a hardware register."
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C17E",
+   "space": "c64",
+   "addr": "$C17E",
+   "symbol": "MoveData",
+   "name": "MoveData: copy memory block",
+   "group": "geos",
+   "summary": "Copy r2 bytes from r0 to r1; areas may overlap.",
+   "usage": [
+    "r0 = source, r1 = destination, r2 = count."
+   ],
+   "related": [
+    {
+     "addr": "$C178",
+     "why": "ClearRam: zero r0 bytes at r1"
+    },
+    {
+     "addr": "$C17B",
+     "why": "FillRam: fill r0 bytes at r1 with r2L"
+    }
+   ],
+   "gotchas": [
+    {
+     "text": "Overlapping areas are handled.",
+     "when": []
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "model_notes": [
+    "Address is a GEOS kernal jump-table entry (RAM resident), not a hardware register."
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C181",
+   "space": "c64",
+   "addr": "$C181",
+   "symbol": "InitRam",
+   "name": "InitRam: initialise memory from table",
+   "group": "geos",
+   "summary": "Write data into memory from a table of address/count/data entries.",
+   "usage": [
+    "Entry: address word, count byte, then data bytes; table ends with an entry whose address word is zero."
+   ],
+   "topics": [
+    "geos"
+   ],
+   "model_notes": [
+    "Address is a GEOS kernal jump-table entry (RAM resident), not a hardware register."
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C187",
+   "space": "c64",
+   "addr": "$C187",
+   "symbol": "GetRandom",
+   "name": "GetRandom: pseudorandom word",
+   "group": "geos",
+   "summary": "Next pseudorandom word, from and stored back to seed variable random ($850A).",
+   "usage": [
+    "Formula random = (seed+1)*2 MOD 65521; result also written to the seed."
+   ],
+   "related": [
+    {
+     "addr": "$850A",
+     "why": "random seed variable"
+    }
+   ],
+   "topics": [
+    "random-numbers",
+    "geos"
+   ],
+   "model_notes": [
+    "Address is a GEOS kernal jump-table entry (RAM resident), not a hardware register."
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C199",
+   "space": "c64",
+   "addr": "$C199",
+   "symbol": "Sleep",
+   "name": "Sleep: delay and resume",
+   "group": "geos",
+   "summary": "End the caller with an RTS but resume after JSR Sleep after r0 jiffies.",
+   "usage": [
+    "r0 = delay in jiffies (1/60 s); resume address remembered, an interrupt continues execution after the JSR."
+   ],
+   "re_signals": [
+    "JSR Sleep is not a blocking wait: code after it runs later from the interrupt"
+   ],
+   "topics": [
+    "geos"
+   ],
+   "model_notes": [
+    "Address is a GEOS kernal jump-table entry (RAM resident), not a hardware register."
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C1AE",
+   "space": "c64",
+   "addr": "$C1AE",
+   "symbol": "i_PutString",
+   "name": "i_PutString: inline-argument PutString",
+   "group": "geos",
+   "summary": "PutString with arguments placed inline after the JSR.",
+   "usage": [
+    "After JSR: X position word, Y position byte, then zero-terminated string.",
+    "Other i_ routines (i_FillRam, i_MoveData, i_Rectangle, i_GraphicsString, i_BitmapUp) also read args placed after the JSR."
+   ],
+   "re_signals": [
+    "JSR followed by data bytes rather than code: inline-argument i_ routine"
+   ],
+   "related": [
+    {
+     "addr": "$C1B4",
+     "why": "related i_ routine"
+    },
+    {
+     "addr": "$C1B7",
+     "why": "related i_ routine"
+    },
+    {
+     "addr": "$C19F",
+     "why": "related i_ routine"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "model_notes": [
+    "Address is a GEOS kernal jump-table entry (RAM resident), not a hardware register."
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C1B1",
+   "space": "c64",
+   "addr": "$C1B1",
+   "symbol": "GetRealSize",
+   "name": "GetRealSize: character size",
+   "group": "geos",
+   "summary": "Width, height and baseline offset of a character for given style.",
+   "usage": [
+    "In: A = character, X = style flags (as currentMode). Out: Y = width, X = height, A = baseline offset."
+   ],
+   "topics": [
+    "geos"
+   ],
+   "model_notes": [
+    "Address is a GEOS kernal jump-table entry (RAM resident), not a hardware register."
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C1B7",
+   "space": "c64",
+   "addr": "$C1B7",
+   "symbol": "i_MoveData",
+   "name": "GEOS i_MoveData (inline-argument MoveData)",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "keywords": [
+    "i_MoveData",
+    "i_FillRam",
+    "inline arguments",
+    "memory move",
+    "GEOS"
+   ],
+   "summary": "GEOS jump-table entry: block memory move with arguments inline after the JSR.",
+   "usage": [
+    "Args follow the JSR as data: source word, destination word, count word; execution resumes after them.",
+    "Source and destination areas may overlap."
+   ],
+   "tips": [
+    "i_FillRam takes inline count word, address word, fill byte (same pattern, different order)."
+   ],
+   "re_signals": [
+    "JSR $C1B7 followed by 6 non-code bytes: an inline memory move, not instructions; disassemblers desync here."
+   ],
+   "related": [
+    {
+     "addr": "$C1B4",
+     "why": "neighbouring inline-argument routine (i_FillRam)"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C1BA",
+   "space": "c64",
+   "addr": "$C1BA",
+   "symbol": "GetString",
+   "name": "GEOS GetString",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "keywords": [
+    "GetString",
+    "text input",
+    "keyVector",
+    "stringFaultVector",
+    "edit field"
+   ],
+   "summary": "GEOS jump-table entry: line text input into a buffer until RETURN, with echo.",
+   "usage": [
+    "r0 = buffer, r2L = max chars, echo position X in r11 and Y in r1H.",
+    "Calls keyVector ($84A3) for key handling."
+   ],
+   "gotchas": [
+    {
+     "text": "Buffer overflow calls stringFaultVector ($84AB), unless r1L bit 7 is set, in which case r4 supplies the handler.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "Setting r0, r2L, r11, r1H then JSR $C1BA is a text-field prompt; usually paired with InitTextPrompt ($C1C0) for the cursor."
+   ],
+   "related": [
+    {
+     "addr": "$84AB",
+     "why": "stringFaultVector"
+    },
+    {
+     "addr": "$84A3",
+     "why": "keyVector"
+    },
+    {
+     "addr": "$C1C0",
+     "why": "InitTextPrompt creates the edit cursor"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C1C0",
+   "space": "c64",
+   "addr": "$C1C0",
+   "symbol": "InitTextPrompt",
+   "name": "GEOS InitTextPrompt",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "keywords": [
+    "InitTextPrompt",
+    "text cursor",
+    "prompt bar",
+    "sprite 1",
+    "GetString"
+   ],
+   "summary": "GEOS jump-table entry: creates the vertical-bar text edit cursor used by string input.",
+   "access": {
+    "write": "A = bar height in pixels"
+   },
+   "usage": [
+    "Uses sprite 1 for the bar; sprite 0 is the mouse pointer."
+   ],
+   "gotchas": [
+    {
+     "text": "Outside GEOS, $C1C0 can be an unrelated program's entry: a SYS-driven hires/multicolor graphics package at $C000 has its line routine here.",
+     "when": []
+    }
+   ],
+   "scene": [
+    "Graphics package form: SYS $C1C0,x1,y1,x2,y2,mode[,brush][,color]; same mode, brush and colour rules as its plot call at $C000; XOR mode lets a second identical call erase the line."
+   ],
+   "re_signals": [
+    "LDA #height / JSR $C1C0 before GetString: prompt cursor setup.",
+    "SYS $C1C0 with comma parameters in BASIC means the graphics-package line call, not GEOS."
+   ],
+   "related": [
+    {
+     "addr": "$C1BA",
+     "why": "GetString, the consumer of the prompt"
+    },
+    {
+     "addr": "$C000",
+     "why": "plot entry of the SYS graphics package"
+    }
+   ],
+   "topics": [
+    "geos",
+    "bitmap-graphics"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C1C6",
+   "space": "c64",
+   "addr": "$C1C6",
+   "symbol": "DrawSprite",
+   "name": "GEOS DrawSprite",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "keywords": [
+    "DrawSprite",
+    "sprite shape",
+    "sprite data",
+    "mouse pointer"
+   ],
+   "summary": "GEOS jump-table entry: copies a 63-byte sprite shape into a sprite's data area.",
+   "access": {
+    "read": "r4 = source shape, r3L = sprite number"
+   },
+   "gotchas": [
+    {
+     "text": "Sprite 0 is the mouse pointer and sprite 1 the text cursor; drawing into them replaces those images.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$C1C0",
+     "why": "InitTextPrompt uses sprite 1"
+    }
+   ],
+   "topics": [
+    "geos",
+    "sprites"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C1CF",
+   "space": "c64",
+   "addr": "$C1CF",
+   "symbol": "PosSprite",
+   "name": "GEOS PosSprite",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "keywords": [
+    "PosSprite",
+    "sprite position",
+    "screen coordinates",
+    "EnablSprite",
+    "DisablSprite"
+   ],
+   "summary": "GEOS jump-table entry: positions a sprite using screen coordinates.",
+   "access": {
+    "read": "r3L = sprite number, r4 = X, r5L = Y"
+   },
+   "gotchas": [
+    {
+     "text": "Coordinates are screen coordinates, not raw VIC values (which include offscreen positions); the routine converts to $D000 registers.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "EnablSprite ($C1D2) and DisablSprite ($C1D5) take the sprite number in r3L."
+   ],
+   "re_signals": [
+    "Writes to r3L/r4/r5L then JSR $C1CF: sprite move without direct $D000 stores."
+   ],
+   "related": [
+    {
+     "addr": "$D000",
+     "why": "VIC sprite position registers written"
+    },
+    {
+     "addr": "$C1D2",
+     "why": "EnablSprite"
+    },
+    {
+     "addr": "$C1D5",
+     "why": "DisablSprite"
+    }
+   ],
+   "topics": [
+    "geos",
+    "sprites"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C1D8",
+   "space": "c64",
+   "addr": "$C1D8",
+   "symbol": "CallRoutine",
+   "name": "GEOS CallRoutine",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "keywords": [
+    "CallRoutine",
+    "indirect JSR",
+    "vector call"
+   ],
+   "summary": "GEOS jump-table entry: indirect JSR to a routine address held in registers, for main-loop code.",
+   "access": {
+    "read": "X = target high byte, A = target low byte"
+   },
+   "re_signals": [
+    "LDA lo / LDX hi / JSR $C1D8 stands in for an indirect JSR; common for dispatching vectors."
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C1E1",
+   "space": "c64",
+   "addr": "$C1E1",
+   "symbol": "NewDisk",
+   "name": "GEOS NewDisk",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "keywords": [
+    "NewDisk",
+    "BAM",
+    "new disk",
+    "curDrive",
+    "ChkDkGEOS"
+   ],
+   "summary": "GEOS jump-table entry: loads the BAM of the current drive into drive RAM.",
+   "usage": [
+    "Must be called before reading files from a newly inserted disk.",
+    "Operates on curDrive ($8489)."
+   ],
+   "tips": [
+    "ChkDkGEOS ($C1DE) sets isGEOS if the disk is a GEOS disk."
+   ],
+   "related": [
+    {
+     "addr": "$8489",
+     "why": "curDrive"
+    },
+    {
+     "addr": "$C1DE",
+     "why": "ChkDkGEOS"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C1E4",
+   "space": "c64",
+   "addr": "$C1E4",
+   "symbol": "GetBlock",
+   "name": "GEOS GetBlock",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "keywords": [
+    "GetBlock",
+    "PutBlock",
+    "disk sector",
+    "track sector",
+    "block read"
+   ],
+   "summary": "GEOS jump-table entry: reads one disk block into a buffer.",
+   "access": {
+    "read": "r1L = track, r1H = sector, r4 = buffer"
+   },
+   "usage": [
+    "Reads the single 256-byte block at track r1L, sector r1H into the buffer at r4; it does not follow the link chain."
+   ],
+   "tips": [
+    "PutBlock ($C1E7) writes the block at r4, including its track/sector link bytes, to track r1L sector r1H."
+   ],
+   "related": [
+    {
+     "addr": "$C1E7",
+     "why": "PutBlock, the write counterpart"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C1ED",
+   "space": "c64",
+   "addr": "$C1ED",
+   "symbol": "SaveFile",
+   "name": "GEOS SaveFile",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "keywords": [
+    "SaveFile",
+    "GEOS file header",
+    "VLIR",
+    "sequential file",
+    "deskTop note pad"
+   ],
+   "summary": "GEOS jump-table entry: saves a memory region as a GEOS sequential file, described by a header block.",
+   "access": {
+    "read": "r9 = file header, r10L = deskTop note-pad page for the directory entry (0 = search from first)"
+   },
+   "gotchas": [
+    {
+     "text": "An end address of start-1 in the header creates an empty VLIR file instead.",
+     "when": []
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C208",
+   "space": "c64",
+   "addr": "$C208",
+   "symbol": "GetFile",
+   "name": "GEOS GetFile",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "keywords": [
+    "GetFile",
+    "LdFile",
+    "LdApplic",
+    "LdDeskAcc",
+    "file load"
+   ],
+   "summary": "GEOS jump-table entry: loads the file named by a zero-terminated string; applications and desk accessories are run after load.",
+   "access": {
+    "read": "r6 = pointer to zero-terminated filename"
+   },
+   "tips": [
+    "LdFile ($C211) loads a system file by r9 entry without running it.",
+    "LdApplic ($C21D) and LdDeskAcc ($C217) load and run."
+   ],
+   "related": [
+    {
+     "addr": "$C211",
+     "why": "LdFile, load only"
+    },
+    {
+     "addr": "$C217",
+     "why": "LdDeskAcc"
+    },
+    {
+     "addr": "$C21D",
+     "why": "LdApplic"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C20B",
+   "symbol": "FindFile",
+   "name": "GEOS FindFile",
+   "keywords": [
+    "geos",
+    "find file",
+    "directory lookup",
+    "diskBlkBuf",
+    "dirEntryBuf"
+   ],
+   "summary": "GEOS kernal jump: search the directory for the file named at r6.",
+   "usage": [
+    "Input: r6 = pointer to filename. Success: directory block in diskBlkBuf ($8000), entry in dirEntryBuf ($8400).",
+    "Failure: error code returned in X."
+   ],
+   "re_signals": [
+    "LDA #<name / STA r6L ... JSR $C20B then test X: file-exists check or prelude to loading a file."
+   ],
+   "related": [
+    {
+     "addr": "$8000",
+     "why": "diskBlkBuf, directory block on success"
+    },
+    {
+     "addr": "$8400",
+     "why": "dirEntryBuf, entry on success"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "space": "c64",
+   "addr": "$C20B",
+   "group": "geos",
+   "subgroup": "kernal-jumptable",
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C214",
+   "symbol": "EnterTurbo",
+   "name": "GEOS EnterTurbo",
+   "keywords": [
+    "geos",
+    "turbo",
+    "1541",
+    "fast disk",
+    "drive code upload"
+   ],
+   "summary": "GEOS kernal jump: switch the 1541 to the GEOS disk turbo code, uploading it first if not already in drive RAM.",
+   "usage": [
+    "ExitTurbo ($C232) returns the drive to its own ROM but leaves the turbo code in drive RAM.",
+    "PurgeTurbo ($C235) discards the turbo code, forcing a re-upload on next EnterTurbo."
+   ],
+   "re_signals": [
+    "JSR $C214 before raw disk block access; a drive-RAM upload (M-W/M-E style) behind it marks the GEOS fast loader."
+   ],
+   "related": [
+    {
+     "addr": "$C232",
+     "why": "ExitTurbo"
+    },
+    {
+     "addr": "$C235",
+     "why": "PurgeTurbo"
+    }
+   ],
+   "topics": [
+    "geos",
+    "fastloaders"
+   ],
+   "space": "c64",
+   "addr": "$C214",
+   "group": "geos",
+   "subgroup": "kernal-jumptable",
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C241",
+   "symbol": "ToBasic",
+   "name": "GEOS ToBasic",
+   "keywords": [
+    "geos",
+    "exit to basic"
+   ],
+   "summary": "GEOS kernal jump: leave GEOS and enter C64 BASIC.",
+   "usage": [
+    "Applications that finish normally JMP to EnterDeskTop ($C22C) instead, which reinitializes GEOS and runs the deskTop."
+   ],
+   "related": [
+    {
+     "addr": "$C22C",
+     "why": "EnterDeskTop, the normal application exit"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "space": "c64",
+   "addr": "$C241",
+   "group": "geos",
+   "subgroup": "kernal-jumptable",
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C256",
+   "symbol": "DoDlgBox",
+   "name": "GEOS DoDlgBox",
+   "keywords": [
+    "geos",
+    "dialog box",
+    "icons",
+    "dbgetfiles",
+    "rstrfrmdialog"
+   ],
+   "summary": "GEOS kernal jump: display a dialog box from a command table pointed to by r0; click result returns in r0L.",
+   "usage": [
+    "Table byte 0: shadow fill pattern 0-33, OR'd with $80 (DEF_DB_POS) for default position; if bit 7 is clear, top (byte), bottom (byte), left (word), right (word) follow.",
+    "Then icon and command blocks, terminated by a zero byte.",
+    "System icon numbers: 1 OK, 2 Cancel, 3 Yes, 4 No, 5 OPEN, 6 DISK, 7-10 reserved. Block: number, X offset in bytes, Y offset in pixels.",
+    "Command numbers: 11 DBTXSTR, 12 DBVARSTR (reg number), 13 DBGETSTRING (reg, max chars), 14 DBSYSOPV, 15 DBGRPHSTR, 16 DBGETFILES, 17 DBOFVEC, 18 DBUSRICON, 19 DB_USR_ROUT.",
+    "Clicked system icon number returns in r0L; RstrFrmDialog ($C2BF) exits the dialog and restores screen and system variables."
+   ],
+   "gotchas": [
+    {
+     "text": "DBGETFILES inputs, set before DoDlgBox: r7L file type, r5 filename buffer (max 15 names), r10 permanent-name filter pointer (0 = all files).",
+     "when": []
+    },
+    {
+     "text": "DoDlgBox saves screen and system variables until RstrFrmDialog is called.",
+     "when": []
+    },
+    {
+     "text": "DB_USR_ROUT (19) is a different command from DBUSRICON (18); a table byte of 18 there would be wrong.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "Byte table with $80 first, small command bytes 1-19 and a trailing $00 after JSR $C256 / r0 setup: a dialog definition."
+   ],
+   "related": [
+    {
+     "addr": "$C2BF",
+     "why": "RstrFrmDialog, exit dialog and restore state"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "space": "c64",
+   "addr": "$C256",
+   "group": "geos",
+   "subgroup": "kernal-jumptable",
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C25C",
+   "symbol": "InitForIO",
+   "name": "GEOS InitForIO",
+   "keywords": [
+    "geos",
+    "io",
+    "banking",
+    "$01",
+    "interrupts"
+   ],
+   "summary": "GEOS kernal jump: prepare the machine for hardware or KERNAL access by stopping interrupts and mapping I/O and ROM in.",
+   "usage": [
+    "GEOS normally runs with $01 = $30 (all RAM, no ROM or I/O); call this before touching VIC/SID/CIA or KERNAL ROM.",
+    "DoneWithIO ($C25F) restores interrupts and the RAM-only map."
+   ],
+   "gotchas": [
+    {
+     "text": "Direct I/O access without InitForIO hits RAM under $D000, not the chips.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "JSR $C25C ... JSR $C25F bracketing code that writes $D0xx/$DCxx: GEOS-aware hardware access."
+   ],
+   "related": [
+    {
+     "addr": "$0001",
+     "why": "processor port, memory map normally $30 under GEOS"
+    },
+    {
+     "addr": "$C25F",
+     "why": "DoneWithIO"
+    }
+   ],
+   "topics": [
+    "geos",
+    "banking-01"
+   ],
+   "space": "c64",
+   "addr": "$C25C",
+   "group": "geos",
+   "subgroup": "kernal-jumptable",
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C274",
+   "name": "GEOS OpenRecordFile (VLIR record API group)",
+   "keywords": [
+    "geos",
+    "vlir",
+    "record file",
+    "openrecordfile",
+    "readrecord",
+    "writerecord"
+   ],
+   "summary": "GEOS kernal jump: OpenRecordFile, first entry of the VLIR record-file jump group (through UpdateRecordFile).",
+   "usage": [
+    "OpenRecordFile (name at r0), CloseRecordFile (calls UpdateRecordFile), NextRecord, PreviousRecord, PointRecord (A = record), DeleteRecord, InsertRecord, AppendRecord.",
+    "ReadRecord reads up to r2 bytes to r7; WriteRecord writes r2 bytes from r7, replacing the old contents.",
+    "Only one VLIR file can be open at a time."
+   ],
+   "related": [
+    {
+     "addr": "$C277",
+     "why": "CloseRecordFile, next entry"
+    },
+    {
+     "addr": "$C28F",
+     "why": "WriteRecord"
+    },
+    {
+     "addr": "$C295",
+     "why": "UpdateRecordFile"
+    }
+   ],
+   "topics": [
+    "geos",
+    "file-formats"
+   ],
+   "model_notes": [
+    "Jump table order: $C274 OpenRecordFile, $C277 CloseRecordFile, $C27A NextRecord, $C27D PreviousRecord, $C280 PointRecord, $C283 DeleteRecord, $C286 InsertRecord, $C289 AppendRecord, $C28C ReadRecord, $C28F WriteRecord, $C292 SetNextFree, $C295 UpdateRecordFile."
+   ],
+   "space": "c64",
+   "addr": "$C274",
+   "group": "geos",
+   "subgroup": "kernal-jumptable",
+   "symbol": "OpenRecordFile",
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C28F",
+   "name": "GEOS WriteRecord",
+   "keywords": [
+    "geos",
+    "vlir",
+    "writerecord",
+    "readrecord",
+    "index table"
+   ],
+   "summary": "GEOS kernal jump: write r2 bytes from r7 to the current VLIR record, replacing its contents.",
+   "gotchas": [
+    {
+     "text": "WriteRecord replaces the current record's contents; the record index table is only updated by UpdateRecordFile or CloseRecordFile, so close the file when done.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$C295",
+     "why": "UpdateRecordFile, commits the index table"
+    }
+   ],
+   "topics": [
+    "geos"
+   ],
+   "model_notes": [
+    "$C28C is ReadRecord, $C28F WriteRecord, $C292 SetNextFree, $C295 UpdateRecordFile."
+   ],
+   "space": "c64",
+   "addr": "$C28F",
+   "group": "geos",
+   "subgroup": "kernal-jumptable",
+   "symbol": "WriteRecord",
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C295",
+   "name": "GEOS UpdateRecordFile",
+   "keywords": [
+    "geos",
+    "vlir",
+    "updaterecordfile",
+    "bam",
+    "index table"
+   ],
+   "summary": "GEOS kernal jump: UpdateRecordFile, commit the VLIR index table, date stamp and BAM.",
+   "usage": [
+    "UpdateRecordFile writes the VLIR index table, the directory-entry date/time stamp and the BAM.",
+    "CloseRecordFile calls it implicitly; WriteRecord alone does not commit the index table."
+   ],
+   "gotchas": [
+    {
+     "text": "Without UpdateRecordFile or CloseRecordFile, written records are not reflected in the index table.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$C277",
+     "why": "CloseRecordFile, calls this"
+    },
+    {
+     "addr": "$C274",
+     "why": "OpenRecordFile, start of the VLIR group"
+    },
+    {
+     "addr": "$C28F",
+     "why": "WriteRecord"
+    }
+   ],
+   "topics": [
+    "geos",
+    "file-formats"
+   ],
+   "model_notes": [
+    "$C292 is SetNextFree, $C295 UpdateRecordFile, $C28F WriteRecord."
+   ],
+   "space": "c64",
+   "addr": "$C295",
+   "group": "geos",
+   "subgroup": "kernal-jumptable",
+   "symbol": "UpdateRecordFile",
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C2A1",
+   "symbol": "OpenDisk",
+   "name": "GEOS OpenDisk",
+   "keywords": [
+    "geos",
+    "open disk",
+    "isGEOS",
+    "curDirHead",
+    "disk name"
+   ],
+   "summary": "GEOS kernal jump: open the disk in the current drive and read its header.",
+   "usage": [
+    "Call after SetDevice.",
+    "Reads the disk name into DrACurDkNm or DrBCurDkNm and points r5 at it.",
+    "Loads the directory header into curDirHead and sets isGEOS."
+   ],
+   "re_signals": [
+    "JSR SetDevice then JSR $C2A1: drive selection plus disk mount; isGEOS then tells whether the disk is GEOS-formatted."
+   ],
+   "topics": [
+    "geos"
+   ],
+   "space": "c64",
+   "addr": "$C2A1",
+   "group": "geos",
+   "subgroup": "kernal-jumptable",
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C2A7",
+   "symbol": "GetNextChar",
+   "name": "GEOS GetNextChar",
+   "keywords": [
+    "geos",
+    "keyboard",
+    "input buffer"
+   ],
+   "summary": "GEOS kernal jump: fetch the next character from the keyboard buffer into A; zero if none.",
+   "re_signals": [
+    "Polled in main loops; A = 0 means no key pending."
+   ],
+   "topics": [
+    "geos"
+   ],
+   "space": "c64",
+   "addr": "$C2A7",
+   "group": "geos",
+   "subgroup": "kernal-jumptable",
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C2AA",
+   "space": "c64",
+   "addr": "$C2AA",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "topics": [
+    "geos"
+   ],
+   "symbol": "BitmapClip",
+   "name": "GEOS BitmapClip jump-table entry",
+   "summary": "Draws part of a bitmap object, clipped by skipped/unprinted bytes and lines.",
+   "usage": [
+    "r0 = bitmap data; r1L = X byte (0-39); r1H = line; r2L = width; r2H = height.",
+    "r11L = bytes skipped per line; r11H = bytes left unprinted; r12 = scan lines skipped.",
+    "The related variant BitOtherClip ($C2C5) fetches data via the routine at r13 into a 134-byte buffer."
+   ],
+   "re_signals": [
+    "JSR $C2AA with r11/r12 set marks clipped (scrolled or partially visible) bitmap output."
+   ],
+   "related": [
+    {
+     "addr": "$C2C5",
+     "why": "BitOtherClip, the variant that fetches data via a routine"
+    }
+   ],
+   "keywords": [
+    "bitmapclip",
+    "geos",
+    "jump table"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C2B0",
+   "space": "c64",
+   "addr": "$C2B0",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "topics": [
+    "geos"
+   ],
+   "symbol": "SelDevice",
+   "name": "GEOS SelDevice jump-table entry",
+   "summary": "Gives the serial bus to the device number in A, updating curDevice and curDrive.",
+   "access": {
+    "write": "A = device number"
+   },
+   "usage": [
+    "Errors are returned in X."
+   ],
+   "re_signals": [
+    "LDA #device then JSR $C2B0 switches the active drive before disk I/O."
+   ],
+   "keywords": [
+    "seldevice",
+    "geos",
+    "jump table"
+   ],
+   "model_notes": [
+    "In GEOS symbol tables this entry is usually named SetDevice."
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C2B3",
+   "space": "c64",
+   "addr": "$C2B3",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "topics": [
+    "geos"
+   ],
+   "symbol": "IsMseInRegion",
+   "name": "GEOS IsMseInRegion jump-table entry",
+   "summary": "Tests whether the mouse pointer lies inside a region.",
+   "usage": [
+    "Region is (r3,r2L)-(r4,r2H): r3 left X, r4 right X, r2L top, r2H bottom.",
+    "Returns A nonzero if the pointer is inside."
+   ],
+   "re_signals": [
+    "Used for hit-testing mouse clicks against screen rectangles."
+   ],
+   "keywords": [
+    "ismseinregion",
+    "geos",
+    "jump table"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C2BF",
+   "space": "c64",
+   "addr": "$C2BF",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "topics": [
+    "geos"
+   ],
+   "symbol": "RstrFrmDialog",
+   "name": "GEOS RstrFrmDialog jump-table entry",
+   "summary": "Exits a dialog box, restoring screen and system variables saved by DoDlgBox.",
+   "usage": [
+    "System icon number clicked is returned in r0L.",
+    "DoDlgBox keeps saved screen and variables until RstrFrmDialog runs.",
+    "DBGETFILES dialogs: set r7L file type, r5 name buffer (max 15 names), r10 permanent-name filter pointer (0 = all) before DoDlgBox."
+   ],
+   "related": [
+    {
+     "addr": "$C256",
+     "why": "DoDlgBox, the call this undoes"
+    }
+   ],
+   "re_signals": [
+    "Appears in dialog callbacks to close the box and read the chosen icon from r0L."
+   ],
+   "keywords": [
+    "rstrfrmdialog",
+    "geos",
+    "jump table"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C2C2",
+   "space": "c64",
+   "addr": "$C2C2",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "topics": [
+    "geos"
+   ],
+   "symbol": "Panic",
+   "name": "GEOS Panic jump-table entry",
+   "summary": "Default BRK handler: opens a dialog showing the BRK address, then quits.",
+   "re_signals": [
+    "Reached via the BRK vector; a stray $00 opcode executed ends here."
+   ],
+   "keywords": [
+    "panic",
+    "geos",
+    "jump table"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C2C8",
+   "space": "c64",
+   "addr": "$C2C8",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "topics": [
+    "geos"
+   ],
+   "symbol": "StashRAM",
+   "name": "GEOS StashRAM jump-table entry",
+   "summary": "REU transfer: stores data from C64 RAM into expansion RAM.",
+   "usage": [
+    "First of the RAM-expansion entries $C2C8-$C2D4 (StashRAM, FetchRAM, SwapRAM, VerifyRAM, DoRAMOp)."
+   ],
+   "related": [
+    {
+     "addr": "$C2CB",
+     "why": "FetchRAM"
+    },
+    {
+     "addr": "$C2CE",
+     "why": "SwapRAM"
+    },
+    {
+     "addr": "$C2D1",
+     "why": "VerifyRAM"
+    },
+    {
+     "addr": "$C2D4",
+     "why": "DoRAMOp, generic form"
+    }
+   ],
+   "model_notes": [
+    "GEOS convention: r0 = C64 address, r1 = expansion address, r2 = byte count, r3L = expansion bank; X/status returned."
+   ],
+   "keywords": [
+    "stashram",
+    "geos",
+    "jump table",
+    "reu",
+    "ram expansion"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C2CB",
+   "space": "c64",
+   "addr": "$C2CB",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "topics": [
+    "geos"
+   ],
+   "symbol": "FetchRAM",
+   "name": "GEOS FetchRAM jump-table entry",
+   "summary": "REU transfer: fetches data from expansion RAM into C64 RAM.",
+   "related": [
+    {
+     "addr": "$C2C8",
+     "why": "StashRAM, first of the group"
+    },
+    {
+     "addr": "$C2D4",
+     "why": "DoRAMOp, generic form"
+    }
+   ],
+   "model_notes": [
+    "GEOS convention: r0 = C64 address, r1 = expansion address, r2 = byte count, r3L = expansion bank; X/status returned."
+   ],
+   "keywords": [
+    "fetchram",
+    "geos",
+    "jump table",
+    "reu",
+    "ram expansion"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C2CE",
+   "space": "c64",
+   "addr": "$C2CE",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "topics": [
+    "geos"
+   ],
+   "symbol": "SwapRAM",
+   "name": "GEOS SwapRAM jump-table entry",
+   "summary": "REU transfer: exchanges data between C64 RAM and expansion RAM.",
+   "related": [
+    {
+     "addr": "$C2C8",
+     "why": "StashRAM, first of the group"
+    },
+    {
+     "addr": "$C2D4",
+     "why": "DoRAMOp, generic form"
+    }
+   ],
+   "model_notes": [
+    "GEOS convention: r0 = C64 address, r1 = expansion address, r2 = byte count, r3L = expansion bank; X/status returned."
+   ],
+   "keywords": [
+    "swapram",
+    "geos",
+    "jump table",
+    "reu",
+    "ram expansion"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C2D1",
+   "space": "c64",
+   "addr": "$C2D1",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "topics": [
+    "geos"
+   ],
+   "symbol": "VerifyRAM",
+   "name": "GEOS VerifyRAM jump-table entry",
+   "summary": "REU transfer: compares C64 RAM with expansion RAM.",
+   "related": [
+    {
+     "addr": "$C2C8",
+     "why": "StashRAM, first of the group"
+    },
+    {
+     "addr": "$C2D4",
+     "why": "DoRAMOp, generic form"
+    }
+   ],
+   "model_notes": [
+    "GEOS convention: r0 = C64 address, r1 = expansion address, r2 = byte count, r3L = expansion bank; X/status returned."
+   ],
+   "keywords": [
+    "verifyram",
+    "geos",
+    "jump table",
+    "reu",
+    "ram expansion"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C2D4",
+   "space": "c64",
+   "addr": "$C2D4",
+   "group": "geos",
+   "subgroup": "jump-table",
+   "topics": [
+    "geos"
+   ],
+   "symbol": "DoRAMOp",
+   "name": "GEOS DoRAMOp jump-table entry",
+   "summary": "Generic RAM-expansion operation; Stash/Fetch/Swap/Verify are specific forms of it.",
+   "related": [
+    {
+     "addr": "$C2C8",
+     "why": "StashRAM"
+    },
+    {
+     "addr": "$C2CB",
+     "why": "FetchRAM"
+    },
+    {
+     "addr": "$C2CE",
+     "why": "SwapRAM"
+    },
+    {
+     "addr": "$C2D1",
+     "why": "VerifyRAM"
+    }
+   ],
+   "model_notes": [
+    "GEOS convention: r0 = C64 address, r1 = expansion address, r2 = byte count, r3L = expansion bank; X/status returned."
+   ],
+   "keywords": [
+    "doramop",
+    "geos",
+    "jump table",
+    "reu",
+    "ram expansion"
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C428",
+   "space": "c64",
+   "addr": "$C428",
+   "name": "Numeric keypad on/off flag (program-specific)",
+   "group": "program",
+   "keywords": [
+    "numeric keypad",
+    "CTRL-N",
+    "50216"
+   ],
+   "summary": "Flag byte of a keypad-emulation utility: $FF = numeric keypad on, $00 = off; CTRL-N toggles it.",
+   "values": [
+    {
+     "value": "$FF",
+     "meaning": "keypad on",
+     "bytes": [
+      "$FF"
+     ]
+    },
+    {
+     "value": "$00",
+     "meaning": "keypad off",
+     "bytes": [
+      "$00"
+     ]
+    }
+   ],
+   "gotchas": [
+    {
+     "text": "Only $00 or $FF are valid; any other value breaks the CTRL-N toggle.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "A byte tested for 0/$FF in a keyboard scan hook marks a keypad-remap or typing-aid mode switch."
+   ],
+   "model_notes": [
+    "Not a system address; it is a free-RAM location used by one specific utility, so meaning is only valid for that program."
+   ],
+   "part_of": "C000-C5FF"
+  },
+  {
+   "key": "C600-C7FF",
+   "space": "c64",
+   "addr": "$C600",
+   "end": "$C7FF",
+   "name": "lib3d CDEL / CDELREM tables",
+   "group": "program",
+   "subgroup": "lib3d",
+   "keywords": [
+    "lib3d",
+    "3d graphics"
+   ],
+   "summary": "Two 256-byte rotation-accumulate tables of the lib3d 3D library: CDEL at $C600, CDELREM at $C700.",
+   "usage": [
+    "CDEL $C600 holds x*cos(delta); CDELREM $C700 holds the remainder part.",
+    "Used by the ACCROTX/Y/Z routines to accumulate rotations."
+   ],
+   "related": [
+    {
+     "addr": "$8A03",
+     "why": "routine entry that uses these tables"
+    },
+    {
+     "addr": "$C800-$C9FF",
+     "why": "matching sine tables SDEL/SDELREM"
+    }
+   ],
+   "topics": [
+    "3d-graphics"
+   ],
+   "part_of": "C600-CFFF",
+   "snippets": [
+    "sprite-multiplexing/writing-one-sorted-sprite-to-a-hardware-slot"
+   ]
+  },
+  {
+   "key": "C600-CFFF",
+   "space": "c64",
+   "addr": "$C600",
+   "end": "$CFFF",
+   "name": "lib3d fixed table area",
+   "group": "program",
+   "subgroup": "lib3d",
+   "keywords": [
+    "lib3d",
+    "3d graphics",
+    "vic bank"
+   ],
+   "summary": "Region holding the fixed-address lookup tables of the lib3d 3D library (rotation, projection, log/exp, sine).",
+   "gotchas": [
+    {
+     "text": "Tables $C600-$CFFF are at fixed addresses and cannot be moved.",
+     "when": []
+    },
+    {
+     "text": "ROTMATH, MULTLO and MULTHI are reached indirectly and can be relocated, which frees room for a colour map and 8 sprites in a VIC bank.",
+     "when": []
+    }
+   ],
+   "related": [
+    {
+     "addr": "$C600-$C7FF",
+     "why": "CDEL/CDELREM"
+    },
+    {
+     "addr": "$C800-$C9FF",
+     "why": "SDEL/SDELREM"
+    },
+    {
+     "addr": "$CA00-$CBFF",
+     "why": "PROJTAB/PROJREM"
+    },
+    {
+     "addr": "$CC00-$CEFF",
+     "why": "LOG/EXP/NEGEXP"
+    },
+    {
+     "addr": "$CF00-$CFFF",
+     "why": "TRIG sine table"
+    }
+   ],
+   "topics": [
+    "3d-graphics",
+    "vic-banks"
+   ],
+   "members": [
+    "C600-C7FF",
+    "C800-C9FF",
+    "CA00-CBFF",
+    "CC00-CEFF",
+    "CF00-CFFF"
+   ],
+   "part_of": "C000-CFFF"
+  },
+  {
+   "key": "C800-C9FF",
+   "space": "c64",
+   "addr": "$C800",
+   "end": "$C9FF",
+   "name": "lib3d SDEL / SDELREM tables",
+   "group": "program",
+   "subgroup": "lib3d",
+   "keywords": [
+    "lib3d",
+    "3d graphics"
+   ],
+   "summary": "Two 256-byte rotation-accumulate tables of lib3d: SDEL at $C800, SDELREM at $C900.",
+   "usage": [
+    "SDEL $C800 holds x*sin(delta); SDELREM $C900 holds the remainder.",
+    "Used by the ACCROT routines."
+   ],
+   "related": [
+    {
+     "addr": "$8A03",
+     "why": "routine entry that uses these tables"
+    },
+    {
+     "addr": "$C600-$C7FF",
+     "why": "matching cosine tables"
+    }
+   ],
+   "topics": [
+    "3d-graphics"
+   ],
+   "part_of": "C600-CFFF"
+  },
+  {
+   "key": "CA00-CBFF",
+   "space": "c64",
+   "addr": "$CA00",
+   "end": "$CBFF",
+   "name": "lib3d perspective projection tables",
+   "group": "program",
+   "subgroup": "lib3d",
+   "keywords": [
+    "lib3d",
+    "3d graphics"
+   ],
+   "summary": "Perspective projection tables of lib3d: PROJTAB at $CA00, PROJREM at $CB00.",
+   "usage": [
+    "PROJTAB $CA00 holds d/x integer part; PROJREM $CB00 holds 256*remainder.",
+    "Used by ROTPROJ."
+   ],
+   "related": [
+    {
+     "addr": "$8A0F",
+     "why": "ROTPROJ entry"
+    }
+   ],
+   "topics": [
+    "3d-graphics"
+   ],
+   "part_of": "C600-CFFF"
+  },
+  {
+   "key": "CC00-CEFF",
+   "space": "c64",
+   "addr": "$CC00",
+   "end": "$CEFF",
+   "name": "lib3d LOG / EXP / NEGEXP tables",
+   "group": "program",
+   "subgroup": "lib3d",
+   "keywords": [
+    "lib3d",
+    "3d graphics"
+   ],
+   "summary": "Logarithm tables of lib3d: LOG at $CC00, EXP at $CD00, NEGEXP at $CE00.",
+   "usage": [
+    "POLYFILL divides via logarithms to get line slopes."
+   ],
+   "related": [
+    {
+     "addr": "$8A12",
+     "why": "POLYFILL entry"
+    }
+   ],
+   "topics": [
+    "3d-graphics"
+   ],
+   "part_of": "C600-CFFF"
+  },
+  {
+   "key": "CF00-CFFF",
+   "space": "c64",
+   "addr": "$CF00",
+   "end": "$CFFF",
+   "name": "lib3d TRIG sine table",
+   "group": "program",
+   "subgroup": "lib3d",
+   "keywords": [
+    "lib3d",
+    "3d graphics"
+   ],
+   "summary": "Sine table 32*sin(2*pi*x/128) of lib3d; only 160 bytes are used.",
+   "usage": [
+    "Used by CALCMAT to build the rotation matrix.",
+    "Table is 128 steps per full circle, amplitude 32."
+   ],
+   "related": [
+    {
+     "addr": "$8A00",
+     "why": "CALCMAT entry"
+    }
+   ],
+   "topics": [
+    "3d-graphics"
+   ],
+   "part_of": "C600-CFFF",
+   "snippets": [
+    "reverse-patching/frame-counting-irq-hook-to-slow-a-game"
+   ]
+  }
+ ]
+}

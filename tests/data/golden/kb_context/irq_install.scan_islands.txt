@@ -1,0 +1,31 @@
+# irq_install / scan_islands
+
+==== r:$080E
+selection: c64:EA31 card, c64:0314-0315 card
+
+## ROM entry points
+
+[c64:EA31 card] KEY - Default IRQ handler (KERNAL keyboard/cursor IRQ)
+KEY ($EA31): default IRQ handler behind $0314; updates the jiffy clock, blinks the cursor, checks the tape motor, scans the keyboard, acks CIA1, then pulls Y/X/A and RTIs.
+more: rc64 kb addr EA31
+
+## Vectors
+
+[c64:0314-0315 card] CINV - IRQ vector (KERNAL IRQ hook)
+CINV: RAM IRQ vector the ROM IRQ stub jumps through after pushing A/X/Y; default $EA31 runs jiffy clock, cursor and keyscan. The usual hook for raster and music IRQs.
+more: rc64 kb addr 0314-0315
+
+==== r:$081B
+selection: c64:EA31 card, c64:D020 card
+
+## ROM entry points
+
+[c64:EA31 card] KEY - Default IRQ handler (KERNAL keyboard/cursor IRQ)
+KEY ($EA31): default IRQ handler behind $0314; updates the jiffy clock, blinks the cursor, checks the tape motor, scans the keyboard, acks CIA1, then pulls Y/X/A and RTIs.
+more: rc64 kb addr EA31
+
+## Registers
+
+[c64:D020 card] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+more: rc64 kb addr D020

@@ -1,0 +1,777 @@
+{
+ "id": "irq-handling",
+ "title": "IRQ handling",
+ "group": "cpu",
+ "keywords": [
+  "irq",
+  "interrupt",
+  "cinv",
+  "$0314",
+  "$fffe",
+  "rti",
+  "sei",
+  "cli",
+  "acknowledge",
+  "ack",
+  "$ea31",
+  "$ea81",
+  "$ea7e",
+  "kernal irq",
+  "brk",
+  "b flag",
+  "nested irq",
+  "re-entrant",
+  "jiffy clock",
+  "keyscan",
+  "irq chain",
+  "irq vector"
+ ],
+ "summary": "6510 IRQ path on the C64: CIA1, VIC-II and cartridge share one level-sensitive /IRQ line, vectored via $FFFE to the KERNAL stub $FF48 and on through $0314, or straight from RAM $FFFE with ROMs banked out.",
+ "how_it_works": [
+  "Entry (7 cycles): two dummy fetches, push PCH, PCL, P (B=0), set I, load PC from $FFFE/$FFFF. Current instruction completes first.",
+  "RTI pulls P then PC exactly (no +1, unlike RTS). PLP/RTI ignore bits 4 and 5; bit 5 always pushed as 1.",
+  "BRK shares $FFFE: pushes PC+2 (byte after BRK is a skipped signature byte) and P with B=1. B exists only in the stacked copy.",
+  "ROM $FFFE -> $FF48: PHA/TXA/PHA/TYA/PHA, TSX, LDA $0104,X AND #$10; B set -> JMP ($0316) (BRK, default $FE66), else JMP ($0314).",
+  "$0314/$0315 CINV defaults to $EA31: JSR $FFEA UDTIM, cursor blink, tape motor interlock, SCNKEY ($EA87), LDA $DC0D ack, pull Y/X/A, RTI.",
+  "KERNAL tick is CIA1 timer A, continuous, latch $4025 PAL / $4295 NTSC = ~60 Hz on both; it keeps jiffy clock $A0-$A2, STOP ($91), $C5, tape $C0, cursor $CC/$CD.",
+  "Cursor blinks every 20 jiffies ($CD reload $14) by EOR #$80 on the char under the cursor, saving/restoring its colour in $0287.",
+  "Level-sensitive: the line stays low until every enabled source is acked; leaving a flag set re-enters the handler right after RTI.",
+  "CIA1 ICR $DC0D: read returns flags and clears all of them plus /IRQ; flags latch even when masked, only enabled ones drive IR (bit 7) and /IRQ.",
+  "VIC $D019 latches never clear on their own; write 1 to a bit to ack. $D01A enables sources (bit 0 raster).",
+  "CIA2 drives NMI, not IRQ; $DD0D read acks it."
+ ],
+ "steps": [
+  "SEI (or use KERNAL VECTOR $FD1A wrapped in SEI/CLI; VECTOR does not set I itself).",
+  "Disable CIA sources: LDA #$7F, STA $DC0D (and $DD0D); optionally stop timers ($DC0E=0).",
+  "Read $DC0D/$DD0D (BIT or LDA) to drop already-latched flags.",
+  "For KERNAL-off: $01=$35 (or $25/$34), handler address to $FFFE/$FFFF; often $FFFA pointed at an RTI. Else set $0314/$0315.",
+  "Raster source: $D01A=1, line low byte in $D012, bit 8 in $D011 bit 7.",
+  "Ack pending VIC flags (ASL/LSR $D019 or STA #$FF) then CLI.",
+  "Timer-A variant: $0314/5, $DC0D=$7F, read $DC0D, latch $DC04/$DC05, $DC0D=$81, $DC0E=$11 (start + force load), CLI.",
+  "Uninstall: SEI, restore $0314/5 to $EA31 (or saved vector), $D01A=0, ack $D019, $DC0D=$81, CLI."
+ ],
+ "gotchas": [
+  "NMOS 6502 does not clear D on interrupt: handlers using ADC/SBC must CLD if main code ever runs SED.",
+  "Via $0314 regs are already pushed: end with PLA/TAY/PLA/TAX/PLA/RTI or JMP to a KERNAL exit; a bare RTI leaves 3 bytes on the stack.",
+  "With $FFFE in RAM the CPU pushes only PC and P: the handler must save A/X/Y itself.",
+  "Exits $EA31/$EA7E/$EA81 are KERNAL ROM: only usable while KERNAL is banked in.",
+  "Replacing CINV without chaining once per frame stops TI, STOP key, keyboard, cursor blink and tape interlock; call UDTIM ($FFEA) to keep TI and STOP.",
+  "Nested IRQs must save registers on the stack; fixed ZP or self-mod save slots are clobbered by the inner interrupt.",
+  "Ack the VIC flag before CLI inside a handler, or the same IRQ re-enters immediately.",
+  "Polling $DC0D destroys other pending flags: one read clears all, so copy the value before testing bits.",
+  "Writing $DC0D without bit 7 clears only bits written as 1: $7B leaves TOD alarm enabled, $0D leaves timer B; use $7F to clear all.",
+  "KERNAL disk/serial routines do SEI/CLI internally and will re-enable IRQs; mask sources if they must stay off.",
+  "Tape I/O swaps CINV (saved in IRQTMP $029F/$02A0) and repurposes CIA1 timers: keyscan and jiffy clock stop during tape ops.",
+  "NMI also sets I; an unacked CIA2 NMI does not block IRQs, which resume at the NMI's RTI or after a CLI inside it.",
+  "An NMI arriving during BRK's first cycles hijacks it: $FFFA is taken with B=1 pushed, so the NMI handler sees a BRK frame.",
+  "Freezer carts need a working NMI: SEI plus a held, unacked CIA2 NMI makes code unfreezable.",
+  "Storing $0314/$0315 without SEI: an IRQ between the two writes jumps through a half-old, half-new vector and crashes; forgetting the CLI freezes the keyboard.",
+  "Chaining to the KERNAL handler more than once per frame (e.g. from two raster IRQs) runs TI, key repeat and cursor blink too fast; chain exactly once.",
+  "Handler too long for the next raster compare: the line passes before $D012 is set, a whole frame is lost; symptoms are half-speed music and flicker.",
+  "Depackers or loaders that exit without CLI leave I set; a program expecting IRQs then hangs or shows IRQ/CIA trouble. Fix by forcing the IRQ setup state on entry.",
+  "Banking char ROM over I/O ($01 bit 2 = 0) with the timer IRQ live breaks the handler: SEI or stop CIA1 timer A first, and restart it after or the keyboard stays dead.",
+  "RUN/STOP-RESTORE runs RESTOR, resetting $0314 to $EA31: IRQ wedges are silently unhooked and need their init re-run; tape I/O also disturbs them.",
+  "Own IRQ plus NMI aimed at a bare RTI leaves no keyboard escape: only reset or power cycling recovers a hung program.",
+  "Serial-bus work (e.g. printer screen dump) started from an IRQ hotkey locks up if a disk transfer is in progress or the device is absent.",
+  "A key-polling IRQ utility (freeze, hotkeys) fails on programs with their own interrupts, since they retake the vector.",
+  "VIC collision IRQs latch only on the first collision; no new IRQ until $D01E/$D01F are read and become zero again.",
+  "Without an MMU, preemptive threads must split the one $0100 stack page into slices (shallow stacks), and fixed shared buffers need a semaphore."
+ ],
+ "tips": [
+  "ROM off ($01=$35) with handler at $FFFE skips the $FF48 stub and BRK test: about 20 cycles cheaper per IRQ.",
+  "Exits: JMP $EA31 full KERNAL work; $EA7E acks CIA1 then pulls regs/RTI; $EA81 only pulls Y/X/A and RTIs.",
+  "RMW ack: ASL/LSR/INC/DEC $D019 ack via the dummy write-back of the read value; LSR leaves the raster flag in carry for BCS dispatch.",
+  "LDA #$01/STA $D019 acks raster only; LDA #$FF/STA $D019 clears all VIC flags.",
+  "One-instruction double ack: LDX #$F0 / LDA $DC1D,X (or X=$10, LDA $DCFD,X): page-cross dummy read hits $DC0D, real read $DD0D.",
+  "STA $DDFD,X with X=$10 dummy-reads $DD0D (acks CIA2) and writes $DE0D.",
+  "Quick exit: store $40 (RTI) at $DD0C, leave with JMP $DD0C; RTI's dummy fetch of $DD0D acks CIA2, 1 cycle cheaper than BIT $DD0D/RTI.",
+  "Save regs without the stack: STA/STX/STY into operands of LDA #/LDX #/LDY # at the exit (self-mod), faster than PHA/TXA/PHA; not re-entrant.",
+  "Chain stages by rewriting $0314/5 (or $FFFE/F) and $D012 at the end of each handler: a per-frame state machine.",
+  "Polite chaining: save old CINV into a self-modified JMP, skip install if CINV already points at you, provide a deinstall restoring it.",
+  "Shared source test: BIT $D019 / BPL means not VIC (e.g. timer or cartridge); BIT $DC0D likewise checks CIA1 via bit 7.",
+  "Handlers patch their own immediates (INC label+1) to step fades and choose the next stage.",
+  "Interrupts only stop SEI-free code briefly: a long task can be launched from the IRQ and run with I clear.",
+  "Two raster IRQs per frame with CIA off: one path ends JMP $EA31, the other PLA/TAY/PLA/TAX/PLA/RTI, so ROM housekeeping runs once per frame.",
+  "PAL tune on a 60 Hz IRQ: skip the play call every 6th tick with a counter (DEC / BNE play / on zero reload #6 and skip) for an effective 50 Hz.",
+  "Frame-count slowdown: patch a game's final JMP $EA7B to INC a counter first, then spin elsewhere until it reaches N (patchable CMP operand), and clear it."
+ ],
+ "variants": [
+  "Music during load: $0314 hook at a raster line (e.g. 50), JSR play ($1003), JMP $EA31; restore $EA31, $D01A=0, $DC0D=$81 when done.",
+  "Nested frame update: DEC $D019, CLI, JMP frameupdate; an exec counter (INC; CMP #2; BCS skip; DEC on exit) blocks re-entry; it pulls regs and RTIs itself.",
+  "Push-a-task: before RTI push task hi, lo and a P byte (0 = I clear); RTI enters the task, whose own RTI later resumes the interrupted code.",
+  "Two-level effect: irq1 acks, saves regs, retargets $FFFE/$D012 to a short irq2 (music), CLI and runs the long effect; irq2 uses its own save slots.",
+  "Threads: IRQ hook saves SP per thread, picks the next round robin, restores SP, JMP $EA31 so the KERNAL epilogue resumes it. New thread stack: PC hi/lo then 4 zero bytes.",
+  "With $01=$34 (all RAM) the handler sets $01=$35 for I/O and restores the saved $01 before RTI.",
+  "IRQ-wedge autostart: file loaded at $028F overwrites the keydecode vector and $0314 (set to $EADD, a JMP-indirect site); setup must restore $028F/$0290 to $EB48.",
+  "Branch-based ack: a branch whose page-cross fix cycle fetches from $DC0D/$DD0D acks the CIA; needs CIA registers (e.g. TOD) set so the fetched bytes decode right.",
+  "Tape KERNAL picks CINV from the BSIT table $FD9B via BSIV $FCBD: $FC6A write part 1, $FBCD write part 2, $EA31 keyscan, $F92C read; TNIF $FC93 restores it.",
+  "Preemptive multitasking: CIA1 timer A IRQ as scheduler tick (e.g. 20 ms, timeslice 3 ticks), timer B left to applications.",
+  "Hotkey utilities: IRQ hook reads $C5 each tick; macros on f-keys, speed brake spins a delay loop while f1/f3/f5 held, freeze loops on SCNKEY until unfreeze key.",
+  "GEOS owns the IRQ (keys, mouse, process timers, sprites); apps hook interruptTopVector (save, JMP old) or interruptBottomVector (ends RTS; 0 = none)."
+ ],
+ "timing": [
+  "Interrupt entry 7 cycles; RTI 6; the $FF48 KERNAL stub adds register pushes and the BRK test before JMP ($0314).",
+  "Latency: the current instruction finishes first, 0-7 cycles of jitter with legal opcodes (8 with illegal RMW (zp),Y).",
+  "An IRQ asserted before an instruction's last cycle waits for the next one: a taken same-page branch delays recognition by 1 extra cycle.",
+  "After CLI one more instruction runs before a pending IRQ is taken.",
+  "KERNAL tick: 16421 cycles PAL ($4025), 17045 NTSC ($4295), ~60 Hz.",
+  "RESET runs the same 7-cycle sequence with stack writes suppressed (SP drops by 3).",
+  "Stock 60 Hz KERNAL IRQ costs roughly 10 percent of CPU time; allow for it in timing estimates.",
+  "JMP $EA81 costs 3 cycles more than inline PLA/TAY/PLA/TAX/PLA/RTI but saves 3 bytes."
+ ],
+ "re_signals": [
+  "SEI; LDA #<x/STA $0314; LDA #>x/STA $0315; ... CLI = installing a KERNAL-vectored IRQ.",
+  "LDA #$35/STA $01 followed by stores to $FFFE/$FFFF = ROM-less IRQ, handler must PHA/TXA/PHA or self-mod save.",
+  "LDA #$7F/STA $DC0D/STA $DD0D then LDA $DC0D/LDA $DD0D = killing the KERNAL timer IRQ and CIA2 NMIs before own setup.",
+  "JMP $EA31 at handler end keeps KERNAL services; JMP $EA81 / $EA7E / $FEBC = just leave the interrupt.",
+  "PLA/TAY/PLA/TAX/PLA/RTI = handler entered through $FF48 (stack order Y,X,A on top).",
+  "TSX; LDA $0104,X; AND #$10 = BRK vs IRQ test on the stacked P.",
+  "Absence of JSR $FFEA or $A0-$A2 updates in a replacement IRQ means TI and STOP no longer work.",
+  "STA $DD0C with #$40 and JMP $DD0C exits = self-acking RTI trick, not serial port use.",
+  "LDA $DC1D,X with X=$F0 = double CIA ack via dummy read.",
+  "INC/DEC $D020 around a JSR in the handler = raster-time meter.",
+  "Restoring $31/$EA into $0314/5 plus $DC0D=$81 = handing the machine back to the KERNAL (often before loading).",
+  "Copying $0314/$0315 into a private word, then a handler ending JMP (word) = chained hook keeping the previous handler.",
+  "IRQ hook comparing $C5 (or $CB) to key codes each tick = hotkey utility: macro keys, freeze, speed brake, escape key.",
+  "Handler ending JMP $EA7B = skip clock and cursor, still scan keys and ack CIA1; a natural patch point for frame counters."
+ ],
+ "addresses": [
+  {
+   "addr": "$FFFE",
+   "role": "hardware IRQ/BRK vector; ROM points to $FF48, RAM copy used with KERNAL off"
+  },
+  {
+   "addr": "$FFFA",
+   "role": "NMI vector; often aimed at an RTI in ROM-less setups"
+  },
+  {
+   "addr": "$FF48",
+   "role": "KERNAL IRQ/BRK entry: push A/X/Y, BRK test, JMP ($0314)/($0316)"
+  },
+  {
+   "addr": "$FF43",
+   "role": "tape-path fake IRQ entry: PHP/PLA, clear B in the copy, push, fall into $FF48"
+  },
+  {
+   "addr": "$0314",
+   "role": "CINV IRQ RAM vector, default $EA31"
+  },
+  {
+   "addr": "$0316",
+   "role": "CBINV BRK RAM vector, default $FE66"
+  },
+  {
+   "addr": "$EA31",
+   "role": "standard KERNAL IRQ handler"
+  },
+  {
+   "addr": "$EA7E",
+   "role": "KERNAL IRQ tail: LDA $DC0D ack, then $EA81"
+  },
+  {
+   "addr": "$EA81",
+   "role": "pull Y/X/A, RTI"
+  },
+  {
+   "addr": "$FFEA",
+   "role": "UDTIM: jiffy clock and STOP key row"
+  },
+  {
+   "addr": "$DC0D",
+   "role": "CIA1 ICR: IRQ mask/flags, read acks"
+  },
+  {
+   "addr": "$DD0D",
+   "role": "CIA2 ICR (NMI); read acks"
+  },
+  {
+   "addr": "$DD0C",
+   "role": "CIA2 SDR, used as a 1-byte RTI slot for quick exit"
+  },
+  {
+   "addr": "$D019",
+   "role": "VIC IRQ latch, write 1 to ack"
+  },
+  {
+   "addr": "$D01A",
+   "role": "VIC IRQ enable mask"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster compare line"
+  },
+  {
+   "addr": "$DC04",
+   "role": "CIA1 timer A latch, KERNAL tick"
+  },
+  {
+   "addr": "$DC0E",
+   "role": "CIA1 control A; $11 start+load"
+  },
+  {
+   "addr": "$0001",
+   "role": "banking: $35/$25/$34 put $FFFE in RAM"
+  },
+  {
+   "addr": "$00A0",
+   "role": "jiffy clock $A0-$A2 kept by the IRQ"
+  },
+  {
+   "addr": "$029F",
+   "role": "IRQTMP: CINV saved during tape I/O ($02A0=0 means not saved)"
+  },
+  {
+   "addr": "$FD9B",
+   "role": "BSIT table of four KERNAL IRQ vectors"
+  },
+  {
+   "addr": "$FD1A",
+   "role": "VECTOR: copy RAM vectors; does not SEI"
+  },
+  {
+   "addr": "$EA7B",
+   "role": "KERNAL IRQ tail: JSR $EA87 SCNKEY, then $EA7E"
+  },
+  {
+   "addr": "$FEBC",
+   "role": "NMI tail: pull Y/X/A, RTI; also used as an IRQ exit"
+  }
+ ],
+ "related_topics": [
+  "raster-irq",
+  "stable-raster",
+  "nmi",
+  "cia-timers",
+  "vectors",
+  "banking-01",
+  "self-modifying-code",
+  "game-loop",
+  "irq-loaders",
+  "6502-instructions",
+  "illegal-opcodes"
+ ],
+ "model_notes": [
+  "NMI does set I on the NMOS 6502 like IRQ and BRK; only the masking differs (NMI ignores I).",
+  "$EA34 is just after JSR $FFEA: jumping there skips only UDTIM, still blinks the cursor and scans the keyboard.",
+  "$FEBC (NMI tail: pull Y/X/A, RTI) is another common KERNAL exit seen in IRQ handlers.",
+  "Cartridges can also pull /IRQ via the expansion port, so a handler may see a source that is neither CIA1 nor VIC.",
+  "RMW acks of $D019 rely on the NMOS dummy write; 65816 accelerators (SuperCPU) lack it, so STA #$FF/#$01 is the portable ack.",
+  "SEI takes effect after the next instruction boundary: an IRQ pending exactly at SEI can still be taken once.",
+  "The KERNAL NMI routine reads the STOP row itself (JSR $F6BC at $FE5E), so RUN/STOP-RESTORE still works with a replaced IRQ unless $0318 is redirected.",
+  "$FEB6 (NMI exit with RS-232) reloads $DD0D from $02A1 before pulling Y/X/A and RTI."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$0314-$0315"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFFE-$FFFF"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DC0D"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "raster-irq/raster-irq-install-through-0314-with-cia-timer-off"
+  },
+  {
+   "ref": "tape/setting-up-a-cia1-flag-line-interrupt-for-tape-reading"
+  },
+  {
+   "ref": "tape/tape-bit-decoding-in-an-irq-with-a-timer-b-underflow-flag"
+  },
+  {
+   "ref": "banking-01/flip-sprite-rows-through-a-table-while-i-o-is-banked-out"
+  },
+  {
+   "id": "two-chained-raster-irqs-for-vertical-scroll-with-border-mask",
+   "title": "Two chained raster IRQs for vertical scroll with border mask",
+   "shows": "Each handler acks the VIC, sets the next raster line and vector, and exits through $EA7E; the first sets 24-row mode to mask the edges, the second writes the fine Y scroll into $D011.",
+   "code": "irq \ninc $d019\nlda #$32\nsta $d012\nlda #$70 \nsta $d011\nlda #1\nsta rt\nldx #<irq2\nldy #>irq2\nstx $0314\nsty $0315\njmp $ea7e\n\n;IRQ 2 smooth scroller     \n\nirq2\ninc $d019\nlda #$f2 \nsta $d012\nlda ypos\nora #$10\nsta $d011\nldx #<irq\nldy #>irq\nstx $0314\nsty $0315\njmp $ea7e",
+   "addresses": [
+    "$D019",
+    "$D012",
+    "$D011",
+    "$0314",
+    "$0315",
+    "$EA7E"
+   ],
+   "notes": "ORA #$10 keeps the screen-enable bit when writing the scroll value.",
+   "also": [
+    "raster-irq",
+    "smooth-scrolling"
+   ]
+  },
+  {
+   "id": "install-a-raster-irq-and-an-nmi-through-the-hardware-vectors",
+   "title": "Install a raster IRQ and an NMI through the hardware vectors with KERNAL banked out",
+   "shows": "Disables CIA interrupt sources, enables the raster interrupt, sets $01 to $35 so the hardware vectors at $FFFA/$FFFE are read from RAM, points both vectors at handlers, clears pending flags, and loads CIA2 timer A with a multi-row period for the NMI.",
+   "code": "\tlda #$7f\n\tsta $dc0d\n\tsta $dd0d\n\tlda #1\n\tsta $d01a\n\tsta $d019\n;-------------------------------------------------------------------------\n; Setup interrupt position\n;-------------------------------------------------------------------------\n\tlda #RasterRow\n\tsta $d012\n;-------------------------------------------------------------------------\n\tlda #$35\n\tsta $01\n\tlda #<irq\n\tsta $fffe\n\tlda #>irq\n\tsta $ffff\n\tlda $dc0d\n\tlda $dd0d\n\tasl $d019\n;-------------------------------------------------------------------------\n; Setup the nmi-irq\n;-------------------------------------------------------------------------\n\tlda #<nmiirq\n\tsta $fffa\n\tlda #>nmiirq\n\tsta $fffb\n;-------------------------------------------------------------------------\n; Setup the timer adjusted to work every eight row, (63 * 8) - 1 cycles\n;-------------------------------------------------------------------------\n\tlda #$f7\n\tsta $dd04\n\tlda #$01\n\tsta $dd05\n\tcli",
+   "addresses": [
+    "$DC0D",
+    "$DD0D",
+    "$D01A",
+    "$D019",
+    "$D012",
+    "$01",
+    "$FFFE",
+    "$FFFF",
+    "$FFFA",
+    "$FFFB",
+    "$DD04",
+    "$DD05"
+   ],
+   "notes": "With $01=$35 the KERNAL is banked out so the CPU takes the IRQ/NMI vectors from RAM, not $0314.",
+   "also": [
+    "raster-irq",
+    "nmi",
+    "ram-under-rom"
+   ]
+  },
+  {
+   "ref": "raster-irq/raster-irq-install-with-01-35-and-own-vectors"
+  },
+  {
+   "ref": "raster-irq/two-stage-raster-irq-chain-through-0314"
+  },
+  {
+   "ref": "vectors/autostart-via-keyboard-decode-vector-then-raster-wedge"
+  },
+  {
+   "ref": "demo-effects/extended-colour-mode-colour-flashing-from-an-irq"
+  },
+  {
+   "ref": "tape/tape-loader-irq-that-decodes-bits-from-cia-timer-values"
+  },
+  {
+   "ref": "stable-raster/double-irq-stable-raster-with-nop-slide-pal-and-ntsc"
+  },
+  {
+   "ref": "kernal-io/flash-border-during-kernal-load-via-the-stop-vector"
+  },
+  {
+   "ref": "digi-samples/irq-handler-that-restarts-dma-sample-playback"
+  },
+  {
+   "ref": "raster-irq/raster-irq-via-0314-vector-without-chaining-to-rom"
+  },
+  {
+   "ref": "sprite-multiplexing/schedule-next-sprite-reuse-irq-from-the-sprite-s-y"
+  },
+  {
+   "ref": "raster-irq/install-a-raster-irq-on-the-kernal-vector"
+  },
+  {
+   "ref": "cia-timers/cpu-vectors-and-cia-1-timer-a-set-up-as-a-periodic-irq-sourc"
+  },
+  {
+   "id": "chained-raster-irq-with-enter-and-exit-macros",
+   "title": "Chained raster IRQ with enter and exit macros",
+   "shows": "Installs a raster IRQ via the hardware vector at $FFFE/$FFFF with $01 = $35 (ROMs out), then each handler saves registers, does its work, and the exit macro points the vector at the next handler, sets the next raster line in $D012 and acknowledges $D019.",
+   "code": "!macro ENTER{\n pha\n tya\n pha\n txa\n pha\n}\n\u00a0\n!macro EXIT .intvector, .rasterline{\n LDX #>.intvector\n LDY #<.intvector\n STX $FFFF\n STY $FFFE\n LDA #.rasterline\n STA $D012\n SEC\n ROL $D019\n JMP _quitirq\n}\n    ...\nSEI\nLDA #$35\nSTA $01\nLDX #>INT1\nLDY #<INT1\nSTX $FFFF\nSTY $FFFE\nldx #>_freeze\nldy #<_freeze\nstx $FFFA\nsty $FFFB\nLDX #0\nSTX $DC0E\nINX\nSTX $D01A\nLDA #$1B\nSTA $D011\nLDA #LINE1\nSTA $D012\nCLI",
+   "addresses": [
+    "$01",
+    "$FFFA",
+    "$FFFB",
+    "$FFFE",
+    "$FFFF",
+    "$D011",
+    "$D012",
+    "$D019",
+    "$D01A",
+    "$DC0E"
+   ],
+   "notes": "With ROM banked out the Kernal IRQ vector at $0314 is not used. NMI vector is pointed at an RTI.",
+   "also": [
+    "raster-irq",
+    "banking-01"
+   ]
+  },
+  {
+   "ref": "nmi/nmi-acknowledged-by-reading-an-rti-in-cia-register-space"
+  },
+  {
+   "ref": "raster-irq/chained-raster-irq-with-ram-vector-at-fffe"
+  },
+  {
+   "ref": "game-loop/frame-synchronised-game-loop-driven-by-an-irq-flag"
+  },
+  {
+   "ref": "raster-irq/raster-irq-set-up-with-roms-banked-out-via-the-hardware-vect"
+  },
+  {
+   "id": "register-save-and-restore-by-patching-immediate-operands",
+   "title": "Register save and restore by patching immediate operands",
+   "shows": "Stores A, X and Y into the operands of later LDA/LDX/LDY immediates instead of using the stack, and acknowledges the VIC interrupt with LSR $D019 in the middle.",
+   "code": "      sta atemp+1\n      stx xtemp+1\n      sty ytemp+1\n\n      lsr $d019    ;as stated earlier this might fail only on exotic HW like c65 etc.\n                   ;lda #$ff sta $d019 is equally fast, but uses two more bytes and\n                   ;trashes A\n\n      atemp lda #$00\n      xtemp ldx #$00\n      ytemp ldy #$00",
+   "addresses": [
+    "$D019"
+   ],
+   "notes": "Faster than PHA/TXA/PHA style saves but not re-entrant and needs RAM code. LSR on $D019 relies on read-modify-write acting on the register; it fails on some exotic hardware.",
+   "also": [
+    "self-modifying-code",
+    "raster-irq"
+   ]
+  },
+  {
+   "id": "table-driven-raster-irq-chain-with-01-banking",
+   "title": "Table-driven raster IRQ chain with $01 banking",
+   "shows": "A single IRQ entry saves registers, acks VIC, jumps through a patched vector; the continuation loads the next raster line and handler from tables, drops to $34 so the RAM vectors at $FFFE are used, and returns with RTI.",
+   "code": "irqmain\n         sei\n         sta storea+1\n         stx storex+1\n         sty storey+1\n         lda #$35\n         sta $01\n         inc $d019\n         jmp (jmpaddy)\n\nirqcont\n         lda lines,y\n         sta $d012\n         lda #$34\n         sta $01\n         ldx #$00\n         lda addyl,y\n         sta jmpaddy,x\n         inx\n         lda addyh,y\n         sta jmpaddy,x\nstorea   lda #$00\nstorex   ldx #$00\nstorey   ldy #$00\n         cli\n         rti\njmpaddy\n         .byte 0,0",
+   "addresses": [
+    "$D019",
+    "$D012",
+    "$01",
+    "$FFFE",
+    "$FFFA"
+   ],
+   "notes": "Hardware vectors at $FFFA/$FFFE are written in RAM with $01=$35 so the IRQ runs with ROMs banked out; register save uses self-modified immediate operands.",
+   "also": [
+    "raster-irq",
+    "banking-01",
+    "dispatch-tables"
+   ]
+  },
+  {
+   "id": "nested-raster-irq-via-cli-in-a-long-handler",
+   "title": "Nested raster IRQ via CLI in a long handler",
+   "shows": "Handler 1 acks VIC, saves registers, points the vector at a second handler on a later raster line, executes CLI, and runs a long effect that irq2 will interrupt.",
+   "code": "irq1\n        dec $d019\n        ;save your registers\n        sta reg_a\n        stx reg_x\n        sty reg_y\n        \n        ;set up next irq to play music\n        lda #<irq2\n        sta $fffe\n        lda #>irq2\n        sta $ffff\n        \n        lda #$ff\n        sta $d012\n        \n        ;now allow irq2 to happen on top of this task and return to this task when done\n        cli\n        \n        ... effect that takes much cycles ...\n        \n        ;restore registers\n        ldy reg_y\n        ldx reg_x\n        lda reg_a\n        rti",
+   "addresses": [
+    "$D019",
+    "$D012",
+    "$FFFE",
+    "$FFFF"
+   ],
+   "notes": "The nested handler must use separate register save locations.",
+   "also": [
+    "raster-irq"
+   ]
+  },
+  {
+   "id": "music-player-hooked-on-the-kernal-irq-vector",
+   "title": "Music player hooked on the KERNAL IRQ vector",
+   "shows": "Installs a handler at $0314/$0315 with CIA1 timer interrupts off and the raster interrupt on, re-arms the raster line each frame, calls the three-voice play routine, then exits through the KERNAL IRQ tail.",
+   "code": "setup_irq:\n\tsei\t\t\t\t\t; 0E13\n\tlda\t#$29\t\t\t\t; 0E14  )\n\tsta\t$0314\t\t\t\t; 0E16\n\tlda\t#$0E\t\t\t\t; 0E19  N\n\tsta\t$0315\t\t\t\t; 0E1B\n\tldx\t#$00\t\t\t\t; 0E1E  .\n\tstx\t$DC0E\t\t\t\t; 0E20\n\tinx\t\t\t\t\t; 0E23\n\tstx\t$D01A\t\t\t\t; 0E24\n\tcli\t\t\t\t\t; 0E27\n\trts\t\t\t\t\t; 0E28\n\nplay_irq:\n\tlda\t#$01\t\t\t\t; 0E29  A\n\tsta\t$D019\t\t\t\t; 0E2B\n\tlda\t#$82\t\t\t\t; 0E2E  B\n\tsta\t$D012\t\t\t\t; 0E30\n\tlda\t#$1B\t\t\t\t; 0E33  [\n\tsta\t$D011\t\t\t\t; 0E35\n\tlda\t#$01\t\t\t\t; 0E38  A\n\tsta\t$D020\t\t\t\t; 0E3A\n\tjsr\tmusic_play\t\t\t; 0E3D\n\tdec\t$D020\t\t\t\t; 0E40\n\tjmp\t$EA31\t\t\t\t; 0E43\n\nmusic_play:\n\tldx\t#$00\t\t\t\t; 0E46  .\n\tjsr\tplay_voice\t\t\t; 0E48\n\tldx\t#$07\t\t\t\t; 0E4B  G\n\tjsr\tplay_voice\t\t\t; 0E4D\n\tldx\t#$0E\t\t\t\t; 0E50  N\n\tjsr\tplay_voice\t\t\t; 0E52\n\trts\t\t\t\t\t; 0E55",
+   "addresses": [
+    "$0314",
+    "$0315",
+    "$DC0E",
+    "$D01A",
+    "$D019",
+    "$D012",
+    "$D011",
+    "$D020",
+    "$EA31"
+   ],
+   "notes": "The handler acknowledges the raster flag itself and finishes with a jump to $EA31, so keyboard scanning keeps running. Border colour changes bracket the player call to show its raster cost. Voices are addressed through X offsets 0, 7 and $0E.",
+   "also": [
+    "sid-music-players",
+    "raster-irq"
+   ]
+  },
+  {
+   "ref": "cia-timers/lock-out-nmis-with-a-cia2-timer-nmi-that-is-never-acknowledg"
+  },
+  {
+   "ref": "cia-timers/nmi-lock-through-the-hardware-vector"
+  },
+  {
+   "ref": "cia-timers/acknowledge-and-re-enable-cia2-nmi-in-one-go"
+  },
+  {
+   "ref": "tape/tape-pulse-loader-driven-by-cia1-timer-irq"
+  },
+  {
+   "ref": "raster-irq/raster-irq-and-nmi-install-with-cia-masking"
+  },
+  {
+   "ref": "banking-01/calling-a-music-player-in-ram-under-the-kernal"
+  },
+  {
+   "id": "re-entrancy-guard-around-a-frame-update",
+   "title": "Re-entrancy guard around a frame update",
+   "shows": "A counter is incremented on entry; if it already shows that the update is running the work is skipped, otherwise it is done, and the counter is decremented before the registers are popped and RTI executed.",
+   "code": "frameupdate:\n        inc exec_count\n        lda exec_count                  ;If already executing, skip the update\n        cmp #$02                        ;code\n        bcs skip\n        <actual frame update code here>\nskip:   dec exec_count\n        pla                             ;Exit the interrupt\n        tay\n        pla\n        tax\n        pla\n        rti",
+   "notes": "Assumes the A, X and Y registers were pushed on the stack by the surrounding handler.",
+   "also": [
+    "game-loop"
+   ]
+  },
+  {
+   "ref": "raster-bars/compact-irq-driven-raster-bars-from-a-colour-table"
+  },
+  {
+   "id": "ram-vector-irq-entry-and-exit-with-01-switching",
+   "title": "RAM-vector IRQ entry and exit with $01 switching",
+   "shows": "With ROM banked out the handler is entered through $FFFE, saves A, X, Y and the processor port, selects the I/O configuration with $01, acknowledges the VIC, calls the effect and restores everything before RTI.",
+   "code": "irq1\n         ;irq enter stuff\n         sta tmpa\n         stx tmpx\n         sty tmpy\n         lda $01\n         sta tmp_1\n         lda #$35\n         sta $01\n         dec $d019\n\u00a0\n         ldx #$01\n         dex\n         bpl *-1\n\u00a0\n         ;do raster\n         jsr raster\n\u00a0\n         ;exit irq\n         lda tmp_1\n         sta $01\n         ldy tmpy\n         ldx tmpx\n         lda tmpa\n         rti",
+   "addresses": [
+    "$01",
+    "$D019",
+    "$FFFE",
+    "$FFFF"
+   ],
+   "notes": "Setup stores $34 in $01 (all RAM) and the handler selects $35 so the VIC and CIAs are visible.",
+   "also": [
+    "banking-01",
+    "raster-irq"
+   ]
+  },
+  {
+   "ref": "supercpu/supercpu-native-mode-raster-irq-install"
+  },
+  {
+   "ref": "raster-timing/frame-sync-by-polling-d011-bit-7-and-d012"
+  },
+  {
+   "ref": "raster-irq/irq-that-forces-a-badline-with-d011"
+  },
+  {
+   "ref": "stable-raster/double-irq-handlers-nop-slide-and-cycle-correction"
+  },
+  {
+   "id": "double-irq-setup-through-both-ram-vector-and-hardware-vector",
+   "title": "Double IRQ setup through both RAM vector and hardware vector",
+   "shows": "Disables CIA timer IRQs, enables the raster IRQ, sets $0314 for the first handler and $FFFE for the second, switching $01 so ROM is banked out for the hardware vector.",
+   "code": ".PROC irqInit\n\t\tlda #$7f\n\t\t sta $dc0d\n\t\t bit $dc0d\n\t\t lda #$81\n\t\t sta $d01a\n\t\t lda #<irq0\n\t\t sta $0314\n\t\t lda #>irq0\n\t\t sta $0315\n\t\t lda #<irq\n\t\t sta $fffe\n\t\t lda #>irq\n\t\t sta $ffff\n\t\t lda #$38\n\t\t sta $d012\n\t\t lda #$36\n\t\t sta $01\n\t\t lsr $d019\n\t rts",
+   "addresses": [
+    "$DC0D",
+    "$D01A",
+    "$0314",
+    "$0315",
+    "$FFFE",
+    "$FFFF",
+    "$D012",
+    "$01",
+    "$D019"
+   ],
+   "notes": "The first IRQ goes through the KERNAL, the second uses the hardware vector.",
+   "also": [
+    "stable-raster",
+    "vectors"
+   ]
+  },
+  {
+   "id": "cooperative-thread-switch-in-the-irq-via-stack-pointer-swap",
+   "title": "Cooperative thread switch in the IRQ via stack pointer swap",
+   "shows": "The IRQ stores the current SP in a table, advances to the next thread with wraparound, loads its saved SP and continues into the KERNAL IRQ, which returns into the other thread.",
+   "code": "\t\tlda #<context_switch\n\t\tldx #>context_switch\n\t\tsta $0314\n\t\tstx $0315\n    ...\ncontext_switch:\n\t\t; save stack pointer\n\t\tldy thread_num\n\t\ttsx\n\t\ttxa\n\t\tsta thread_data,y\n\t\t\n\t\t; next thread, wraparound\n\t\tiny\n\t\tcpy #num_threads\n\t\tbne nowrap\n\t\tldy #0\nnowrap:\n\t\tsty thread_num\n\t\t\n\t\t; restore thread\n\t\tlda thread_data,y\n\t\ttax\n\t\ttxs\n\n\t\tjmp $ea31",
+   "addresses": [
+    "$0314",
+    "$0315",
+    "$EA31"
+   ],
+   "notes": "Each new thread's stack must be pre-built with PC, status and registers.",
+   "also": [
+    "vectors",
+    "state-machines"
+   ]
+  },
+  {
+   "ref": "midi/set-up-a-midi-interface-irq-together-with-a-raster-irq"
+  },
+  {
+   "ref": "midi/nmi-handler-that-checks-whether-the-midi-chip-raised-it"
+  },
+  {
+   "id": "ram-only-irq-via-fffe-with-cia-timer-source",
+   "title": "RAM-only IRQ via $FFFE with CIA timer source",
+   "shows": "Sets $01 to $35 so the hardware vectors at $FFFE/$FFFF are RAM, installs a custom IRQ there, switches off the raster IRQ, and the handler checks the CIA1 ICR bit before saving X/Y and doing the work.",
+   "code": "meffo    sei\n                  lda #$35\n                  sta 1\n                  ldx #$ff\n                  txs\n                  stx $dc02\n                  ldx #<irq\n                  ldy #>irq\n                  stx $fffe\n                  sty $ffff\n                  lda #$7f\n                  sta $dc0d\n                  lda #$00\n                  sta $d01a\n                  lda #$1b\n                  sta $d011\n                  lda #$00\n                  sta $dc03\n                  sta $d020\n                  sta $d021\n    ...\nirq      pha\n                  lda $dc0d\n                  and #1\n                  beq bang2\n                  txa\n                  pha\n                  tya\n                  pha\n                  jsr macro\n                  pla\n                  tay\n                  pla\n                  tax\nbang2    pla\n                  rti\n\nmacx     .byte 0\nchan1    .byte 0,0,0,0,0,0,0,0\nchan2    .byte 0,0,0,0,0,0,0,0\nchan3    .byte 0,0,0,0,0,0,0,0",
+   "addresses": [
+    "$01",
+    "$FFFE",
+    "$FFFF",
+    "$DC0D",
+    "$DC02",
+    "$DC03",
+    "$D01A",
+    "$D011"
+   ],
+   "notes": "With the KERNAL banked out the handler must save A/X/Y itself and acknowledge the CIA by reading $DC0D.",
+   "also": [
+    "banking-01",
+    "cia-timers"
+   ]
+  },
+  {
+   "ref": "nmi/disable-the-restore-key-by-triggering-a-dummy-nmi"
+  },
+  {
+   "id": "disable-the-restore-key-with-a-cia2-timer-nmi",
+   "title": "Disable the Restore key with a CIA2 timer NMI",
+   "shows": "Point the NMI vector at an RTI, enable the CIA 2 timer A interrupt and force it to fire once; the NMI line stays low so later Restore presses give no falling edge.",
+   "code": "restore:        ; disable the Restore key\n  lda cnmi\n  ldy cnmi+1\n  pha\n  lda #<nmi     ; Set the NMI vector\n  sta cnmi\n  lda #>nmi\n  sta cnmi+1\n  ldx #$81\n  stx $dd0d     ; Enable CIA 2 Timer A interrupt\n  ldx #0\n  stx $dd05\n  inx\n  stx $dd04     ; Prepare Timer A to count from 1 to 0.\n  ldx #$dd\n  stx $dd0e     ; Cause an interrupt.\nnmi = * + 1\n  lda #$40      ; RTI placeholder\n  pla\n  sta cnmi\n  sty cnmi+1    ; restore original NMI vector (although it won't be used)\n  rts",
+   "addresses": [
+    "$0318",
+    "$0319",
+    "$DD04",
+    "$DD05",
+    "$DD0D",
+    "$DD0E"
+   ],
+   "notes": "The RTI opcode is the operand placeholder of the LDA #$40 that follows the label, which is self-modifying. The old NMI vector is restored afterwards.",
+   "also": [
+    "cia-timers",
+    "vectors"
+   ]
+  },
+  {
+   "ref": "sid-music-players/driving-a-music-player-from-a-raster-irq-at-50hz"
+  },
+  {
+   "id": "stock-kernal-irq-with-cursor-blink",
+   "title": "Stock KERNAL IRQ with cursor blink",
+   "shows": "The default IRQ body: update jiffy clock, count down a blink counter, flip the cursor by EOR #$80 on the screen character, then scan keyboard, ack CIA1 and RTI.",
+   "code": ".,EA31 20 EA FF JSR $FFEA       KEY    JSR $FFEA       ;UPDATE JIFFY CLOCK\n.,EA34 A5 CC    LDA $CC                LDA BLNSW       ;BLINKING CRSR ?\n.,EA36 D0 29    BNE $EA61              BNE KEY4        ;NO\n.,EA38 C6 CD    DEC $CD                DEC BLNCT       ;TIME TO BLINK ?\n.,EA3A D0 25    BNE $EA61              BNE KEY4        ;NO\n.,EA3C A9 14    LDA #$14               LDA #20         ;RESET BLINK COUNTER\n.,EA3E 85 CD    STA $CD         REPDO  STA BLNCT\n.,EA40 A4 D3    LDY $D3                LDY PNTR        ;CURSOR POSITION\n.,EA42 46 CF    LSR $CF                LSR BLNON       ;CARRY SET IF ORIGINAL CHAR\n.,EA44 AE 87 02 LDX $0287              LDX GDCOL       ;GET CHAR ORIGINAL COLOR\n.,EA47 B1 D1    LDA ($D1),Y            LDA (PNT)Y      ;GET CHARACTER\n.,EA49 B0 11    BCS $EA5C              BCS KEY5        ;BRANCH IF NOT NEEDED\n                                ;\n.,EA4B E6 CF    INC $CF                INC BLNON       ;SET TO 1\n.,EA4D 85 CE    STA $CE                STA GDBLN       ;SAVE ORIGINAL CHAR\n.,EA4F 20 24 EA JSR $EA24              JSR SCOLOR\n.,EA52 B1 F3    LDA ($F3),Y            LDA (USER)Y     ;GET ORIGINAL COLOR\n.,EA54 8D 87 02 STA $0287              STA GDCOL       ;SAVE IT\n.,EA57 AE 86 02 LDX $0286              LDX COLOR       ;BLINK IN THIS COLOR\n.,EA5A A5 CE    LDA $CE                LDA GDBLN       ;WITH ORIGINAL CHARACTER\n                                ;\n.,EA5C 49 80    EOR #$80        KEY5   EOR #$80        ;BLINK IT\n.,EA5E 20 1C EA JSR $EA1C              JSR DSPP2       ;DISPLAY IT\n    ...\n.,EA7E AD 0D DC LDA $DC0D       KPREND LDA D1ICR       ;CLEAR INTERUPT FLAGS\n.,EA81 68       PLA                    PLA             ;RESTORE REGISTERS\n.,EA82 A8       TAY                    TAY\n.,EA83 68       PLA                    PLA\n.,EA84 AA       TAX                    TAX\n.,EA85 68       PLA                    PLA\n.,EA86 40       RTI                    RTI             ;EXIT FROM IRQ ROUTINES",
+   "addresses": [
+    "$FFEA",
+    "$CC",
+    "$CD",
+    "$CF",
+    "$D1",
+    "$D3",
+    "$0286",
+    "$0287",
+    "$EA87",
+    "$DC0D"
+   ],
+   "notes": "Blink delay is 20 jiffies. Execution enters here after the IRQ vector at $0314 points to $EA31.",
+   "also": [
+    "screen-editor",
+    "kernal-api"
+   ]
+  },
+  {
+   "ref": "kernal-api/jiffy-clock-increment-and-stop-key-test"
+  },
+  {
+   "ref": "reverse-patching/frame-counting-irq-hook-to-slow-a-game"
+  },
+  {
+   "ref": "digi-samples/nmi-driven-4-bit-sample-playback"
+  },
+  {
+   "ref": "raster-irq/two-alternating-raster-irqs-one-chained-to-rom-and-one-exiti"
+  },
+  {
+   "id": "autostart-through-028f-installs-a-0314-raster-irq-doing-a-d0",
+   "title": "Autostart through $028F, installs a $0314 raster IRQ doing a D016 wobble",
+   "shows": "Code placed at the keyboard decode vector $028F runs once, restores that vector, installs a raster IRQ via $0314 and the handler writes a table of $D016 values on consecutive raster lines.",
+   "code": "* = $028f\n.word setupirq\n.byte 0,0,0,0\nsetupirq = *\n\tlda #$7f\n\tsta $dc0d\n\tlda #<wedge\n\tsta $314\n\tlda #>wedge\n\tsta $315\n\tsta $28f\n\tlda #$eb\n\tsta $290\n\tlda #$1b\n\tsta $d011\n\tlda #$30\n\tsta $d012\n\tlda #1\n\tsta $d01a\nwedge =*\n\tlda $02\nloop\tldy xoffset,x\n\tsty $d016\n\tadc #$01\n\tand #$1f\n\ttax\n\tldy $d012\nsync\tcpy $d012\n\tbeq sync\n\tcpy #$f8\n\tbcc loop\n\tinc $02\n\tinc $d019\n\tjmp $ea31",
+   "addresses": [
+    "$028F",
+    "$0290",
+    "$0314",
+    "$0315",
+    "$DC0D",
+    "$D011",
+    "$D012",
+    "$D016",
+    "$D019",
+    "$D01A",
+    "$EA31"
+   ],
+   "notes": "The wobble loop waits for the raster to change by polling $D012 and is not cycle-stable. The table follows the code.",
+   "also": [
+    "raster-irq",
+    "basic-vectors",
+    "demo-effects"
+   ]
+  },
+  {
+   "ref": "screen-modes/extended-colour-mode-on-and-per-frame-background-colour-anim"
+  },
+  {
+   "id": "hardware-irq-handler-save-registers-acknowledge-vic-rti",
+   "title": "Hardware IRQ handler: save registers, acknowledge VIC, RTI",
+   "shows": "Pushes A, X and Y on the stack, writes $FF to $D019 to clear the VIC interrupt flags, then pulls the registers back in reverse order and returns with RTI.",
+   "code": "pha        ;store register A in stack\ntxa\npha        ;store register X in stack\ntya\npha        ;store register Y in stack\n\nlda #$ff   ;this is the orthodox and safe way of clearing the interrupt condition of the VICII.\nsta $d019  ;if you don't do this the interrupt condition will be present all the time and you end\n    ...\npla\ntay        ;restore register Y from stack (remember stack is FIFO: First In First Out)\npla\ntax        ;restore register X from stack\npla        ;restore register A from stack\n\nrti        ;Return From Interrupt, this will load into the Program Counter register the address",
+   "addresses": [
+    "$D019"
+   ],
+   "notes": "Needed when the KERNAL IRQ entry is bypassed; the KERNAL does the register saving otherwise.",
+   "also": [
+    "raster-irq"
+   ]
+  },
+  {
+   "id": "start-a-long-task-from-an-irq-by-pushing-a-fake-rti-frame",
+   "title": "Start a long task from an IRQ by pushing a fake RTI frame",
+   "shows": "When a condition holds, the handler pushes the task address and a status byte onto the stack before RTI, so RTI enters the long task instead of the interrupted code. The task saves its own registers and ends with RTI.",
+   "code": "irq\n       sta reg_a\n       stx reg_x\n       sty reg_y\n       lda some_condition\n       beq skip_long\n       lda #>task\n       pha\n       lda #<task\n       pha\n       lda #$00\n       pha\nskip_long\n       lda reg_a\n       ldx reg_x\n       ldy reg_y\n       rti\ntask\n       sta reg_a_\n       stx reg_x_\n       sty reg_y_\n       ;...some long long code\n       lda reg_a_\n       ldx reg_x_\n       ldy reg_y_\n       rti",
+   "notes": "The pushed address is used directly by RTI, with no -1 adjustment. The long task runs with the interrupt flag as pushed (0 here), so IRQs can nest and need care.",
+   "also": [
+    "state-machines"
+   ]
+  },
+  {
+   "id": "rti-planted-in-the-cia2-register-area-as-a-quick-irq-exit",
+   "title": "RTI planted in the CIA2 register area as a quick IRQ exit",
+   "shows": "Stores $40 (the RTI opcode) at $DD0C so that a 3-cycle JMP $DD0C ends an interrupt handler.",
+   "code": "\t;Interrupt init code\n\tlda #$40\n\tsta $dd0c\t;Put an \"rti\" instruction at $dd0c\n\n\t;Interrupt code\n\tjmp $dd0c\t;3 cycles - quit interrupt",
+   "addresses": [
+    "$DD0C"
+   ],
+   "notes": "Works because the byte at $DD0C is plain readable/writable CIA2 serial data register storage.",
+   "also": [
+    "cia-timers",
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "pal-ntsc/pick-cia-timer-value-for-pal-or-ntsc-frame"
+  },
+  {
+   "id": "irq-entry-that-separates-brk-from-irq",
+   "title": "IRQ entry that separates BRK from IRQ",
+   "shows": "Saves registers, peeks at the pushed status byte on the stack for the break flag, and jumps through the BRK vector or the IRQ vector accordingly.",
+   "code": "simirq\tphp\n\tpla             ;fix the break flag\n\tand #$ef\n\tpha\n; puls - checks for real irq's or breaks\n;\npuls\tpha\n\ttxa\n\tpha\n\ttya\n\tpha\n\ttsx\n\tlda $104,x      ;get old p status\n\tand #$10        ;break flag?\n\tbeq puls1       ;...no\n\tjmp (cbinv)     ;...yes...break instr\npuls1\tjmp (cinv)      ;...irq",
+   "addresses": [
+    "$0314",
+    "$0316",
+    "$0104"
+   ],
+   "notes": "The stack offset $104,x assumes three pushed registers above the status byte.",
+   "also": [
+    "vectors",
+    "kernal-api"
+   ]
+  },
+  {
+   "ref": "kernal-api/jiffy-clock-increment-with-midnight-wrap"
+  },
+  {
+   "ref": "kernal-api/read-and-set-the-jiffy-clock"
+  },
+  {
+   "ref": "lightpen/lightpen-irq-read-pen-registers-and-buttons"
+  },
+  {
+   "ref": "cia-timers/cia2-timers-chained-with-nmi-alarm"
+  },
+  {
+   "ref": "sprite-collisions/sprite-collision-interrupt-via-d01a-and-d019"
+  },
+  {
+   "ref": "digi-samples/4-bit-digi-playback-through-d418-with-nibble-toggle"
+  }
+ ]
+}

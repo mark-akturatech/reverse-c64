@@ -1,0 +1,480 @@
+{
+ "id": "text-output",
+ "title": "Text output",
+ "group": "kernal",
+ "keywords": [
+  "print",
+  "chrout",
+  "bsout",
+  "strout",
+  "linprt",
+  "hex print",
+  "decimal print",
+  "zero-terminated string",
+  "inline string",
+  "screen codes",
+  "petscii",
+  "$FFD2",
+  "$AB1E",
+  "$BDCD",
+  "$0288",
+  "quote mode",
+  "reverse mode",
+  "colour codes",
+  "fout",
+  "petscii picture",
+  "$0286"
+ ],
+ "summary": "Getting characters and numbers onto the screen: KERNAL CHROUT and BASIC ROM helpers (STROUT, LINPRT), or direct writes of screen codes to screen/colour RAM.",
+ "how_it_works": [
+  "CHROUT $FFD2 (vectored via $0326) sends A to the current output device, screen by default; it preserves A/X/Y.",
+  "Screen CHROUT path ($E716) saves A in $D7, clears $D0, then dispatches: bit 7 set -> shifted handler $E7D4, CR -> $E891, <$20 control codes, $20-$5F converted with AND #$3F, $60-$7F with AND #$DF, then stored as screen codes.",
+  "Quote mode ($D4, toggled per quote, ended by RETURN) and insert count ($D8) make control codes print as reverse symbols; DELETE still acts in quote mode.",
+  "Cassette output via CHROUT only buffers; data is written when the 192-byte buffer fills.",
+  "BASIC PRINT turns everything into strings and feeds them through CHROUT one char at a time; ',' tabs to the next 10-column zone, TAB( and SPC( read the column via PLOT $FFF0.",
+  "STROUT $AB1E prints a $00-terminated string, A = low byte, Y = high byte of its address.",
+  "LINPRT $BDCD prints an unsigned 16-bit number in decimal, A = high, X = low; INPRT prints ' IN ' plus the line number for error messages.",
+  "Screen editor writes go to the page in $0288 (HIBASE); colour RAM address is derived separately, so pointing $0288 elsewhere makes PRINT draw into any memory page.",
+  "CHROUT returns carry set on error (check READST $FFB7); the $FFD2 jump address is the same on all CBM 8-bit machines.",
+  "Reverse flag $C7: CHR$(18) sets it, printed screen codes get +$80; CHR$(146) and every carriage return clear it.",
+  "$0286 holds the colour written to colour RAM for each printed char; colour control codes, CTRL/C= keys or a direct store change it."
+ ],
+ "steps": [
+  "KERNAL string loop: point a zp pair (often $22/$23 or $FB/$FC) at the text: lda #<txt / sta zp / lda #>txt / sta zp+1.",
+  "ldy #0; loop: lda (zp),y; beq done; jsr $FFD2; iny; bne loop.",
+  "Or simply lda #<txt / ldy #>txt / jsr $AB1E with BASIC ROM banked in."
+ ],
+ "variants": [
+  "Inline string: JSR to a routine that pulls the return address, prints the $00-terminated text after the JSR, then pushes the end address back so RTS resumes after the string.",
+  "Byte to hex via CHROUT: tax, 4x LSR, nibble <10 add $30 else add $37 (or $36 with carry set after CMP #$0A), JSR/JMP $FFD2; then txa / and #$0F.",
+  "Byte to hex without KERNAL: index a '0123456789ABCDEF' table by nibble and STA ($FB),Y into screen memory; dest in X/Y, value in A.",
+  "Byte to decimal: ldy #$2F / ldx #$3A, loop iny + sbc #100 while carry set, then dex + adc #10 while minus, adc #$2F; gives Y hundreds, X tens, A ones as PETSCII.",
+  "16-bit to decimal string: SED, shift bits out of the value with ADC bcd,bcd (double and add) into 3 BCD bytes (~470 cycles), then split nibbles and strip leading zeros.",
+  "Direct screen output: write screen codes (ASCII AND $3F for upper case letters) to $0400+ and a colour to $D800+ at the same offset.",
+  "Row address tables rowlo/rowhi of 40*row; keep rowhi relative (0-3) and ORA the screen high byte to support double buffering.",
+  "Char zoom: LSR each font byte into 8 screen cells as $20 (space) or $A0 (reverse space), adding 40 per row; used for big-letter scrollers.",
+  "Printf-style printer: walk a message via CHROUT, treating bytes below 13 as indexes to a 3-byte zero-page value printed as a number.",
+  "Leading-zero suppression for BCD digits: a flag holds the last printed char; skip a '0' while it still equals the flag, except in the last digit position.",
+  "Fixed strings copied straight to screen: LDY #n / LDA text,Y / STA screen,Y / DEY / BPL; smaller than a pointer-based routine when only a few strings exist.",
+  "Clear screen directly: LDA #$20, X wrapping from 0, STA $0400,X / $0500,X / $0600,X / $0700,X, DEX/BNE; fills all 4 pages.",
+  "PETSCII picture storage: 1000-byte screen + 1000-byte colour copies ($0400-$07E7, $D800-$DBE7), 2K per picture; step the pointer high byte by $08 to walk pictures.",
+  "Screen snapshot helpers: stash/restore 2KB (8 pages) with border/background colours and cursor position; merge writes only into cells holding spaces."
+ ],
+ "gotchas": [
+  "The (zp),Y print loop is limited to 255 chars unless the pointer high byte is bumped.",
+  "STROUT and LINPRT live in BASIC ROM: they fail if $01 banks BASIC out.",
+  "Published examples often swap lo/hi when setting the string pointer (storing #< into the high byte); check the order when reading code.",
+  "BCD to string code may depend on registers left by the previous routine (A still holding a BCD byte, X at the first digit); such chains break when reordered.",
+  "Score counters are often kept as ASCII digit bytes $30-$39 and carried by comparing with $3A after INC, with no decimal mode at all.",
+  "With $0288 changed, PRINT writes into that page but colour still goes to $D800+; pointing it at $D4 writes characters into the SID/I-O area.",
+  "Block/box routines on screen RAM with a bottom row beyond 24 write past the 1000 bytes and can reach a BASIC program at $0801.",
+  "CHROUT takes PETSCII, direct screen stores take screen codes: 'X' is $58 for CHROUT but $18 in screen RAM.",
+  "KERNAL message texts at $F0BD end each string with bit 7 set, not $00; BASIC message texts ($A365-$A389, $ACFC) are $00-terminated."
+ ],
+ "tips": [
+  "Ending a helper with JMP $FFD2 instead of JSR/RTS saves bytes; CHROUT's RTS returns to the caller.",
+  "Printing into sprite data or other buffers is possible by setting $0288 to that page before PRINT (POKE 648,page).",
+  "Start-up banner code checks memory via $A408, prints $E473 via $AB1E, free bytes via $BDCD, then ' BYTES FREE' at $E460.",
+  "Prefer CHROUT over direct stores when speed allows: it follows the cursor, scrolls, fills colour RAM and follows a relocated screen.",
+  "Point $0288 at a harmless page and PRINT to recolour many colour-RAM cells fast without changing visible text; restore $0288 to 4 after.",
+  "Cursor row: store row-1 in $D6 then PRINT (its carriage return moves down one line and the editor resyncs its line pointers); PLOT ($FFF0 -> $E50A, CLC, X=row, Y=col) is the proper route.",
+  "PEEK($0288)*256 gives the current screen start, so code reading the home cell works with a relocated screen.",
+  "Character animation: copy successive tile bitmaps over one font char instead of rewriting screen cells; far faster and uses one char slot.",
+  "LINPRT is handy for printing block counts read from a '$' directory stream.",
+  "Colour codes: black $90, white $05, red $1C, cyan $9F, purple $9C, green $1E, blue $1F, yellow $9E, orange $81, brown $95, lt red $96, dk grey $97, grey $98.",
+  "Colour codes cont.: lt green $99, lt blue $9A, lt grey $9B; 0-7 typed with CTRL-1..8, 8-15 with C=-1..8."
+ ],
+ "re_signals": [
+  "LDA #<x / LDY #>x / JSR $AB1E: printing a $00-terminated string at x.",
+  "LDA (zp),Y / BEQ / JSR $FFD2 / INY / BNE: custom string printer; the zp pair points to text.",
+  "PLA/PLA after a JSR, then a print loop and pushing an updated address: inline-string print routine; bytes after the JSR are text, not code.",
+  "4x LSR, CMP #$0A, ADC #$30 or #$37 (or #$36): hex digit output.",
+  "Loops of SBC #100 / ADC #10 with counters starting at $2F/$3A: byte to decimal PETSCII.",
+  "SED with ADC bcd,X style doubling over shifted bits: binary to BCD before printing a number.",
+  "LDX lo / LDA hi / JSR $BDCD: printing a 16-bit decimal number.",
+  "Self-modified LDA abs operand stepping through text until $00 then reset to the start: wrapping message scroller.",
+  "LDA #$93 / JSR $FFD2: clear screen; LDA #$0D / JSR $FFD2: newline; LDA #$05 etc.: set text colour.",
+  "Strings holding $93, $05, $11, $1D, $12/$92, $9F, $99, $9B, $96, $9E bytes: PETSCII title text with control codes printed via CHROUT.",
+  "Stores to $0288 around PRINT/CHROUT calls: screen output redirected to another page (or a colour-only trick).",
+  "Pointer high byte stepped by $08 over 1000-byte blocks ending at $xxE7: walking stored PETSCII screens."
+ ],
+ "addresses": [
+  {
+   "addr": "$FFD2",
+   "role": "CHROUT/BSOUT: output char in A to current device"
+  },
+  {
+   "addr": "$0326",
+   "role": "CHROUT vector"
+  },
+  {
+   "addr": "$AB1E",
+   "role": "STROUT: print $00-terminated string, A/Y = lo/hi"
+  },
+  {
+   "addr": "$BDCD",
+   "role": "LINPRT: print unsigned 16-bit number, A = high, X = low"
+  },
+  {
+   "addr": "$BDDD",
+   "role": "FOUT: FAC1 to $00-terminated ASCII string, pointer in A/Y; used by LINPRT"
+  },
+  {
+   "addr": "$FFF0",
+   "role": "PLOT: read/set cursor, used by TAB( and SPC("
+  },
+  {
+   "addr": "$0288",
+   "role": "HIBASE: screen page the editor prints to"
+  },
+  {
+   "addr": "$00D0",
+   "role": "cleared by screen CHROUT"
+  },
+  {
+   "addr": "$00D7",
+   "role": "last char printed by screen CHROUT"
+  },
+  {
+   "addr": "$E7D4",
+   "role": "screen CHROUT handler for codes with bit 7 set"
+  },
+  {
+   "addr": "$E891",
+   "role": "screen CHROUT carriage return handler"
+  },
+  {
+   "addr": "$E460",
+   "role": "' BYTES FREE' text"
+  },
+  {
+   "addr": "$E473",
+   "role": "start-up banner text, $00-terminated"
+  },
+  {
+   "addr": "$0400",
+   "role": "default screen RAM for direct writes"
+  },
+  {
+   "addr": "$D800",
+   "role": "colour RAM written alongside screen codes"
+  },
+  {
+   "addr": "$0022",
+   "role": "zp pointer often used for string printing"
+  },
+  {
+   "addr": "$00FB",
+   "role": "free zp pointer often used for screen/string output"
+  },
+  {
+   "addr": "$0286",
+   "role": "COLOR: colour written to colour RAM per printed char"
+  },
+  {
+   "addr": "$00C7",
+   "role": "RVS: reverse flag, adds $80 to printed screen codes"
+  },
+  {
+   "addr": "$00D4",
+   "role": "QTSW: quote mode flag"
+  },
+  {
+   "addr": "$00D6",
+   "role": "cursor row; store then PRINT to move cursor"
+  },
+  {
+   "addr": "$00D8",
+   "role": "insert count"
+  },
+  {
+   "addr": "$E50A",
+   "role": "PLOT body: proper cursor positioning"
+  },
+  {
+   "addr": "$E716",
+   "role": "screen CHROUT main entry"
+  },
+  {
+   "addr": "$E691",
+   "role": "screen CHROUT part storing printable chars to screen RAM"
+  },
+  {
+   "addr": "$AAA0",
+   "role": "BASIC PRINT: all output goes as strings through CHROUT"
+  },
+  {
+   "addr": "$A365",
+   "role": "BASIC message texts OK, ERROR, IN, READY., BREAK ($00-terminated) to $A389"
+  },
+  {
+   "addr": "$ACFC",
+   "role": "?EXTRA IGNORED and ?REDO FROM START texts"
+  },
+  {
+   "addr": "$F0BD",
+   "role": "KERNAL I/O message table, bit 7 ends each string"
+  },
+  {
+   "addr": "$FFB7",
+   "role": "READST: check after CHROUT returns carry set"
+  }
+ ],
+ "related_topics": [
+  "kernal-api",
+  "self-modifying-code",
+  "zeropage-usage",
+  "maths",
+  "demo-effects",
+  "decrunching",
+  "screen-editor",
+  "colour-ram",
+  "petscii-screencodes",
+  "basic-internals",
+  "floating-point",
+  "kernal-io",
+  "optimisation"
+ ],
+ "model_notes": [
+  "$E7D4/$E891 and the $D0 clear come from one ROM listing; addresses are as given there.",
+  "Pointing $0288 at $D4 (POKE 648,212) writes chars into SID registers; the source calls it harmless, but it can change SID state.",
+  "The 4-page clear loop STA $0700,X also overwrites sprite pointers at $07F8-$07FF; stop at $07E7 when sprites are in use.",
+  "With $0288 at another page the colour pointer is still built from the line pointer AND #$03 ORA #$D8, so colour RAM keeps getting written."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$AB1E",
+    "$BDCD"
+   ],
+   "access": "any",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFD2"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$0400-$07E7"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "smooth-scrolling/1x1-horizontal-text-scroller-shift-and-fetch"
+  },
+  {
+   "id": "print-a-16-bit-value-as-four-hex-digits-via-chrout",
+   "title": "Print a 16-bit value as four hex digits via CHROUT",
+   "shows": "A in the low byte and X in the high byte are printed as hex by nesting nibble printing; the digit conversion uses CMP #10 / ADC #6 / ADC #$30 with the carry doing the adjustment, and the final JMP to CHROUT acts as tail call.",
+   "code": "0B14   48         PHA\n0B15   8A         TXA\n0B16   20 1A 0B   JSR $0B1A   ; display 2 character hex number in A\n0B19   68         PLA\n0B1A   48         PHA\n0B1B   4A         LSR\n0B1C   4A         LSR\n0B1D   4A         LSR\n0B1E   4A         LSR\n0B1F   20 25 0B   JSR $0B25   ; display 1 character hex number\n0B22   68         PLA\n0B23   29 0F      AND #$0F\n0B25   C9 0A      CMP #$0A\n0B27   90 02      BCC $0B2B   ; if number then branch\n0B29   69 06      ADC #$06\n0B2B   69 30      ADC #$30\n0B2D   4C D2 FF   JMP $FFD2   ; output character",
+   "addresses": [
+    "$FFD2"
+   ],
+   "notes": "Disassembly listing format with address and byte columns. Relies on carry being set by CMP when the value is 10 or more, so ADC #6 adds 7.",
+   "also": [
+    "kernal-api"
+   ]
+  },
+  {
+   "id": "inline-string-print-text-follows-the-jsr",
+   "title": "Inline string print: text follows the JSR",
+   "shows": "The routine pulls its own return address off the stack, uses it as a pointer to the zero-terminated string that follows the JSR, prints it with CHROUT, then pushes the address of the terminator back so RTS resumes after the string.",
+   "code": "0B30   20 E3 0A   JSR $0AE3   ; Get character under cursor\n0B33   68         PLA    ; get low memory loc after JSR\n0B34   A8         TAY    ; store low in Y\n0B35   68         PLA    ; get high memory loc after JSR\n0B36   85 8C      STA $8C   ; store high byte\n0B38   A2 01      LDX #$01\n0B3A   8E 86 02   STX $0286   ; white characters\n0B3D   CA         DEX\n0B3E   86 8B      STX $8B   ; store #$00\n0B40   A9 0D      LDA #$0D   ; Return char\n0B42   20 D2 FF   JSR $FFD2   ; Output Return\n0B45   90 09      BCC $0B50   ; Jump to $0B50\n0B47   C8         INY    ; incrememnt pointer\n0B48   D0 02      BNE $0B4C\n0B4A   E6 8C      INC $8C   ; and high byte in necess\n0B4C   B1 8B      LDA ($8B),Y   ; read next memory loc in A\n0B4E   F0 05      BEQ $0B55   ; Is A = #$00, if yes branch\n0B50   20 D2 FF   JSR $FFD2   ; Output char in A\n0B53   90 F2      BCC $0B47   ; Jump to $0B47\n0B55   A9 03      LDA #$03\n0B57   8D 86 02   STA $0286   ; cyan characters\n0B5A   8D 87 02   STA $0287   ; and cursor\n0B5D   A5 8C      LDA $8C\n0B5F   48         PHA   ; push return address after\n0B60   98         TYA   ; text back onto the stack\n0B61   48         PHA\n0B62   60         RTS",
+   "addresses": [
+    "$FFD2",
+    "$0286",
+    "$0287"
+   ],
+   "notes": "The pointer low byte is kept in Y and the zero-page low pointer byte is zero so the (zp),Y addressing works across a page. Return address is the last byte of the JSR, hence the pre-increment of Y.",
+   "also": [
+    "kernal-api",
+    "zeropage-usage"
+   ]
+  },
+  {
+   "ref": "smooth-scrolling/2x2-character-text-scroller-with-fine-scroll-counter"
+  },
+  {
+   "ref": "smooth-scrolling/vertical-scroll-step-with-unrolled-row-copy"
+  },
+  {
+   "ref": "screen-modes/fill-screen-and-colour-ram-with-a-char-and-colour-using-zero"
+  },
+  {
+   "id": "convert-16-bit-value-to-five-decimal-digits-by-repeated-divi",
+   "title": "Convert 16-bit value to five decimal digits by repeated divide by 10",
+   "shows": "Bitwise long division of a 16-bit number by 10: shifts the value left through the accumulator, subtracts 10 when possible, and stores the remainder plus $30 as a digit, five times, into a buffer filled from the end.",
+   "code": "printnum\t\t\t\nstx temp20\nsty temp21 \njsr clearbuffer\t\nldy #5\t\t\t\t; were in buffer to store number image\n_LOOP\t  \t\t\t\nlda #00\t\t\t\t; **** DO 16 bit divide ****\nldx #16\t\t\t\t; 16-bit number (in temp16..temp16+1 count \n                                ; how many number we have done\n_loop0\t    \t\t\nasl temp20\t\t\t; shift one bit position towards the \"left\" \n                                ; Shift least significant byte\nrol temp21 \t\t  \t; Shift next-to-least-significant byte with carry\nrol\t\t\t\t; Shift next-to-least-significant byte with carry\ncmp #10 \t\t\t; 8-bit number must be 10 to show a 16 bit number\nbcc _loop2\t\t\t; 10>a\nsbc #10\t\t\t\t; 8-bit number must be 10 to show a 16 bit number\ninc temp20\n_loop2       \t\t\ndex\t\t\t\t;  \nbne _loop0\t\t\t; IF NOT ZERO **** STOP 16 bit divide ****\n          \t\t\t\nclc\t\t\t\t; move left one position for next number to be save\nadc #48\t\t\t        ; 0 plus 48 = zero to nine ancii number\nsta stringbuffer,y\t        ; store it\ndey\t\t\t\t; next memory address in buffer\ncpy #0\nbne _LOOP\t\t\t; no more number to convert",
+   "notes": "The quotient accumulates in the same bytes being shifted. The following code skips leading zeros and prints through the KERNAL output routine.",
+   "also": [
+    "6502-instructions"
+   ]
+  },
+  {
+   "id": "byte-to-hex-digits-written-into-memory-via-a-lookup-table",
+   "title": "Byte to hex digits written into memory via a lookup table",
+   "shows": "Splits a byte into nibbles, looks each up in a 16-entry digit table, and stores the two characters through a zero-page pointer set from X and Y.",
+   "code": "OUTHEX:\n    sty $fb\n    stx $fc\n    ldy #$00\n    pha\n    lsr\n    lsr\n    lsr\n    lsr\n    tax\n    lda tab,x\n    sta ($fb),y\n    iny\n    pla\n    and #$0f\n    tax\n    lda tab,x\n    sta ($fb),y\n    rts\n\ntab:\n    .text \"0123456789abcdef\"",
+   "addresses": [
+    "$FB",
+    "$FC"
+   ],
+   "notes": "The table here holds ASCII lowercase text; screen codes need a different table.",
+   "also": [
+    "screen-editor"
+   ]
+  },
+  {
+   "ref": "smooth-scrolling/1x1-text-scroller-with-fine-scroll-counter"
+  },
+  {
+   "id": "build-a-screen-row-address-lookup-table",
+   "title": "Build a screen row address lookup table",
+   "shows": "Adds 40 per row to a running 16-bit value to fill low and high byte tables so a row number can be turned into a screen address without multiplying.",
+   "code": ";create lookup table for screen rows\n\t\t\t\t\t\n\tlda #$00\n\tsta tmp0\t\t;zp address\n\tsta tmp0+1\t\t;zp address+1\n\t\t\t\t\t\t\n\tsta rowlow\t\t;first row\n\tsta rowhi\n\t\t\t\t\t\t\n\ttax\nlookup:\tlda tmp0\n\tclc\n\tadc #40\n\tsta rowlow+1,x\n\tsta tmp0\n\tbcc +\n\tinc tmp0+1\t\t\t\t\n+\tlda tmp0+1\n\tsta rowhi+1,x\n\tinx\n\tcpx #24\t\t\t;table for all 25 screen rows\n\tbne lookup\n\nrowlow:\t!fill 25,0\nrowhi:\t!fill 25,0",
+   "notes": "The high byte table is later ORed with the screen base high byte; the loop count of 24 fills rows 1 to 24 after row 0.",
+   "also": [
+    "game-engines",
+    "zeropage-usage"
+   ]
+  },
+  {
+   "ref": "game-engines/character-based-bullet-find-a-free-slot-save-background-draw"
+  },
+  {
+   "id": "clear-screen-and-print-a-coloured-message-during-decrunch",
+   "title": "Clear screen and print a coloured message during decrunch",
+   "shows": "Fills screen RAM with spaces in four page-sized stores, then writes a message to screen RAM and colour RAM with a descending X loop that ends on BPL.",
+   "code": "ldx #$00  ;If using KERNAL RAM, \nclrscrn   ;simply use JSR $E544 \nlda #$20  ;instead of this\nsta $0400,x\nsta $0500,x\nsta $0600,x\nsta $06e8,x\ninx\nbne clrscrn\n    ...\nldx #decrunchtextend-decrunchtext\nmaketext \nlda decrunchtext,x \nsta $0400,x ;or where ever you wish to place it\nlda #$0f \nsta $d800,x \ndex\nbpl maketext\n\n;Always terminate with an RTS\nrts ",
+   "addresses": [
+    "$0400",
+    "$0500",
+    "$0600",
+    "$06E8",
+    "$D800"
+   ],
+   "notes": "The loop count is length minus one via label subtraction, so BPL exits after index 0 is written; text must be in screen codes.",
+   "also": [
+    "decrunching",
+    "colour-ram"
+   ]
+  },
+  {
+   "id": "decimal-score-held-as-screen-characters",
+   "title": "Decimal score held as screen characters",
+   "shows": "Increments the last digit directly in screen RAM and propagates carry by testing for the character after '9' ($3A), resetting it to '0' ($30) and incrementing the digit to its left.",
+   "code": "SCORE    INC $077C\n         LDX #$05\nSC       LDA $0777,X\n         CMP #$3A\n         BNE SC2\n         LDA #$30\n         STA $0777,X\n         INC $0776,X\nSC2      DEX\n         BNE SC\n         RTS",
+   "addresses": [
+    "$077C"
+   ],
+   "notes": "Digits are stored as screen codes in screen RAM, so no binary-to-decimal conversion is needed.",
+   "also": [
+    "game-engines"
+   ]
+  },
+  {
+   "ref": "maths/hex-string-to-binary-bytes"
+  },
+  {
+   "ref": "smooth-scrolling/text-scroller-with-fine-scroll-in-d016-and-self-modified-rea"
+  },
+  {
+   "id": "four-page-unrolled-screen-clear",
+   "title": "Four-page unrolled screen clear",
+   "shows": "One index loop stores the fill byte into four consecutive 256-byte pages, clearing 1000 bytes of screen in 256 iterations.",
+   "code": ".macro ClearScreen(screen, clearByte) {\n\tlda #clearByte\n\tldx #0\n!loop:\n\tsta screen, x\n\tsta screen + $100, x\n\tsta screen + $200, x\n\tsta screen + $300, x\n\tinx\n\tbne !loop-\n}",
+   "addresses": [
+    "$0400"
+   ],
+   "notes": "Writes 24 bytes beyond the 1000-byte screen (into the sprite pointer area $07F8-$07FF).",
+   "also": [
+    "optimisation",
+    "kickassembler"
+   ]
+  },
+  {
+   "ref": "maths/decimal-digit-array-counter"
+  },
+  {
+   "ref": "petscii-screencodes/petscii-to-screen-code-conversion-by-range"
+  },
+  {
+   "ref": "demo-effects/magnify-one-character-8x-onto-the-text-screen"
+  },
+  {
+   "ref": "maths/add-two-ascii-digit-strings-with-carry-table"
+  },
+  {
+   "id": "null-terminated-string-copy-and-print-via-zero-page-pointers",
+   "title": "Null-terminated string copy and print via zero-page pointers",
+   "shows": "Indirect-indexed loops copy a string including its terminator (the store keeps the Z flag from the load) and print one through CHROUT, limited to 255 characters by Y.",
+   "code": "strcpy\tldy #0\nscpya\tlda (src),y\n\tsta (dst),y\t\t; the store instruction does not change the\n\tbeq scpyb\t\t; Z flag and this copies the terminator too\n\tiny\n\tbne scpya\t\t; maximum length of the string is 255 chars\nscpyb\trts\n    ...\nprint\tldy #0\npra\tlda (dst),y\n\tbeq prb\n\tjsr $ffd2\t\t; call CHROUT\n\tiny\n\tbne pra\nprb\trts",
+   "addresses": [
+    "$FFD2"
+   ],
+   "notes": "Pointers are zero-page vectors set by the caller.",
+   "also": [
+    "zeropage-usage"
+   ]
+  },
+  {
+   "ref": "smooth-scrolling/hard-scroll-text-one-character-left"
+  },
+  {
+   "id": "convert-a-byte-to-three-ascii-digits-by-repeated-subtraction",
+   "title": "Convert a byte to three ASCII digits by repeated subtraction",
+   "shows": "Counts hundreds in Y and tens in X by subtracting 100 and adding 10 until the sign flips, leaving the ones digit in A.",
+   "code": "  ldy #$2f\n  ldx #$3a\n  sec\n- iny\n  sbc #100\n  bcs -\n- dex\n  adc #10\n  bmi -\n  adc #$2f\n  rts",
+   "notes": "Returns hundreds in Y, tens in X and ones in A.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "kernal-io/read-a-line-with-chrin-and-eoi-tracking"
+  },
+  {
+   "ref": "maths/24-bit-binary-to-packed-decimal-by-shifting-through-decimal-"
+  },
+  {
+   "ref": "optimisation/clear-the-1000-screen-bytes-with-four-stores-per-pass"
+  },
+  {
+   "ref": "smooth-scrolling/simple-1x1-text-scroller-with-d016-fine-scroll"
+  },
+  {
+   "ref": "colour-ram/print-a-character-and-save-what-was-underneath-in-screen-and"
+  },
+  {
+   "ref": "petscii-screencodes/petscii-to-screen-code-without-a-table"
+  },
+  {
+   "ref": "maths/convert-a-to-decimal-digits-by-repeated-subtraction"
+  },
+  {
+   "ref": "screen-editor/build-the-screen-line-link-table-and-clear-all-lines"
+  },
+  {
+   "ref": "screen-editor/locate-logical-line-start-and-end-from-cursor-row"
+  },
+  {
+   "ref": "screen-editor/screen-line-pointer-setup-and-line-copy"
+  },
+  {
+   "ref": "smooth-scrolling/hardware-fine-scroller-with-character-shift-and-message-read"
+  },
+  {
+   "ref": "petscii-screencodes/petscii-to-screen-code-conversion"
+  }
+ ]
+}

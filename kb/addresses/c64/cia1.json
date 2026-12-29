@@ -1,0 +1,5030 @@
+{
+ "space": "c64",
+ "region": "cia1",
+ "records": [
+  {
+   "key": "DC00",
+   "space": "c64",
+   "addr": "$DC00",
+   "end": null,
+   "symbol": "CIAPRA",
+   "alt_symbols": [
+    "D1PRA",
+    "COLM",
+    "PRA"
+   ],
+   "name": "CIA1 data port A: keyboard column select / joystick 2",
+   "group": "cia1",
+   "subgroup": "port",
+   "keywords": [
+    "joystick 2",
+    "control port 2",
+    "keyboard matrix",
+    "column select",
+    "keyscan",
+    "paddle select",
+    "1351 mouse buttons",
+    "fire button",
+    "56320",
+    "CIA1 PRA"
+   ],
+   "summary": "CIA1 port A: output drives keyboard matrix columns (active low); input reads control port 2 joystick (bits 0-4, active low) and selects the paddle pair (bits 6-7).",
+   "access": {
+    "read": "Actual pin levels on all 8 lines, output bits included: a driven-high output pulled low by a joystick switch or key reads 0. Bits 0-4 = joystick 2 up/down/left/right/fire, 0 = closed.",
+    "write": "Sets the output latch; only bits set as outputs in DDRA $DC02 reach the pins. A 0 bit selects (pulls low) that keyboard column."
+   },
+   "bits": [
+    {
+     "bits": "0",
+     "name": "JOY2_UP / COL0",
+     "meaning": "joystick 2 up (0 = pressed); keyboard column 0; 1351 right button"
+    },
+    {
+     "bits": "1",
+     "name": "JOY2_DOWN / COL1",
+     "meaning": "joystick 2 down; keyboard column 1"
+    },
+    {
+     "bits": "2",
+     "name": "JOY2_LEFT / COL2",
+     "meaning": "joystick 2 left; paddle fire button (first paddle of port 2); keyboard column 2"
+    },
+    {
+     "bits": "3",
+     "name": "JOY2_RIGHT / COL3",
+     "meaning": "joystick 2 right; paddle fire button (second paddle of port 2); keyboard column 3"
+    },
+    {
+     "bits": "4",
+     "name": "JOY2_FIRE / COL4",
+     "meaning": "joystick 2 fire; 1351 left button; keyboard column 4"
+    },
+    {
+     "bits": "5",
+     "name": "COL5",
+     "meaning": "keyboard column 5 only"
+    },
+    {
+     "bits": "6-7",
+     "name": "PADSEL / COL6-7",
+     "meaning": "keyboard columns 6-7; also drive the 4066 paddle switch: %01 ($40) = control port 1 pots to SID, %10 ($80) = port 2"
+    }
+   ],
+   "values": [
+    {
+     "value": "$7F",
+     "meaning": "KERNAL resting value (column 7 selected for STOP check); joystick 2 idle reads $7F under KERNAL, bit 7 low",
+     "bytes": [
+      "$7F"
+     ]
+    },
+    {
+     "value": "$FF",
+     "meaning": "no column selected: clean joystick 2 read, and $DC01 then shows only joystick 1",
+     "bytes": [
+      "$FF"
+     ]
+    },
+    {
+     "value": "$00",
+     "meaning": "all columns selected: $DC01 != $FF means any key (or joystick 1) down",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$7E/$7D/$7B/$77/$6F",
+     "meaning": "port 2 up/down/left/right/fire alone, with KERNAL's $7F latch",
+     "bytes": [
+      "$7E",
+      "$7D",
+      "$7B",
+      "$77",
+      "$6F"
+     ]
+    },
+    {
+     "value": "$FE",
+     "meaning": "col 0, $DC01 bits 0-7: DEL RETURN CRSR-RT F7 F1 F3 F5 CRSR-DN",
+     "bytes": [
+      "$FE"
+     ]
+    },
+    {
+     "value": "$FD",
+     "meaning": "col 1: 3 W A 4 Z S E LSHIFT",
+     "bytes": [
+      "$FD"
+     ]
+    },
+    {
+     "value": "$FB",
+     "meaning": "col 2: 5 R D 6 C F T X",
+     "bytes": [
+      "$FB"
+     ]
+    },
+    {
+     "value": "$F7",
+     "meaning": "col 3: 7 Y G 8 B H U V",
+     "bytes": [
+      "$F7"
+     ]
+    },
+    {
+     "value": "$EF",
+     "meaning": "col 4: 9 I J 0 M K O N",
+     "bytes": [
+      "$EF"
+     ]
+    },
+    {
+     "value": "$DF",
+     "meaning": "col 5: + P L - . : @ ,",
+     "bytes": [
+      "$DF"
+     ]
+    },
+    {
+     "value": "$BF",
+     "meaning": "col 6: pound * ; HOME RSHIFT = ^ /",
+     "bytes": [
+      "$BF"
+     ]
+    },
+    {
+     "value": "$7F",
+     "meaning": "col 7: 1 <- CTRL 2 SPACE C= Q STOP (space = $DC01 $EF, STOP = bit 7)",
+     "bytes": [
+      "$7F"
+     ]
+    },
+    {
+     "value": "$9F",
+     "meaning": "1351 mouse button read setup: bits 5-6 low, bit 7 high (port 2 pots selected), bits 0-4 high; some drivers use $FF",
+     "bytes": [
+      "$9F"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "CIA reset clears DDRA $DC02 and DDRB $DC03 to $00 (all inputs, pins pulled high, reads $FF); KERNAL IOINIT then sets DDRA = $FF, DDRB = $00",
+    "kernal": "IOINIT writes $7F; SCNKEY ends by writing $7F; UDTIM's STOP check writes back the $DC01 row value it read (normally $7F)"
+   },
+   "mirrors": "Repeats every 16 bytes through $DC00-$DCFF ($DC10, $DC20 ... $DC90 ...).",
+   "usage": [
+    "Keyboard scan: write one 0 bit (column) here, read rows from $DC01, 0 bit = key down. Matrix index = column*8 + row (KERNAL $CB code, $40 = none).",
+    "Joystick 2: LDA $DC00 then AND #$1F / EOR #$1F (or EOR #$FF) for active-high up=1, down=2, left=4, right=8, fire=16.",
+    "Classic decode: LSR x4 with BCS/DEY/INY/DEX/INX gives dx,dy = -1/0/1; a 5th LSR leaves fire in carry (C=0 pressed).",
+    "Paddles: DDRA bits 6-7 output ($C0), write $40 or $80, wait ~a few hundred cycles for the pots to settle, read $D419/$D41A; fire on bits 2/3.",
+    "1351 mouse buttons: write $9F or $FF, read: bit 0 right button, bit 4 left button (0 = pressed); motion via $D419/$D41A.",
+    "NEOS mouse: DDRA=$10, strobe bit 4 ($EF/$FF), read low nibble twice per axis; left button = bit 4 with DDRA 0, right via POTY = $FF.",
+    "Inception 8-player adapter: DDRA=$1F, clock via bit 4, two nibbles per stick, EOR #$1F. Present if stick 0 bits 5-7 read 0.",
+    "4-player adapters: ports 1/2 stay at $DC01/$DC00; ports 3/4 read through CIA2 $DD01, so the same routine also covers plain sticks."
+   ],
+   "gotchas": [
+    {
+     "text": "Port numbering is crossed: $DC00 (port A) is control port 2, $DC01 is port 1. Some docs call these 'port A/B' or 'first stick' ambiguously.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Writing $FF to $DC01 does not deselect columns; the select is $DC00. A joystick-1 read must store $FF to $DC00.",
+     "when": [
+      "write",
+      "value:$FF"
+     ]
+    },
+    {
+     "text": "KERNAL IRQ rewrites $DC00 60x/s, so paddle select, custom keyscans or DDR setups break unless the keyscan IRQ is off (SEI or $DC0D=$7F).",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Joystick 2 lines are column lines: a stick held during a scan pulls columns low and creates phantom keys; key combos can also read as stick bits.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Joystick 1 on $DC01 reads as keys. Check $DC01 with $DC00=$FF before and after a scan; non-$FF then means joystick 1, not keys.",
+     "when": [
+      "write",
+      "value:$FF"
+     ]
+    },
+    {
+     "text": "Exact CMP against $7E/$7D etc. only works with KERNAL's $7F latch and fails on diagonals or fire+direction; mask with AND #$1F.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Fire test: AND #$10 / BEQ = pressed. Inverting this branch is a common slip; BIT $DC00 with mask in A gives the same Z test.",
+     "when": [
+      "read",
+      "bit:4"
+     ]
+    },
+    {
+     "text": "Code testing $DC01 == $EF for SPACE without writing $DC00 relies on KERNAL's $7F column select; after custom input code it may never match.",
+     "when": []
+    },
+    {
+     "text": "Routines that skip clearing direction flags when no direction bit is set keep the old direction after the stick returns to centre.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Matrix naming varies: some sources call $DC00 selects 'rows' and $DC01 bits 'columns'. The wiring is the same; check the mask, not the label.",
+     "when": []
+    },
+    {
+     "text": "Three or more keys can ghost (phantom key at the fourth corner); RESTORE is not on the matrix (it drives NMI); some scanners skip SHIFT LOCK as unreliable.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "KERNAL scanner quirks: hold D then press A and A is missed; hold D and tap K and D re-registers on each release; A+S+D can yield ASF.",
+     "when": []
+    },
+    {
+     "text": "Inception and similar adapters need NOP spacing between $DC00 strobes/reads and a delay between polls, or data is wrong.",
+     "when": [
+      "write",
+      "read"
+     ]
+    },
+    {
+     "text": "ROL/ASL $DC00 in place reads pin levels, so held keys feed extra 0 bits back into the latch: ghost columns. Keep the scan mask in RAM or a register.",
+     "when": [
+      "rmw"
+     ]
+    },
+    {
+     "text": "Only row-forward scanning with the mask kept outside $DC00 avoids shadowing of key pairs like H+K; backward scans shadow upward and ANDing both does not fix it.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "KERNAL's resting $7F has bit 6 set and bit 7 clear, i.e. the control port 1 pots are selected whenever the keyscan has run.",
+     "when": [
+      "value:$7F",
+      "bit:6"
+     ]
+    },
+    {
+     "text": "Old-ROM 'push-wrap-crash': deleting back across a linked bottom screen line makes the colour RAM pointer hit $DC00; the cursor colour lands in port A, faking SHIFT/STOP.",
+     "when": []
+    },
+    {
+     "text": "Push-wrap-crash needs a cursor colour with bit 1 set (2,3,6,7,10,11,14,15); recover by reset+UNNEW or a tape LOAD, which reprograms CIA1.",
+     "when": []
+    },
+    {
+     "text": "Colour RAM loops that overrun $DBFF write straight into CIA1 at $DC00; runaway plot/line routines corrupt ports, DDRs and timers this way.",
+     "when": [
+      "indexed"
+     ]
+    }
+   ],
+   "tips": [
+    "Before a joystick-2 read, store $FF to $DC00 so no column is driven low by the keyboard latch; restore $7F if KERNAL STOP checks must work.",
+    "Edge detect: new = (joy EOR last) AND last on raw active-low bytes (mask $1F); or keep previous inverted value and act only on 0-to-1.",
+    "Per-switch history: LSR/ROR each bit into its own byte each frame; 0 = held 8 polls, BIT then BMI/BVC spots a fresh tap.",
+    "AND $DC00 with $DC01 to test 'any stick moved on either port' in one compare.",
+    "Joystick-proof single key test: select column, check row bit is 0, then select $FF and re-read; if still 0 the joystick pulled it.",
+    "Fast full scan: start mask $FE and SEC/ROL for each next column, storing 8 $DC01 snapshots unrolled; keep masks in X/Y to save loads.",
+    "Shift keys first: LSHIFT = col $FD row bit 7, RSHIFT = col $BF row bit 4; choose the decode table from them.",
+    "Cheap idle check: $DC00=$00, $DC01 == $FF means nothing pressed, skip the full scan (KERNAL SCNKEY does this).",
+    "CIA PC handshake strobes only on port B access; for a 16-bit transfer access port A ($DC00) first.",
+    "Transposed keyscan: $DC02=$00, $DC03=$FF, drive the mask on $DC01 and read $DC00; restore $FF/$00 afterwards.",
+    "A 1351 powered up with its right button held runs in joystick mode, so it reads as stick bits here instead of pot motion."
+   ],
+   "scene": [
+    "Demos/intros poll a single key: $7F to $DC00, $DC01 == $EF for SPACE to exit or advance; $FE column gives F1 $EF, F3 $DF, F5 $BF, F7 $F7.",
+    "EasyFlash startup kill-key: $7F to $DC00 with DDRA $FF/DDRB 0, read $DC01 AND #$E0; not $E0 means STOP, Q or C= held, then restore $DC02/$DC00.",
+    "Games read joystick 2 via mirrors like $DC90/$DC91; treat any $DCx0/$DCx1 as $DC00/$DC01.",
+    "Joystick history bytes are used for steering inertia (current + previous left/right) and to stop auto-repeat on fire and jump.",
+    "Game full-matrix scanners read all 8 columns each frame into a 64-byte table, one byte per key; key tests become a non-zero byte check."
+   ],
+   "timing": [
+    {
+     "text": "Paddle select needs settle time before reading pots: about 128 loop iterations of NOP/DEY in reference code, with SEI.",
+     "when": [
+      "bit:6",
+      "bit:7"
+     ]
+    }
+   ],
+   "re_signals": [
+    "STA $DC00 with a one-zero mask then LDA/AND/CMP $DC01: keyboard scan or single-key poll; mask and row bit identify the key from the matrix.",
+    "LDA $DC00 then LSR/BCS chain, AND #$1F/EOR #$1F, or AND #$10: joystick port 2 handler.",
+    "LDA #$FF / STA $DC00 just before LDA $DC00 or LDA $DC01: clean joystick read (columns deselected).",
+    "Writes of $40/$80 to $DC00 with $DC02=$C0 near reads of $D419/$D41A: paddle read; $9F/$FF then bits 0/4: 1351 mouse buttons.",
+    "$DC02 changed to $10 or $1F with bit-4 strobes on $DC00: NEOS mouse or Inception multi-joystick adapter.",
+    "JSR $FFF3 (IOBASE) returns X/Y = $00/$DC; (ptr),Y offsets from it are CIA1 registers (offset 2 = $DC02, not the user port).",
+    "Reads of $DC90/$DC10 etc. are $DC00 through the 16-byte mirror, often to dodge naive searches.",
+    "LDA $DC00,X with X=0/1 (or AND #$0F then 15 minus value via SBC): one joystick routine serving port 2 and port 1.",
+    "$DC02=$00 with $DC03=$FF around $DC01 writes and $DC00 reads: transposed (column-wise) keyboard scan."
+   ],
+   "related": [
+    {
+     "addr": "$DC01",
+     "why": "port B: keyboard rows and joystick 1; read after writing columns here"
+    },
+    {
+     "addr": "$DC02",
+     "why": "DDRA: $FF for keyboard, $C0 for paddle select, $00/$10/$1F for adapters"
+    },
+    {
+     "addr": "$DC03",
+     "why": "DDRB, $00 for keyboard reads"
+    },
+    {
+     "addr": "$D419",
+     "why": "POTX, paddle/1351 X; pair chosen by bits 6-7 here"
+    },
+    {
+     "addr": "$D41A",
+     "why": "POTY, paddle/1351 Y"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "disable the keyscan IRQ before paddle reads"
+    },
+    {
+     "addr": "$00CB",
+     "why": "KERNAL current matrix code, $40 = none"
+    },
+    {
+     "addr": "$00C5",
+     "why": "LSTX, last key matrix code for debounce"
+    },
+    {
+     "addr": "$0091",
+     "why": "STKEY, STOP-key row byte from UDTIM"
+    },
+    {
+     "addr": "$028D",
+     "why": "SHFLAG shift bits from SCNKEY"
+    },
+    {
+     "addr": "$DD01",
+     "why": "CIA2 port B: 4-player adapter ports 3/4"
+    }
+   ],
+   "depends_on": [
+    "DDRA $DC02 (output bits only reach pins)",
+    "KERNAL keyscan IRQ (overwrites the latch)"
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$EA87",
+     "how": "SCNKEY: $00 for any-key test, then columns $FE..$7F via ROL, debounced $DC01 reads; ends writing $7F"
+    },
+    {
+     "addr": "$F69B",
+     "how": "UDTIM STOP check reads $DC01 with $7F latched; if bit 7 is low selects $BD to reject shift combos, then stores the earlier $DC01 value back to $DC00 ($7F when only STOP is down)"
+    },
+    {
+     "addr": "$E8EA",
+     "how": "screen scroll: $7F then $DC01 == $FB (CTRL) slows scrolling and clears NDX $C6; rewrites $7F"
+    },
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT writes $7F here and $FF to DDRA $DC02"
+    },
+    {
+     "addr": "$E500",
+     "how": "IOBASE ($FFF3) returns $DC00 in X/Y"
+    }
+   ],
+   "topics": [
+    "joystick",
+    "keyboard-matrix",
+    "paddles-pots",
+    "input-handling",
+    "kernal-api"
+   ],
+   "model_notes": [
+    "Idle $7F under KERNAL is because bit 7 output is latched low; reading returns pin levels, so the stick pulls driven-high outputs to 0 without changing DDRA.",
+    "SHIFT LOCK is a latching switch in parallel with LSHIFT (col 1 row 7), so it reads as LSHIFT held.",
+    "Paddle settle: one SID pot sample takes 512 cycles, so wait at least that long after switching the pair."
+   ],
+   "part_of": "DC00-DC01",
+   "card": "CIAPRA ($DC00): CIA1 port A. Writes select keyboard matrix columns (active low); reads give joystick 2 on bits 0-4 (active low); bits 6-7 select the paddle pair.",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "PRA",
+     "kind": "number",
+     "note": "keyboard columns out, joystick 2 in; bits 6-7 also pick the paddles read by SID POTX/POTY (6 = port 1, 7 = port 2)"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "joystick/fire-button-read-with-a-hold-delay-counter",
+    "joystick/joystick-decode-to-signed-dx-dy-and-fire-in-carry",
+    "joystick/joystick-port-2-read-by-shifting-bits-out-of-dc00",
+    "joystick/joystick-read-with-edge-detect-and-raster-paced-auto-repeat",
+    "joystick/joystick-switch-history-by-shift",
+    "joystick/read-joystick-port-2-and-branch-on-direction-values",
+    "joystick/read-joystick-port-2-into-direction-and-fire-flags",
+    "joystick/test-the-joystick-2-fire-button",
+    "joystick/wait-for-a-joystick-fire-button-press-edge",
+    "keyboard-matrix/matrix-scan-with-shift-detection-and-key-table-lookup",
+    "keyboard-matrix/scan-the-whole-keyboard-matrix-into-an-8-byte-table",
+    "keyboard-matrix/single-key-matrix-test-by-key-number"
+   ]
+  },
+  {
+   "key": "DC00-DC01",
+   "space": "c64",
+   "addr": "$DC00",
+   "end": "$DC01",
+   "name": "CIA #1 data ports A and B",
+   "group": "cia1",
+   "subgroup": "ports",
+   "keywords": [
+    "keyboard matrix",
+    "keyscan",
+    "joystick",
+    "control port",
+    "paddle fire",
+    "paddle select",
+    "ghosting",
+    "light pen trigger",
+    "PRA",
+    "PRB",
+    "56320",
+    "56321"
+   ],
+   "summary": "CIA1 port pair: A ($DC00) drives the 8 keyboard columns and reads joystick 2; B ($DC01) reads the 8 rows and joystick 1. All active low.",
+   "access": {
+    "read": "pin levels on both ports (output bits too), so joystick/keys pulling a line low read 0 even where DDR=1",
+    "write": "output latch; with default DDRs only $DC00 drives lines (column select); a write to $DC01 just sets the latch"
+   },
+   "values": [
+    {
+     "value": "$DC00=$FE",
+     "meaning": "col 0, $DC01 bits 0-7: DEL RETURN CRSR-RT F7 F1 F3 F5 CRSR-DN",
+     "bytes": [
+      "$FE"
+     ]
+    },
+    {
+     "value": "$DC00=$FD",
+     "meaning": "col 1: 3 W A 4 Z S E LSHIFT",
+     "bytes": [
+      "$FD"
+     ]
+    },
+    {
+     "value": "$DC00=$FB",
+     "meaning": "col 2: 5 R D 6 C F T X",
+     "bytes": [
+      "$FB"
+     ]
+    },
+    {
+     "value": "$DC00=$F7",
+     "meaning": "col 3: 7 Y G 8 B H U V",
+     "bytes": [
+      "$F7"
+     ]
+    },
+    {
+     "value": "$DC00=$EF",
+     "meaning": "col 4: 9 I J 0 M K O N",
+     "bytes": [
+      "$EF"
+     ]
+    },
+    {
+     "value": "$DC00=$DF",
+     "meaning": "col 5: + P L - . : @ ,",
+     "bytes": [
+      "$DF"
+     ]
+    },
+    {
+     "value": "$DC00=$BF",
+     "meaning": "col 6: pound * ; HOME RSHIFT = ^ /",
+     "bytes": [
+      "$BF"
+     ]
+    },
+    {
+     "value": "$DC00=$7F",
+     "meaning": "col 7: 1 <- CTRL 2 SPACE C= Q STOP (KERNAL idle value)",
+     "bytes": [
+      "$7F"
+     ]
+    },
+    {
+     "value": "$DC00=$00",
+     "meaning": "all columns: $DC01 != $FF means any key or port-1 joystick",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$DC00=$FF",
+     "meaning": "no column: $DC01 != $FF means port-1 joystick only; also the clean state for reading joystick 2",
+     "bytes": [
+      "$FF"
+     ]
+    },
+    {
+     "value": "joystick (NOT read) AND $0F",
+     "meaning": "1 up, 2 down, 4 left, 8 right; diagonals add (5,6,9,10); 3, 7, 11-15 cannot occur; fire bit 4 separate"
+    }
+   ],
+   "default": {
+    "power_on": "chip reset clears both DDRs to $00 (all input); IOINIT then sets DDRA=$FF, DDRB=$00",
+    "kernal": "IOINIT and every SCNKEY leave $DC00=$7F (column 7) so the STOP check can read $DC01 directly"
+   },
+   "mirrors": "every 16 bytes through $DCFF (e.g. $DC90/$DC91 = $DC00/$DC01)",
+   "usage": [
+    "Key scan: write column mask (one 0 bit) to $DC00, read $DC01; a 0 bit = key at that column/row down. $DC01=$FF = none in that column.",
+    "KERNAL key index ($CB) = column*8 + row bit, e.g. SPACE = 7*8+4 = 60 ($3C); $40 = no key. Decode tables at $EB81 use this order.",
+    "Joystick: port 2 on $DC00 bits 0-4, port 1 on $DC01 bits 0-4: up, down, left, right, fire; 0 = pressed. Port 2 is the one on $DC00.",
+    "Paddle fire buttons are the joystick left/right lines: bits 2/3 of $DC00 (port 2 pair) and $DC01 (port 1 pair); all four readable at once.",
+    "$DC00 bits 6/7 also drive the 4066 switch choosing which control port's paddles feed SID POTX/POTY ($D419/$D41A).",
+    "Testing either stick for any movement: AND $DC00 with $DC01, since lines are active low.",
+    "Keyboard naming varies: many docs call the $DC00 selects 'rows' and $DC01 bits 'columns'; the hardware is the same.",
+    "Timer A/B can drive PB6/PB7 ($DC01 bits 6/7) as one-cycle pulse or toggle per underflow; this overrides DDRB and the latch for that bit."
+   ],
+   "gotchas": [
+    {
+     "text": "Port 1 joystick lines are keyboard rows: with the KERNAL on column 7 it types 1 (up), <- (down), CTRL (left), 2 (right), SPACE (fire).",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "A port 1 stick held left reads as CTRL and slows listings; it cannot be masked out of the keyscan, which is why games use port 2.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Port 2 stick pulls column lines low, so during a scan it selects extra columns and produces phantom keys across whole columns.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Robust custom scan: check $DC01 with $DC00=$FF before and after the matrix scan; non-$FF means port 1 activity, which can change mid-scan.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Single-key test immune to joysticks: select column, see row bit 0, then set $DC00=$FF and re-read; if still 0 it was the joystick.",
+     "when": [
+      "read",
+      "write"
+     ]
+    },
+    {
+     "text": "Ghosting: three keys at corners of a rectangle make the fourth read as down (A+S+D also shows F). Only 2-key combinations are reliable.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "KERNAL scanner quirks: hold D and press A, A is missed; hold D and tap K, D re-registers on each release.",
+     "when": []
+    },
+    {
+     "text": "RESTORE is not in the matrix (wired to NMI) and SHIFT LOCK is a latching switch on left SHIFT ($DC00=$FD, $DC01 bit 7).",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Common idiom LDA $DC01 / CMP #$EF assumes $DC00 still $7F from the KERNAL; port-1 fire gives the same $EF, and it fails once $DC00 is $FF.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "KERNAL IRQ rewrites $DC00 60 times a second: paddle select and custom port A use need the CIA1 IRQ off ($7F to $DC0D, $81 to restore).",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Bits 5-7 of a $DC00 read reflect the column/paddle-select output state, not the stick: mask with $1F before decoding.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Scan order matters: only a forward scan with the select mask kept in a work byte (as the KERNAL does) avoids shadowing key pairs like H+K.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "$DC00 is the first byte after colour RAM: an overrunning $D800-$DBFF loop lands here and garbles the keyboard select and CIA1 state.",
+     "when": [
+      "write",
+      "indexed"
+     ]
+    }
+   ],
+   "tips": [
+    "Write $FF to $DC00 before reading joystick 2 so no column is driven; then EOR #$FF (or #$1F) for active-high bits.",
+    "Cheap idle check: $DC00=0, $DC01=$FF means no key down; SCNKEY uses this to skip the full scan.",
+    "Shift detection first: left SHIFT is $DC00=$FD bit 7, right SHIFT $DC00=$BF bit 4; pick the shifted table before decoding.",
+    "Debounce like the KERNAL: read $DC01 until two consecutive reads match.",
+    "Fast snapshot: start with %11111110 and SEC/ROL the select, reading $DC01 after each; unrolled with deferred stores for minimal gap.",
+    "Kill-key check at startup: $DC00=$7F, read $DC01, AND #$E0 / CMP #$E0; not equal = STOP, Q or C= held (EasyFlash style).",
+    "Column-wise scan: swap DDRs ($DC02=$00, $DC03=$FF), drive the mask on $DC01 and read $DC00; restore $FF/$00 after.",
+    "Ghost-key filter: when a key that can be a ghost shows (e.g. C with A+S+X held), test the rectangle corner key too and drop it if both are down.",
+    "With the keyscan IRQ off, JSR SCNKEY ($FF9F) scans on demand; after reading a port-1 stick clear the key queue ($C6=0) to drop phantom keys."
+   ],
+   "scene": [
+    "Space bar as exit/fast-forward everywhere: LDA $DC01 / CMP #$EF (or AND #$10) in demo and music player loops.",
+    "Engines turn off the CIA1 IRQ and scan only a few keys themselves, e.g. column $7F for STOP/SPACE as exit keys.",
+    "Software light pen: with $DC03=$10 a $FF then $00 write to $DC01 pulls PB4 (= LP) low, latching beam X in $D013 for stable raster.",
+    "Inception multi-joystick adapter and NEOS mouse change $DC02 and strobe via $DC00 bit 4; 4-player user-port adapters keep ports 1/2 here and read 3/4 on CIA2 $DD01.",
+    "Game keyboard handlers scan all 8 columns each frame into a 64-byte table (one byte per key), so a key test is one LDA/BNE."
+   ],
+   "timing": [
+    {
+     "text": "Each port B access pulses /PC low one cycle (handshake); for 16-bit parallel transfers access port A first.",
+     "when": [
+      "read",
+      "write"
+     ]
+    },
+    {
+     "text": "Software light pen trigger latches only once per frame; held SPACE or port-1 fire also pulls PB4 and spoils it.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "re_signals": [
+    "STA $DC00 with a one-zero mask then LDA/AND/CMP $DC01: custom keyboard scan; mask and row bit identify the key from the table above.",
+    "LDA #$FF / STA $DC00 / LDA $DC00 (AND #$1F, EOR #$1F or LSR chain): joystick port 2 read; a LSR/BCS chain ends with fire in carry.",
+    "LDA $DC01 then LSR chain or EOR #$FF: joystick port 1 (often player 2) or a key test.",
+    "Writes of $40/$80 to $DC00 with $DC02=$C0 followed by a delay and $D419/$D41A reads: paddle read.",
+    "$DC00=$7F then CMP $DC01 against $7F/$FB/$EF/$DF: STOP/CTRL/SPACE/C= check; $FE column with $EF/$DF/$BF/$F7 = F1/F3/F5/F7.",
+    "Reads at $DC10-$DCFF ending in 0/1 (e.g. $DC90) are mirrored port reads, sometimes used to dodge pattern searches.",
+    "LDA $DC00,X with X=0/1 then AND #$0F and EOR/SBC from 15: one routine reading either joystick port.",
+    "Second-key test before accepting a key read from $DC01: ghost-key workaround."
+   ],
+   "related": [
+    {
+     "addr": "$DC00",
+     "why": "port A detail: column select, joystick 2, paddle select"
+    },
+    {
+     "addr": "$DC01",
+     "why": "port B detail: rows, joystick 1, PB4 light pen, PB6/PB7 timer outputs"
+    },
+    {
+     "addr": "$DC02-$DC03",
+     "why": "data direction registers; keyboard needs $FF/$00"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "CIA1 ICR: stop the keyscan IRQ before custom port use"
+    },
+    {
+     "addr": "$DC0E",
+     "why": "CRA bit 1: Timer A output on PB6"
+    },
+    {
+     "addr": "$DC0F",
+     "why": "CRB bit 1: Timer B output on PB7"
+    },
+    {
+     "addr": "$D419-$D41A",
+     "why": "paddle ADCs selected by $DC00 bits 6/7"
+    },
+    {
+     "addr": "$D013",
+     "why": "light pen X latched via PB4"
+    },
+    {
+     "addr": "$DD01",
+     "why": "CIA2 port B: user-port joysticks 3/4 on 4-player adapters"
+    },
+    {
+     "addr": "$00CB",
+     "why": "SFDX: matrix index of current key"
+    },
+    {
+     "addr": "$0091",
+     "why": "STKEY: column 7 value saved by UDTIM"
+    }
+   ],
+   "depends_on": [
+    "$DC02=$FF and $DC03=$00 for keyboard scanning",
+    "CIA1 keyscan IRQ ($DC0D) rewrites $DC00 each jiffy"
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$EA87",
+     "how": "SCNKEY: $DC00=0 quick check, column-by-column scan with double-read debounce, ends with $DC00=$7F"
+    },
+    {
+     "addr": "$F69B",
+     "how": "UDTIM: debounced STOP check on $DC01 with column $7F, stores STKEY $91; if bit 7 clear it strobes $DC00=$BD and re-reads before storing"
+    },
+    {
+     "addr": "$E8EA",
+     "how": "scroll: CTRL held ($DC00=$7F, $DC01=$FB) slows scrolling, then rewrites $7F"
+    },
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT: $DC00=$7F, $DC02=$FF, $DC03=$00"
+    },
+    {
+     "addr": "$E500",
+     "how": "IOBASE returns $DC00 as the I/O base"
+    }
+   ],
+   "topics": [
+    "keyboard-matrix",
+    "joystick",
+    "paddles-pots",
+    "input-handling",
+    "lightpen"
+   ],
+   "model_notes": [
+    "Phantom-key list for port 1 (up=1, down=<-, fire=SPACE) is derived from the column-7 matrix row; sources named only right=2 and left=CTRL.",
+    "Port 2 stick creating phantom keys during the scan and bits 5-7 of $DC00 reading back output state are from hardware knowledge.",
+    "Paddle select: PA6 high selects control port 1 pots, PA7 high selects port 2; the KERNAL idle $7F therefore leaves port 1 selected."
+   ],
+   "members": [
+    "DC00",
+    "DC01"
+   ],
+   "part_of": "DC00-DC0F"
+  },
+  {
+   "key": "DC00-DC0F",
+   "space": "c64",
+   "addr": "$DC00",
+   "end": "$DC0F",
+   "name": "CIA #1 registers",
+   "group": "cia1",
+   "keywords": [
+    "cia1",
+    "6526",
+    "keyboard",
+    "joystick",
+    "paddle",
+    "irq timer",
+    "56320"
+   ],
+   "summary": "CIA #1 (6526): keyboard, joysticks, paddle fires, cassette, two timers whose IRQ drives the 1/60 s keyboard scan.",
+   "values": [
+    {
+     "value": "+0 PRA, +1 PRB",
+     "meaning": "ports A/B"
+    },
+    {
+     "value": "+2 DDRA, +3 DDRB",
+     "meaning": "direction"
+    },
+    {
+     "value": "+4/5 TA, +6/7 TB",
+     "meaning": "timers lo/hi"
+    },
+    {
+     "value": "+8..+B",
+     "meaning": "TOD 10ths, sec, min, hr"
+    },
+    {
+     "value": "+C SDR, +D ICR, +E CRA, +F CRB",
+     "meaning": "serial, interrupt, controls"
+    }
+   ],
+   "default": {
+    "power_on": "On reset ports are inputs and read $FF through pullups; control regs 0, timer latches $FFFF, everything else 0."
+   },
+   "mirrors": "every 16 bytes through $DCFF",
+   "tips": [
+    "Engine trick: disable CIA1 IRQs ($7F to $DC0D) and scan keys directly; $DC00=$7F then $DC01=$7F = RUN/STOP, $FB = Ctrl (PB2; Q would be $BF); used as exit keys."
+   ],
+   "chip_diff": [
+    "6526 is 1 MHz, 6526A 2 MHz; C64 uses 1 MHz-class parts."
+   ],
+   "re_signals": [
+    "LDA #$7F / STA $DC0D = CIA1 IRQs off, usually before custom key scan or raster IRQ."
+   ],
+   "related": [
+    {
+     "addr": "$DC00-$DCFF",
+     "why": "mirror range"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "ICR"
+    },
+    {
+     "addr": "$DD00-$DD0F",
+     "why": "CIA2: identical 16-register layout"
+    }
+   ],
+   "topics": [
+    "cia-timers",
+    "keyboard-matrix",
+    "joystick"
+   ],
+   "usage": [
+    "CIA1 /IRQ output drives the CPU IRQ line (shared with the VIC; CIA2 drives NMI), so every CIA1 timer/TOD/SDR/FLAG interrupt enabled in $DC0D enters the IRQ handler."
+   ],
+   "members": [
+    "DC00-DC01",
+    "DC02-DC03",
+    "DC04-DC07",
+    "DC08-DC0B",
+    "DC0C",
+    "DC0D",
+    "DC0E",
+    "DC0F"
+   ],
+   "part_of": "DC00-DCFF"
+  },
+  {
+   "key": "DC00-DCFF",
+   "space": "c64",
+   "addr": "$DC00",
+   "end": "$DCFF",
+   "name": "CIA #1 register images",
+   "group": "cia1",
+   "subgroup": "mirror",
+   "keywords": [
+    "cia1 mirror",
+    "16 byte repeat"
+   ],
+   "summary": "CIA1 has 16 registers repeated 16 times over $DC00-$DCFF; CIA2 likewise at $DD00-$DDFF.",
+   "mirrors": "$DC00-$DC0F repeated 16 times",
+   "gotchas": [
+    {
+     "text": "Use only $DC00-$DC0F.",
+     "when": [
+      "read",
+      "write"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$DC00-$DC0F",
+     "why": "real registers"
+    }
+   ],
+   "topics": [
+    "cia-timers"
+   ],
+   "members": [
+    "DC00-DC0F",
+    "DC10-DCFF"
+   ],
+   "part_of": "D000-DFFF"
+  },
+  {
+   "key": "DC01",
+   "space": "c64",
+   "addr": "$DC01",
+   "end": null,
+   "symbol": "CIAPRB",
+   "alt_symbols": [
+    "D1PRB",
+    "ROWS",
+    "PRB"
+   ],
+   "name": "CIA1 data port B (keyboard rows, joystick 1)",
+   "group": "cia1",
+   "subgroup": "io-ports",
+   "keywords": [
+    "keyboard matrix",
+    "keyboard rows",
+    "joystick port 1",
+    "control port 1",
+    "space key",
+    "$EF",
+    "light pen trigger",
+    "PB4",
+    "PB6",
+    "PB7",
+    "timer output",
+    "paddle fire",
+    "56321"
+   ],
+   "summary": "CIA1 port B: reads the 8 keyboard matrix rows for the columns selected in $DC00, and control port 1 joystick on bits 0-4; all active low.",
+   "access": {
+    "read": "Pin levels: row lines pulled low by pressed keys in selected columns, and by joystick 1 / paddle fire switches regardless of $DC00.",
+    "write": "Sets the output latch; only bits set as outputs in DDRB $DC03 reach the pins (default none, so writes are normally harmless)."
+   },
+   "bits": [
+    {
+     "bits": "0",
+     "name": "PB0",
+     "meaning": "row 0 (cols 0-7: DEL 3 5 7 9 + \u00a3 1); joy1 up"
+    },
+    {
+     "bits": "1",
+     "name": "PB1",
+     "meaning": "row 1 (RETURN W R Y I P * \u2190); joy1 down"
+    },
+    {
+     "bits": "2",
+     "name": "PB2",
+     "meaning": "row 2 (CRSR-RT A D G J L ; CTRL); joy1 left; paddle fire (port 1 pair, first paddle)"
+    },
+    {
+     "bits": "3",
+     "name": "PB3",
+     "meaning": "row 3 (F7 4 6 8 0 - HOME 2); joy1 right; paddle fire (port 1 pair, second paddle)"
+    },
+    {
+     "bits": "4",
+     "name": "PB4",
+     "meaning": "row 4 (F1 Z C B M . RSHIFT SPACE); joy1 fire; also the VIC light pen line"
+    },
+    {
+     "bits": "5",
+     "name": "PB5",
+     "meaning": "row 5 (F3 S F H K : = C=)"
+    },
+    {
+     "bits": "6",
+     "name": "PB6",
+     "meaning": "row 6 (F5 E T U O @ \u2191 Q); Timer A output when CRA $DC0E bit 1 set"
+    },
+    {
+     "bits": "7",
+     "name": "PB7",
+     "meaning": "row 7 (CRSR-DN LSHIFT X V N , / STOP); Timer B output when CRB $DC0F bit 1 set"
+    }
+   ],
+   "values": [
+    {
+     "value": "$FF",
+     "meaning": "nothing pressed in the selected columns and joystick 1 idle",
+     "bytes": [
+      "$FF"
+     ]
+    },
+    {
+     "value": "$EF",
+     "meaning": "with $DC00=$7F: SPACE; also joystick 1 fire with any column state",
+     "bytes": [
+      "$EF"
+     ]
+    },
+    {
+     "value": "$7F",
+     "meaning": "with $DC00=$7F: RUN/STOP (KERNAL STKEY $91 value)",
+     "bytes": [
+      "$7F"
+     ]
+    },
+    {
+     "value": "$FB",
+     "meaning": "with $DC00=$7F: CTRL (KERNAL scroll slow-down test)",
+     "bytes": [
+      "$FB"
+     ]
+    },
+    {
+     "value": "$DF",
+     "meaning": "with $DC00=$7F: C=",
+     "bytes": [
+      "$DF"
+     ]
+    },
+    {
+     "value": "$BF",
+     "meaning": "with $DC00=$7F: Q",
+     "bytes": [
+      "$BF"
+     ]
+    },
+    {
+     "value": "$EF/$DF/$BF/$F7",
+     "meaning": "with $DC00=$FE: F1 / F3 / F5 / F7",
+     "bytes": [
+      "$EF",
+      "$DF",
+      "$BF",
+      "$F7"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "DDRB $DC03=$00 (all inputs); idle read $FF.",
+    "kernal": "IOINIT and the end of SCNKEY leave $DC00=$7F, so between IRQs $DC01 shows column 7 (STOP Q C= SPACE 2 CTRL \u2190 1)."
+   },
+   "mirrors": "Repeats every 16 bytes through $DC10-$DCFF: $DC11, $DC21 ... $DC91 ... $DCF1 all read port B.",
+   "usage": [
+    "Key scan: write column mask to $DC00 (one 0 bit, $FE..$7F), read $DC01; a 0 bit means the key at that column/row is down.",
+    "Key code scheme: index = column*8 + row (KERNAL order, decode tables at $EB81); 64 keys, $40 = none in SFDX $CB.",
+    "Single-key test: LDA #colmask STA $DC00, LDA $DC01 AND #rowbit; zero = pressed (e.g. col7 $40 = Q, col1 $02 = W).",
+    "Idle check: $DC00=$00 selects all columns; $DC01=$FF means no key and no joystick 1. KERNAL SCNKEY skips the scan on $FF.",
+    "Joystick 1: bits 0-4 up/down/left/right/fire, 0 = active. EOR #$FF or LSR/BCS chains are the usual decode; same layout as $DC00 for port 2.",
+    "Any stick moved on either port: LDA $DC00 AND $DC01, then test low 5 bits (active low).",
+    "Shift state: left SHIFT = column 1 ($FD) bit 7, right SHIFT = column 6 ($BF) bit 4; C= and CTRL in column 7 bits 5 and 2.",
+    "Kill-key idiom (EasyFlash and others): $DC00=$7F, LDA $DC01 AND #$E0 CMP #$E0; not equal means RUN/STOP, Q or C= held."
+   ],
+   "gotchas": [
+    {
+     "text": "Joystick 1 shares the row lines: up/down/left/right/fire read as 1 / \u2190 / CTRL / 2 / SPACE to the KERNAL, and CTRL slows listings. Games prefer port 2.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Joystick 1 cannot be gated off by $DC00; detect it with $DC00=$FF (no columns): any non-$FF $DC01 is the stick. Check before and after a scan.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Joystick-proof key test: after finding the bit low with the column selected, set $DC00=$FF and re-read; if still low it was the stick, not the key.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Ghosting: three keys at corners of a matrix rectangle make a fourth phantom key appear (C+N+M reads X); a held SHIFT adds a key and worsens it. Only 2-key rollover is safe without shadow detection.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "LDA $DC01 / CMP #$EF space tests without writing $DC00 rely on the KERNAL leaving $7F there; they fail once code stores $FF to $DC00 for joystick reads.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "$EF is ambiguous: joystick 1 fire pulls bit 4 low in every column state, so fire triggers a 'space' check.",
+     "when": [
+      "read",
+      "bit:4"
+     ]
+    },
+    {
+     "text": "Writing $DC01 does not deselect anything; column selection is $DC00. STA $DC01 with DDRB=$00 only loads the output latch.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Rows change while scanning: KERNAL SCNKEY and UDTIM read $DC01 until two consecutive reads match (debounce).",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "RESTORE is not in the matrix (it drives NMI); SHIFT LOCK just holds left SHIFT down mechanically.",
+     "when": []
+    },
+    {
+     "text": "Enabling PB6/PB7 timer output on CIA1 forces those lines as outputs, overriding DDRB, and corrupts keyboard rows 6 and 7.",
+     "when": [
+      "bit:6",
+      "bit:7"
+     ]
+    },
+    {
+     "text": "Transposed scans (DDRs swapped, mask driven on $DC01) make keys in the same column, e.g. W+E, flicker or vanish; combining both scan directions does not fix it.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Table joystick read: LDX $DC01; CPX #%11110000 (carry clear = fire); LDY ytab-$E5,X; LDA xtab-$E5,X gives dy/dx as $01/$FF/$00 in 14 cycles.",
+    "Smaller variant: LDA $DC01; CMP #%11110000; AND #$0F; TAX; tables indexed -5,X (11 bytes each), lowest valid index 5 = %0101 = down+right (bits 1 and 3 low).",
+    "Joystick dispatch: table of branch offsets patched into a self-modified BEQ, landing on per-direction JMP stubs; offset 0 for idle falls to RTS.",
+    "Fast matrix snapshot: unroll 8 reads with SEC/ROL of the column mask and deferred stores so CIA reads are a minimal number of cycles apart.",
+    "Key repeat without KERNAL: save the last $DC00/$DC01 pair, compare each frame, count a repeat delay only while it stays equal.",
+    "SHIFT LOCK vs left SHIFT: $DC03=$FF, $DC01=$FF, column 1 selected; only the lower-resistance SHIFT LOCK still pulls bit 7 low on readback of the driven-high output.",
+    "Ghost filter: before accepting a key that a held combination could fake, test the key at the matrix corner that would complete the rectangle; if it is down, drop the suspect."
+   ],
+   "scene": [
+    "Software light pen: DDRB $DC03=$10 makes PB4 an output; writing $FF then $00 to $DC01 gives a falling edge that latches the beam X in $D013.",
+    "Light pen stable raster: trigger in a raster IRQ, read $D013, convert to a 0-7 cycle offset and jump into a clockslide; one IRQ suffices.",
+    "The light pen latch works once per frame only, and SPACE or joystick 1 fire held (both on PB4) ruins it.",
+    "Demos and music players poll $DC01=$EF (space) to exit, skip parts or fast-forward the tune.",
+    "Light pen opcode trick: fire PB4 at a chosen raster line so $D014 latches $40 (RTI) or $60 (RTS), turning $D014 into a return stub while I/O is mapped in."
+   ],
+   "timing": [
+    {
+     "text": "/PC pulses low for one cycle after any read or write of port B (handshake); for 16-bit transfers access port A first, then B.",
+     "when": [
+      "read",
+      "write"
+     ]
+    },
+    {
+     "text": "Timer output on PB6/PB7: pulse mode is high for one phi2 cycle per underflow, toggle mode inverts each underflow and goes high when the timer starts.",
+     "when": [
+      "bit:6",
+      "bit:7"
+     ]
+    }
+   ],
+   "re_signals": [
+    "STA $DC00 followed by LDA/AND/CMP $DC01 is a keyboard scan; the $DC00 value picks the column, the $DC01 mask the key.",
+    "LDA $DC01 alone with LSR chains or AND #$1F / EOR #$FF is a joystick port 1 read (often player 2).",
+    "CMP #$EF against $DC01 in a loop is a 'press space' wait or exit test (or joystick 1 fire).",
+    "Reads of $DC91 or other $DCx1 mirrors are $DC01 reads, sometimes used to hide input code.",
+    "STA $DC03 #$10 then $FF/$00 stores to $DC01 near $D013 reads means a software light pen stable-raster trick.",
+    "$DC00=$7F with $DC01 compared to $7F/$FB/$DF tests STOP/CTRL/C=; AND #$E0 at startup is a cartridge kill-key check.",
+    "LDA $DC01 / CMP $DC01 / BNE back: debounce loop, read until two reads agree (KERNAL-style scan).",
+    "A key test that checks a second key before accepting the first is a ghost-key workaround.",
+    "LDA $DC00,X with X=1 reads this port: one joystick routine shared by both control ports."
+   ],
+   "related": [
+    {
+     "addr": "$DC00",
+     "why": "port A: column select output, joystick port 2 input"
+    },
+    {
+     "addr": "$DC03",
+     "why": "DDRB; $00 default, $10 for light pen trigger"
+    },
+    {
+     "addr": "$DC0E",
+     "why": "CRA bit 1/2: Timer A output on PB6"
+    },
+    {
+     "addr": "$DC0F",
+     "why": "CRB bit 1/2: Timer B output on PB7"
+    },
+    {
+     "addr": "$D013",
+     "why": "light pen X latched via PB4"
+    },
+    {
+     "addr": "$0091",
+     "why": "STKEY: $DC01 column-7 value saved by UDTIM"
+    },
+    {
+     "addr": "$00CB",
+     "why": "SFDX: current key index from SCNKEY"
+    },
+    {
+     "addr": "$028D",
+     "why": "SHFLAG: shift/CTRL/C= bits from SCNKEY"
+    },
+    {
+     "addr": "$DD01",
+     "why": "CIA2 port B; 4-player adapters read ports 3/4 there"
+    }
+   ],
+   "depends_on": [
+    "$DC00 column select",
+    "$DC03 DDRB = $00 for input"
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$EA87",
+     "how": "SCNKEY: $DC00=0 idle test, then column-by-column debounced reads; key index to $CB, shifts to $028D"
+    },
+    {
+     "addr": "$F69B",
+     "how": "UDTIM: debounced read with column 7 selected, result to STKEY $91 ($7F = STOP)"
+    },
+    {
+     "addr": "$E8EA",
+     "how": "scroll: $DC00=$7F, $DC01=$FB (CTRL) slows scrolling and clears $C6"
+    }
+   ],
+   "topics": [
+    "keyboard-matrix",
+    "joystick",
+    "lightpen",
+    "stable-raster",
+    "cia-timers",
+    "paddles-pots",
+    "input-handling"
+   ],
+   "model_notes": [
+    "Space tests without a $DC00 write work under the KERNAL because IOINIT and the end of SCNKEY store $7F to $DC00.",
+    "Timer output on CIA1 PB6/PB7 is rarely wanted since those are keyboard rows; CIA2 $DD01 is the usual choice for waveform output.",
+    "With DDRB bits set as outputs, writing 0 to $DC01 pulls rows low, which also shows up in $DC00 reads via pressed keys (reverse scanning)."
+   ],
+   "part_of": "DC00-DC01",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "PRB",
+     "kind": "number",
+     "note": "keyboard rows in, joystick 1 in"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "joystick/joystick-direction-and-fire-test-by-shifting-dc00",
+    "joystick/joystick-read-through-offset-lookup-tables",
+    "joystick/read-a-four-player-joystick-adapter",
+    "keyboard-matrix/keyboard-matrix-scan-loop",
+    "keyboard-matrix/matrix-scan-with-shift-detection-and-key-table-lookup",
+    "keyboard-matrix/scan-the-keyboard-matrix-for-a-single-key",
+    "keyboard-matrix/scan-the-whole-keyboard-matrix-into-an-8-byte-table",
+    "keyboard-matrix/single-key-matrix-test-by-key-number",
+    "keyboard-matrix/single-key-test-with-joystick-check-and-history",
+    "keyboard-matrix/unrolled-full-keyboard-matrix-scan-into-zero-page",
+    "self-modifying-code/self-modified-relative-branch-as-a-jump-dispatch",
+    "stable-raster/raster-stabilisation-by-reading-the-lightpen-x-latch"
+   ]
+  },
+  {
+   "key": "DC02",
+   "space": "c64",
+   "addr": "$DC02",
+   "end": null,
+   "symbol": "CIDDRA",
+   "name": "CIA1 data direction register A",
+   "group": "cia1",
+   "subgroup": "ports",
+   "keywords": [
+    "ddra",
+    "data direction",
+    "port a",
+    "keyboard column select",
+    "joystick port 2",
+    "paddle select",
+    "mouse",
+    "56322"
+   ],
+   "summary": "Per-bit direction for CIA1 port A ($DC00): 1 = output, 0 = input.",
+   "access": {
+    "read": "returns the direction bits as written",
+    "write": "sets direction of each $DC00 bit"
+   },
+   "bits": [
+    {
+     "bits": "0-7",
+     "name": "DDA0-7",
+     "meaning": "direction of matching $DC00 bit: 1 output, 0 input"
+    },
+    {
+     "bits": "6-7",
+     "name": "DDA6-7",
+     "meaning": "as outputs, drive the paddle pair select lines"
+    }
+   ],
+   "values": [
+    {
+     "value": "$FF",
+     "meaning": "KERNAL default (set by IOINIT): all outputs, port A drives keyboard matrix select",
+     "bytes": [
+      "$FF"
+     ]
+    },
+    {
+     "value": "$00",
+     "meaning": "all inputs: plain joystick-2 read; keyboard select no longer driven",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$C0",
+     "meaning": "paddle read: only bits 6-7 (pair select) as outputs",
+     "bytes": [
+      "$C0"
+     ]
+    },
+    {
+     "value": "$1F",
+     "meaning": "Inception 8-player adapter: bits 0-4 output for strobing",
+     "bytes": [
+      "$1F"
+     ]
+    },
+    {
+     "value": "$10",
+     "meaning": "NEOS mouse in port 2: bit 4 output as strobe",
+     "bytes": [
+      "$10"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "$00 (6526 reset clears DDRs: all inputs); KERNAL IOINIT then sets $FF",
+    "kernal": "IOINIT stores $FF (with $DC03=$00, $DC00=$7F)"
+   },
+   "usage": [
+    "Keyboard scan: $DC02=$FF and $DC03=$00, write select mask to $DC00 (0 = selected), read $DC01; 0 bit = key down.",
+    "Custom keyboard scanners set $DC02=$FF/$DC03=$00 themselves rather than trusting the KERNAL state.",
+    "Joystick 2: some code sets $DC02=0 then reads $DC00: bit 2 left, bit 3 right, bit 4 fire, active low.",
+    "Paddles: SEI, $DC02=$C0, write $40 or $80 to $DC00 to pick the pot pair, wait ~128 loops, read $D419/$D41A, read fire buttons (joystick left/right lines, bits 2-3: $DC01 for control port 1, $DC00 for control port 2), restore $DC02.",
+    "NEOS mouse: $DC02=$10, strobe $DC00 with $EF/$FF, read low nibble twice per axis (X then Y), combine nibbles into deltas.",
+    "Inception 8-player adapter: $DC02=$1F, clock via $DC00 bit 4, read high then low nibble per stick, EOR #$1F for active-high; 8 bytes.",
+    "Transposed scan: $DC02=$00 with $DC03=$FF, drive the mask on $DC01, read $DC00; restore $FF/$00 afterwards."
+   ],
+   "gotchas": [
+    {
+     "text": "Not a keyboard data port: the matrix is $DC00 (select) and $DC01 (read); $DC02/$DC03 are only the DDRs.",
+     "when": []
+    },
+    {
+     "text": "Reads of $DC00 return actual pin levels for both input and output bits, so DDR does not hide the joystick.",
+     "when": []
+    },
+    {
+     "text": "Leaving $DC02 at a non-$FF value breaks the KERNAL keyboard scan until it is restored.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "NEOS routine restores $DC02=$FF and $DC00=$9F after reading (idle may also be $7F).",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Transposed scans make keys in the same column, e.g. W+E, flicker or vanish; combining both scan directions does not fix it.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "scene": [
+    "EasyFlash start kill-key: $DC00=$7F, $DC02=$FF, $DC03=0, read $DC01; AND #$E0 / CMP #$E0 not equal = Run/Stop, Q or C= held, then $DC02/$DC00 set to 0."
+   ],
+   "re_signals": [
+    "LDA #$FF/STA $DC02 + LDA #0/STA $DC03 = start of a direct keyboard matrix scan.",
+    "STA $DC02 with $C0 near $D419/$D41A reads = paddle routine.",
+    "$DC02 = $10 or $1F with nibble shifting of $DC00 = mouse or multi-joystick adapter driver.",
+    "LDA #0/STA $DC02 before $DC00 reads = joystick-2 only input handler.",
+    "LDA #0/STA $DC02 paired with LDA #$FF/STA $DC03 = transposed keyboard scan (mask on $DC01, read $DC00)."
+   ],
+   "related": [
+    {
+     "addr": "$DC00",
+     "why": "port A data whose bit directions this sets"
+    },
+    {
+     "addr": "$DC03",
+     "why": "DDR for port B; $00 for keyboard reads"
+    },
+    {
+     "addr": "$DC01",
+     "why": "port B, keyboard row read and joystick 1"
+    },
+    {
+     "addr": "$D419",
+     "why": "paddle X, selected via port A bits 6-7"
+    },
+    {
+     "addr": "$DD02",
+     "why": "CIA2 equivalent DDR (KERNAL sets $3F)"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "IOINIT ($FDA3)",
+     "how": "stores $FF: all port A bits output"
+    }
+   ],
+   "topics": [
+    "keyboard-matrix",
+    "joystick",
+    "cia-timers"
+   ],
+   "model_notes": [
+    "$DC02=$00 is not required for joystick 2: with DDRA=$FF the stick still pulls lines low and $DC00 reads them.",
+    "IOINIT address $FDA3 filled from ROM knowledge."
+   ],
+   "part_of": "DC02-DC03",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "DDRA",
+     "kind": "number",
+     "note": "1 = output"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ],
+   "snippets": [
+    "cartridge-exrom-game/cartridge-startup-scan-a-keyboard-row-to-decide-whether-to-k",
+    "cartridge-exrom-game/easyflash-start-up-read-the-kill-key-row-otherwise-run",
+    "input-handling/read-a-mouse-on-port-2",
+    "irq-handling/ram-only-irq-via-fffe-with-cia-timer-source",
+    "kernal-api/hardware-i-o-init-at-reset",
+    "keyboard-matrix/scan-the-keyboard-matrix-for-a-single-key",
+    "lightpen/lightpen-irq-read-pen-registers-and-buttons",
+    "paddles-pots/read-four-paddles-via-sid-pot-registers"
+   ]
+  },
+  {
+   "key": "DC02-DC03",
+   "space": "c64",
+   "addr": "$DC02",
+   "end": "$DC03",
+   "name": "CIA #1 data direction registers A and B",
+   "group": "cia1",
+   "subgroup": "ports",
+   "keywords": [
+    "DDRA",
+    "DDRB",
+    "data direction",
+    "port direction",
+    "keyboard setup",
+    "56322",
+    "56323"
+   ],
+   "summary": "Per-bit direction for CIA1 ports: $DC02 for port A ($DC00), $DC03 for port B ($DC01); 1 = output, 0 = input.",
+   "access": {
+    "read": "current direction bits",
+    "write": "set direction; port reads still return pin levels for output bits"
+   },
+   "values": [
+    {
+     "value": "$DC02=$FF, $DC03=$00",
+     "meaning": "standard keyboard setup: columns out, rows in (KERNAL default)",
+     "bytes": [
+      "$FF",
+      "$00"
+     ]
+    },
+    {
+     "value": "$DC02=$00",
+     "meaning": "port A all input: some joystick-2 readers use it so no column is driven",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$DC02=$C0",
+     "meaning": "only PA6/PA7 out: paddle-pair select for SID POT reads",
+     "bytes": [
+      "$C0"
+     ]
+    },
+    {
+     "value": "$DC02=$1F",
+     "meaning": "Inception 8-joystick adapter read setup",
+     "bytes": [
+      "$1F"
+     ]
+    },
+    {
+     "value": "$DC02=$10",
+     "meaning": "NEOS mouse: PA4 out as strobe",
+     "bytes": [
+      "$10"
+     ]
+    },
+    {
+     "value": "$DC03=$10",
+     "meaning": "only PB4 out: software light pen trigger via $DC01 writes",
+     "bytes": [
+      "$10"
+     ]
+    },
+    {
+     "value": "$DC02=$00, $DC03=$FF",
+     "meaning": "transposed keyboard scan: mask driven on $DC01, rows read on $DC00; restore $FF/$00 after",
+     "bytes": [
+      "$00",
+      "$FF"
+     ]
+    },
+    {
+     "value": "$DC03=$FF",
+     "meaning": "with $DC01=$FF: SHIFT LOCK vs left SHIFT test (only SHIFT LOCK pulls the driven-high line low)",
+     "bytes": [
+      "$FF"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "both $00 after chip reset",
+    "kernal": "IOINIT ($FDA3) sets $DC02=$FF, $DC03=$00"
+   },
+   "mirrors": "every 16 bytes through $DCFF",
+   "gotchas": [
+    {
+     "text": "Custom keyboard scanners cannot trust the DDRs: a loader, cart or mouse driver may have changed them, so set $FF/$00 before scanning.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Code that changes a DDR for a device must restore it (e.g. NEOS driver leaves $DC02=$FF and $DC00=$9F/$7F) or the KERNAL keyscan breaks.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Timer output on PB6/PB7 (CRA/CRB bit 1) forces those pins to output regardless of $DC03.",
+     "when": [
+      "bit:6",
+      "bit:7"
+     ]
+    },
+    {
+     "text": "Transposed scans (DDRs swapped) make keys in the same column, e.g. W+E, flicker or vanish; mixing both scan directions does not fix it.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "scene": [
+    "Stable raster via light pen: $DC03=$10 then $FF/$00 to $DC01 pulls PB4 low, latching beam X in $D013."
+   ],
+   "re_signals": [
+    "LDA #$FF / STA $DC02 / LDA #$00 / STA $DC03: start of a self-contained keyboard scan (or kill-key check).",
+    "STA $DC02 with $C0 near $D419/$D41A reads: paddle routine; with $10 or $1F: mouse or multi-joystick adapter driver.",
+    "$DC03 bit 4 set alongside $D013 reads: software light pen trigger for raster sync.",
+    "STA $DC02 with $00 and STA $DC03 with $FF, then writes to $DC01 and reads of $DC00: transposed keyboard scan."
+   ],
+   "related": [
+    {
+     "addr": "$DC00-$DC01",
+     "why": "the ports these registers control"
+    },
+    {
+     "addr": "$DC02",
+     "why": "DDRA detail"
+    },
+    {
+     "addr": "$DC03",
+     "why": "DDRB detail"
+    },
+    {
+     "addr": "$DC0E",
+     "why": "CRA bit 1 overrides PB6 direction"
+    },
+    {
+     "addr": "$DC0F",
+     "why": "CRB bit 1 overrides PB7 direction"
+    },
+    {
+     "addr": "$DD02-$DD03",
+     "why": "CIA2 equivalents"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT: $DC03=$00, $DC02=$FF"
+    }
+   ],
+   "topics": [
+    "keyboard-matrix",
+    "joystick",
+    "paddles-pots",
+    "lightpen"
+   ],
+   "model_notes": [
+    "Chip reset clears both DDRs to $00 (all input); the KERNAL then sets the keyboard values."
+   ],
+   "members": [
+    "DC02",
+    "DC03"
+   ],
+   "part_of": "DC00-DC0F"
+  },
+  {
+   "key": "DC03",
+   "space": "c64",
+   "addr": "$DC03",
+   "symbol": "CIDDRB",
+   "name": "CIA1 data direction register B",
+   "group": "cia1",
+   "subgroup": "ddr",
+   "keywords": [
+    "ddrb",
+    "port b direction",
+    "keyboard rows",
+    "light pen trigger",
+    "56323"
+   ],
+   "summary": "CIA1 port B direction: 1 bit makes the PRB bit an output, 0 an input; default $00 (keyboard rows and joystick read).",
+   "access": {
+    "read": "direction mask",
+    "write": "direction mask"
+   },
+   "values": [
+    {
+     "value": "$00",
+     "meaning": "default: all inputs, keyboard rows read",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$10",
+     "meaning": "only PB4 (light pen line) output, to pulse the LP pin in software",
+     "bytes": [
+      "$10"
+     ]
+    },
+    {
+     "value": "$FF",
+     "meaning": "all outputs: transposed keyboard scan (with $DC02=$00), or SHIFT LOCK vs left SHIFT test with $DC01=$FF",
+     "bytes": [
+      "$FF"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "$00",
+    "kernal": "IOINIT writes 0 to $DC03"
+   },
+   "gotchas": [
+    {
+     "text": "Timer A/B output on PB6/PB7 forces those pins to output regardless of DDRB (CRA/CRB bit 1 forces PB6/PB7 output, bit 2 selects toggle versus pulse).",
+     "when": [
+      "bit:6",
+      "bit:7"
+     ]
+    },
+    {
+     "text": "Direct scan needs $DC02=$FF and $DC03=$00; joystick reads alongside work if both stay default.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Transposed scans make keys in the same column, e.g. W+E, flicker or vanish; combining both scan directions does not fix it.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Keyboard test: write column mask ($F7) to $DC00, read $DC01, AND row bit ($20 = H); 0 = pressed.",
+    "EasyFlash kill-key idiom: $7F to $DC00, DDRs $FF/$00, read $DC01, AND #$E0 / CMP #$E0; not equal means Run/Stop, Q or C= held; then restore $DC02/$DC00 to 0.",
+    "SHIFT LOCK vs left SHIFT: $DC03=$FF, $DC01=$FF, column 1 selected; only the lower-resistance SHIFT LOCK still pulls bit 7 low on readback."
+   ],
+   "scene": [
+    "Software light pen: $DC03=%00010000 then write $FF and $00 to $DC01; the PB4 falling edge latches the pen, read $D013 for beam X, used for cycle-exact stable raster (clockslide)."
+   ],
+   "re_signals": [
+    "$DC03=$10 plus $DC01 writes then $D013 read = lightpen-based raster stabilisation.",
+    "STA $DC03 with 0 before scanning $DC00 columns = keyboard routine.",
+    "STA $DC03 with $FF (and $DC02=$00) before $DC01 writes and $DC00 reads = transposed keyboard scan."
+   ],
+   "related": [
+    {
+     "addr": "$DC02",
+     "why": "DDRA"
+    },
+    {
+     "addr": "$DC02-$DC03",
+     "why": "both DDRs"
+    },
+    {
+     "addr": "$DC01",
+     "why": "port B data"
+    },
+    {
+     "addr": "$D013",
+     "why": "light pen X"
+    },
+    {
+     "addr": "$FDA3",
+     "why": "KERNAL IOINIT sets DDRs"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT writes $DC03=0, $DC02=$FF, $DC00=$7F, ICR=$7F"
+    }
+   ],
+   "topics": [
+    "keyboard-matrix",
+    "lightpen",
+    "stable-raster"
+   ],
+   "part_of": "DC02-DC03",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "DDRB",
+     "kind": "number",
+     "note": "1 = output"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "written"
+    }
+   ],
+   "snippets": [
+    "cartridge-exrom-game/cartridge-startup-scan-a-keyboard-row-to-decide-whether-to-k",
+    "cartridge-exrom-game/easyflash-start-up-read-the-kill-key-row-otherwise-run",
+    "irq-handling/ram-only-irq-via-fffe-with-cia-timer-source",
+    "kernal-api/hardware-i-o-init-at-reset",
+    "keyboard-matrix/scan-the-keyboard-matrix-for-a-single-key",
+    "lightpen/lightpen-irq-read-pen-registers-and-buttons",
+    "stable-raster/raster-stabilisation-by-reading-the-lightpen-x-latch"
+   ]
+  },
+  {
+   "key": "DC04",
+   "space": "c64",
+   "addr": "$DC04",
+   "end": null,
+   "symbol": "TIMALO",
+   "name": "CIA1 timer A low byte",
+   "group": "cia1",
+   "subgroup": "timers",
+   "keywords": [
+    "timer a",
+    "latch",
+    "counter",
+    "jiffy irq",
+    "60 hz",
+    "stable raster",
+    "jitter",
+    "cycle counter",
+    "random",
+    "tape timing",
+    "56324"
+   ],
+   "summary": "Low byte of CIA1 16-bit timer A ($DC04 lo / $DC05 hi); KERNAL uses it as the 1/60 s jiffy IRQ source.",
+   "access": {
+    "read": "Live down-counter low byte; the latch is never readable.",
+    "write": "Sets latch low byte only; counter is untouched until a load (underflow, force-load via $DC0E bit 4, or write to $DC05 while stopped)."
+   },
+   "values": [
+    {
+     "value": "$4025",
+     "meaning": "KERNAL PAL jiffy latch (16421 cycles, ~60 Hz at 985248 Hz)"
+    },
+    {
+     "value": "$4295",
+     "meaning": "KERNAL NTSC jiffy latch (17045 cycles, 60 Hz at 1022727 Hz)"
+    },
+    {
+     "value": "$003E",
+     "meaning": "63-cycle period: free-running PAL rasterline counter for jitter measurement"
+    },
+    {
+     "value": "$4FB2",
+     "meaning": "PAL frame rate (50.125 Hz) on an NTSC machine, for playing PAL music at the right speed"
+    },
+    {
+     "value": "$FFFF",
+     "meaning": "cycle-counting start value; elapsed = ($FFFF - read) minus overhead"
+    },
+    {
+     "value": "$133E",
+     "meaning": "~200 Hz (5 ms) IRQ on PAL, as used by a formant speech synth"
+    },
+    {
+     "value": "$4CC7",
+     "meaning": "PAL frame period (312x63 = 19656 cycles): frame-locked timer IRQ"
+    },
+    {
+     "value": "$42C6",
+     "meaning": "NTSC frame period (263x65 = 17095 cycles, 6567R8): frame-locked timer IRQ"
+    },
+    {
+     "value": "$0001",
+     "meaning": "fastest SDR output shift clock: burst loader drive wake-up byte; jiffy latch restored afterwards"
+    }
+   ],
+   "default": {
+    "kernal": "IOINIT ($FDA3, via $FF84) loads $4025 PAL or $4295 NTSC, chosen by PALNTS $02A6, then starts timer A continuous with IRQ."
+   },
+   "usage": [
+    "KERNAL jiffy IRQ: timer A underflow -> IRQ -> CINV $0314 -> $EA31 (clock, STOP key, cursor blink, keyboard scan).",
+    "Tape: STT1 ($F8E2) re-arms timer A per dipole timeout (constant + CMP0*5 servo, x4, plus timer B count); $FC93 resets it to 1/60 s afterwards.",
+    "Games/demos often re-program it for their own IRQ rate with $01=$35 and the vector at $FFFE instead of $0314.",
+    "Turbo loaders time pulse widths with it: Novaload sets $DC04/05=$03F4 or $81F4 and samples $DC05 on each FLAG IRQ; another loader uses $0368.",
+    "Turbo savers run it in auto-restart mode so pulse lengths stay constant regardless of code between bits; an underflow flags code that is too slow.",
+    "Serial port output: timer A, continuous, is the SDR baud generator; bits shift at half the underflow rate, max phi2/4.",
+    "Entropy: EOR with $D012, other CIA timer bytes or a ROM table byte gives cheap random numbers.",
+    "Burst-style serial loaders use timer A as the SDR output shift clock: latch $0001 (fastest) to send the drive wake-up byte, then restore $4025 for the jiffy IRQ (NTSC needs $4295); received bytes are clocked by the drive on CNT."
+   ],
+   "gotchas": [
+    {
+     "text": "Reading returns the counter, not what you wrote; a write while running changes nothing until the next reload.",
+     "when": [
+      "read",
+      "write"
+     ]
+    },
+    {
+     "text": "Timer A IRQs from KERNAL and a timer-A->timer-B chain conflict; use CIA2 for 32-bit measurements if the jiffy IRQ must stay.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "BASIC RND(0) copies $DC04/$DC05 and TOD $DC08/$DC09 into the FAC mantissa: time-correlated, not a fresh PRNG step.",
+     "when": []
+    },
+    {
+     "text": "After the timer-based jitter jump, do not re-poll $D012 on the same line: the $DC04 value is stale and the computed branch can crash.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Jitter-absorbing delay chains must not cross a page: the branch gains a cycle.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Music driven at 50 calls/s plays about 20% fast at the 60 Hz NTSC rate; fix the latch or skip a call every sixth IRQ.",
+     "when": [
+      "write",
+      "ntsc"
+     ]
+    }
+   ],
+   "tips": [
+    "Cycle counter: $DC04/05=$FFFF, $DC0E=$11 (start + force load), run code, $DC0E=$00, read, EOR #$FF, subtract fixed overhead.",
+    "32-bit timer: timer A continuous ($DC0E=$11) chained into timer B ($DC0F=$59, counts A underflows).",
+    "Restore the jiffy timer: $DC04/05=$4025, $DC0E=$11 keeping bit 7 (TOD 50/60 Hz)."
+   ],
+   "scene": [
+    "Stable raster: start a 63-cycle timer ($DC04=$3E, $DC05=0, $DC0E=$11) in sync with the beam; in the IRQ, LDA $DC04 / EOR #7 / AND #7 gives the jitter.",
+    "Jitter cancel: LDA $DC04, EOR #7, STA *+4, BPL * into a run of CMP #$C9 / BIT $EA24 bytes burns 0-6 cycles, leaving a stable point.",
+    "Sync variant: wait for $D012, STY $DC04 (Y=8), 39-cycle DEY loop, STY $DC05 (0), STA $DC0E,Y (A=$11) to restart, recheck $D012, resync if the line changed.",
+    "PHA before LDA $DC04 in the handler keeps the measure point fixed; then the delay chain, then save X/Y.",
+    "Same trick on CIA2 for NMIs: read $DD04 (EOR #$E7, AND #7) and branch into a CMP #$C9 run.",
+    "Ninja's jitter-free NMI: $FFFA points at $DC04, so the CPU executes the CIA registers as JMP; the counting timer byte supplies the target page, one of 8 handlers per jitter value.",
+    "Digi/one-voice SID players use the $DC04 stabiliser before cycle-critical $D412/$D418 writes; adding even a few cycles breaks them on badlines.",
+    "FLI/IFLI may run off CIA timer IRQs rather than raster IRQs; porting PAL<->NTSC means retuning the timer latches and the initial delay too."
+   ],
+   "timing": [
+    {
+     "text": "Period is latch+1 cycles: $3E gives 63 (one PAL line), so subtract 1 from the computed cycle count.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "cmp $D012 / bne loop leaves 1-7 cycles of jitter, which the timer low byte (7..1) reveals.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "chip_diff": [
+    "PAL vs NTSC: same jiffy rate needs $4025 vs $4295; PAL frame rate on NTSC needs $4FB2."
+   ],
+   "re_signals": [
+    "Store to $DC04/$DC05 then $DC0E=$11 (often ORA with bit 7 kept): program sets its own IRQ rate; compute rate = clock/(latch+1).",
+    "LDA $DC04 / EOR #7 / AND #7 / STA *+4 / BPL: stable-raster jitter compensation.",
+    "$DC04 read EOR'd with $D012 or another timer: random number routine.",
+    "$DC04 values near $4025/$4295: KERNAL timer restore; $FFFF with $DC0E=$11/$00 pair: profiling code.",
+    "Vector at $FFFA/$FFFE = $DC04: Ninja NMI jump trick, not a bug.",
+    "Tiny latches (4) on both $DC04 and $DD04 with IRQ/NMI taken via $FFFE/$FFFA and three PLAs: CIA model detection (6526 vs 8521); exact timing."
+   ],
+   "related": [
+    {
+     "addr": "$DC05",
+     "why": "timer A high byte; writing it while stopped loads the counter"
+    },
+    {
+     "addr": "$DC0E",
+     "why": "timer A control: start, one-shot, force load (bit 4)"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "ICR: bit 0 timer A underflow IRQ enable/flag"
+    },
+    {
+     "addr": "$DC06",
+     "why": "timer B; can count timer A underflows"
+    },
+    {
+     "addr": "$DD04",
+     "why": "CIA2 timer A, same layout, drives NMIs"
+    },
+    {
+     "addr": "$D012",
+     "why": "raster line, paired with the timer for stable rasters and entropy"
+    },
+    {
+     "addr": "$02A6",
+     "why": "PALNTS flag selecting $4025/$4295"
+    }
+   ],
+   "depends_on": [
+    "$DC0E",
+    "$DC05"
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT/IOKEYS loads $4025 or $4295 by $02A6 and starts it via $FF6E"
+    },
+    {
+     "addr": "$F8E2",
+     "how": "STT1 re-arms timer A for tape bit timeouts"
+    },
+    {
+     "addr": "$FC93",
+     "how": "tape end restores 1/60 s timer and IRQ vector $EA31"
+    },
+    {
+     "addr": "$E097",
+     "how": "RND(0) reads timer A and TOD bytes as seed"
+    },
+    {
+     "addr": "$FF5B",
+     "how": "CINT PAL/NTSC detection, then timer A set per $02A6"
+    }
+   ],
+   "topics": [
+    "cia-timers",
+    "stable-raster",
+    "raster-irq",
+    "irq-handling",
+    "nmi",
+    "pal-ntsc",
+    "random-numbers",
+    "tape",
+    "fastloaders",
+    "digi-samples",
+    "cia-serial-port"
+   ],
+   "model_notes": [
+    "Reading $DC04 then $DC05 while running can tear (high byte rolls between reads); read hi, lo, hi again or stop the timer.",
+    "CIA reset leaves latch and counter at $FFFF.",
+    "NTSC frame rate on PAL needs a latch of about $4054 (985248/59.826 Hz = ~16469-cycle period, minus 1), not the $4550 one source gives.",
+    "In Ninja's trick timer A is stopped so its counter holds $4C (JMP); $DC05 is the target low byte and the counting timer B low ($DC06) is the page."
+   ],
+   "part_of": "DC04-DC05",
+   "write_mode": "latch",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "TALO",
+     "kind": "number",
+     "note": "written to the latch"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "cia-timers/cia1-timer-a-as-a-cycle-stopwatch",
+    "cia-timers/cpu-vectors-and-cia-1-timer-a-set-up-as-a-periodic-irq-sourc",
+    "cia-timers/measuring-routine-cycle-cost-with-cia1-timer-a",
+    "digi-samples/timer-irq-playing-4-bit-samples-through-sid-voice-test-bit",
+    "fastloaders/hooking-load-and-starting-cia1-serial-burst",
+    "pal-ntsc/detect-pal-old-ntsc-ntsc-and-drean-by-raster-wrap",
+    "pal-ntsc/measure-cycles-per-raster-line-and-number-of-lines",
+    "pal-ntsc/pick-cia-timer-value-for-pal-or-ntsc-frame",
+    "random-numbers/cheap-random-byte-from-free-running-cia-timers",
+    "random-numbers/cheap-random-byte-from-timer-rom-and-raster",
+    "raster-timing/sync-cia-timer-a-to-the-raster-beam",
+    "stable-raster/cia-timer-sync-and-jitter-jump-table"
+   ]
+  },
+  {
+   "key": "DC04-DC05",
+   "space": "c64",
+   "addr": "$DC04",
+   "end": "$DC05",
+   "name": "CIA1 timer A (16-bit)",
+   "group": "cia1",
+   "subgroup": "timers",
+   "keywords": [
+    "timer a",
+    "16-bit",
+    "latch",
+    "jiffy irq",
+    "60 hz",
+    "1/60 s",
+    "cycle counter",
+    "stable raster",
+    "tape turbo",
+    "novaload",
+    "music speed",
+    "56324"
+   ],
+   "summary": "CIA1 16-bit timer A, $DC04 low / $DC05 high; KERNAL's 1/60 s system IRQ source, reused for tape timing, cycle counting, jitter fixing and custom IRQ rates.",
+   "access": {
+    "read": "Live down-counter (lo, hi); the latch is never readable.",
+    "write": "Sets the latch; counter loads on underflow (continuous), force-load ($DC0E bit 4) or a high-byte write while stopped."
+   },
+   "values": [
+    {
+     "value": "$4025",
+     "meaning": "KERNAL PAL jiffy latch: 16421+1 cycles at 985248 Hz = 60 Hz"
+    },
+    {
+     "value": "$4295",
+     "meaning": "KERNAL NTSC jiffy latch: 17045+1 cycles at 1022727 Hz = 60 Hz"
+    },
+    {
+     "value": "$4FB2",
+     "meaning": "PAL frame rate on NTSC: play PAL music at PAL speed"
+    },
+    {
+     "value": "$4053",
+     "meaning": "NTSC frame rate on PAL: play NTSC music at NTSC speed (~16468 cycles = 59.83 Hz at 985248 Hz)"
+    },
+    {
+     "value": "$003E",
+     "meaning": "63-cycle (one PAL line) free-running timer for jitter measurement"
+    },
+    {
+     "value": "$133E",
+     "meaning": "~200 Hz (5 ms) IRQ on PAL, formant speech synth"
+    },
+    {
+     "value": "$FFFF",
+     "meaning": "cycle-counter start; elapsed = ($FFFF - read) - overhead"
+    },
+    {
+     "value": "$03F4 / $81F4",
+     "meaning": "Novaload special / standard pulse-length timer"
+    },
+    {
+     "value": "$0368",
+     "meaning": "another turbo loader's pulse-length timer"
+    },
+    {
+     "value": "$4CC7",
+     "meaning": "PAL one frame: 312x63 = 19656 cycles, for frame-locked CIA IRQs"
+    },
+    {
+     "value": "$42C6",
+     "meaning": "NTSC one frame on a 263-line 65-cycle chip: 17095 cycles"
+    },
+    {
+     "value": "$027C",
+     "meaning": "tape turbo pulse threshold, one-shot latch restarted each FLAG edge"
+    },
+    {
+     "value": "$0001",
+     "meaning": "fastest rate, e.g. burst/fast serial shift clock via the SDR"
+    }
+   ],
+   "default": {
+    "kernal": "IOINIT ($FDA3) picks $4025 or $4295 by PALNTS $02A6 and starts it continuous with IRQ via PIOKEY $FF6E; tape end ($FC93) restores it."
+   },
+   "usage": [
+    "KERNAL jiffy IRQ: underflow -> IRQ -> CINV $0314 -> $EA31 (clock, STOP, cursor blink, tape interlock, keyscan).",
+    "Tape: STT1 ($F8E2) re-arms timer A as the dipole timeout = servo constants ($B0/$B1) plus current timer B count.",
+    "Custom IRQ rate: write a new latch, $DC0D=$81, $DC0E=$11; with $01=$35 the vector is at $FFFE.",
+    "Turbo loaders: $DC0E=$11 on every FLAG edge restarts timing from the latch; the bit comes from $DC05 read in the IRQ.",
+    "Turbo savers: auto-restart mode keeps pulse lengths constant regardless of code between bits; an underflow flags code that was too slow.",
+    "BASIC RND(0) copies $DC04/$DC05 and TOD $DC08/$DC09 into the FAC mantissa ($62-$65): time-correlated, not a PRNG step.",
+    "Serial port: SDR output shifts out on CNT at half the timer A underflow rate and needs timer A continuous; a write to $DC0C starts the byte."
+   ],
+   "gotchas": [
+    {
+     "text": "Reads give the counter, writes the latch: a write while running changes nothing until the next reload.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "RND(0) range is poor: the high byte only spans 0-66 under KERNAL and TOD is usually stopped; seed once, then RND(1).",
+     "when": []
+    },
+    {
+     "text": "Reprogramming timer A changes the KERNAL jiffy rate (TI, key repeat, cursor blink); restore $4025/$4295 with $DC0E=$11 keeping bit 7.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Two-byte read can straddle a low-byte rollover; read hi, lo, hi again or stop the timer first.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "FLI/IFLI displays may be paced by CIA timer IRQs, not raster IRQs; porting PAL/NTSC means fixing the timer values as well as the display loop and start delay.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Cycle counter: $FFFF, $DC0E=$11, code, $DC0E=$00, read, EOR #$FF, subtract overhead (about 20).",
+    "Cycles per line: start one-shot at $FEFE on line 0, read $DC05 on line 256; $FE - hi = cycles per line on any machine (256 lines subtract exactly that from the high byte).",
+    "Cheap entropy: EOR timer bytes with $D012, CIA2 timers or a ROM byte.",
+    "Tape bit classify: LDA $DC05 then EOR #$02 / LSR / LSR leaves the long/short decision in carry for ROL into the byte; cheaper than CLC/SBC."
+   ],
+   "scene": [
+    "Stable raster: run $003E continuous in sync with the beam; LDA $DC04 / EOR #7 / AND #7 in the IRQ gives 0-7 jitter for a computed branch into CMP #$C9 bytes.",
+    "Ninja jitter-free NMI: $FFFA points at $DC04 so the CPU executes timer registers as JMP; see $DC04.",
+    "Multitasking OSes use timer A as a 20 ms system tick and pre-emption clock (timeslice a few ticks), leaving timer B to applications."
+   ],
+   "timing": [
+    {
+     "text": "Period = latch+1 cycles; one run lasts at most 65536 cycles (~66 ms PAL).",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "chip_diff": [
+    "Same 60 Hz rate needs $4025 on PAL and $4295 on NTSC: the latch value reveals which clock the code assumes.",
+    "Music timed for 50 calls/s runs about 20% fast at 60/s on NTSC; fix by retiming timer A or skipping every sixth play call."
+   ],
+   "re_signals": [
+    "Store $25/$40 (or $95/$42) to $DC04/$DC05 then $11 to $DC0E: restoring the KERNAL jiffy timer.",
+    "$4FB2 or $4550 into $DC04/$DC05: music played at the other system's frame rate.",
+    "LDA $DC05 inside a FLAG IRQ with $DC0E=$11 per pulse: custom tape turbo loader (Novaload-style).",
+    "LDA $DC04 / EOR #7 / AND #7 then a self-modified branch: CIA-based stable raster."
+   ],
+   "related": [
+    {
+     "addr": "$DC04",
+     "why": "low byte record: jitter tricks in detail"
+    },
+    {
+     "addr": "$DC05",
+     "why": "high byte record"
+    },
+    {
+     "addr": "$DC0E",
+     "why": "CRA: start, one-shot, force-load, TOD 50/60 Hz"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "bit 0 timer A underflow IRQ"
+    },
+    {
+     "addr": "$DC06-$DC07",
+     "why": "timer B, can count timer A underflows"
+    },
+    {
+     "addr": "$DC04-$DC07",
+     "why": "both timers as a block"
+    },
+    {
+     "addr": "$02A6",
+     "why": "PALNTS selects the jiffy latch"
+    },
+    {
+     "addr": "$FDA3",
+     "why": "IOINIT sets the jiffy latch"
+    },
+    {
+     "addr": "$E097",
+     "why": "BASIC RND(0) reads the timer"
+    }
+   ],
+   "topics": [
+    "cia-timers",
+    "irq-handling",
+    "stable-raster",
+    "tape",
+    "fastloaders",
+    "pal-ntsc",
+    "random-numbers",
+    "nmi"
+   ],
+   "model_notes": [
+    "The KERNAL IRQ rate is 60 Hz on both systems (not 50 Hz on PAL); only the latch differs."
+   ],
+   "members": [
+    "DC04",
+    "DC05"
+   ],
+   "part_of": "DC04-DC07"
+  },
+  {
+   "key": "DC04-DC07",
+   "space": "c64",
+   "addr": "$DC04",
+   "end": "$DC07",
+   "name": "CIA1 timers A and B",
+   "group": "cia1",
+   "subgroup": "timers",
+   "keywords": [
+    "cia1 timers",
+    "timer a",
+    "timer b",
+    "latch",
+    "counter",
+    "underflow",
+    "32-bit timer",
+    "chained timers",
+    "one-shot",
+    "continuous",
+    "jiffy",
+    "tape",
+    "iec timeout",
+    "56324"
+   ],
+   "summary": "CIA1's two 16-bit down-counters: timer A $DC04/$DC05, timer B $DC06/$DC07; reads give the counter, writes the latch, underflow flags $DC0D bits 0/1.",
+   "access": {
+    "read": "Live counter, low then high byte; latches are write-only.",
+    "write": "Sets the latch; the counter reloads on underflow, force-load (bit 4 of $DC0E/$DC0F) or a high-byte write while stopped."
+   },
+   "usage": [
+    "Timer A counts phi2 or CNT (user port pin 4); timer B counts phi2, CNT, timer A underflows, or timer A underflows gated by CNT.",
+    "On underflow: set ICR bit 0 (A) / 1 (B), IRQ if enabled, optionally pulse or toggle PB6 (A) / PB7 (B), reload, then stop (one-shot) or continue.",
+    "KERNAL split: timer A = 1/60 s system IRQ and tape dipole timeout; timer B = tape pulse measurement/write timing and IEC bus timeouts.",
+    "Tape I/O takes over the IRQ vector and both timers; $FC93 restores timer A to 1/60 s and CINV to $EA31 afterwards.",
+    "Timer A continuous is also the serial port ($DC0C) baud generator.",
+    "KERNAL ENABLE TIMER picks the timer A latch by PALNTS $02A6: PAL $4025, NTSC $4295 (17045), both about 60 Hz, then starts it continuous.",
+    "BASIC RND(0) seeds from timer A and TOD bytes; tape turbo loaders time FLAG pulses with a timer and read its high byte per edge."
+   ],
+   "gotchas": [
+    {
+     "text": "Chaining A into B ($DC0E=$11, $DC0F=$59) for a 32-bit count steals timer A from the KERNAL jiffy IRQ; use CIA2 ($DD04-$DD07) when it must stay.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "16-bit reads can straddle a low-byte rollover; KERNAL STT1 waits while timer B low < 22 before reading the pair.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Period is latch+1 cycles; computed latches (frame, line, music rate) subtract 1.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Latches are clock-specific: a fixed latch computed for PAL runs about 4% fast on NTSC (clock ratio 1022727/985248); 50 Hz music driven by the 60 Hz NTSC jiffy plays about 20% fast. Check for PAL/NTSC branches around the stores.",
+     "when": [
+      "write",
+      "ntsc"
+     ]
+    }
+   ],
+   "tips": [
+    "32-bit cycle counter: both latches $FFFF, B counts A underflows; elapsed = NOT(B:A) minus overhead.",
+    "Cheap random byte: EOR/ADC mix of $DC04/$DC05 with CIA2 timers $DD04-$DD07 (free running).",
+    "An IRQ handler that reads a timer low byte learns how many cycles have passed since the underflow, cancelling the variable entry latency.",
+    "Pulse threshold: timer restarted at N per FLAG edge and tested against M (e.g. high byte EOR #$02, LSR, LSR into carry tests >= $200) means threshold N-M cycles."
+   ],
+   "scene": [
+    "Ninja jitter-free NMI: $FFFA/$FFFB = $DC04, so the CPU executes $DC04-$DC06 as JMP: stopped timer A holds $4C and the target low byte, counting timer B low supplies the page (8 handlers).",
+    "FLI/IFLI routines may be driven by CIA timer IRQs, not raster IRQs; porting them means fixing the timer latches too, not just the display loop."
+   ],
+   "timing": [
+    {
+     "text": "Clock: PAL 985248 Hz, NTSC 1022727 Hz; one run lasts at most 65536 cycles (about 66 ms PAL, 64 ms NTSC).",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Frame-locked latches: PAL $4CC7 (312x63-1), NTSC $42C6 (263x65-1); chained A->B 32-bit range is about 70 min (NTSC) to 73 min (PAL).",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Writes to $DC04-$DC07 followed by $DC0E/$DC0F: program sets its own IRQ, tape or timing scheme; see the pair records for known latch values.",
+    "$DC0F=$59 (or $41/$49) after starting timer A: 32-bit chained timer, usually a cycle profiler.",
+    "NMI vector pointing into $DC0x: CIA registers executed as code (Ninja-style jitter fix).",
+    "Timer restart plus high-byte read inside a FLAG ($DC0D bit 4) IRQ: tape turbo loader measuring pulse lengths."
+   ],
+   "related": [
+    {
+     "addr": "$DC04-$DC05",
+     "why": "timer A: jiffy latches, tape, cycle counting, music rates"
+    },
+    {
+     "addr": "$DC06-$DC07",
+     "why": "timer B: tape pulses, IEC timeouts, frame IRQ latches"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "ICR: bits 0/1 timer underflow, bit 4 FLAG"
+    },
+    {
+     "addr": "$DC0E",
+     "why": "CRA: timer A control"
+    },
+    {
+     "addr": "$DC0F",
+     "why": "CRB: timer B control and input source"
+    },
+    {
+     "addr": "$DC01",
+     "why": "PB6/PB7 timer outputs"
+    },
+    {
+     "addr": "$DD04-$DD07",
+     "why": "same timers on CIA2 (NMI, RS-232)"
+    }
+   ],
+   "topics": [
+    "cia-timers",
+    "tape",
+    "iec-bus",
+    "stable-raster",
+    "nmi",
+    "random-numbers"
+   ],
+   "model_notes": [
+    "Timer B source codes in $DC0F bits 5-6: %00 phi2, %01 CNT, %10 timer A underflow, %11 timer A underflow while CNT high; $59 = force-load+start+A-underflow, one-shot."
+   ],
+   "members": [
+    "DC04-DC05",
+    "DC06-DC07"
+   ],
+   "part_of": "DC00-DC0F"
+  },
+  {
+   "key": "DC05",
+   "space": "c64",
+   "addr": "$DC05",
+   "end": null,
+   "symbol": "TIMAHI",
+   "name": "CIA1 Timer A high byte",
+   "group": "cia1",
+   "subgroup": "timer",
+   "keywords": [
+    "timer a",
+    "latch",
+    "jiffy",
+    "tape loader",
+    "novaload",
+    "stable raster",
+    "cycle counting",
+    "machine detect"
+   ],
+   "summary": "CIA1 timer A high byte: read gives live counter, write sets the latch; timer A drives the KERNAL 60Hz jiffy IRQ.",
+   "access": {
+    "read": "live down-counter high byte, never the latch",
+    "write": "latch high byte; if timer stopped the latch also loads into the counter"
+   },
+   "values": [
+    {
+     "value": "$40",
+     "meaning": "PAL jiffy latch $4025 high byte (also restored by burst loaders after the wake-up byte)",
+     "bytes": [
+      "$40"
+     ]
+    },
+    {
+     "value": "$42",
+     "meaning": "NTSC jiffy latch $4295 (17045 cycles) high byte",
+     "bytes": [
+      "$42"
+     ]
+    },
+    {
+     "value": "$4C",
+     "meaning": "with $DC04=$C7: one PAL frame (19656 cycles), frame-locked timer IRQ",
+     "bytes": [
+      "$4C"
+     ]
+    },
+    {
+     "value": "$42",
+     "meaning": "with $DC04=$C6: one NTSC frame (263x65 = 17095 cycles)",
+     "bytes": [
+      "$42"
+     ]
+    },
+    {
+     "value": "$00",
+     "meaning": "with $DC04=$01: fastest SDR shift clock, burst loader drive wake-up",
+     "bytes": [
+      "$00"
+     ]
+    }
+   ],
+   "default": {
+    "kernal": "IOINIT/IOKEYS latch $4025 PAL, $4295 NTSC (selected by $02A6), ~1/60 s jiffy"
+   },
+   "gotchas": [
+    {
+     "text": "Latch loads into the counter on underflow, force-load, or a write to this register while stopped; a write while running only updates the latch.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "RND(0) copies timer A and TOD bytes at CIA1 offsets 4,5 and 8,9 as seed; timer A high spans only 0-66 and TOD (BCD) is 0 unless started, so seed once then use RND(1).",
+     "when": []
+    },
+    {
+     "text": "PAL/NTSC: latches for music or frame timing differ per clock; a 50 Hz tune on the 60 Hz NTSC jiffy plays about 20% fast.",
+     "when": [
+      "write",
+      "ntsc"
+     ]
+    }
+   ],
+   "usage": [
+    "Tape turbo: on each FLAG edge read $DC05 as pulse length; Novaload tests EOR #$02/LSR/LSR (special) or EOR #$80/ASL (standard) to get a bit in carry.",
+    "Novaload latches: $03F4 special, $81F4 standard; $11 written to $DC0E at every pulse force-reloads so each pulse measures from zero.",
+    "Other turbo loader samples timer A ($DC04=$0368) in an IRQ to classify short/long pulses, bits shifted by ROL.",
+    "Cycle count method: start timer A one-shot at $FEFE at line 0, read $DC05 at line 256; $FF-hi gives cycles per line.",
+    "Formant synth: timer A $133E (~200 Hz, 5 ms) with $DC0D mask $81, vector at $FFFE with $01=$35."
+   ],
+   "scene": [
+    "Stable raster: sync loop, STY $DC04 (Y=8), 8-iteration DEY loop (39 cycles), STY $DC05 (=0), STA $DC0E,Y (Y=0) restarts timer; recheck $D012 and resync on change.",
+    "Free-running 63-cycle timer ($DC04=$3E, $DC05=0, $DC0E=$11) read in IRQ with AND #7 to measure jitter; self-modified branch absorbs it before SID writes."
+   ],
+   "tips": [
+    "Cycle counting: $FFFF to $DC04/05, $11 to $DC0E, run code, $00 to $DC0E, read timer, EOR #$FF and subtract overhead (20 in the source).",
+    "Keyboard IRQ timer restore: $4025 to $DC04/05, $11 to $DC0E while keeping bit 7 (50/60Hz).",
+    "Pulse to bit: read $DC05, EOR #$02, LSR, LSR puts inverted bit 1 of the counter high byte ('longer than threshold' while the counter stays below $0400) in carry, then ROL into the byte; V is untouched, N and Z are not."
+   ],
+   "re_signals": [
+    "Reading $DC05 in a FLAG IRQ, writing $11 to $DC0E, shifting through $A9 from $7F and checking $80 for sync marks a custom tape turbo loader.",
+    "Constants $4025/$4295 loaded into $DC04/5 are the PAL/NTSC jiffy rate."
+   ],
+   "related": [
+    {
+     "addr": "$DC04",
+     "why": "low byte, main timer A notes"
+    },
+    {
+     "addr": "$DC0E",
+     "why": "CRA, $11 start+force load"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "ICR, FLAG tape edge"
+    },
+    {
+     "addr": "$D012",
+     "why": "raster line for sync/detect"
+    },
+    {
+     "addr": "$F8E2",
+     "why": "STT1 arms timer A"
+    },
+    {
+     "addr": "$FDA3",
+     "why": "IOINIT/IOKEYS latch"
+    },
+    {
+     "addr": "$E097",
+     "why": "RND seed"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$F8E2",
+     "how": "STT1 arms timer A for next tape dipole timeout"
+    },
+    {
+     "addr": "$FDA3",
+     "how": "IOKEYS loads latch $4025/$4295 by PALNTS $02A6"
+    },
+    {
+     "addr": "$E097",
+     "how": "RND(0) seeds from timer A and TOD"
+    }
+   ],
+   "topics": [
+    "cia-timers",
+    "tape",
+    "stable-raster",
+    "pal-ntsc",
+    "random-numbers"
+   ],
+   "part_of": "DC04-DC05",
+   "write_mode": "latch",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "TAHI",
+     "kind": "number",
+     "note": "written to the latch"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "cia-timers/cia1-timer-a-as-a-cycle-stopwatch",
+    "cia-timers/cpu-vectors-and-cia-1-timer-a-set-up-as-a-periodic-irq-sourc",
+    "cia-timers/measuring-routine-cycle-cost-with-cia1-timer-a",
+    "fastloaders/hooking-load-and-starting-cia1-serial-burst",
+    "pal-ntsc/detect-pal-old-ntsc-ntsc-and-drean-by-raster-wrap",
+    "pal-ntsc/measure-cycles-per-raster-line-and-number-of-lines",
+    "pal-ntsc/pick-cia-timer-value-for-pal-or-ntsc-frame",
+    "random-numbers/cheap-random-byte-from-free-running-cia-timers",
+    "raster-timing/sync-cia-timer-a-to-the-raster-beam",
+    "stable-raster/cia-timer-sync-and-jitter-jump-table",
+    "tape/tape-flag-line-isr-classifying-pulses-into-bits",
+    "tape/turbo-tape-bit-and-byte-reader-using-cia1-timer-a"
+   ]
+  },
+  {
+   "key": "DC06",
+   "space": "c64",
+   "addr": "$DC06",
+   "end": null,
+   "symbol": "TIMBLO",
+   "name": "CIA1 Timer B low byte",
+   "group": "cia1",
+   "subgroup": "timer",
+   "keywords": [
+    "timer b",
+    "cycle counter",
+    "tape loader",
+    "stable irq",
+    "frame irq",
+    "nop sled",
+    "jitter"
+   ],
+   "summary": "CIA1 timer B low byte: read gives the live down-counter, write sets the latch; same behaviour as timer A.",
+   "access": {
+    "read": "live down-counter, never the latch",
+    "write": "latch low byte"
+   },
+   "usage": [
+    "Cycle counter: start timer B at $FFFF one-shot from a known point (e.g. vblank); elapsed = $FFFF - overhead(19) - value, range about 65500 cycles.",
+    "Long measurements: chain timer A ($DC0E=$11, continuous) into B ($DC0F=$59, count A underflows) for 32 bits; clashes with KERNAL timer A IRQ, use CIA2 if needed.",
+    "KERNAL uses it for serial bus timeouts (ACPTR ~256us with $DC07=1; byte-ack ~1ms with $DC07=4) and for tape pulse measure/write.",
+    "KERNAL tape write: timer B $0060 (short) or $00B0 (long), CRB=$19 one-shot, then toggles cassette write bit 3 of $01."
+   ],
+   "scene": [
+    "Stable frame IRQ: sync once with a raster IRQ, then run timer B (forced-load, continuous, PHI2) as a jitter-free per-frame IRQ with identical alignment on PAL, NTSC, old NTSC and Drean.",
+    "Cult-style turbo loader: timer B latch $01A0 counts pulse length; FLAG IRQ restarts it; timer high byte at IRQ (EOR #$02, LSR LSR) gives the bit into carry, shifted into $A9.",
+    "IRQ-friendly tape timing: pulse 0 = 446 cycles, pulse 1 = 668, reload/threshold $0240 (576), vs standard turbo 216/326 with threshold 263."
+   ],
+   "timing": [
+    {
+     "text": "Frame latch by system: old NTSC $417F, PAL $4CC7, NTSC $42C6, Drean $4F37.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "KERNAL STT1 waits while timer B low byte <22 to dodge a hi-byte rollover race between reading $DC06 and $DC07.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "tips": [
+    "Stabilisation: handler reads $DC06 low byte, subtracts the expected latency and enters a NOP sled via a self-modified BCC offset, absorbing 0-7 cycles of jitter.",
+    "In the FLAG IRQ restart timer B with $DC0F=$19 (one-shot + force load) to measure the next pulse; set IRQ mask with $7F then $90 to $DC0D."
+   ],
+   "re_signals": [
+    "Reading $DC06 then computing $FFFF-T and shifting right twice is KERNAL tape pulse width ($B1).",
+    "Timer B load with $60/$B0 followed by toggling $01 bit 3 is a KERNAL tape write bit.",
+    "Read of $DC06 in an IRQ with a computed branch offset is a CIA-timer jitter canceller."
+   ],
+   "related": [
+    {
+     "addr": "$DC07",
+     "why": "high byte"
+    },
+    {
+     "addr": "$DC06-$DC07",
+     "why": "frame latch values per system"
+    },
+    {
+     "addr": "$DC0F",
+     "why": "timer B control"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "ICR, FLAG for tape"
+    },
+    {
+     "addr": "$F8E2",
+     "why": "STT1 tape timing"
+    },
+    {
+     "addr": "$F92C",
+     "why": "tape read IRQ"
+    },
+    {
+     "addr": "$FBA6",
+     "why": "tape write bit"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$F8E2",
+     "how": "STT1 adds timer B count into timer A for next dipole timeout"
+    },
+    {
+     "addr": "$F92C",
+     "how": "READ IRQ measures pulse width, reloads $FFFF, CRB=$19"
+    },
+    {
+     "addr": "$FBA6",
+     "how": "WRITE loads $60/$B0 and toggles write line"
+    },
+    {
+     "addr": "$EE13",
+     "how": "ACPTR timeout"
+    },
+    {
+     "addr": "$ED40",
+     "how": "ISOURA byte ack timeout"
+    }
+   ],
+   "topics": [
+    "cia-timers",
+    "tape",
+    "irq-loaders",
+    "stable-raster",
+    "pal-ntsc"
+   ],
+   "part_of": "DC06-DC07",
+   "write_mode": "latch",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "TBLO",
+     "kind": "number",
+     "note": "written to the latch"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "cia-timers/cia-timer-irq-handler-that-cancels-its-own-jitter",
+    "cia-timers/cycle-counting-with-a-one-shot-cia-timer",
+    "pal-ntsc/detect-video-model-by-counting-cycles-in-a-frame",
+    "stable-raster/cycle-exact-raster-sync-that-loads-a-cia-timer-b",
+    "tape/setting-up-a-cia1-flag-line-interrupt-for-tape-reading",
+    "tape/tape-write-bit-load-cia1-timer-b-and-toggle-the-write-line"
+   ]
+  },
+  {
+   "key": "DC06-DC07",
+   "space": "c64",
+   "addr": "$DC06",
+   "end": "$DC07",
+   "name": "CIA1 timer B (16-bit)",
+   "group": "cia1",
+   "subgroup": "timers",
+   "keywords": [
+    "timer b",
+    "16-bit",
+    "latch",
+    "one-shot",
+    "tape pulse",
+    "iec timeout",
+    "cycle counter",
+    "frame irq",
+    "pal ntsc detect",
+    "56326"
+   ],
+   "summary": "CIA1 16-bit timer B, $DC06 low / $DC07 high; KERNAL uses it for tape pulse timing and IEC timeouts, scene code for frame IRQs and cycle counting.",
+   "access": {
+    "read": "Live down-counter; the latch is never readable.",
+    "write": "Sets the latch; the counter loads on underflow, force-load ($DC0F bit 4) or a high-byte write while stopped."
+   },
+   "values": [
+    {
+     "value": "$4CC7",
+     "meaning": "PAL frame latch (63*312-1) for a once-per-frame timer B IRQ"
+    },
+    {
+     "value": "$42C6",
+     "meaning": "NTSC frame latch (65*263-1)"
+    },
+    {
+     "value": "$417F",
+     "meaning": "old NTSC frame latch (64*262-1)"
+    },
+    {
+     "value": "$4F37",
+     "meaning": "Drean PAL-N frame latch (65*312-1)"
+    },
+    {
+     "value": "$0060 / $00B0",
+     "meaning": "KERNAL tape write half-cycle: short (0) / long (1) bit"
+    },
+    {
+     "value": "$0240",
+     "meaning": "IRQ-tolerant turbo threshold (576 cycles; pulses 446/668), vs standard turbo 216/326 with 263"
+    },
+    {
+     "value": "$01A0",
+     "meaning": "Cult tape turbo loader threshold"
+    },
+    {
+     "value": "$FFFF",
+     "meaning": "cycle-counter / tape-pulse start value; elapsed = $FFFF - read - overhead"
+    }
+   ],
+   "default": {
+    "kernal": "Not free-running; KERNAL loads it per use in one-shot mode ($DC0F=$19)."
+   },
+   "usage": [
+    "Tape read IRQ ($F92C): on each FLAG edge read timer B, $FFFF-T >>2 into $B1 as pulse width, reload $FFFF, restart with $DC0F=$19.",
+    "Tape write ($FBA6): load $0060 or $00B0, one-shot, then toggle $01 bit 3.",
+    "Tape STT1 ($F8E2): next timer A timeout = servo constants plus the current timer B count.",
+    "IEC: timer B one-shot ($DC0F=$19) timeouts: $DC07=$04 (~1 ms) for byte ACK (else ST=$03), $DC07=$01 (~256 us) in ACPTR: EOI (ST=$40), then ST=$02.",
+    "Turbo loaders: restart timer B on each FLAG IRQ ($DC0F=$19) and take the bit from the timer-B-underflow flag in $DC0D or from the high byte.",
+    "Cycle counter: $DC06/07=$FFFF one-shot, run code, read; 32-bit if counting timer A underflows ($DC0F=$59)."
+   ],
+   "gotchas": [
+    {
+     "text": "Reading $DC06 then $DC07 can straddle a low-byte rollover; KERNAL STT1 waits while low byte < 22 before reading the pair.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Chaining timer A into B ($DC0F=$59) conflicts with the KERNAL timer A IRQ; use CIA2 when the jiffy IRQ must stay.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Frame latches are cycles-per-frame minus 1: the timer period is latch+1.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "tips": [
+    "Threshold from code: timer restarted at N, ISR tests high byte >= M (EOR #$02, LSR, LSR) => threshold N-M; $03A0 tested at $0200 gives $01A0 (TAP $34)."
+   ],
+   "scene": [
+    "Stable frame IRQ: sync once with a raster IRQ, then start timer B continuous, force-loaded, with the frame latch; IRQ stays cycle-aligned on all four systems.",
+    "Jitter fix: read $DC06 in the handler, subtract the expected latency, self-modify a BCC offset into a NOP sled to absorb 0-7 cycles.",
+    "PAL/NTSC detect by frame cycles: start timer B at $FFFF one-shot on line 0, read after one frame; (A - $DC07) AND 3 = 0 PAL, 1 old NTSC, 2 NTSC, 3 Drean."
+   ],
+   "timing": [
+    {
+     "text": "A typical timer-B cycle-counter routine has about 19 cycles of overhead; range about 65500 cycles.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "re_signals": [
+    "LDA #$19 / STA $DC0F after loading $DC06/$DC07: one-shot restart; inside a FLAG IRQ it is a tape (turbo) loader.",
+    "Frame latch $4CC7/$42C6/$417F/$4F37 into $DC06/$DC07, often from a 4-entry table: CIA-driven stable frame IRQ.",
+    "$DC07 set to $04 or $01 then polling $DC0D bit 1: KERNAL-style IEC timeout."
+   ],
+   "related": [
+    {
+     "addr": "$DC06",
+     "why": "low byte record"
+    },
+    {
+     "addr": "$DC07",
+     "why": "high byte record"
+    },
+    {
+     "addr": "$DC0F",
+     "why": "CRB: start, one-shot, force-load, input source"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "bit 1 timer B underflow, bit 4 FLAG (tape)"
+    },
+    {
+     "addr": "$DC04-$DC05",
+     "why": "timer A, can feed timer B"
+    },
+    {
+     "addr": "$DC04-$DC07",
+     "why": "both timers together"
+    },
+    {
+     "addr": "$F92C",
+     "why": "KERNAL tape read IRQ"
+    },
+    {
+     "addr": "$FBA6",
+     "why": "KERNAL tape write bit"
+    }
+   ],
+   "topics": [
+    "cia-timers",
+    "tape",
+    "irq-loaders",
+    "iec-bus",
+    "stable-raster",
+    "pal-ntsc",
+    "raster-timing"
+   ],
+   "members": [
+    "DC06",
+    "DC07"
+   ],
+   "part_of": "DC04-DC07"
+  },
+  {
+   "key": "DC07",
+   "space": "c64",
+   "addr": "$DC07",
+   "end": null,
+   "symbol": "TIMBHI",
+   "name": "CIA1 Timer B high byte",
+   "group": "cia1",
+   "subgroup": "timer",
+   "keywords": [
+    "timer b",
+    "framecycle",
+    "pal ntsc detect",
+    "serial timeout",
+    "tape loader"
+   ],
+   "summary": "CIA1 timer B high byte: read gives live counter, write sets latch; timer B counts phi2, CNT edges, timer A underflows, or underflows gated by CNT.",
+   "access": {
+    "read": "live down-counter, not the latch",
+    "write": "latch high byte"
+   },
+   "usage": [
+    "KERNAL IEC timeouts: ACPTR starts timer B with $DC07=$01 (~256us); a timeout before CLOCK high signals EOI (ST|=$40, DATA pulsed low), a second one errors ST=2.",
+    "KERNAL byte send sets $DC07=$04 with $DC0F=$19 for about 1 ms to wait for listener DATA low; expiry is ST=3 framing/timeout.",
+    "Tape: pulse width from timer B, reloaded to $FFFF with CRB=$19 in the FLAG IRQ; loader bit from high byte at IRQ time."
+   ],
+   "tips": [
+    "Loader threshold: timer B restarted at N, ISR reads $DC07 and tests >= M (EOR #$02, LSR, LSR into carry): threshold N-M, e.g. $03A0-$0200 = $01A0."
+   ],
+   "scene": [
+    "TWW frame-cycle PAL/NTSC detect: $DC06/7=$FFFF, $DC0F=%00011001, start at line 0, read after one frame; (A-$DC07)&3 = 0 PAL, 1 old NTSC, 2 new NTSC, 3 Drean."
+   ],
+   "timing": [
+    {
+     "text": "Cycle count = $FFFF - overhead(19) - value, range ~65500; IRQ-friendly tape 0=446, 1=668, threshold $0240.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "gotchas": [
+    {
+     "text": "STT1 waits while low byte <22 to avoid a hi-byte rollover race when reading $DC06/$DC07 separately.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "related": [
+    {
+     "addr": "$DC06",
+     "why": "low byte, main notes"
+    },
+    {
+     "addr": "$DC06-$DC07",
+     "why": "frame latch table"
+    },
+    {
+     "addr": "$DC0F",
+     "why": "control"
+    },
+    {
+     "addr": "$ED40",
+     "why": "send byte timeout"
+    },
+    {
+     "addr": "$EE13",
+     "why": "ACPTR timeout"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$ED40",
+     "how": "~1 ms ack wait, $DC07=$04"
+    },
+    {
+     "addr": "$EE13",
+     "how": "~256us EOI timeout, $DC07=$01"
+    },
+    {
+     "addr": "$F92C",
+     "how": "tape pulse read"
+    },
+    {
+     "addr": "$FBA6",
+     "how": "tape write timing"
+    }
+   ],
+   "topics": [
+    "cia-timers",
+    "pal-ntsc",
+    "tape"
+   ],
+   "part_of": "DC06-DC07",
+   "write_mode": "latch",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "TBHI",
+     "kind": "number",
+     "note": "written to the latch"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "cia-timers/cycle-counting-with-a-one-shot-cia-timer",
+    "iec-bus/iec-serial-bus-byte-output-lsb-first",
+    "pal-ntsc/detect-video-model-by-counting-cycles-in-a-frame",
+    "stable-raster/cycle-exact-raster-sync-that-loads-a-cia-timer-b",
+    "tape/setting-up-a-cia1-flag-line-interrupt-for-tape-reading",
+    "tape/tape-loader-irq-that-decodes-bits-from-cia-timer-values",
+    "tape/tape-write-bit-load-cia1-timer-b-and-toggle-the-write-line"
+   ]
+  },
+  {
+   "key": "DC08",
+   "space": "c64",
+   "addr": "$DC08",
+   "end": null,
+   "symbol": "TODTEN",
+   "name": "CIA1 TOD tenths of seconds",
+   "group": "cia1",
+   "subgroup": "tod",
+   "keywords": [
+    "tod tenths",
+    "release latch",
+    "50hz detect",
+    "pal ntsc detect",
+    "tod calibration"
+   ],
+   "summary": "CIA1 TOD tenths, BCD in bits 0-3; reading releases the hours latch, writing starts the clock.",
+   "access": {
+    "read": "releases the latch set by reading hours",
+    "write": "starts/restarts the clock after hours write"
+   },
+   "bits": [
+    {
+     "bits": "0-3",
+     "name": "TENTHS",
+     "meaning": "tenths of second BCD (0-9)"
+    },
+    {
+     "bits": "4-7",
+     "name": "unused",
+     "meaning": "unused"
+    }
+   ],
+   "usage": [
+    "Devia-style TOD init: write 0 to $DC0F (clock mode), zero hours/min/sec/tenths, then count cycles per tenth in 16-cycle loop iterations; Y>=28 (28*256*16=114688) means 50Hz.",
+    "Sync to the TOD edge by writing then polling $DC08 until it changes, then count cycles to the next change; only display and NMI need disabling."
+   ],
+   "timing": [
+    {
+     "text": "At PAL clock one tenth is 98525 cycles for real 60Hz and 118230 cycles for 50Hz divided as 60Hz; Devia threshold is 118230.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "gotchas": [
+    {
+     "text": "Reading hours latches the TOD until this register is read; tenths must be read last.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Cycle-counting loop between tenths changes (CRA bit 7 set from the result) is a TOD 50/60Hz and PAL/NTSC detector; a raster-based variant uses $D012 as time base."
+   ],
+   "related": [
+    {
+     "addr": "$DC0B",
+     "why": "hours, latch trigger"
+    },
+    {
+     "addr": "$DC0E",
+     "why": "bit 7 sets 50/60Hz TOD input"
+    },
+    {
+     "addr": "$DC0F",
+     "why": "bit 7 alarm/clock"
+    },
+    {
+     "addr": "$DC08-$DC0B",
+     "why": "TOD block"
+    },
+    {
+     "addr": "$E097",
+     "why": "RND(0) seed"
+    }
+   ],
+   "topics": [
+    "cia-tod",
+    "pal-ntsc",
+    "random-numbers"
+   ],
+   "model_notes": [
+    "A source (OCR-suspect) claims BASIC TI/TI$ use CIA1 TOD/Timer B; actually TI is the KERNAL jiffy count from the IRQ, not TOD."
+   ],
+   "part_of": "DC08-DC0B",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-3",
+     "name": "TENTHS",
+     "kind": "number"
+    },
+    {
+     "bits": "4-7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-3",
+     "source": "live"
+    },
+    {
+     "bits": "4-7",
+     "source": "fixed0"
+    }
+   ],
+   "snippets": [
+    "cia-timers/cascaded-cia2-timers-as-a-16-bit-millisecond-counter",
+    "cia-tod/calibrate-the-tod-prescaler-against-raster-lines",
+    "cia-tod/kick-start-the-tod-clock-and-set-50hz-mode",
+    "cia-tod/measure-tod-frequency-by-counting-cycles-per-decisecond",
+    "cia-tod/tod-calibration-with-raster-lines-as-time-base",
+    "cia-tod/tod-init-by-cycle-counting-a-loop-until-tenths-change"
+   ]
+  },
+  {
+   "key": "DC08-DC0B",
+   "space": "c64",
+   "addr": "$DC08",
+   "end": "$DC0B",
+   "name": "CIA1 Time of Day clock",
+   "group": "cia1",
+   "subgroup": "tod",
+   "keywords": [
+    "tod",
+    "time of day",
+    "bcd",
+    "am/pm",
+    "latch",
+    "alarm",
+    "50/60 hz",
+    "pal ntsc detect",
+    "elapsed timer",
+    "56328"
+   ],
+   "summary": "CIA1 TOD clock, four BCD registers: $DC08 tenths, $DC09 seconds, $DC0A minutes, $DC0B hours (bit 7 = PM); read/write latched.",
+   "access": {
+    "read": "Reading $DC0B latches all four registers (clock keeps running) until $DC08 is read; reads always return the clock, never the alarm.",
+    "write": "Writing $DC0B halts the clock until $DC08 is written. Writes go to the alarm when $DC0F bit 7 = 1, to the clock when 0."
+   },
+   "bits": [
+    {
+     "bits": "$DC08 0-3",
+     "name": "TENTHS",
+     "meaning": "tenths BCD 0-9; bits 4-7 unused"
+    },
+    {
+     "bits": "$DC09/$DC0A 0-6",
+     "name": "SEC/MIN",
+     "meaning": "seconds / minutes BCD 00-59"
+    },
+    {
+     "bits": "$DC0B 0-4",
+     "name": "HOURS",
+     "meaning": "hours BCD 1-12 (bit 4 = tens digit)"
+    },
+    {
+     "bits": "$DC0B 7",
+     "name": "PM",
+     "meaning": "1 = PM, 0 = AM"
+    }
+   ],
+   "default": {
+    "kernal": "KERNAL never writes TOD; only BASIC RND(0) reads it."
+   },
+   "usage": [
+    "BASIC RND(0) builds its seed from CIA1 timer A ($DC04/$DC05) and TOD tenths/seconds ($DC08/$DC09).",
+    "Games set TOD to 0 and use it as an elapsed-time counter independent of any IRQ.",
+    "PAL/NTSC and mains detection: count cycles (or $D012 lines) between tenths changes, then set $DC0E bit 7 to match.",
+    "CIA2's TOD ($DD08-$DD0B) behaves the same and the OS never touches it, so programs can take it freely."
+   ],
+   "gotchas": [
+    {
+     "text": "Read order: hours first, tenths last. Skipping the $DC08 read leaves the registers frozen; a stray latch is cleared by reading $DC08.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Write order: hours, minutes, seconds, tenths last; the clock stays stopped from the hours write until tenths is written.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Ticks come from the TOD pin; $DC0E bit 7 (1 = 50 Hz, 0 = 60 Hz) must match or time runs fast or slow.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "SX-64 feeds TOD from a 60 Hz crystal on PAL and NTSC; mains frequency does not follow video standard, so TOD rate cannot be inferred from PAL/NTSC.",
+     "when": []
+    },
+    {
+     "text": "RND(0) is weak: TOD is usually stopped (bytes 0) and BCD, so seed RND(0) once then use RND(1), or use SID noise.",
+     "when": []
+    }
+   ],
+   "tips": [
+    "Zeroing $DC0B..$DC08 in that order with $DC0F bit 7 = 0 resets and restarts the clock in one pass; the final $DC08 write also releases any read latch."
+   ],
+   "chip_diff": [
+    "Emulators: VICE ignores CRA bit 7 and keeps correct time (so 50/60 Hz detectors always report 60 Hz); CCS64 TOD start is slow; Hoxs64 is cycle exact."
+   ],
+   "re_signals": [
+    "LDA $DC0B ... LDA $DC08 (or $DD0B/$DD08): consistent TOD snapshot, for a clock display, elapsed timer or random seed.",
+    "Stores to $DC0B,$DC0A,$DC09,$DC08 in that order, often after $DC0F bit 7 set/cleared: setting the clock or the alarm.",
+    "Cycle-count loop waiting for $DC08 to change, then writing $DC0E bit 7: TOD 50/60 Hz calibration."
+   ],
+   "related": [
+    {
+     "addr": "$DC08",
+     "why": "tenths; read/write releases latch"
+    },
+    {
+     "addr": "$DC0B",
+     "why": "hours; read/write sets latch"
+    },
+    {
+     "addr": "$DC0E",
+     "why": "bit 7 TOD 50/60 Hz input"
+    },
+    {
+     "addr": "$DC0F",
+     "why": "bit 7 alarm/clock write select"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "bit 2 TOD alarm interrupt"
+    },
+    {
+     "addr": "$DD08-$DD0B",
+     "why": "same clock on CIA2"
+    },
+    {
+     "addr": "$E097",
+     "why": "BASIC RND reads TOD for RND(0)"
+    }
+   ],
+   "topics": [
+    "cia-tod",
+    "pal-ntsc",
+    "random-numbers"
+   ],
+   "model_notes": [
+    "Alarm match sets $DC0D bit 2 and raises IRQ if enabled in the ICR.",
+    "6526 quirk: writing hours $12 flips the PM bit on many chips; set PM explicitly after or test on real hardware.",
+    "The alarm registers are write-only; reads always return the running clock."
+   ],
+   "members": [
+    "DC08",
+    "DC09",
+    "DC0A",
+    "DC0B"
+   ],
+   "part_of": "DC00-DC0F"
+  },
+  {
+   "key": "DC09",
+   "space": "c64",
+   "addr": "$DC09",
+   "symbol": "TODSEC",
+   "name": "CIA1 TOD seconds",
+   "group": "cia1",
+   "subgroup": "tod",
+   "keywords": [
+    "tod seconds",
+    "bcd",
+    "rnd seed"
+   ],
+   "summary": "CIA1 time-of-day seconds, BCD.",
+   "bits": [
+    {
+     "bits": "0-3",
+     "name": "SEC_UNITS",
+     "meaning": "seconds units BCD"
+    },
+    {
+     "bits": "4-6",
+     "name": "SEC_TENS",
+     "meaning": "seconds tens BCD (0-5)"
+    },
+    {
+     "bits": "7",
+     "name": "unused",
+     "meaning": "unused"
+    }
+   ],
+   "usage": [
+    "Only OS use of TOD: BASIC RND(0) seeds from seconds and tenths (with CIA1 timer A); games use TOD zeroed as an elapsed timer."
+   ],
+   "related": [
+    {
+     "addr": "$DC08-$DC0B",
+     "why": "TOD block"
+    },
+    {
+     "addr": "$E097",
+     "why": "RND seeds from timer A and TOD"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$E097",
+     "how": "RND(0) seeds from CIA1 timer A and TOD"
+    }
+   ],
+   "part_of": "DC08-DC0B",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-6",
+     "name": "SEC BCD",
+     "kind": "number"
+    },
+    {
+     "bits": "7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-6",
+     "source": "live"
+    },
+    {
+     "bits": "7",
+     "source": "fixed0"
+    }
+   ],
+   "snippets": [
+    "cia-timers/cascaded-cia2-timers-as-a-16-bit-millisecond-counter",
+    "cia-tod/measure-tod-frequency-by-counting-cycles-per-decisecond",
+    "cia-tod/read-cia1-time-of-day-clock-as-decimal",
+    "cia-tod/set-cia1-time-of-day-clock-from-decimal-time"
+   ]
+  },
+  {
+   "key": "DC0A",
+   "space": "c64",
+   "addr": "$DC0A",
+   "symbol": "TODMIN",
+   "name": "CIA1 TOD minutes",
+   "group": "cia1",
+   "subgroup": "tod",
+   "keywords": [
+    "tod minutes",
+    "bcd"
+   ],
+   "summary": "CIA1 time-of-day minutes, BCD.",
+   "bits": [
+    {
+     "bits": "0-3",
+     "name": "MIN_UNITS",
+     "meaning": "minutes units BCD"
+    },
+    {
+     "bits": "4-6",
+     "name": "MIN_TENS",
+     "meaning": "minutes tens BCD"
+    },
+    {
+     "bits": "7",
+     "name": "unused",
+     "meaning": "unused"
+    }
+   ],
+   "related": [
+    {
+     "addr": "$DC08-$DC0B",
+     "why": "TOD block"
+    }
+   ],
+   "part_of": "DC08-DC0B",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-6",
+     "name": "MIN BCD",
+     "kind": "number"
+    },
+    {
+     "bits": "7",
+     "name": "-",
+     "kind": "unused"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-6",
+     "source": "live"
+    },
+    {
+     "bits": "7",
+     "source": "fixed0"
+    }
+   ],
+   "snippets": [
+    "cia-tod/measure-tod-frequency-by-counting-cycles-per-decisecond",
+    "cia-tod/read-cia1-time-of-day-clock-as-decimal",
+    "cia-tod/set-cia1-time-of-day-clock-from-decimal-time"
+   ]
+  },
+  {
+   "key": "DC0B",
+   "space": "c64",
+   "addr": "$DC0B",
+   "end": null,
+   "symbol": "TODHRS",
+   "name": "CIA1 TOD hours",
+   "group": "cia1",
+   "subgroup": "tod",
+   "keywords": [
+    "tod hours",
+    "am/pm",
+    "bcd",
+    "latch",
+    "56331"
+   ],
+   "summary": "CIA1 TOD hours, BCD 12-hour with PM flag; reading latches the whole TOD, writing halts the clock.",
+   "access": {
+    "read": "latches all four TOD registers until $DC08 is read (clock keeps running internally)",
+    "write": "halts the clock until $DC08 is written"
+   },
+   "bits": [
+    {
+     "bits": "0-3",
+     "name": "HOURS_UNITS",
+     "meaning": "hours units BCD"
+    },
+    {
+     "bits": "4",
+     "name": "HOURS_TENS",
+     "meaning": "hours tens"
+    },
+    {
+     "bits": "7",
+     "name": "PM",
+     "meaning": "1 = PM"
+    }
+   ],
+   "values": [
+    {
+     "value": "$92",
+     "meaning": "12 PM when read; on write the hour-12 quirk flips PM",
+     "bytes": [
+      "$92"
+     ]
+    }
+   ],
+   "gotchas": [
+    {
+     "text": "Always read hours first and tenths last; skipping the tenths read leaves the latch held and the display frozen.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Set hours first and tenths last; writing hours stops the clock until tenths is written.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "BCD tens digit is 16*digit (hours 10 = $10, POKE 56331,16).",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Hour-12 quirk: writing hour 12 flips the PM bit, so write $12 to get 12 PM and $92 for 12 AM; check by reading back.",
+     "when": [
+      "value:$12",
+      "value:$92"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Reading $DC0B then $DC08 (or $DD0B/$DD08) is a consistent TOD snapshot, used as timer or random seed."
+   ],
+   "related": [
+    {
+     "addr": "$DC08",
+     "why": "tenths, releases the latch"
+    },
+    {
+     "addr": "$DC0F",
+     "why": "bit 7 selects alarm vs clock writes"
+    },
+    {
+     "addr": "$DC08-$DC0B",
+     "why": "TOD block"
+    },
+    {
+     "addr": "$E097",
+     "why": "RND(0) uses TOD (weak: TOD never started so bytes are 0)"
+    }
+   ],
+   "topics": [
+    "cia-tod"
+   ],
+   "part_of": "DC08-DC0B",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-4",
+     "name": "HRS BCD",
+     "kind": "number"
+    },
+    {
+     "bits": "5-6",
+     "name": "-",
+     "kind": "unused"
+    },
+    {
+     "bits": "7",
+     "name": "PM",
+     "kind": "flag",
+     "labels": {
+      "0": "AM",
+      "1": "PM"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-4",
+     "source": "live"
+    },
+    {
+     "bits": "5-6",
+     "source": "fixed0"
+    },
+    {
+     "bits": "7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "cia-tod/measure-tod-frequency-by-counting-cycles-per-decisecond",
+    "cia-tod/read-cia1-time-of-day-clock-as-decimal",
+    "cia-tod/set-cia1-time-of-day-clock-from-decimal-time",
+    "cia-tod/tod-init-by-cycle-counting-a-loop-until-tenths-change"
+   ]
+  },
+  {
+   "key": "DC0C",
+   "space": "c64",
+   "addr": "$DC0C",
+   "symbol": "CIASDR",
+   "name": "CIA1 serial data register",
+   "group": "cia1",
+   "subgroup": "sdr",
+   "keywords": [
+    "sdr",
+    "shift register",
+    "cnt",
+    "sp",
+    "spmode",
+    "burst mode",
+    "fast serial",
+    "1571",
+    "user port"
+   ],
+   "summary": "8-bit shift register, MSB first; input shifts SP on CNT rising edges, output clocked by timer A. IRQ after 8 bits. Unused by the OS.",
+   "access": {
+    "write": "in output mode starts transmission (timer A must run continuous)",
+    "read": "received byte after the 8-bit interrupt"
+   },
+   "usage": [
+    "Mode set by $DC0E bit 6 (1 = output, CNT is shift clock; 0 = input).",
+    "Output: bits shift at half timer A underflow rate; clock appears on CNT; max rate phi2/4 (about 250 kbit/s).",
+    "The IEC serial bus is bit-banged on CIA2 port A, not via the SDR.",
+    "Pins: SP1 user port 5, CNT1 pin 4 (CIA2: SP2 pin 7, CNT2 pin 6).",
+    "C64 burst loaders need SP/CNT wired to IEC DATA and SRQ (serial pins 5 and 1); then 1570/71/81 fast serial works.",
+    "Burst wake-up: timer A latch $0001, $DC0E=$C1 (output), write any byte to SDR, wait for ICR bit 3; the drive then knows the host can do fast serial.",
+    "Burst receive: $DC0E=$81 (input, TOD 50 Hz), wait ICR bit 3, read $DC0C, EOR #$10 on $DD00 (CLK out) as ack for the next byte."
+   ],
+   "gotchas": [
+    {
+     "text": "Output data is valid at the rising CNT edge (changes on the falling edge); the 8th-pulse interrupt means buffer empty; write the next byte before it for continuous output. SP holds the last bit when idle.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "CNT and SP are open drain, so several CIAs can share a bus with one master supplying clock and data.",
+     "when": []
+    },
+    {
+     "text": "Polling ICR bit 3 (LDA #8 / BIT $DC0D / BEQ) clears all flags on read; run with SEI or the IRQ handler eats the SP flag.",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "timing": [
+    {
+     "text": "Max shift rate phi2/4.",
+     "when": [
+      "write"
+     ]
+    }
+   ],
+   "re_signals": [
+    "Loop polling $DC0D bit 3, reading $DC0C and toggling $DD00 bit 4: 1570/71/81 burst-mode transfer (fastloader).",
+    "Write to $DC0C with $DC0E bit 6 set and a tiny timer A latch: burst/fast serial drive handshake."
+   ],
+   "related": [
+    {
+     "addr": "$DC0E",
+     "why": "CRA bit 6 SPMODE, bit 5 INMODE"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "ICR SP bit"
+    },
+    {
+     "addr": "$DD0C",
+     "why": "CIA2 SDR"
+    },
+    {
+     "addr": "$DC04-$DC05",
+     "why": "timer A latch sets the output shift rate"
+    },
+    {
+     "addr": "$DD00",
+     "why": "CLK out bit 4 toggled as burst byte ack"
+    }
+   ],
+   "topics": [
+    "cia-serial-port",
+    "fastloaders",
+    "iec-bus"
+   ],
+   "part_of": "DC00-DC0F",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0-7",
+     "name": "SDR",
+     "kind": "number"
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-7",
+     "source": "live"
+    }
+   ],
+   "snippets": [
+    "fastloaders/hooking-load-and-starting-cia1-serial-burst"
+   ]
+  },
+  {
+   "key": "DC0D",
+   "space": "c64",
+   "addr": "$DC0D",
+   "end": null,
+   "symbol": "CIAICR",
+   "alt_symbols": [
+    "D1ICR"
+   ],
+   "name": "CIA1 interrupt control register",
+   "group": "cia1",
+   "subgroup": "interrupts",
+   "keywords": [
+    "icr",
+    "interrupt control",
+    "irq mask",
+    "irq ack",
+    "acknowledge",
+    "timer a irq",
+    "timer b irq",
+    "tod alarm",
+    "flag",
+    "cassette read",
+    "serial srq",
+    "$7f",
+    "$81",
+    "56333"
+   ],
+   "summary": "CIA1 interrupt status (read, clears on read) and interrupt enable mask (write); CIA1 drives the CPU /IRQ line.",
+   "access": {
+    "read": "Pending flags; the read clears all flags and releases /IRQ. Bits 5-6 read 0.",
+    "write": "Enable mask: bit 7 = 1 sets, 0 clears every mask bit written as 1; bits written 0 unchanged."
+   },
+   "bits": [
+    {
+     "bits": "0",
+     "name": "TA",
+     "meaning": "Timer A underflow (KERNAL jiffy/keyscan IRQ source)"
+    },
+    {
+     "bits": "1",
+     "name": "TB",
+     "meaning": "Timer B underflow (KERNAL tape write and serial/tape timeouts)"
+    },
+    {
+     "bits": "2",
+     "name": "ALRM",
+     "meaning": "TOD clock matched alarm"
+    },
+    {
+     "bits": "3",
+     "name": "SP",
+     "meaning": "Serial shift register ($DC0C) finished 8 bits"
+    },
+    {
+     "bits": "4",
+     "name": "FLG",
+     "meaning": "Negative edge on /FLAG: cassette read line and serial SRQ IN"
+    },
+    {
+     "bits": "5-6",
+     "name": "-",
+     "meaning": "Unused, read 0"
+    },
+    {
+     "bits": "7",
+     "name": "IR / S/C",
+     "meaning": "Read: an enabled source fired (/IRQ asserted). Write: 1 = set written mask bits, 0 = clear them"
+    }
+   ],
+   "values": [
+    {
+     "value": "$7F",
+     "meaning": "clear all five enables: standard 'kill CIA1 IRQs' before taking over the IRQ",
+     "bytes": [
+      "$7F"
+     ]
+    },
+    {
+     "value": "$1F",
+     "meaning": "same effect as $7F (bit 7 clear, bits 0-4 cleared); used by Cult and other tape loaders",
+     "bytes": [
+      "$1F"
+     ]
+    },
+    {
+     "value": "$81",
+     "meaning": "enable timer A only: restores the KERNAL 60 Hz IRQ",
+     "bytes": [
+      "$81"
+     ]
+    },
+    {
+     "value": "$01",
+     "meaning": "disable timer A only; other enables unchanged",
+     "bytes": [
+      "$01"
+     ]
+    },
+    {
+     "value": "$82",
+     "meaning": "enable timer B: KERNAL tape write",
+     "bytes": [
+      "$82"
+     ]
+    },
+    {
+     "value": "$90",
+     "meaning": "enable FLAG: cassette-read edge IRQ (KERNAL tape read and turbo loaders)",
+     "bytes": [
+      "$90"
+     ]
+    },
+    {
+     "value": "$7B",
+     "meaning": "clear all but bit 2: TOD alarm enable left as is (harmless, it is off by default)",
+     "bytes": [
+      "$7B"
+     ]
+    },
+    {
+     "value": "$0D",
+     "meaning": "clears TA, ALRM, SP only; timer B and FLAG enables untouched",
+     "bytes": [
+      "$0D"
+     ]
+    }
+   ],
+   "default": {
+    "kernal": "IOINIT writes $7F, then $FF6E writes $81: only timer A enabled (~60 Hz keyscan/jiffy IRQ)."
+   },
+   "usage": [
+    "IRQ takeover: SEI, $7F to $DC0D (and $DD0D), set $D01A/$D012 and vector, read $DC0D/$DD0D and ack $D019, CLI.",
+    "Read in an IRQ handler to acknowledge CIA1; raster handlers often read it too, defensively, after INC/ASL/LSR $D019.",
+    "Hand-back to system: vector to $EA31, $D01A=0, $DC0D=$81.",
+    "Mask CIA1 ($7F) while $01 banks out I/O (e.g. copying char ROM from $D000) or while reading $DC00/$DC01 or paddles directly; restore with $81.",
+    "Timer IRQ setup: $7F, read, load $DC04/$DC05, $81 to $DC0D, $11 to $DC0E.",
+    "Tape: $DC0D bit 4 is the only cassette data input; loaders either enable FLAG IRQ ($90) or poll it with A=$10 / BIT $DC0D / BEQ.",
+    "IRQ tape loader: LDA $DC0D, restart timer ($19 to $DC0F), LSR/LSR puts timer-B-underflowed flag into carry, ROL into byte.",
+    "Burst/fast serial receive by polling: SEI, A=$08, BIT $DC0D / BEQ waits for SP (bit 3), then read $DC0C.",
+    "/FLAG takes any negative edge, so it also serves as a general edge-triggered interrupt input, e.g. /PC handshake from another CIA.",
+    "Mask CIA1 for polled raster waits too: a KERNAL timer IRQ landing on the polled line makes the loop miss it for a frame."
+   ],
+   "gotchas": [
+    {
+     "text": "Reading clears every flag at once: save the value (A or RAM) before testing several bits, or flags are lost.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Flags latch even when masked; only enabled ones set bit 7 and /IRQ. So polling and IRQs can be mixed, but one read clears both.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "After masking with $7F, read $DC0D: a flag already pending would otherwise fire an IRQ right after CLI.",
+     "when": [
+      "write",
+      "value:$7F"
+     ]
+    },
+    {
+     "text": "Read in the same cycle the interrupt asserts and the flag is cleared at once: /IRQ pulse too short, CPU never sees it. Reported for timer B; seen with back-to-back LDA $DC0D.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "RMW instructions (INC/DEC/ASL/LSR) write the old value back, then the new one: two mask writes, one cycle apart.",
+     "when": [
+      "rmw"
+     ]
+    },
+    {
+     "text": "Killing CIA1 IRQs stops keyscan and jiffy clock; KERNAL LOAD/SAVE and keyboard need timer A IRQ back ($81).",
+     "when": [
+      "write",
+      "value:$7F"
+     ]
+    },
+    {
+     "text": "Writing $81 'to disable' is a bug seen in sources: it enables timer A; only a bit-7-clear value disables.",
+     "when": [
+      "value:$81"
+     ]
+    },
+    {
+     "text": "One IRQ line serves CIA1, VIC and the expansion port: a handler with several enabled must test $DC0D bit 7 / $D019 to find the source.",
+     "when": [
+      "in_irq"
+     ]
+    },
+    {
+     "text": "$7F reads like 'enable all' but, with bit 7 clear, disables every source; often misread in player and demo code.",
+     "when": [
+      "value:$7F"
+     ]
+    },
+    {
+     "text": "$7F typed in BASIC direct mode kills keyscan, so the restoring $81 POKE can no longer be typed: machine looks hung.",
+     "when": []
+    },
+    {
+     "text": "Polling a flag with IRQs on: the IRQ handler's ack read eats it, so SEI first (e.g. SP-flag serial receive).",
+     "when": [
+      "read"
+     ]
+    }
+   ],
+   "tips": [
+    "Bit 7 (BMI/BPL after LDA or BIT $DC0D) is the cheap 'was it CIA1?' test in a shared IRQ handler.",
+    "NOP $DC0D (illegal $0C $0D $DC) acks CIA1 with no register or flag change; BIT $DC0D acks changing only N/V/Z.",
+    "LDX #$F0 / LDA $DC1D,X: page-cross dummy read hits $DC0D, real read $DD0D: acks CIA1 IRQ and CIA2 NMI in one instruction.",
+    "Same trick with LDX #$10 / LDA $DCFD,X (dummy $DC0D, real $DD0D).",
+    "A bit-7-clear write only touches bits written 1, so $01 kills timer A alone and leaves other sources as set."
+   ],
+   "scene": [
+    "Demos: SEI / LDA #$7F / STA $DC0D / STA $DD0D / LDA $DC0D / LDA $DD0D is the near-universal init before raster IRQs.",
+    "Branch-based ack: a branch whose page-cross fix cycle fetches from $DC0D/$DD0D acks the CIA; needs CIA registers (e.g. TOD) set so the bytes read are harmless.",
+    "Sample/speech code uses CIA1 timer A IRQ too (e.g. a formant synth at ~200 Hz, $81 mask, vector at $FFFE with $01=$35) and acks via $DC0D at IRQ end."
+   ],
+   "timing": [
+    {
+     "text": "KERNAL: timer A IRQ ~60 Hz (latch $4025 PAL) runs jiffy clock, cursor blink, motor sense, SCNKEY, then acks $DC0D.",
+     "when": [
+      "in_irq"
+     ]
+    },
+    {
+     "text": "KERNAL serial/tape timeouts: timer B one-shot (CRB $19), poll ICR bit 1; ICR read twice, first read clears stale flags.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Cassette inverter: FLAG sees one negative edge per two data-line transitions (one per full pulse).",
+     "when": [
+      "bit:4"
+     ]
+    }
+   ],
+   "re_signals": [
+    "LDA #$7F / STA $DC0D (often with $DD0D) near SEI: program takes over the IRQ (raster, music, loader).",
+    "LDA #$81 / STA $DC0D with vector restore to $EA31: returning control to KERNAL/BASIC.",
+    "LDA #$90 / STA $DC0D: cassette FLAG IRQ, i.e. KERNAL-style or turbo tape loader.",
+    "LDA #$10 / loop BIT $DC0D / BEQ (or LDA $DC0D / AND #$10 / BEQ), then read $DD0D or a timer: polled turbo tape bit reader.",
+    "LDA $DC0D / LSR / LSR / ROL zp in an IRQ: IRQ tape loader shifting timer-B-underflow bits.",
+    "Lone LDA/BIT $DC0D before RTI or JMP $EA7E: IRQ acknowledge.",
+    "LDA $DC0D / STA $02A3 is KERNAL tape read; custom copies of this idiom mark loader code.",
+    "$1F (or $7F) to $DC0D, read, $90 to $DC0D, vector at $FFFE with $01=$05: IRQ-driven tape turbo loader.",
+    "Loop polling $DC0D bit 3, reading $DC0C and toggling $DD00 bit 4: 1570/71/81 burst-mode serial transfer."
+   ],
+   "related": [
+    {
+     "addr": "$DD0D",
+     "why": "CIA2 ICR, same layout but drives NMI; usually masked and acked alongside"
+    },
+    {
+     "addr": "$D01A",
+     "why": "VIC IRQ enable; enabled as CIA1 is masked for raster IRQs"
+    },
+    {
+     "addr": "$D019",
+     "why": "VIC IRQ flags; acked in the same handlers"
+    },
+    {
+     "addr": "$DC0E",
+     "why": "CRA: starts timer A (bit 0 flag source)"
+    },
+    {
+     "addr": "$DC0F",
+     "why": "CRB: timer B, restarted with $19 in tape loaders"
+    },
+    {
+     "addr": "$DC04",
+     "why": "timer A latch; KERNAL $4025"
+    },
+    {
+     "addr": "$DC06",
+     "why": "timer B latch; tape pulse threshold in loaders"
+    },
+    {
+     "addr": "$DC0C",
+     "why": "shift register, source of SP flag"
+    },
+    {
+     "addr": "$02A3",
+     "why": "KERNAL copy of ICR taken during tape read"
+    },
+    {
+     "addr": "$0314",
+     "why": "RAM IRQ vector redirected in the same setup"
+    },
+    {
+     "addr": "$DC00",
+     "why": "keyscan IRQ rewrites it; mask CIA1 to read joystick or paddles cleanly"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT: $7F to $DC0D/$DD0D"
+    },
+    {
+     "addr": "$FF6E",
+     "how": "enables timer A IRQ ($81) and starts timer A"
+    },
+    {
+     "addr": "$EA31",
+     "how": "system IRQ; tail ($EA7E) reads $DC0D to ack before RTI"
+    },
+    {
+     "addr": "$ED40",
+     "how": "serial byte send: timer B timeout via ICR bit 1"
+    },
+    {
+     "addr": "$F841",
+     "how": "tape read start: A=$90 (FLAG IRQ)"
+    },
+    {
+     "addr": "$F864",
+     "how": "tape write start: A=$82 (timer B IRQ)"
+    },
+    {
+     "addr": "$F875",
+     "how": "tape common start: $7F then wanted mask, CRB $19"
+    },
+    {
+     "addr": "$F8E2",
+     "how": "STT1: if a FLAG IRQ already pending, simulates IRQ via $FF43"
+    },
+    {
+     "addr": "$F92C",
+     "how": "tape read IRQ: ICR saved to $02A3, tells timer A timeout from FLAG edge"
+    },
+    {
+     "addr": "$FA10",
+     "how": "RAD2: enables timer A byte timeout ($81)"
+    },
+    {
+     "addr": "$FC93",
+     "how": "TNIF: $7F after tape, then keyscan timer restored"
+    }
+   ],
+   "topics": [
+    "irq-handling",
+    "raster-irq",
+    "cia-timers",
+    "tape",
+    "irq-loaders",
+    "illegal-opcodes",
+    "fastloaders",
+    "cia-serial-port",
+    "paddles-pots"
+   ],
+   "model_notes": [
+    "CIA1 registers mirror every 16 bytes through $DC00-$DCFF, so $DC1D, $DCFD etc. also reach $DC0D.",
+    "Reset clears the mask (all sources disabled) until IOINIT runs.",
+    "Old 6526 asserts /IRQ one cycle later than 6526A/8521 (new CIA); cycle-exact timer IRQ code can differ between C64 revisions.",
+    "JMP $EA81 exits an IRQ without the $DC0D ack (pull regs, RTI); JMP $EA7E includes it."
+   ],
+   "chip_diff": [
+    "CIA shift register and its SP flag work reliably, unlike the buggy 6522 VIA one; 1570/71/81 burst mode relies on it (C128 natively; a stock C64 needs SP/CNT wired to the serial bus)."
+   ],
+   "part_of": "DC00-DC0F",
+   "write_mode": "set_clear_mask",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "TA",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "Timer A"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "TB",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "Timer B"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "ALRM",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "TOD alarm"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "SP",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "serial port"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "FLAG",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "FLAG line"
+     }
+    },
+    {
+     "bits": "5-6",
+     "name": "-",
+     "kind": "unused"
+    },
+    {
+     "bits": "7",
+     "name": "S/C",
+     "kind": "flag",
+     "labels": {
+      "0": "clear",
+      "1": "set"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0-4",
+     "source": "clears"
+    },
+    {
+     "bits": "5-6",
+     "source": "fixed0"
+    },
+    {
+     "bits": "7",
+     "source": "clears"
+    }
+   ],
+   "snippets": [
+    "cia-timers/cia-timer-irq-handler-that-cancels-its-own-jitter",
+    "digi-samples/8-bit-sample-byte-to-d418-volume-digi-cia-timer-driven",
+    "digi-samples/timer-irq-playing-4-bit-samples-through-sid-voice-test-bit",
+    "game-loop/frame-synchronised-game-loop-driven-by-an-irq-flag",
+    "sprite-multiplexing/end-of-the-multiplexer-chain-rearm-the-top-of-screen-irq-at-",
+    "stable-raster/double-irq-stable-raster-with-nop-slide-pal-and-ntsc",
+    "tape/read-tape-bits-and-bytes-through-the-cia-1-flag-line",
+    "tape/tape-bit-decoding-in-an-irq-with-a-timer-b-underflow-flag",
+    "tape/tape-loader-bit-and-byte-fetch-using-cia-timer",
+    "tape/tape-pulse-measure-and-byte-assembly-with-marker-bit",
+    "tape/tape-turbo-bit-and-byte-reader",
+    "tape/turbo-tape-load-loop-with-checksum"
+   ]
+  },
+  {
+   "key": "DC0E",
+   "space": "c64",
+   "addr": "$DC0E",
+   "end": null,
+   "symbol": "CIACRA",
+   "alt_symbols": [
+    "D1CRA",
+    "CRA"
+   ],
+   "name": "CIA1 Control Register A",
+   "group": "cia1",
+   "subgroup": "timer-a",
+   "keywords": [
+    "timer a control",
+    "start timer",
+    "force load",
+    "one-shot",
+    "continuous",
+    "pb6 output",
+    "cnt",
+    "serial port direction",
+    "tod 50hz 60hz",
+    "cycle counter",
+    "keyscan irq",
+    "56334"
+   ],
+   "summary": "CIA1 Timer A control: start/stop, run mode, force load, PB6 output, clock source, SDR direction and TOD 50/60 Hz select.",
+   "access": {
+    "read": "Returns current settings; bit 4 always reads 0; bit 0 reads 0 after a one-shot underflow.",
+    "write": "Sets all bits at once; bit 4 is a strobe (1 = load latch now, 0 = no effect)."
+   },
+   "bits": [
+    {
+     "bits": "0",
+     "name": "START",
+     "meaning": "1 = Timer A runs, 0 = stopped. Cleared by hardware on underflow in one-shot mode."
+    },
+    {
+     "bits": "1",
+     "name": "PBON",
+     "meaning": "1 = Timer A underflow output appears on PB6 ($DC01), overriding DDRB and port data."
+    },
+    {
+     "bits": "2",
+     "name": "OUTMODE",
+     "meaning": "PB6 output form: 1 = toggle (goes high on start), 0 = one-cycle pulse per underflow."
+    },
+    {
+     "bits": "3",
+     "name": "RUNMODE",
+     "meaning": "1 = one-shot (underflow, IRQ, reload, stop), 0 = continuous (reload and keep counting)."
+    },
+    {
+     "bits": "4",
+     "name": "LOAD",
+     "meaning": "Strobe: writing 1 copies the latch ($DC04/$DC05) into the counter. Reads 0."
+    },
+    {
+     "bits": "5",
+     "name": "INMODE",
+     "meaning": "Timer A clock: 0 = phi2 system cycles, 1 = positive edges on CNT (user port pin 4)."
+    },
+    {
+     "bits": "6",
+     "name": "SPMODE",
+     "meaning": "Serial port $DC0C: 1 = output (Timer A is baud generator, clock on CNT), 0 = input (external CNT clock)."
+    },
+    {
+     "bits": "7",
+     "name": "TODIN",
+     "meaning": "TOD input frequency: 1 = 50 Hz, 0 = 60 Hz. Must match the actual TOD pin signal."
+    }
+   ],
+   "values": [
+    {
+     "value": "$11",
+     "meaning": "start + force load, continuous, phi2: standard periodic timer / cycle-counter start",
+     "bytes": [
+      "$11"
+     ]
+    },
+    {
+     "value": "$19",
+     "meaning": "start + force load, one-shot, phi2",
+     "bytes": [
+      "$19"
+     ]
+    },
+    {
+     "value": "$08",
+     "meaning": "KERNAL IOINIT: stopped, one-shot, TOD 60 Hz",
+     "bytes": [
+      "$08"
+     ]
+    },
+    {
+     "value": "$00",
+     "meaning": "stop Timer A (kills KERNAL keyscan IRQ); also TOD 60 Hz",
+     "bytes": [
+      "$00"
+     ]
+    },
+    {
+     "value": "$81/$91",
+     "meaning": "TOD 50 Hz variants: $81 = start only (no force load), $91 = $11 plus bit 7; KERNAL keeps bit 7 via AND #$80 / ORA #$11",
+     "bytes": [
+      "$81",
+      "$91"
+     ]
+    },
+    {
+     "value": "$C1",
+     "meaning": "start (no force load), continuous, SP output, TOD 50 Hz: fast serial send, Timer A as shift clock",
+     "bytes": [
+      "$C1"
+     ]
+    }
+   ],
+   "default": {
+    "power_on": "IOINIT ($FDA3) writes $08 (timers stopped, one-shot, TOD 60 Hz).",
+    "kernal": "$FF6E then writes (CRA AND $80) OR $11: Timer A continuous with latch $4025 PAL / $4295 NTSC for the ~60 Hz system IRQ."
+   },
+   "mirrors": "CIA1 registers repeat every 16 bytes through $DC00-$DCFF, so $DC1E, $DC2E... also reach CRA.",
+   "usage": [
+    "AND #$FE / ORA #$01 to pause and resume the KERNAL keyscan IRQ, e.g. around mapping char ROM in via $01 for a charset copy.",
+    "Raster-IRQ setups write $00 to $DC0E and $7F to $DC0D so only VIC IRQs fire (e.g. Driller, Noter).",
+    "Timer A IRQ setup: SEI, set $0314/$0315, $7F->$DC0D, read $DC0D, load $DC04/$DC05, $81->$DC0D, $11->$DC0E, CLI.",
+    "Cycle measurement: $FFFF into $DC04/$DC05, $11 into $DC0E, run code, $00 into $DC0E, read timer, EOR #$FF, subtract overhead.",
+    "Tape turbo loaders (Novaload) write $11 at every FLAG pulse to restart Timer A from the latch, then read $DC05 to classify the pulse.",
+    "32-bit counter: Timer A continuous ($11) with Timer B $DC0F=$59 counting A underflows; clashes with KERNAL Timer A IRQ, so CIA2 is an alternative.",
+    "KERNAL tape code saves CRA in $02A4 and keeps a masked ($91) start value in CASTON $02A2 for read timeouts.",
+    "Burst fast serial: $C1 (SP output) while sending via $DC0C, $81 (SP input) while receiving; bit 7 kept for 50 Hz TOD."
+   ],
+   "gotchas": [
+    {
+     "text": "Bit 4 is write-only: a read-modify-write never sees it, and writing $01 alone starts from the current counter, not the latch.",
+     "when": [
+      "rmw",
+      "bit:4"
+     ]
+    },
+    {
+     "text": "Bit 5 = 1 means CNT, not phi2. Writing it by mistake makes Timer A stall (CNT is usually idle) and kills the KERNAL IRQ.",
+     "when": [
+      "bit:5"
+     ]
+    },
+    {
+     "text": "Stores such as $00 or $11 clear bit 7, silently switching TOD to 60 Hz; preserve bit 7 if TOD is in use.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "KERNAL always selects 60 Hz TOD; on 50 Hz mains TOD runs slow unless the program detects the frequency and sets bit 7.",
+     "when": [
+      "bit:7"
+     ]
+    },
+    {
+     "text": "Video standard does not predict TOD frequency: SX-64 uses a 60 Hz crystal for both PAL and NTSC, and PAL machines can sit on 60 Hz mains.",
+     "when": []
+    },
+    {
+     "text": "Bit 1 takes PB6 away from the keyboard matrix row read; toggle mode drives it high on start and low on reset.",
+     "when": [
+      "bit:1"
+     ]
+    },
+    {
+     "text": "SDR output only shifts while Timer A runs in continuous mode; bits go out at half the underflow rate, max phi2/4.",
+     "when": [
+      "bit:6"
+     ]
+    }
+   ],
+   "tips": [
+    "Timer period is latch+1 cycles: latch $3E gives a 63-cycle (PAL line) free-running timer for raster jitter measurement.",
+    "One-shot from $FEFE started at line 0 and read at line 256 gives cycles per line from $FF minus $DC05: a PAL/NTSC detector.",
+    "sta $DC0E,y with Y=0 is used for a cycle-exact timer restart inside raster sync loops.",
+    "With the timer stopped, a write to the latch high byte also loads the counter; force load (bit 4) matters only for a running timer."
+   ],
+   "scene": [
+    "Stable raster: sync on $D012, set $DC04=8/$DC05=0, restart with $11; the counter then tracks beam X and its value indexes a jitter delay.",
+    "TOD frequency auto-detect: zero TOD, time one tenths change by cycle loop (Y>=28 means 50 Hz) or by $D012 lines (threshold 204), then set bit 7."
+   ],
+   "timing": [
+    {
+     "text": "One TOD tenth at PAL clock: 98525 cycles with correct 60 Hz setting; 118230 cycles when 50 Hz input is divided as 60 Hz.",
+     "when": [
+      "bit:7"
+     ]
+    }
+   ],
+   "chip_diff": [
+    "$DD0E (CIA2 CRA) has the identical layout; CRB $DC0F shares bits 0-4 but PBON drives PB7, bits 5-6 select Timer B input and bit 7 is TOD/alarm write select.",
+    "Emulators per source: VICE ignored bit 7 (always correct time, detection sees 60 Hz), CCS64 slow after TOD reset, Hoxs64 cycle-exact."
+   ],
+   "re_signals": [
+    "LDA $DC0E / AND #$FE / STA $DC0E before touching $01: stopping keyscan IRQ to bank out I/O (char ROM copy).",
+    "LDA #$00 / STA $DC0E next to $7F->$DC0D and $D01A writes: replacing the system IRQ with a raster IRQ.",
+    "$11 written in a FLAG ($DC0D bit 4) IRQ handler and then $DC05 read: custom tape turbo pulse timing.",
+    "$11 to $DC0E bracketed by $00 and an EOR #$FF of $DC04/$DC05: cycle profiling of a routine.",
+    "Writes to bit 7 after timing a $DC08 tenths change: TOD 50/60 Hz calibration.",
+    "AND #$80 / ORA #$11 / STA $DC0E: KERNAL-style restart of the 60 Hz system timer preserving TOD.",
+    "$C1 / $81 to $DC0E around $DC0C writes and ICR bit 3 polls: CIA1 burst-mode serial send/receive."
+   ],
+   "related": [
+    {
+     "addr": "$DC04",
+     "why": "Timer A latch/counter the control bits act on"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "ICR: enables and acknowledges the Timer A underflow IRQ"
+    },
+    {
+     "addr": "$DC0F",
+     "why": "Control Register B; chains Timer B to Timer A underflows"
+    },
+    {
+     "addr": "$DC01",
+     "why": "PB6 carries Timer A output when bit 1 is set"
+    },
+    {
+     "addr": "$DC0C",
+     "why": "Serial shift register whose direction bit 6 selects"
+    },
+    {
+     "addr": "$DC08",
+     "why": "TOD clock whose input frequency bit 7 selects"
+    },
+    {
+     "addr": "$DD0E",
+     "why": "CIA2 equivalent"
+    },
+    {
+     "addr": "$0001",
+     "why": "char ROM banking done with keyscan IRQ stopped here"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT writes $08: timers stopped, one-shot, TOD 60 Hz"
+    },
+    {
+     "addr": "$FF6E",
+     "how": "Starts Timer A system IRQ with $11, keeping bit 7"
+    },
+    {
+     "addr": "$F8E2",
+     "how": "Tape read uses CASTON ($02A2) value to start Timer A for timeouts; CRA saved in $02A4"
+    }
+   ],
+   "topics": [
+    "cia-timers",
+    "irq-handling",
+    "cia-tod",
+    "cia-serial-port",
+    "stable-raster",
+    "tape",
+    "charsets",
+    "pal-ntsc"
+   ],
+   "model_notes": [
+    "Mirrors at $DC1E etc. follow from the CIA's 16-byte incomplete decoding in $DC00-$DCFF.",
+    "A write that sets START begins decrementing a couple of cycles later (CIA pipeline); cycle-exact code calibrates for this.",
+    "Read-back of bit 4 as 0 means a RMW like LDA/ORA #$01/STA cannot accidentally re-trigger a force load.",
+    "Current VICE versions emulate the TOD 50/60 Hz divider; the 'VICE ignores bit 7' claim applies to older releases."
+   ],
+   "part_of": "DC00-DC0F",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "START",
+     "kind": "flag",
+     "labels": {
+      "0": "Timer A stop",
+      "1": "Timer A start"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "PBON",
+     "kind": "flag",
+     "labels": {
+      "0": "PB6 normal",
+      "1": "Timer A on PB6"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "OUTMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "PB6 pulse",
+      "1": "PB6 toggle"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "RUNMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "continuous",
+      "1": "one-shot"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "LOAD",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "force load latch to timer"
+     },
+     "strobe": true
+    },
+    {
+     "bits": "5",
+     "name": "INMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "count clock",
+      "1": "count CNT"
+     }
+    },
+    {
+     "bits": "6",
+     "name": "SPMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "serial in",
+      "1": "serial out"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "TODIN",
+     "kind": "flag",
+     "labels": {
+      "0": "TOD 60 Hz",
+      "1": "TOD 50 Hz"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0",
+     "source": "live"
+    },
+    {
+     "bits": "1-3",
+     "source": "written"
+    },
+    {
+     "bits": "4",
+     "source": "fixed0"
+    },
+    {
+     "bits": "5-7",
+     "source": "written"
+    }
+   ],
+   "snippets": [
+    "cia-timers/cia1-timer-a-as-a-cycle-stopwatch",
+    "cia-timers/cpu-vectors-and-cia-1-timer-a-set-up-as-a-periodic-irq-sourc",
+    "cia-timers/measuring-routine-cycle-cost-with-cia1-timer-a",
+    "cia-tod/calibrate-the-tod-prescaler-against-raster-lines",
+    "cia-tod/kick-start-the-tod-clock-and-set-50hz-mode",
+    "cia-tod/tod-calibration-with-raster-lines-as-time-base",
+    "cia-tod/tod-init-by-cycle-counting-a-loop-until-tenths-change",
+    "pal-ntsc/detect-pal-old-ntsc-ntsc-and-drean-by-raster-wrap",
+    "pal-ntsc/measure-cycles-per-raster-line-and-number-of-lines",
+    "raster-timing/sync-cia-timer-a-to-the-raster-beam",
+    "stable-raster/cia-timer-sync-and-jitter-jump-table",
+    "tape/tape-flag-line-isr-classifying-pulses-into-bits"
+   ]
+  },
+  {
+   "key": "DC0F",
+   "space": "c64",
+   "addr": "$DC0F",
+   "end": null,
+   "symbol": "CIACRB",
+   "alt_symbols": [
+    "D1CRB",
+    "CRB"
+   ],
+   "name": "CIA1 control register B",
+   "group": "cia1",
+   "subgroup": "timers",
+   "keywords": [
+    "timer b",
+    "control register b",
+    "crb",
+    "one-shot",
+    "force load",
+    "inmode",
+    "cascade",
+    "32-bit timer",
+    "tod alarm",
+    "pb7",
+    "tape timing",
+    "56335"
+   ],
+   "summary": "CIA1 Timer B control: start/stop, run mode, PB7 output, force-load, input source (phi2/CNT/Timer A), and TOD write target (clock vs alarm).",
+   "access": {
+    "read": "returns control bits; bit 4 (force-load strobe) always reads 0",
+    "write": "sets control; writing bit 4 = 1 copies the latch into Timer B at once"
+   },
+   "bits": [
+    {
+     "bits": "0",
+     "name": "START",
+     "meaning": "1 = run Timer B, 0 = stop; cleared by hardware on underflow in one-shot mode"
+    },
+    {
+     "bits": "1",
+     "name": "PBON",
+     "meaning": "1 = Timer B underflow drives PB7 ($DC01 bit 7), overriding DDRB"
+    },
+    {
+     "bits": "2",
+     "name": "OUTMODE",
+     "meaning": "PB7 output: 0 = one-cycle pulse, 1 = toggle"
+    },
+    {
+     "bits": "3",
+     "name": "RUNMODE",
+     "meaning": "1 = one-shot (stop at underflow), 0 = continuous (reload from latch and keep running)"
+    },
+    {
+     "bits": "4",
+     "name": "LOAD",
+     "meaning": "strobe: 1 = force-load latch into counter now; not stored, reads 0"
+    },
+    {
+     "bits": "5-6",
+     "name": "INMODE",
+     "meaning": "Timer B count source",
+     "values": {
+      "00": "phi2 cycles",
+      "01": "CNT pin positive edges",
+      "10": "Timer A underflows (cascade)",
+      "11": "Timer A underflows while CNT high"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "ALARM",
+     "meaning": "1 = writes to $DC08-$DC0B set the TOD alarm, 0 = set the clock; TOD reads always return the clock"
+    }
+   ],
+   "values": [
+    {
+     "value": "$08",
+     "meaning": "IOINIT value: Timer B stopped, one-shot; also selects TOD clock writes",
+     "bytes": [
+      "$08"
+     ]
+    },
+    {
+     "value": "$19",
+     "meaning": "start + one-shot + force-load, phi2: the KERNAL tape/IEC timeout and tape loader pulse-timing value",
+     "bytes": [
+      "$19"
+     ]
+    },
+    {
+     "value": "$11",
+     "meaning": "start + force-load, continuous, phi2: free-running Timer B (e.g. stable per-frame IRQ)",
+     "bytes": [
+      "$11"
+     ]
+    },
+    {
+     "value": "$59",
+     "meaning": "start + one-shot + force-load, counting Timer A underflows: upper half of a 32-bit cycle counter",
+     "bytes": [
+      "$59"
+     ]
+    },
+    {
+     "value": "$00",
+     "meaning": "stop Timer B, TOD writes go to the clock (TOD setup)",
+     "bytes": [
+      "$00"
+     ]
+    }
+   ],
+   "default": {
+    "kernal": "$08 after IOINIT (stopped, one-shot)"
+   },
+   "usage": [
+    "Timer B counts down from the latch ($DC06/$DC07). A running timer only picks up a new latch value at underflow unless force-load (bit 4) is written; while stopped, writing the high latch byte also loads the counter.",
+    "Cascade: Timer A continuous ($DC0E=$11) plus Timer B counting its underflows (INMODE %10) gives a 32-bit counter.",
+    "Before writing TOD clock or alarm, set bit 7 to pick the target; clear it again after setting the alarm.",
+    "Cycle measuring: latch $FFFF, start one-shot with $19, read $DC06/$DC07; elapsed = $FFFF - value - fixed overhead.",
+    "KERNAL tape: common start enables CIA1 IRQ ($90 read, $82 write) and sets CRB=$19; write uses Timer B latch $0060/$00B0 for short/long pulses."
+   ],
+   "gotchas": [
+    {
+     "text": "Read-modify-write is fine but bit 4 reads 0, so ORA #$10 is needed each time a reload is wanted.",
+     "when": [
+      "rmw",
+      "bit:4"
+     ]
+    },
+    {
+     "text": "Bit 7 also steers TOD writes; code that writes a CRB value with bit 7 set will silently set the alarm instead of the clock.",
+     "when": [
+      "bit:7"
+     ]
+    },
+    {
+     "text": "32-bit cascade conflicts with KERNAL Timer A IRQ on CIA1; use CIA2 ($DD0E/$DD0F) if the system IRQ must keep running.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "Old 6526 and new 6526A/8521 differ: the Timer B IRQ arrives one cycle later on the old CIA, which detection code exploits.",
+     "when": [
+      "chip:6526",
+      "chip:6526a"
+     ]
+    },
+    {
+     "text": "PBON on CIA1 puts Timer B output on PB7, a keyboard matrix line ($DC01 bit 7), which can corrupt keyboard reads (PB7 is not wired to the joystick port, which uses PB0-PB4).",
+     "when": [
+      "bit:1"
+     ]
+    },
+    {
+     "text": "Reported 6526 bug: if Timer B underflows in the cycle $DC0D is read, its flag may never set and no IRQ follows.",
+     "when": [
+      "chip:6526"
+     ]
+    }
+   ],
+   "tips": [
+    "CIA type detection: Timer B latch 0, $DC0F=%00011001, then BIT $00; IRQ lands before the next INC on new CIA, after on old.",
+    "Machine detection: latch $FFFF, $19 at raster line 0, read after one frame; ($DC07 delta)&3 = 0 PAL, 1 old NTSC, 2 NTSC, 3 Drean.",
+    "Precise cycle timing: sync on raster ($D012=$FF), blank screen and disable sprites to avoid DMA stealing cycles."
+   ],
+   "scene": [
+    "Tape turbo loaders: FLAG IRQ reads $DC0D (bit 1 = Timer B ran out before this edge = 1 bit), then writes $19 to $DC0F to restart the window.",
+    "Stable per-frame IRQ: sync once with a raster IRQ, then run Timer B continuous (force-load, phi2) with a per-system latch for jitter-free frame IRQs.",
+    "Timer B readout plus a NOP sled used to remove IRQ jitter.",
+    "Some IRQ tape loaders use Timer B as the pulse timer: restart from e.g. $03A0 ($11) per FLAG edge, read $DC07, compare with $02 for long/short."
+   ],
+   "timing": [
+    {
+     "text": "32-bit cascade wraps after about 72.7 minutes on PAL (985248 Hz) and about 70 minutes on NTSC; upper word ticks about every 1/15 s.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "KERNAL IEC: Timer B high byte $04 with $19 gives about 1 ms acknowledge timeout; high byte $01 gives about 256 us EOI detect.",
+     "when": [
+      "value:$19"
+     ]
+    }
+   ],
+   "re_signals": [
+    "LDX #$19 / STX $DC0F inside an IRQ that first reads $DC0D: tape loader bit receiver.",
+    "$FF to $DC06/$DC07 then $19 to $DC0F, later reading $DC06/$DC07: cycle measurement or PAL/NTSC/CIA detection.",
+    "$59 or bit 6 set in a $DC0F write alongside $DC0E=$11: 32-bit timer / long delay.",
+    "$80 bits toggled in $DC0F around writes to $DC08-$DC0B: TOD alarm setup; $00 before TOD writes: clock setting.",
+    "$08 to $DC0E/$DC0F/$DD0E/$DD0F: IOINIT-style reset of the CIA timers."
+   ],
+   "related": [
+    {
+     "addr": "$DC0E",
+     "why": "Control register A; same layout for bits 0-4, Timer A feeds Timer B in cascade"
+    },
+    {
+     "addr": "$DC06",
+     "why": "Timer B low byte (latch/counter)"
+    },
+    {
+     "addr": "$DC07",
+     "why": "Timer B high byte (latch/counter)"
+    },
+    {
+     "addr": "$DC0D",
+     "why": "ICR: bit 1 is the Timer B underflow flag/IRQ enable"
+    },
+    {
+     "addr": "$DC01",
+     "why": "Port B: PB7 carries Timer B output when PBON set"
+    },
+    {
+     "addr": "$DC08",
+     "why": "TOD registers $DC08-$DC0B; bit 7 selects clock or alarm on write"
+    },
+    {
+     "addr": "$DD0F",
+     "why": "CIA2 control register B, identical layout"
+    },
+    {
+     "addr": "$02A2",
+     "why": "CASTON: KERNAL saves CIA1 CRA state during tape I/O"
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$FDA3",
+     "how": "IOINIT writes $08: Timer B stopped, one-shot"
+    },
+    {
+     "addr": "$ED40",
+     "how": "IEC byte send: Timer B one-shot ($19) as ~1 ms listener acknowledge timeout (ST bit 0/1 timeout error)"
+    },
+    {
+     "addr": "$EE13",
+     "how": "ACPTR: Timer B ~256 us one-shot to detect EOI from the talker"
+    },
+    {
+     "addr": "$F92C",
+     "how": "Tape read IRQ: reads Timer B for pulse width, reloads $FFFF, restarts with $19"
+    }
+   ],
+   "topics": [
+    "cia-timers",
+    "cia-tod",
+    "tape",
+    "irq-loaders",
+    "iec-bus",
+    "stable-raster"
+   ],
+   "model_notes": [
+    "Bit 4 is a strobe and always reads back as 0; bit 0 is cleared by hardware when a one-shot timer underflows.",
+    "Old 6526 vs 6526A one-cycle IRQ delay difference is general CIA knowledge backing the TWW detection note.",
+    "ROM entry addresses $FDA3, $EE13, $F92C are from standard KERNAL maps, not from the notes.",
+    "PB7 on CIA1 is a keyboard matrix line only (control port 1 uses PB0-PB4), so PBON there interferes with keyboard scanning."
+   ],
+   "part_of": "DC00-DC0F",
+   "write_mode": "plain",
+   "write_mode_checked": {
+    "by": "owner",
+    "on": "2026-11-23",
+    "how": "model draft, reviewed against VICE source, the 6526 datasheet and Bauer's VIC-II article"
+   },
+   "bits_write": [
+    {
+     "bits": "0",
+     "name": "START",
+     "kind": "flag",
+     "labels": {
+      "0": "Timer B stop",
+      "1": "Timer B start"
+     }
+    },
+    {
+     "bits": "1",
+     "name": "PBON",
+     "kind": "flag",
+     "labels": {
+      "0": "PB7 normal",
+      "1": "Timer B on PB7"
+     }
+    },
+    {
+     "bits": "2",
+     "name": "OUTMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "PB7 pulse",
+      "1": "PB7 toggle"
+     }
+    },
+    {
+     "bits": "3",
+     "name": "RUNMODE",
+     "kind": "flag",
+     "labels": {
+      "0": "continuous",
+      "1": "one-shot"
+     }
+    },
+    {
+     "bits": "4",
+     "name": "LOAD",
+     "kind": "flag",
+     "labels": {
+      "0": "-",
+      "1": "force load latch to timer"
+     },
+     "strobe": true
+    },
+    {
+     "bits": "5-6",
+     "name": "INMODE",
+     "kind": "enum",
+     "labels": {
+      "0": "count clock",
+      "1": "count CNT",
+      "2": "count Timer A",
+      "3": "Timer A while CNT"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "ALARM",
+     "kind": "flag",
+     "labels": {
+      "0": "TOD writes clock",
+      "1": "TOD writes alarm"
+     }
+    }
+   ],
+   "bits_read": [
+    {
+     "bits": "0",
+     "source": "live"
+    },
+    {
+     "bits": "1-3",
+     "source": "written"
+    },
+    {
+     "bits": "4",
+     "source": "fixed0"
+    },
+    {
+     "bits": "5-7",
+     "source": "written"
+    }
+   ],
+   "snippets": [
+    "cia-timers/cycle-counting-with-a-one-shot-cia-timer",
+    "cia-tod/measure-tod-frequency-by-counting-cycles-per-decisecond",
+    "iec-bus/iec-serial-bus-byte-output-lsb-first",
+    "kernal-api/hardware-i-o-init-at-reset",
+    "pal-ntsc/detect-video-model-by-counting-cycles-in-a-frame",
+    "stable-raster/cycle-exact-raster-sync-that-loads-a-cia-timer-b",
+    "tape/tape-bit-decoding-in-an-irq-with-a-timer-b-underflow-flag",
+    "tape/tape-loader-irq-that-decodes-bits-from-cia-timer-values",
+    "tape/tape-write-bit-load-cia1-timer-b-and-toggle-the-write-line"
+   ]
+  },
+  {
+   "key": "DC10-DCFF",
+   "space": "c64",
+   "addr": "$DC10",
+   "end": "$DCFF",
+   "name": "CIA #1 register images",
+   "group": "cia1",
+   "keywords": [
+    "cia1 mirror",
+    "register image",
+    "incomplete decoding"
+   ],
+   "summary": "CIA1 register block repeats every 16 bytes across $DC00-$DCFF; address lines A4-A7 are not decoded.",
+   "mirrors": "$DC00-$DC0F repeated 16 times through $DCFF.",
+   "tips": [
+    "Use the $DC00 base in source for clarity."
+   ],
+   "re_signals": [
+    "Accesses like $DC90/$DC91 are really CIA1 $DC00/$DC01."
+   ],
+   "related": [
+    {
+     "addr": "$DC00",
+     "why": "canonical register base"
+    },
+    {
+     "addr": "$DC90",
+     "why": "seen mirror use for joystick"
+    }
+   ],
+   "topics": [
+    "memory-map"
+   ],
+   "members": [
+    "DC1D",
+    "DC90"
+   ],
+   "part_of": "DC00-DCFF"
+  },
+  {
+   "key": "DC1D",
+   "space": "c64",
+   "addr": "$DC1D",
+   "end": null,
+   "name": "CIA1 register mirror of $DC0D (ICR)",
+   "group": "cia1",
+   "keywords": [
+    "page cross",
+    "dummy read",
+    "ack both cias",
+    "icr mirror"
+   ],
+   "summary": "Mirror of CIA1 $DC0D (interrupt control) inside the 16-byte image; used for a page-crossing double-ack trick.",
+   "tips": [
+    "LDA $DC1D,X with X=$F0 crosses a page: the dummy read hits $DC0D and the real read hits $DD0D, acknowledging both CIAs in one instruction."
+   ],
+   "re_signals": [
+    "LDX #$F0 / LDA $DC1D,X (or similar $DCxx,X) is a one-instruction ack of CIA1 and CIA2 interrupts."
+   ],
+   "related": [
+    {
+     "addr": "$DC0D",
+     "why": "dummy read target, CIA1 ICR"
+    },
+    {
+     "addr": "$DD0D",
+     "why": "real read target, CIA2 ICR"
+    }
+   ],
+   "topics": [
+    "irq-handling",
+    "illegal-opcodes"
+   ],
+   "part_of": "DC10-DCFF"
+  },
+  {
+   "key": "DC90",
+   "space": "c64",
+   "addr": "$DC90",
+   "end": null,
+   "name": "CIA1 port A image (joystick 2 mirror)",
+   "group": "cia1",
+   "keywords": [
+    "joystick",
+    "mirror",
+    "$dc00",
+    "$dc91"
+   ],
+   "summary": "Mirror of CIA1 $DC00 via the 16-byte register image; seen in joystick reading code.",
+   "mirrors": "$DC00 (and $DC91 mirrors $DC01).",
+   "re_signals": [
+    "Code reading $DC90/$DC91 is really reading $DC00/$DC01.",
+    "Joystick read with lsr chains testing up, down, left, right then bit 4 fire; $DC91 (port 1) used as fire/space alternative."
+   ],
+   "related": [
+    {
+     "addr": "$DC00",
+     "why": "real register"
+    },
+    {
+     "addr": "$DC01",
+     "why": "mirrored by $DC91"
+    }
+   ],
+   "topics": [
+    "joystick"
+   ],
+   "part_of": "DC10-DCFF"
+  }
+ ]
+}

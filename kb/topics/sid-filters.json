@@ -1,0 +1,178 @@
+{
+ "id": "sid-filters",
+ "title": "SID filter",
+ "group": "sid",
+ "keywords": [
+  "SID filter",
+  "cutoff",
+  "resonance",
+  "$D415",
+  "$D416",
+  "$D417",
+  "$D418",
+  "low-pass",
+  "notch",
+  "3OFF",
+  "wah",
+  "6581",
+  "8580",
+  "state-variable filter",
+  "sid detect"
+ ],
+ "summary": "One shared multimode filter (LP/BP/HP) with 11-bit cutoff, 4-bit resonance, per-voice routing; behaves very differently on 6581 and 8580.",
+ "how_it_works": [
+  "Cutoff 11 bits: $D415 bits 2-0 (bits 3-7 unused), $D416 bits 10-3; value=(hi<<3)|(lo&7), 0-2047. Hz about value*5.8+30 (30 Hz to about 12 kHz).",
+  "$D417: bits 7-4 resonance (0 flat, 15 strong peak; 4-bit resistor ladder), bit 3 EXT IN (A/V port pin 5), bits 2-0 route voices 3,2,1. Unrouted voices bypass the filter.",
+  "$D418: bits 3-0 volume, bit 4 LP, bit 5 BP, bit 6 HP (combinable, one cutoff), bit 7 3OFF mutes voice 3 direct output (oscillator/envelope still readable).",
+  "Modes: LP+HP = notch, LP+BP / HP+BP wider roll-off, all three all-pass-like. Slopes: LP/HP 12 dB/oct, BP 6 dB/oct.",
+  "Filter max cutoff FCmax = 2.6E-5/C, 9 octaves span; 2200 pF caps give 12 kHz top, larger caps finer bass.",
+  "State-variable design: LP, BP and HP outputs exist at once and the mode bits pick which reach the mixer; the cutoff DAC is 11-bit ($D415 bits 2-0 plus $D416)."
+ ],
+ "gotchas": [
+  "Filter needs a mode bit set AND a voice routed to have any effect; volume must be nonzero for any sound.",
+  "Players OR $0F into resonance writes ($D417 & $F0 | $0F in some players) so macros cannot switch a voice's routing by accident; unmasked bytes can turn routing on or off.",
+  "Filter is shared: only one voice (or pattern command) should own it at a time; cutoff modulation is table-driven.",
+  "Combining waveform bits ANDs the waveforms; 6581 gives usable timbres (tri+saw $30, tri+pulse $50, saw+pulse $60), 8580 much quieter or silent.",
+  "High resonance self-oscillates on 6581 (crude fourth sine oscillator), harder on 8580; 6581 filter distorts with several loud voices routed.",
+  "The filter inverts phase: moving a sounding voice into or out of the filter routing gives a loud click (about twice the DC offset).",
+  "Filters sit before the volume stage, so they cannot smooth a $D418 volume digi (only its DC offset shifts); they do help voice-based PWM digis.",
+  "Filtering out a PWM sample whistle clicks badly as the filter FETs saturate; a faster carrier at lower resolution works better.",
+  "$D415-$D418 are global: per-voice code that adds a voice offset (0/7/14) to SID registers must not apply it to the filter registers."
+ ],
+ "tips": [
+  "LDA #$08 STA $D417: routes the noisy EXT IN pin through the filter with no mode, muting it.",
+  "Wah/sweeps: read OSC3 ($D41B) or ENV3 ($D41C, voice 3 must be gated) and write to $D416; voice 3 waveform shapes the sweep; set 3OFF to silence voice 3.",
+  "Sample players: voices to sustain $F0 gate on, filter hi $10, $D417=$F7: DC offset boost makes volume-register digis louder (digiboost).",
+  "Common $D418 values: $0F full volume no filter, $4F volume 15 + high-pass, $8F volume 15 with voice 3 muted.",
+  "Most players modulate only the cutoff hi byte ($D416) from a table; full 11-bit sweeps are possible for smooth, TB-303-like resonant sweeps.",
+  "Real-time cutoff sweeps on noise give wind and jet-engine effects; route only the voice that needs it.",
+  "SID model detect: voice 3 tri+saw ($D412=$31) at freq $2020, read $D41B 256 times keeping the max; bit 7 set = 8580, clear = 6581. Blank the screen ($D011=$0B) first."
+ ],
+ "scene": [
+  "Player init: $B4 to $D417 (resonance 11, voice 3 filtered), $1F to $D418, sweep table writes $D416 each tick until 0.",
+  "Sweep tables: e.g. high byte stepping $C0 down to $04 ending at 0, one entry per frame.",
+  "Sfx filter stream, 2-byte entries: byte 1 to $D416 (0 ends), byte 2 high nibble to $D417 OR active-voice mask, low nibble shifted into $D418 high nibble with $0F volume.",
+  "Microtracker: init $00,$F4,$1F to $D416-$D418, then voice 3 filter track bytes to $D416 per frame; never touches $D415.",
+  "Element 114 editor: FLL/FLH/FLC/FLP write $D415/$D416/$D417/$D418 directly; VOL writes $D418 volume, keep filter nibble 0.",
+  "Instrument change writes cutoff lo/hi, resonance and mode/volume ($D418 ORed with $0F); instruments without filter zero $D417."
+ ],
+ "chip_diff": [
+  "6581: non-linear, temperature dependent, about 200 Hz to 12 kHz, lowest ~256 values barely change, darker, 12V Vdd, 470 pF caps, DC offset (volume-click digis).",
+  "8580: linear, about 30 Hz to 12 kHz, brighter and cleaner, 9V, 22 nF caps, minimal DC offset. Same values sound different on each.",
+  "6581 filter varies strongly between chips (FET resistance per production lot), so one setting sounds different per machine; some games let the user adjust it. 8580s are near-identical.",
+  "EXT IN through the filter served as noise reduction on early boards; the 330k EXT IN digi mod on 8580 machines shifts the filter DC point and can distort filtered sound."
+ ],
+ "re_signals": [
+  "Frame-periodic STA $D416 from a table that ends in 0: filter sweep.",
+  "STA $D417/$D418 in init with $x1..$xF masks: filter routing and mode setup."
+ ],
+ "addresses": [
+  {
+   "addr": "$D415",
+   "role": "cutoff low (bits 0-2)"
+  },
+  {
+   "addr": "$D416",
+   "role": "cutoff high"
+  },
+  {
+   "addr": "$D417",
+   "role": "resonance and routing"
+  },
+  {
+   "addr": "$D418",
+   "role": "mode and volume"
+  },
+  {
+   "addr": "$D41B",
+   "role": "OSC3 modulation source"
+  },
+  {
+   "addr": "$D41C",
+   "role": "ENV3 modulation source"
+  }
+ ],
+ "related_topics": [
+  "sid-registers",
+  "sid-music-players",
+  "sid-sound-effects",
+  "digi-samples"
+ ],
+ "model_notes": [
+  "Explosion example binary literals with spaces are not valid in most assemblers."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D415-$D417"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D418"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "route-voice-through-filter-and-write-the-11-bit-cutoff",
+   "title": "Route voice through filter and write the 11-bit cutoff",
+   "shows": "Set resonance and voice routing in $D417, low-pass plus volume in $D418, then split an 11-bit value: low 3 bits to $D415, upper 8 bits to $D416.",
+   "code": "    lda #%11110001\n    sta RES_FILT\n\n    ; Low-pass filter on, max volume.\n    lda #%00011111\n    sta MODE_VOL\n    ...\nsweep_loop:\n    ; Cutoff is 11 bits.  Low register uses bits 2..0, high register uses bits 10..3.\n    lda cutlo\n    and #$07\n    sta FC_LO\n    lda cutlo\n    lsr\n    lsr\n    lsr\n    ora cuthi\n    sta FC_HI\n\n    ; Visual marker: border follows the upper cutoff nibble.\n    lda cuthi\n    and #$0f\n    sta BORDER",
+   "addresses": [
+    "$D415",
+    "$D416",
+    "$D417",
+    "$D418"
+   ],
+   "notes": "The sweep shifts a low byte right by 3 and ors a high byte that must already be pre-aligned, so treat the combining as illustrative.",
+   "also": [
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "voice-3-envelope-as-filter-cutoff",
+   "title": "Voice 3 envelope as filter cutoff",
+   "shows": "Reads the voice 3 envelope output every frame, halves it, adds a base and writes the result to the filter cutoff, so the filter follows an ADSR shape; resonance/routing and mode/volume are rewritten after it.",
+   "code": "mf_env: lda $d41c\n        sta mu_e3\n#if FORCE_FAULT\n        // the fault build: no shift, so the identity a harness checks fails\n#else\n        lsr\n#endif\n        clc\n        adc mu_fbase\n        sta mu_fcut\n        sta $d416\nmf_r:   lda mu_fres\n        and mu_fmask\n        sta $d417\n        lda mu_fmode\n        ora #$0f\n        sta $d418",
+   "addresses": [
+    "$D41C",
+    "$D416",
+    "$D417",
+    "$D418"
+   ],
+   "notes": "Voice 3 must be gated but silenced (3OFF set, FILT3 masked out of the routing byte). Reading $D41C returns the live envelope only with a real sound output in the emulator.",
+   "also": [
+    "sid-registers",
+    "sid-music-players"
+   ]
+  },
+  {
+   "ref": "sid-hard-restart/hard-restart-before-a-note-with-voice-3-envelope-reset"
+  },
+  {
+   "id": "gating-voice-3-with-the-lead-as-a-filter-envelope-source",
+   "title": "Gating voice 3 with the lead as a filter envelope source",
+   "shows": "When a new note starts, the gate for the lead is written before its AD and SR, and voice 3 is gated with a triangle waveform and its own AD and SR, so its envelope output can drive the filter cutoff.",
+   "code": "ms_new: lda #1\n        sta mu_gate,x\n        lda #3                  // frequency and control; the pulse width went\n        sta mu_upd,x            // out on the frame before (mu_pre)\n        lda tn_ad,y\n        sta mu_ad,x\n        bit mu_skip\n        bmi !+\n        lda tn_sr,y             // copy: the gate, then AD and SR, in mv_out\n        sta mu_sr,x\n        lda #1\n        sta mu_envp,x\n        cpx mu_fvx              // kind 2: the lead's note gates voice 3 with\n        bne ms_ret              // the filter table's AD and SR (12 cycles of\n        lda mu_fv3              // stores, 22 with the loads and the test)\n        beq ms_ret\n        lda #$11                // triangle + GATE; the frequency stays 0\n        sta $d412\n        lda mu_fad              // copy: AD and SR after the gate\n        sta $d413\n        lda mu_fsr\n        sta $d414\n        rts",
+   "addresses": [
+    "$D412",
+    "$D413",
+    "$D414",
+    "$D405",
+    "$D406"
+   ],
+   "notes": "Voice 3 frequency stays zero so the oscillator is silent; the envelope is read back from $D41C. Gate-before-AD/SR ordering avoids waiting for the ADSR delay bug on attack-0 notes.",
+   "also": [
+    "sid-music-players",
+    "sid-registers"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,399 @@
+{
+ "id": "chip-revisions",
+ "title": "Chip and machine revisions",
+ "group": "system",
+ "keywords": [
+  "6567",
+  "6569",
+  "8565",
+  "8562",
+  "6567R56A",
+  "6567R8",
+  "6526A",
+  "old cia",
+  "new cia",
+  "6581",
+  "8580",
+  "sid detection",
+  "vic detection",
+  "luma levels",
+  "kernal revision",
+  "c64gs",
+  "dtv",
+  "c128 detect",
+  "supercpu",
+  "ane",
+  "lxa"
+ ],
+ "summary": "Hardware and ROM revisions that change timing, colours or behaviour, and the detection routines programs run at startup to adapt to them.",
+ "how_it_works": [
+  "VIC-II: 6567R56A NTSC 64 cycles x 262 lines; 6567R8 and later NTSC 65 x 263; 6569 PAL (all revs) 63 x 312; 8562/8565 are HMOS equivalents; 6566 never used in a C64.",
+  "PHI2: PAL 985248 Hz (312*63*50.12454 Hz); NTSC 6567R8 1022727 Hz; 6567R56A and Drean (PAL-N 6572) machines differ again.",
+  "Luma: early VIC-II (6569R1) has 5 levels incl. black; later 'old' (6569R3/R5) and 'new' (8565) have 9, so only pairs share a grey.",
+  "9-level order dark to bright: 0; 6,9; 2,B; 4,8; C,E; 5,A; 3,F; 7,D; 1. 5-level groups: 0; 2,6,9,B; 4,5,8,A,C,E; 3,7,D,F; 1.",
+  "Old VIC (6569R1/R3) and new (8565) differ in how a mid-line ECM-bit glitch collides with sprites; 6567R8 NTSC flickers between both results.",
+  "CIA: old 6526 asserts the timer interrupt one cycle after underflow; 6526A on the underflow cycle (one cycle earlier).",
+  "SID: 6581 vs 8580 differ in combined waveforms (tri+saw audible on 8580, near silent on 6581) and in a one-cycle oscillator restart delay after TEST.",
+  "KERNAL: first-run ROMs differ from later ones; changes concentrate in patch areas $E4AD-$E4FF and $FF5B-$FF7F; later ROM serves both US and European machines.",
+  "Boards: later C64 (rev B, PCB 250425) derive clocks in the 8701 from one crystal; on NTSC that is 14.31818 MHz (colour clock) giving an 8.18 MHz dot clock; PAL boards use a 17.734475 MHz crystal and a 7.88 MHz dot clock.",
+  "Old NTSC 6567R56A also has only 5 luma levels; its 64-cycle line is a logic bug that also upsets colour-phase alignment.",
+  "SID filter caps: 6581 boards use 470pF (some early ones larger, e.g. 2200pF, sounding muffled); the 9V 8580 needs 22nF, so cutoffs differ per board.",
+  "KERNAL version byte at $FF80: $AA first, $00 second, $03 third; SX-64 has $43, Educator/PET 64 $64."
+ ],
+ "steps": [
+  "SID model (Mathematica): voice 3 freq hi $D40F=$02, waveform $30 (tri+saw) in $D412; poll $D41B bit 7: eventually set on 8580, never on 6581.",
+  "SID model (safe, Dag Lem/SounDemon): SEI, wait $D012=$FF; $D412=$FF (TEST), $D40E/$D40F=$FF, $D412=$20; read $D41B: 6581 gives 3, 8580 gives 2; LSR, C=1 means 6581.",
+  "CIA2 type (White Flame): NMI vector into RAM at $FFFA, $DD0D=#$81, $DD04=4/$DD05=0, $DD0E=%10011001 one-shot, then INC flag: 6526A skips the INC (flag 0), old 6526 runs it (1).",
+  "CIA1 type (TWW): timer B=0, $DC0F=%00011001 one-shot, BIT $00; IRQ lands before INC on new CIA, after on old; same idea for CIA2 via $DD0E and NMI.",
+  "VIC old/new (Crossbow): at line $E4 toggle $D011 $1C,$1B,$5B,$1B with exact timing over sprite 3; $D01F reads 8 on new VIC, 0 on old.",
+  "C64GS: with $01=$36 compare $FC00, $FC0F, $FC1C against $43 'C' (COPYRIGHT 1990 / COMMODORE / ELECTRONICS text in the GS KERNAL).",
+  "DTV/C128 (TLR): LDX #$FE / CPX $D030 / ROL sets a bit when $D030 >= $FE ($FF on C64, $FC on C128 with bits 0-1 clear); DTV found by comparing $D000 area against $D300 area after $D03F=0/1; DTV3 by a blitter job at $D320. Returns A: $7F C64, $FF C128, $7D DTV1, $75 DTV2, $74 DTV3; X: 0 NTSC, 1 PAL."
+ ],
+ "gotchas": [
+  "Safe SID test must run under SEI and off a badline (wait $D012=$FF) or cycle stealing breaks it; it fails in VICE. The Mathematica method is not 100% reliable.",
+  "CIA tests need $01 banking KERNAL out so $FFFA/$FFFE come from RAM, NMI enabled ($DD0D=#$81), screen and sprites off; handler drops the frame (PLA x3 or TXS).",
+  "CIA1 test breaks with two consecutive LDA $DC0D before the INC: a read on the assert cycle clears the IRQ so the pulse is too short (VICE 2.4 and hardware). Use NOPs.",
+  "Crossbow VIC check pads 4 NOP cycles only when $02A6 says PAL, so it inherits the unreliability of the KERNAL PAL flag.",
+  "Stable NMI code must start the timer one cycle earlier on old 6526; jitter-correction timers start the same on both, or use 1-8 cycle jitter routines on old CIA.",
+  "KERNAL line clear (from $E9FF, colour pointer $F3, routine at $E4DA) fills colour RAM differently: rev 1 with white, rev 2 with $D021 (POKEd chars invisible), rev 3 with the cursor colour $0286. Portable: STA $D021 then JSR $E536, not JSR $E544 with A=colour.",
+  "Original KERNAL could break CMD and PRINT# via BASIC CHKOUT; patch at $E4AD preserves A when no error.",
+  "Tape: newer KERNAL continues after FOUND on its own or any key; original required the C= key.",
+  "KERNAL sprite colour init table is cut short: sprites 0-6 get 1-7 but $D02E gets $4C (the 'L' of LOAD from the next table at $ECE7).",
+  "ANE $8B and LXA $AB depend on a chip- and condition-dependent magic constant ORed into A; results vary per machine (8502 differs from 6510). Never rely on them.",
+  "Some machines return the VIC's last phase-1 fetch on open-bus reads ($DE00 area, colour RAM high nybble); not reproducible on all boards.",
+  "Early raster code assumed $D011 bit 7 (raster bit 8) was 0 after reset; a later KERNAL leaves it 1, so a line-150 target became 406 and never fired.",
+  "Volume-register click: early SIDs click on any $D418 volume change even when silent; removed in one revision and back in another. Demo digis use it.",
+  "Reported 6526 quirks: ICR read on the cycle timer B underflows can lose the flag and IRQ; writing hour 12 flips AM/PM; TOD alarm may fire twice.",
+  "SuperCPU (65C816) runs all documented 6502 opcodes but no undocumented ones: code using illegal opcodes breaks on it."
+ ],
+ "tips": [
+  "For interlace/flicker colour mixing pick colour pairs with equal luma; on 5-level VICs the a/b/c sub-levels collapse (e.g. orange looks like green).",
+  "Machine colour drift is from resistor tolerance: chroma is ratio-based and stable, luma has no trimmer and varies more.",
+  "Verify timing-critical VIC code on real hardware: emulators long missed the grey-dot $D020 bug and some sprite behaviour."
+ ],
+ "variants": [
+  "VIC types seen by detectors: 8565R2 PAL new (9 lumas, grey dots), 6569R3/R5 PAL old (9 lumas), 6569R1 (5 lumas), 6572R0 PAL-N new, 6567R8 NTSC unstable.",
+  "C64DTV: extended regs mapped via $D03F; DMA block at $D300-$D31F; DMA to $D41E plays flash digis with no CPU, end-of-DMA IRQ re-arms (small glitch at re-arm).",
+  "SuperCPU: a write to $D07A drops it to 1 MHz; fast loaders do this before timed 2-bit transfers.",
+  "Video port: 1 LUM, 2 GND, 3 AOUT, 4 VOUT, 5 AIN, 6 COL, 7-8 NC; pins 6-8 absent on earliest C64s, pin 8 may carry +5 V on some.",
+  "SuperCPU: any write to $D07E enables its registers, $D07F disables; write $D074 = optimise for VIC bank 2 graphics, $D077 = optimisation off."
+ ],
+ "timing": [
+  "Border/$D016 tricks pad delays per VIC by line length (63/64/65 cycles), selected by a CYCLES constant or detected at runtime.",
+  "NMI handlers patched per CIA: new CIA needs one extra cycle (e.g. STA zp / NOP / LDA zp instead of self-modified operand)."
+ ],
+ "re_signals": [
+  "Startup code reading $D41B after setting $D40F/$D412: SID 6581/8580 detection; later branches pick filter tables or digi method.",
+  "One-shot CIA timer of 4 then INC of a flag with the NMI/IRQ handler popping the stack: 6526 vs 6526A test; flag later selects patched timing code.",
+  "Self-modifying code patched after a detect routine (extra NOP or changed operand): per-revision cycle compensation.",
+  "CPX $D030 vs #$FE: C128 detection; stores to $D03F or probes of $D300: C64DTV detection.",
+  "CMP $FC00 etc. against #$43 with $01=$36: C64GS detection in a cartridge game.",
+  "Mid-line $D011 ECM toggles with sprite 3 and a $D01F read: VIC old/new detection, not an effect.",
+  "JSR into $E4AD-$E4FF or $FF5B-$FF7F, or STA $D021 + JSR $E536: code aware of KERNAL revision differences.",
+  "LDA $FF80 compared with $AA/$00/$03/$43/$64: KERNAL revision or machine check (C64 Logo tests $64 for the PET 64)."
+ ],
+ "addresses": [
+  {
+   "addr": "$D41B",
+   "role": "voice 3 oscillator read used for SID model detection"
+  },
+  {
+   "addr": "$D412",
+   "role": "voice 3 control: TEST bit and waveform set for SID detection"
+  },
+  {
+   "addr": "$DD0D",
+   "role": "CIA2 ICR: NMI enable/ack in 6526/6526A test"
+  },
+  {
+   "addr": "$DD0E",
+   "role": "CIA2 CRA: one-shot timer start for CIA test"
+  },
+  {
+   "addr": "$DC0F",
+   "role": "CIA1 CRB: one-shot timer for CIA1 test"
+  },
+  {
+   "addr": "$D01F",
+   "role": "sprite-background collision read for VIC old/new test"
+  },
+  {
+   "addr": "$D011",
+   "role": "ECM toggle in VIC revision test"
+  },
+  {
+   "addr": "$02A6",
+   "role": "KERNAL PAL/NTSC flag, unreliable"
+  },
+  {
+   "addr": "$D030",
+   "role": "VIC 2 MHz/test register: $FF on C64, $FC on C128 at 1 MHz; compared with #$FE for detection"
+  },
+  {
+   "addr": "$D03F",
+   "role": "C64DTV extended register mapping"
+  },
+  {
+   "addr": "$D07A",
+   "role": "SuperCPU 1 MHz switch"
+  },
+  {
+   "addr": "$FC00",
+   "role": "KERNAL text byte checked for C64GS"
+  },
+  {
+   "addr": "$E4AD",
+   "role": "start of later-KERNAL patch area"
+  },
+  {
+   "addr": "$FF5B",
+   "role": "second KERNAL patch area ($FF5B-$FF7F)"
+  },
+  {
+   "addr": "$FFFA",
+   "role": "NMI vector in RAM for CIA tests"
+  },
+  {
+   "addr": "$FF80",
+   "role": "KERNAL version byte"
+  },
+  {
+   "addr": "$D07E",
+   "role": "SuperCPU register enable ($D07F disable)"
+  }
+ ],
+ "related_topics": [
+  "pal-ntsc",
+  "cia-timers",
+  "stable-raster",
+  "sid-registers",
+  "illegal-opcodes",
+  "colour-ram",
+  "open-borders",
+  "raster-timing",
+  "cartridge-exrom-game",
+  "screen-modes",
+  "supercpu",
+  "cia-tod"
+ ],
+ "model_notes": [
+  "6569R1 is the 5-luma VIC; 8562/8565 'grey dots' are single light-grey pixels shown when $D020-$D02E is written on the cycle the pixel is output.",
+  "$D418 volume-register digis are much quieter on 8580 than on 6581; programs often branch on detected SID model for this and for filter cutoff tables.",
+  "Source names a '6596R5'; this is the 6569R5 PAL VIC."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D41B"
+   ],
+   "access": "read",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D40F",
+    "$D412"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DC0E-$DC0F",
+    "$DD0E-$DD0F"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "banking-01/detect-the-c64-game-system-by-probing-kernal-rom-text"
+  },
+  {
+   "ref": "pal-ntsc/vic-type-detection-by-cycle-counting"
+  },
+  {
+   "id": "old-vs-new-vic-detection-with-ecm-glitch-and-sprite-collisio",
+   "title": "Old vs new VIC detection with ECM glitch and sprite collision",
+   "shows": "Toggles $D011 with cycle-exact timing on a fixed raster line so the ECM-enabling write lands in the sprite-fetch window only on one VIC revision; the sprite/background collision register $D01F then reads 0 or 8.",
+   "code": "                 ; wait for rasterline $e4       \n                 LDA     #$E4\nloc_835:                                \n                 CMP     $D012\n                 BNE     loc_835\n\n                 ; waste some cycles\n                 LDX     #3\nloc_83C:\n                 DEX\n                 BNE     loc_83C\n\n                 LDX     #$1C\n                 STX     $D011     ; $d011=$1c\n\n                 LDY     #$5B\n                 DEX\n                 STX     $D011     ; $d011=$1b\n\n                 ; 4 cycles more for ntsc\n                 LDA     $2A6\n                 BNE     loc_851\n\n                 NOP\n                 NOP\n\nloc_851:\n                 STY     $D011     ; $d011=$5b (enables ECM)\n                 STX     $D011     ; $d011=$1b\n\n                 LDX     $D01F     ; sprite/background collision (will be either 0 or 8)",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$D01F",
+    "$02A6"
+   ],
+   "notes": "Needs a prepared sprite, raster line $E4 and an extra 4 cycles for NTSC compensated using $02A6.",
+   "also": [
+    "vic",
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "detect-6526-vs-6526a-cia-with-a-one-shot-timer-nmi",
+   "title": "Detect 6526 vs 6526A CIA with a one-shot timer NMI",
+   "shows": "Starts a one-shot CIA2 timer A with a tiny latch and reads the ICR twice; on the newer chip the NMI fires before the INC executes, on the old chip after, so a flag shows which chip is present.",
+   "code": "testCIAVersion:\n ; Set NMI vector\n lda #<continue\n sta $fffa\n lda #>continue\n sta $fffb\n\n lda #$81  ;also don't forget to set mask. Setting $01 to an appropriate value will also help :-) (Bitbreaker/Oxyron)\n sta $dd0d\n\n ; Set timer to 5 cycles\n lda #4\n sta $dd04\n lda #0\n sta $dd05\n\n ; Clear the detection flag\n sta oldCIA\n\n ; Fire a 1-shot timer\n lda #%10011001\n sta $dd0e\n\n ; This should be interrupted before the INC\n ; only if it's a newer chip.\n lda $dd0d\n lda $dd0d\n inc oldCIA\n jmp * ; just in case\n\ncontinue:\n lda $dd0d\n pla\n pla\n pla",
+   "addresses": [
+    "$FFFA",
+    "$FFFB",
+    "$DD0D",
+    "$DD04",
+    "$DD05",
+    "$DD0E"
+   ],
+   "notes": "Needs the NMI vector reachable (banked out ROM, or $01 set suitably). The handler pops the three stacked bytes.",
+   "also": [
+    "cia-timers",
+    "nmi"
+   ]
+  },
+  {
+   "id": "detect-sid-6581-vs-8580-via-voice-3-oscillator",
+   "title": "Detect SID 6581 vs 8580 via voice 3 oscillator",
+   "shows": "Clears the SID, sets voice 3 noise/test-style waveform with a frequency, then polls the voice 3 oscillator output $D41B; sign bit set within the timeout means 8580, otherwise 6581.",
+   "code": "        LDX #24\n        LDA #0\nloop    STA $D400,x\n        DEX\n        BPL loop\n\n\t; main routine\n        LDA #$02\n\tSTA $D40F\n\tLDA #$30\n\tSTA $D412\n\tLDY #$00\n\tLDX #$00\nsl3\tLDA $D41B\n\tBMI sl2\n\tDEX\n\tBNE sl3\n\tDEY\n\tBNE sl3\n\tBEQ sl4\nsl2\tLDX #$01 \t; 1 = 8580\nsl4\t\t\t; 0 = 6581\n\tbne d8580",
+   "addresses": [
+    "$D400",
+    "$D40F",
+    "$D412",
+    "$D41B"
+   ],
+   "notes": "Result in X: 1 = 8580, 0 = 6581. Includes a long timeout loop.",
+   "also": [
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "safe-sid-model-detection-by-test-bit-and-sawtooth",
+   "title": "Safe SID model detection by test bit and sawtooth",
+   "shows": "Sets voice 3 frequency to $FFFF with the test bit to freeze the oscillator, then starts a sawtooth and reads $D41B; the value differs by model, leaving carry set for 6581 and clear for 8580.",
+   "code": "\tsei\t\t;No disturbing interrupts\n\tlda #$ff\n\tcmp $d012\t;Don't run it on a badline.\n\tbne *-3\n\t\n\t;Detection itself starts here\t\n\tlda #$ff\t;Set frequency in voice 3 to $ffff \n\tsta $d412\t;...and set testbit (other bits don't matter) in VCREG3 ($d412) to disable oscillator\n\tsta $d40e\n\tsta $d40f\n\tlda #$20\t;Sawtooth wave and gatebit OFF to start oscillator again.\n\tsta $d412\n\tlda $d41b\t;Accu now has different value depending on sid model (6581=3/8580=2)\n\tlsr\t\t;...that is: Carry flag is set for 6581, and clear for 8580.\n\tbcc model_8580",
+   "addresses": [
+    "$D40E",
+    "$D40F",
+    "$D412",
+    "$D41B",
+    "$D012"
+   ],
+   "notes": "Do not run on a badline; interrupts disabled. Branch targets elided in the original.",
+   "also": [
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "detect-c64-versus-dtv-and-its-revision",
+   "title": "Detect C64 versus DTV and its revision",
+   "shows": "Probes $D030 and the extended-register bank switch $D03F, tests memory writes through the $D000 window, and builds a signature byte that distinguishes C64, C128 and DTV variants plus a PAL/NTSC flag.",
+   "code": "dtvdetect:\n\n        PHP\n        SEI\n\n        LDA #$00\n        STA $FB\n        STA $FC\n\n        LDX #$FE\n        CPX $D030\n        ROL $FB\n        STA $D03F\n        JSR ic03e\n\n        LDA #$01\n        STA $D03F\n        JSR ic03e\n\n        LDA $FB\n        CMP #$3A\n        BNE skp1\n        JSR ic067\nskp1:\n        ROL $FB\n        LDA #$00\n        STA $D03F\n\n        ; test pal/ntsc\n        JSR palntsc\n        ROL $FC\n\n        PLP\n        LDA $FB\n        LDX $FC\n        RTS",
+   "addresses": [
+    "$D030",
+    "$D03F",
+    "$D000",
+    "$D300"
+   ],
+   "notes": "Returns the result in A and X; relies on helper routines from the same listing.",
+   "also": [
+    "emulators"
+   ]
+  },
+  {
+   "ref": "digi-samples/load-a-dtv-dma-register-table"
+  },
+  {
+   "ref": "digi-samples/irq-handler-that-restarts-dma-sample-playback"
+  },
+  {
+   "id": "detect-6581-versus-8580-sid",
+   "title": "Detect 6581 versus 8580 SID",
+   "shows": "Plays triangle plus saw on voice 3 at a high frequency and records the maximum of the oscillator read at $D41B; the result differs by chip.",
+   "code": "start    sei\n         lda #11\n         sta $d011\n         lda #$20\n         sta $d40e\n         sta $d40f\n         lda #%00110001\n         sta $d412\n         ldx #0\n         stx high\nloop     lda $d41b\n         cmp high\n         bcc ahead\n         sta high\nahead    dex\n         bne loop\n         lda #%00110000\n         sta $d412\n         cli\n         lda #27\n         sta $d011\n         lda high\n         rts",
+   "addresses": [
+    "$D40E",
+    "$D40F",
+    "$D412",
+    "$D41B",
+    "$D011"
+   ],
+   "notes": "Screen is blanked during the test.",
+   "also": [
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "detect-a-c64-game-system-by-comparing-kernal-rom-text",
+   "title": "Detect a C64 Game System by comparing KERNAL ROM text",
+   "shows": "Saves $01, maps the KERNAL in with $36, compares three characters of the ROM copyright string against the expected values, restores $01 and returns 1 or 0 in X.",
+   "code": "                lda $01\t\t; save $01 temporarily\n                pha\n\n\t\tlda #$36\t; kernal will now be visible at $e000\n\t\tsta $01\n\n\t\tldx #$00\n\n\t\tlda #$43\t; check bytes from kernal\n\t\tcmp $fc00\t; equals 'C' from 'COPYRIGHT 1990' in C64GS ROM\n\t\tbne cc_break\n\t\tcmp $fc0f\t; equals 'C' from 'COMMODORE'\n\t\tbne cc_break\n\t\tcmp $fc1c\t; equals first 'C' from 'ELECTRONICS'\n\t\tbne cc_break\n\n\t\tinx\n\ncc_break\tpla\t\t; load old $01-value again\n\t\tsta $01\n\n\t\trts",
+   "addresses": [
+    "$0001",
+    "$FC00",
+    "$FC0F",
+    "$FC1C"
+   ],
+   "notes": "Pattern for any ROM fingerprinting: swap banking, read, restore.",
+   "also": [
+    "banking-01",
+    "ram-under-rom"
+   ]
+  },
+  {
+   "id": "tell-6526-from-6526a-with-a-one-shot-timer-nmi",
+   "title": "Tell 6526 from 6526A with a one-shot timer NMI",
+   "shows": "Sets CIA 2 timer A to fire an NMI after 4 cycles and reads the ICR before an INC; the new chip raises the NMI at a different point from the old one, so oldCIA keeps its value or changes.",
+   "code": "testCIAVersion:\n lda #<continue\n sta $fffa\n lda #>continue\n sta $fffb\n lda #$81\n sta $dd0d\n lda #4\n sta $dd04\n lda #0\n sta $dd05\n sta oldCIA\n lda #%10011001\n sta $dd0e\n lda $dd0d\n lda $dd0d\n inc oldCIA\n jmp *\ncontinue:\n lda $dd0d\n pla\n pla\n pla",
+   "addresses": [
+    "$FFFA",
+    "$FFFB",
+    "$DD0D",
+    "$DD04",
+    "$DD05",
+    "$DD0E"
+   ],
+   "notes": "The NMI handler discards the stacked return state with three PLAs.",
+   "also": [
+    "nmi",
+    "cia-timers"
+   ]
+  },
+  {
+   "id": "tell-6581-from-8580-by-a-one-cycle-oscillator-delay",
+   "title": "Tell 6581 from 8580 by a one-cycle oscillator delay",
+   "shows": "On a quiet raster line, sets the voice 3 test and noise state, then reads the oscillator output in $D41B; bit 0 differs between the SID models.",
+   "code": "\tsei\n\tlda #$ff\n\tcmp $d012\n\tbne *-3\n\tlda #$ff\n\tsta $d412\n\tsta $d40e\n\tsta $d40f\n\tlda #$20\n\tsta $d412\n\tlda $d41b\n\tlsr\n\tbcc model_8580",
+   "addresses": [
+    "$D012",
+    "$D412",
+    "$D40E",
+    "$D40F",
+    "$D41B"
+   ],
+   "notes": "Raster-synchronised so the oscillator reading is repeatable.",
+   "also": [
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "sid-model-probe-and-pal-ntsc-flag",
+   "title": "SID model probe and PAL/NTSC flag",
+   "shows": "Sets voice 3 to noise with its frequency at maximum and reads the oscillator output to tell the SID revision apart, then turns the KERNAL PAL flag into a 0/1 argument for a player init.",
+   "code": "        lda #$ff\n        sta $d412\n        sta $d40e\n        sta $d40f\n        lda #$20\n        sta $d412\n        lda $d41b\n        sta detect\n        // The player: A = 0 PAL, 1 NTSC. $02A6 is 1 on PAL and 0 on NTSC\n        // (set by the KERNAL at reset).\n        lda $02a6\n        eor #1\n        and #1\n        jsr music_init",
+   "addresses": [
+    "$D412",
+    "$D40E",
+    "$D40F",
+    "$D41B",
+    "$02A6"
+   ],
+   "notes": "The value read back differs between 6581 and 8580 and between emulator models; $02A6 is 1 on PAL and 0 on NTSC.",
+   "also": [
+    "sid-registers",
+    "pal-ntsc"
+   ]
+  }
+ ]
+}

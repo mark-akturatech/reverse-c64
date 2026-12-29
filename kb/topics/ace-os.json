@@ -1,0 +1,53 @@
+{
+ "id": "ace-os",
+ "title": "ACE operating system",
+ "group": "os",
+ "keywords": [
+  "ace",
+  "ace os",
+  "unix-like",
+  "system calls",
+  "aceappaddress",
+  "acememtop",
+  "file descriptors",
+  "exec argv",
+  "far memory",
+  "pagealloc",
+  "c128 c64 shell"
+ ],
+ "summary": "Unix-like OS for C64/C128: apps load at aceAppAddress, call the OS by JSR with registers and zero-page pointers, and never touch I/O or banking directly.",
+ "how_it_works": [
+  "App header at aceAppAddress: JMP main, then ID bytes aceID1-3; without them the file is not an ACE app.",
+  "App zero page $0002-$007F; one shared 6502 stack; app memory aceAppAddress+6 to aceMemTop-1 (about 24K).",
+  "Calls take args in A/X/Y and zp pointers zp, zw, mp, sw; carry set on error, code in errno. RTS from main = exit(0).",
+  "File descriptors: 0/1/2 stdin/stdout/stderr; open returns lowest free fd; one system-wide table; fdswap swaps two for redirection.",
+  "exec: args are null-terminated strings below aceMemTop, under them a 2-byte pointer vector ending $0000; (zw) points to argv[0], count includes command name.",
+  "exec overwrites the parent and its zero page; parent is reloaded later. Exit code 0 normal; aceExitData returns up to 255 bytes.",
+  "Far memory: 32-bit pointer mp, low word offset (contiguous in a bank), high word opaque bank; zpload/zpstore/fetch/stash move data, zp transfers limit 126 bytes.",
+  "pagealloc: A=pages, search memory types X..Y (ordered by speed, 0 fastest, 255 slowest); needs a contiguous chunk; freed on exit."
+ ],
+ "gotchas": [
+  "Apps must not touch I/O or change memory configuration; all through system calls.",
+  "open mode 'w' fails if the file exists: remove first. Modes are PETSCII r, w, a; open checks drive status itself.",
+  "read of 0 bytes is ambiguous with EOF: never request 0. EOF = 0 bytes returned, Z set; count in A/Y.",
+  "fastopen/fastread (burst fastload): one fast file only, no other device I/O, interrupts off while open; absent in Release 9.",
+  "Volatile state must be saved to far memory before exec: child overwrites the parent.",
+  "wincursor must not be drawn twice or scrolled over. cmdopen/cmdsend/cmdstatus are provisional; status buffer ~50 bytes."
+ ],
+ "tips": [
+  "dirread: first call gives disk name, then entries; final empty-name entry has blocks free x 254 in aceDirentBytes. diropen path must end in ':', no wildcards.",
+  "aceDirentFlags drwx*-et: bit7 directory, then readable, writable, executable, splat (unclosed), unused, exact byte count, text. Type is 3-char lowercase PETSCII.",
+  "Date: 8 BCD bytes YY YY MM DD HH MM SS TW; low nybble of last = weekday (Sun=1..Sat=7, 0 unknown); all zero = no date.",
+  "Console colour: 4-bit RGBI low nybble; high nybble attrs bit7 alt set, bit6 reverse, bit5 underline, bit4 blink. Modify flags $80 char, $40 colour, $20 attrs.",
+  "Scrolling chars only is twice as fast as chars plus colour.",
+  "getkey returns PETSCII plus control codes; stopkey sets carry if STOP held and flushes keys; utoa converts a 32-bit zp value to padded decimal (11-byte buffer)."
+ ],
+ "re_signals": [
+  "File starting JMP xxxx followed by three ID bytes and no direct $D0xx/$DCxx access: ACE application.",
+  "Many JSRs into a fixed OS jump table, results tested with BCS and errno reads, instead of $FFxx KERNAL calls: ACE system calls."
+ ],
+ "related_topics": [
+  "kernal-io"
+ ],
+ "pull_only": true
+}

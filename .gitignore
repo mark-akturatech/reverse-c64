@@ -1,0 +1,68 @@
+# Your programs: one workspace per program, and the finished decompiles
+work/
+output/
+
+# Program images: rc64's repository holds none
+*.d64
+*.d71
+*.d81
+*.g64
+*.t64
+*.tap
+*.crt
+*.vsf
+*.p00
+*.prg
+!tests/data/**/*.prg
+
+# Generated files
+build/
+.rc64/
+.build/
+tmp/
+*.log
+
+# Python and tool caches
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+node_modules/
+
+# Personal Claude Code files (the skills and agents in .claude/ are part of rc64)
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
+
+# Editors
+.vscode/
+.idea/
+.DS_Store
+
+# Local development material, not part of rc64
+/fixtures/
+/planning/
+/openspec/
+/dev/
+/kb/sources.json
+/justfile
+/.pre-commit-config.yaml
+/.claude/commands/opsx/
+/.claude/skills/openspec-*/
+/.claude/agents/name-judge.md
+/tests/test_ai_bench.py
+/tests/test_ai_bench_current.py
+/tests/test_ai_eval.py
+/tests/test_heavy.py
+/tests/test_kb_technique_table.py
+/tests/test_make_snaps.py
+/tests/test_perf_snapshot.py
+/tests/test_recall_triage.py
+/tests/test_splitter_tables.py
+/tests/test_trace_check.py
+/tests/data/programs/recall_triage.asm
+/tests/data/perf/
+/tests/data/recall_triage/

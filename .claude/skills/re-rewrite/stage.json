@@ -1,0 +1,63 @@
+{
+ "schema": 1,
+ "name": "final-rewrite",
+ "row": "A8",
+ "title": "the final rewrite, module by module (/re-rewrite)",
+ "needs": [
+  "architecture"
+ ],
+ "after": [
+  "labels",
+  "variables",
+  "pokes",
+  "data",
+  "cut"
+ ],
+ "makes": [
+  "rewrite"
+ ],
+ "run": {
+  "batch": "rewrite",
+  "then": [
+   {
+    "argv": [
+     "analyze",
+     "{ws}"
+    ],
+    "ok": [
+     0,
+     1
+    ]
+   },
+   {
+    "argv": [
+     "build",
+     "{ws}"
+    ]
+   }
+  ],
+  "hit": [
+   {
+    "argv": [
+     "ai",
+     "rewrite",
+     "write",
+     "{name}",
+     "-w",
+     "{ws}",
+     "--run",
+     "{run}"
+    ]
+   }
+  ]
+ },
+ "estimate": {
+  "tasks": [
+   "rewrite-*"
+  ],
+  "per_unit": {
+   "calls": 1.4,
+   "output": 16000
+  }
+ }
+}

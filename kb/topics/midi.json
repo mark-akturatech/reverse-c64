@@ -1,0 +1,213 @@
+{
+ "id": "midi",
+ "title": "MIDI interfaces (6850 ACIA)",
+ "group": "io",
+ "keywords": [
+  "midi",
+  "6850",
+  "acia",
+  "cartridge",
+  "io1",
+  "$de00",
+  "sequential",
+  "passport",
+  "sentech",
+  "datel",
+  "siel",
+  "jms",
+  "c-lab",
+  "namesoft",
+  "31250 baud",
+  "note on",
+  "status byte"
+ ],
+ "summary": "C64 MIDI cartridges put a 6850 ACIA in I/O1 ($DExx); register layout and clock divide differ per vendor. Data is MIDI status/data byte streams.",
+ "how_it_works": [
+  "6850 ACIA in I/O1; four vendor layouts: Sequential/Namesoft $DE00-$DE03, Datel/Siel/JMS/C-LAB $DE04-$DE07, Passport/Sentech $DE08-$DE09.",
+  "Sequential/Namesoft: $DE00 control (w), $DE01 Tx (w), $DE02 status (r), $DE03 Rx (r).",
+  "Datel/Siel/JMS/C-LAB: $DE04 control (w), $DE05 Tx (w), $DE06 status (r), $DE07 Rx (r).",
+  "Passport/Sentech: $DE08 control (w) / status (r), $DE09 Tx (w) / Rx (r).",
+  "Control reg: bit 7 Rx IRQ enable; bits 6-5 Tx control (RTS/Tx IRQ/break); bits 4-2 word select (101=8N1, 100=8N2); bits 1-0 divide (01=/16, 10=/64, 11=master reset).",
+  "Status reg: b7 IRQ, b6 parity err, b5 overrun, b4 framing err, b3 CTS, b2 DCD, b1 TDRE (Tx empty), b0 RDRF (byte received). Reading Rx clears IRQ and overrun.",
+  "MIDI bytes: status has bit 7 set ($80-$EF channel msg, high nybble type, low nybble channel 0-15; $F0-$F7 system common; $F8-$FF realtime); data bytes $00-$7F.",
+  "Channel msgs: $8x note off (note,vel), $9x note on (note,vel), $Ax poly aftertouch (note,pressure), $Bx control change, $Cx program (1 byte), $Dx channel pressure (1 byte), $Ex pitch wheel (2 bytes).",
+  "Pitch wheel: data 1 = bits 0-6, data 2 = bits 7-13 of a 14-bit value."
+ ],
+ "steps": [
+  "Write $03 to control: master reset.",
+  "Write $15 (8N1, /16) or $95 with Rx IRQ; Datel/Siel/JMS/C-LAB use $16 / $96 (/64, 2 MHz clock).",
+  "Send: poll status bit 1 (TDRE) then write Tx.",
+  "Receive: poll status bit 0 (RDRF) or take the IRQ, then read Rx."
+ ],
+ "gotchas": [
+  "Many keyboards send note off as $9x with velocity 0 instead of $8x; handle both.",
+  "Aftertouch pressure 0 is not note off; only $9x vel 0 is.",
+  "Namesoft interface raises NMI, not IRQ, when receive interrupt is enabled.",
+  "Same control value differs per vendor: /16 ($15/$95) on most, /64 ($16/$96) on 2 MHz-clocked Datel/Siel/JMS/C-LAB."
+ ],
+ "tips": [
+  "Poll idiom: send loops LDA status / AND #2 / BEQ; receive loops LDA status / LSR / BCC, then LDA Rx."
+ ],
+ "re_signals": [
+  "STA of $03 then $15/$16 to $DE00, $DE04 or $DE08: 6850 MIDI interface init; $95/$96 means receive-IRQ driven input.",
+  "LDA $DE02/$DE06/$DE08 + LSR + BCC loop, then LDA Rx: MIDI byte receive poll.",
+  "CMP/AND on received bytes with #$80, #$F0, #$90: MIDI status parsing (type in high nybble, channel in low)."
+ ],
+ "addresses": [
+  {
+   "addr": "$DE00",
+   "role": "Sequential/Namesoft control (w)"
+  },
+  {
+   "addr": "$DE01",
+   "role": "Sequential/Namesoft Tx (w)"
+  },
+  {
+   "addr": "$DE02",
+   "role": "Sequential/Namesoft status (r)"
+  },
+  {
+   "addr": "$DE03",
+   "role": "Sequential/Namesoft Rx (r)"
+  },
+  {
+   "addr": "$DE04",
+   "role": "Datel/Siel/JMS/C-LAB control (w)"
+  },
+  {
+   "addr": "$DE05",
+   "role": "Datel/Siel/JMS/C-LAB Tx (w)"
+  },
+  {
+   "addr": "$DE06",
+   "role": "Datel/Siel/JMS/C-LAB status (r)"
+  },
+  {
+   "addr": "$DE07",
+   "role": "Datel/Siel/JMS/C-LAB Rx (r)"
+  },
+  {
+   "addr": "$DE08",
+   "role": "Passport/Sentech control (w) / status (r)"
+  },
+  {
+   "addr": "$DE09",
+   "role": "Passport/Sentech Tx (w) / Rx (r)"
+  }
+ ],
+ "related_topics": [
+  "nmi"
+ ],
+ "model_notes": [
+  "MIDI runs at 31250 baud: a 500 kHz ACIA clock /16 or a 2 MHz clock /64 both give it, which is why vendors differ in the divide bits.",
+  "Running status: senders may omit a repeated status byte, so a data byte ($00-$7F) arriving first reuses the last status."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$DE00-$DE09"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$0318-$0319"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "midi-status-byte-dispatch-with-bit-skip-loads",
+   "title": "MIDI status byte dispatch with BIT-skip loads",
+   "shows": "Masks the status nibble, branches to a handler, and uses chained $2C bytes to fall through a series of load-immediate instructions that select the next state routine.",
+   "code": "get_statb\tand #$f0              ;Allow all Midi channels\n\t\tcmp #$e0\n\t\tbeq stpwheel\n\t\tcmp #$b0\n\t\tbeq stcwheel\n\t\tcmp #$90\n\t\tbeq stnoteon\n\t\tcmp #$80\n\t\tbeq stnoteoff\n\t\tcmp #$d0\n\t\tbeq stchpress\n\t\tcmp #$a0\n\t\tbeq statouch\n\t\tcmp #$c0\n\t\tbeq stprchange\n\t\tlda #<exirq\n\t\t.byte $2c\nstprchange\tlda #<iC0_programchange1\n\t\t.byte $2c\nstatouch\tlda #<iA0_aftertouch1\n\t\t.byte $2c\nstchpress\tlda #<iD0_channelpress1\n\t\t.byte $2c\nstnoteoff\tlda #<i80_noteoff1\n\t\t.byte $2c\nstnoteon\tlda #<i90_noteon1\n\t\t.byte $2c\nstcwheel\tlda #<iB0_cwheel1\n\t\t.byte $2c\nstpwheel\tlda #<iE0_cwheel1\nsetexirq\tsta mjump+1",
+   "notes": "The $2C opcode turns the following LDA into a BIT so only one instruction runs; the loaded low byte is patched into a JMP.",
+   "also": [
+    "dispatch-tables",
+    "optimisation"
+   ]
+  },
+  {
+   "id": "set-up-a-midi-interface-irq-together-with-a-raster-irq",
+   "title": "Set up a MIDI interface IRQ together with a raster IRQ",
+   "shows": "Resets and enables a memory-mapped MIDI chip, installs both the hardware vector and the RAM vector, and enables a raster IRQ.",
+   "code": "\t\tsei\n\t\tlda #$35\n\t\tsta $01\n\t\tlda #$03\n\t\tsta MIDI_ControlReg   ;Reset Midi interface\n\t\tlda #$95\n\t\tsta MIDI_ControlReg   ;Enable Midi IRQ & Clock 16\n\t\tjsr init_soundplayer\n\t\tlda #<hwirq\n\t\tsta $0314\n\t\tlda #>hwirq\n\t\tsta $0315\n\t\tlda #<irq\n\t\tsta $fffe\n\t\tlda #>irq\n\t\tsta $ffff\n\t\tlda #<nmi\n\t\tsta $fffa\n\t\tsta $0318\n\t\tlda #>nmi\n\t\tsta $fffb\n\t\tsta $0319\n\t\tlda #$01              ;Irq on\n\t\tsta $d01a\n\t\tlda #$fb\n\t\tsta $d012\n\t\tlda $d011\n\t\tand #$7f\n\t\tsta $d011\n\t\tlda #$7f\n\t\tsta $dc0d\n\t\tbit $dc0d\n\t\tcli",
+   "addresses": [
+    "$DE00",
+    "$0314",
+    "$0315",
+    "$FFFE",
+    "$FFFF",
+    "$FFFA",
+    "$FFFB",
+    "$0318",
+    "$0319",
+    "$D01A",
+    "$D012",
+    "$D011",
+    "$DC0D",
+    "$01"
+   ],
+   "notes": "With $01 at $35 the CPU uses the hardware vectors; the same handler pointers are also placed in the KERNAL RAM vectors.",
+   "also": [
+    "irq-handling",
+    "banking-01"
+   ]
+  },
+  {
+   "id": "nmi-handler-that-checks-whether-the-midi-chip-raised-it",
+   "title": "NMI handler that checks whether the MIDI chip raised it",
+   "shows": "Filters NMI sources by CIA2 interrupt flag and the MIDI status register receive-full bit before saving X and reading data.",
+   "code": "nmi\t\tpha\n\t\tlda $dd0d\n\t\tand #1\n\t\tbeq i2\t\t;jump if it wasn't a \"Timer A Interrupt (RS232)\"\nmod4\tlda $de06\t;Read from MIDI interface.. - Status Register Address\n\t\tlsr a\t\t;Shift down..\n\t\tbcc i2\t\t;bail out if lsb wasn't set.. (Other source of NMI such as restore or so..)\n\t\ttxa\t\t\t;If we're here we got: \"Bit 0 \tReceive DATA register Full (RDRF)\"\n\t\tpha\n;--------------------------------------;\n;$f7 = Reset if not 0                  ;\n;$f8 = Indicate activity               ;\n;$f9 = 00 don't buffer 01 buffer       ;\n;$fa = Buffer pointer                  ;\n;$fd = # of data bytes for command     ; <- Seems to count downwards..\n;$fe = old #                           ;\n;$ff = Channel                         ;\n;$fb,$fc = data short buffer           ; <- $FB is the command\n;--------------------------------------;\nmod5\tldx $de07\t\t;!!! read from Receive Data Register Address\n\t\ttxa\n\t\tbpl databyte_received           ;Was data!\n\t\tcpx #$f0\n\t\tbcs system\n\t\tand #$0f\t\t;lsb 4 bits is chan number..\n\t\tcmp $ff\t\t\t;Is this on the currently active channel?\n\t\tbne nullify_shortbuff\t\t\t;Ignore??????\n\t\ttxa\n\t\tand #$f0\t\t;",
+   "addresses": [
+    "$DD0D",
+    "$DE06",
+    "$DE07"
+   ],
+   "notes": "Chip addresses are patched by the program to suit different interface types.",
+   "also": [
+    "nmi",
+    "irq-handling"
+   ]
+  },
+  {
+   "id": "initialise-a-midi-chip-and-nmi-vectors-driven-by-cia2-timer",
+   "title": "Initialise a MIDI chip and NMI vectors driven by CIA2 timer",
+   "shows": "Master-resets the serial chip, enables transmit and receive, then points the NMI vectors at the handler and starts a CIA2 timer A NMI.",
+   "code": "midiinit\nmod6\tlda #3\t\t;Master Chip Reset Command\nmod1\tsta $de04\t;Control Register Address\nmod7\tlda #$16\t;Enable Xmit/Rcv Command   - 1:64 (MIDI)\nmod2\tsta $de04\t;Control Register Address\n\t\tlda #0\nmod3\tsta $de05\t;Transmit Data Register Address\n\t\tldx #$18\nmid0\tlda $de06\t;Status Register Address\n\t\tdex\n\t\tbne mid0\n\t\ttxa\nmid1\tsta $f7,x\t;Clear the temporary ZP variables..\n\t\tinx\n\t\tcpx #9\n\t\tbne mid1\n\t\tldx #<nmi\n\t\tldy #>nmi\n\t\tstx $fffa\n\t\tsty $fffb\n\t\tstx $0318\n\t\tsty $0319\n\t\tlda #$81\n\t\tldx #$f0\n\t\tldy #$00\n\t\tstx $dd04\n\t\tsty $dd05\n\t\tsta $dd0d\n\t\tbit $dd0d\n\t\tsta $dd0e\n\t\tbit $dd0e\n\t\trts",
+   "addresses": [
+    "$DE04",
+    "$DE05",
+    "$DE06",
+    "$FFFA",
+    "$FFFB",
+    "$0318",
+    "$0319",
+    "$DD04",
+    "$DD05",
+    "$DD0D",
+    "$DD0E"
+   ],
+   "notes": "The chip registers are written through labelled instructions so they can be patched for other interface types.",
+   "also": [
+    "nmi",
+    "cia-timers"
+   ]
+  },
+  {
+   "id": "polling-send-and-receive-on-a-6850-acia",
+   "title": "Polling send and receive on a 6850 ACIA",
+   "shows": "Send waits for the transmit-empty flag in bit 1 of the status register before writing the byte; receive waits for receive-full in bit 0, via LSR into carry.",
+   "code": "        pha\n        and #2\n        beq wait\n        pla\n        sta Tx\n        rts\n\n        lsr\n        bcc wait\n        lda Rx\n        rts",
+   "notes": "The status, transmit and receive register addresses depend on the interface card; the two routines both start with the label wait.",
+   "also": [
+    "rs232-carts"
+   ]
+  }
+ ]
+}

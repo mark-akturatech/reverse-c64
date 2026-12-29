@@ -1,0 +1,163 @@
+{
+ "about": "hand-written proposals, one case per outcome and reason code (tests/analyze/test_proposals.py). {label} and {label+N} are addresses of the case's program; #N is the id of the N-th proposal of the case; expect lists [proposal index, outcome, reason] and optionally a word of the detail",
+ "cases": {
+  "accepted_code": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "code", "addr": "{orphan}", "evidence": ["ins:{br}"], "reasoning": "the branch falls through into it", "author": "test"}],
+   "expect": [[0, "accepted", null]]
+  },
+  "no_citation": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "code", "addr": "{orphan}", "evidence": []}],
+   "expect": [[0, "refused", "no_citation"]]
+  },
+  "citation_unknown": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "code", "addr": "{orphan}", "evidence": ["edge:$1234>{orphan}:jump"]}],
+   "expect": [[0, "refused", "citation_unknown", "edge:$1234"]]
+  },
+  "citation_gone": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "code", "addr": "{orphan}", "evidence": ["edge:$1234>{orphan}:jump"], "checked": ["edge:$1234>{orphan}:jump"]}],
+   "expect": [[0, "lapsed", "citation_gone", "edge:$1234"]]
+  },
+  "citation_off_range": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "data", "start": "{text}", "end": "{text+12}", "args": {"kind": "text"}, "evidence": ["acc:{tblb}:counter:{tblb+4}"]}],
+   "expect": [[0, "refused", "citation_off_range", "acc:"]]
+  },
+  "citation_inadmissible": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "target", "site": "{go}", "target": "{one}", "evidence": ["ins:{go}"]}],
+   "expect": [[0, "refused", "citation_inadmissible"]]
+  },
+  "proven_code": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "data", "start": "{start}", "end": "{start+4}", "args": {"kind": "table"}, "evidence": ["xref:{sub}"]}],
+   "expect": [[0, "refused", "proven_code", "ins:{start}"]]
+  },
+  "not_instruction_start": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "code", "addr": "{start+1}", "evidence": ["ins:{start}"]}],
+   "expect": [[0, "refused", "not_instruction_start", "ins:{start}"]]
+  },
+  "crosses_proven_start": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "extent", "addr": "{tbla}", "args": {"end": "{tblb+4}"}, "evidence": ["acc:{tblb}:counter:{tblb+4}"]}],
+   "expect": [[0, "refused", "crosses_proven_start", "{tblb}"]]
+  },
+  "piece_too_small": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "split", "addr": "{text}", "args": {"at": "{text+11}"}, "evidence": ["xref:{lt2}"]}],
+   "expect": [[0, "refused", "piece_too_small", "{text+11}"]]
+  },
+  "vic_alignment": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "data", "start": "{text}", "end": "{text+12}", "args": {"kind": "sprites"}, "evidence": ["xref:{lt}"]}],
+   "expect": [[0, "refused", "vic_alignment"]]
+  },
+  "rom_shadow": {
+   "program": "proposal_rom_shadow",
+   "proposals": [{"command": "data", "start": "{shape}", "end": "{shape+64}", "args": {"kind": "sprites"}, "evidence": ["xref:{start}"]}],
+   "expect": [[0, "refused", "rom_shadow"]]
+  },
+  "vic_bank": {
+   "program": "vic_bank_prune",
+   "proposals": [{"command": "data", "start": "{far}", "end": "{far+64}", "args": {"kind": "sprites"}, "evidence": ["xref:{start}"]}],
+   "expect": [[0, "refused", "vic_bank"]]
+  },
+  "directive_conflict": {
+   "program": "proposal_guards",
+   "directives": {"force_data": [{"start": "{orphan}", "end": "{skip}"}]},
+   "proposals": [{"command": "code", "addr": "{orphan}", "evidence": ["ins:{br}"]}],
+   "expect": [[0, "refused", "directive_conflict", "pinned:force_data"]]
+  },
+  "outside_image": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "code", "addr": "$C000", "evidence": ["ins:{start}"]}],
+   "expect": [[0, "refused", "outside_image"]]
+  },
+  "not_data": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "kind", "addr": "{start}", "args": {"kind": "table"}, "evidence": ["ins:{start}"]}],
+   "expect": [[0, "refused", "not_data"]]
+  },
+  "not_a_routine": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "no-return", "routine": "{la}", "evidence": ["ins:{start}"]}],
+   "expect": [[0, "refused", "not_a_routine"]]
+  },
+  "not_an_indirect_site": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "target", "site": "{start}", "target": "{one}", "evidence": ["ins:{start}"]}],
+   "expect": [[0, "refused", "not_an_indirect_site"]]
+  },
+  "writer_contradicts": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "target", "site": "{go}", "target": "{sub}", "evidence": ["ins:{go}", "xref:{w1}"]}],
+   "expect": [[0, "refused", "writer_contradicts", "{one}"]]
+  },
+  "unknown_kind": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "kind", "addr": "{text}", "args": {"kind": "spritez"}, "evidence": ["xref:{lt}"]}],
+   "expect": [[0, "refused", "unknown_kind"]]
+  },
+  "bad_args": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "extent", "addr": "{text}", "args": {"end": "{text}"}, "evidence": ["xref:{lt}"]}],
+   "expect": [[0, "refused", "bad_args"]]
+  },
+  "retracted": {
+   "program": "proposal_guards",
+   "proposals": [
+    {"command": "code", "addr": "{orphan}", "evidence": ["ins:{br}"], "author": "ann"},
+    {"command": "retract", "ref": "#0", "author": "ann"}
+   ],
+   "expect": [[0, "superseded", "retracted"], [1, "accepted", null]]
+  },
+  "not_own_proposal": {
+   "program": "proposal_guards",
+   "proposals": [
+    {"command": "code", "addr": "{orphan}", "evidence": ["ins:{br}"], "author": "ann"},
+    {"command": "retract", "ref": "#0", "author": "bob"}
+   ],
+   "expect": [[0, "accepted", null], [1, "refused", "not_own_proposal"]]
+  },
+  "gate_failed": {
+   "program": "proposal_guards",
+   "proposals": [
+    {"command": "code", "addr": "{orphan}", "evidence": ["ins:{br}"], "author": "ann"},
+    {"command": "retract", "ref": "#0", "author": "driver", "args": {"reason": "gate_failed"}}
+   ],
+   "expect": [[0, "refused", "gate_failed"], [1, "accepted", null]]
+  },
+  "replaced": {
+   "program": "proposal_guards",
+   "proposals": [
+    {"command": "kind", "addr": "{text}", "args": {"kind": "text"}, "evidence": ["xref:{lt}"]},
+    {"command": "kind", "addr": "{text}", "args": {"kind": "table"}, "evidence": ["xref:{lt}"]}
+   ],
+   "expect": [[0, "superseded", "replaced"], [1, "accepted", null]]
+  },
+  "no_consumer": {
+   "program": "proposal_guards",
+   "proposals": [{"command": "cell", "cell": "{vec}", "args": {"role": "state"}, "evidence": ["xref:{cm}"]}],
+   "expect": [[0, "deferred", "no_consumer"]]
+  },
+  "merges_code": {
+   "program": "proposal_copy",
+   "proposals": [{"command": "merge", "addr": "{blk}", "other": "{tail}", "evidence": ["copy:{blk}>$C000"]}],
+   "expect": [[0, "refused", "merges_code"]]
+  },
+  "kind_mismatch": {
+   "program": "proposal_copy",
+   "proposals": [{"command": "merge", "addr": "{src}", "other": "{src+4}", "evidence": ["copy:{src}>$C100"]}],
+   "expect": [[0, "refused", "kind_mismatch", "sid_data"]]
+  },
+  "parked_range": {
+   "program": "proposal_copy",
+   "proposals": [{"command": "kind", "addr": "{blk}", "args": {"kind": "table"}, "evidence": ["copy:{blk}>$C000"]}],
+   "expect": [[0, "deferred", "parked_range", "parked:"]]
+  }
+ }
+}

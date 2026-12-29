@@ -1,0 +1,626 @@
+{
+ "id": "sid-music-players",
+ "title": "SID music players",
+ "group": "sid",
+ "keywords": [
+  "music player",
+  "music routine",
+  "init play",
+  "jsr $1003",
+  "$1000 $1003",
+  "tracker",
+  "goattracker",
+  "sadotracker",
+  "jch",
+  "classic player",
+  "ghost registers",
+  "sid mirror",
+  "sequence",
+  "pattern",
+  "instrument",
+  "arpeggio",
+  "vibrato",
+  "pulse width modulation",
+  "pwm",
+  "hard restart",
+  "tempo",
+  ".sid",
+  "rastertime",
+  "sound effects",
+  "classic driver",
+  "skydive",
+  "octave arpeggio",
+  "portamento",
+  "multispeed",
+  "double speed",
+  "nibble commands",
+  "loadsid",
+  "second sid",
+  "voice stealing",
+  "music driver",
+  "music+3",
+  "play routine",
+  "init routine",
+  "tracks",
+  "patterns",
+  "instruments",
+  "drums",
+  "pulse sweep",
+  "50 hz"
+ ],
+ "summary": "Frame-driven routines that sequence SID music: an init entry (A = subtune) and a play entry called once per frame, walking per-voice sequences, patterns and instrument tables.",
+ "how_it_works": [
+  "Binary starts with a jump table: INIT at load address (JMP init, A = subtune from 0), PLAY at load+3 (JMP play); classic demo layout is $1000/$1003.",
+  "Some tunes also expect X=Y=0 at init; not every tune loads at $1000 (e.g. $A000/$A003, $1800, $D000/$D003).",
+  "PLAY runs once per frame (50 Hz PAL, 60 Hz NTSC) from a raster IRQ or a main-loop $D012 poll; multispeed tunes call it several times per frame via extra raster IRQs or CIA timer.",
+  "Each call: voice 1, 2, 3 (X/Y = voice index, often 0/7/14 = SID register offset), then non-voice work (filter, tempo), optionally a final ghost-register dump to $D400-$D418.",
+  "Per voice a duration counter decrements each tick; at zero the next note is fetched; tempo is often a frame divider so notes advance only on counter-zero frames while effects run every frame.",
+  "Data hierarchy: per-voice sequence/track (pattern numbers, transpose, repeat, jump/loop) -> patterns (note, duration, instrument, commands) -> instruments (AD, SR, waveform, pulse, vibrato, wave/arp/filter table pointers).",
+  "Continuous effects each frame: vibrato, pulse width sweep, arpeggio, slides/portamento and filter cutoff sweeps, mostly table-driven.",
+  "Note start writes freq, pulse, then waveform|$01 (gate on) to $D404; note off clears only bit 0 (AND $FE) so release runs.",
+  "Classic-style jump table adds STOP at +6 (silences SID); stop/play state kept in a flag byte tested at the top of PLAY.",
+  "Rest/hold codes usually only reload the duration counter: note and gate stay, so a tune can lengthen a note or, with gate toggling, let it fade."
+ ],
+ "steps": [
+  "SEI; point $0314/$0315 at the handler; $DC0D=$7F to stop CIA1 IRQ; $D01A=$01; set raster line in $D012 and bit 8 in $D011 (e.g. $1B). A first raster line such as $3C also works.",
+  "LDA #subtune (X/Y = 0 if required); JSR INIT; acknowledge $D019; CLI.",
+  "Handler: ack $D019 (e.g. ASL/LSR $D019, or LDA #$01 / STA $D019), JSR PLAY, then JMP $EA31 (with KERNAL keyboard scan) or JMP $EA81 (register pop only). For a rastertime meter, wrap the call: INC $D020 / JSR PLAY / DEC $D020 (border bar shows CPU time).",
+  "If the tune lives under ROM, set $01=$35 just around JSR PLAY and restore $37 after.",
+  "Stop: write $00 to $D418 and/or clear $D400-$D418, then restore the IRQ vector to $EA31."
+ ],
+ "gotchas": [
+  "A .sid file (PSID v2+) has a $7C-byte header (v1: $76; the dataOffset field at +$06 gives it) usually followed by a 2-byte load address; strip both before placing the binary (ACME: !bin \"f.sid\",,$7C+2).",
+  "If the main program returns to BASIC with RTS, end the IRQ with JMP $EA31: CIA1's IRQ is off, so the raster IRQ must run the KERNAL keyboard scan and cursor blink; JMP $EA81 (pop only) is fine when the program owns the machine (JMP * loop).",
+  "Tune with data in $D000-$DFFF: under $01=$35 it is hidden by I/O; under $01=$30 the player's SID writes land in RAM, corrupting data at $D400-$D418 unless ghost regs are redirected.",
+  "SID registers are write-only: effects that add to the current value (vibrato, bends) need a RAM copy of every register.",
+  "PWM must reverse at limits; letting pulse width wrap $FFF->$000 gives an ugly click.",
+  "Vibrato must be symmetric: the first upward leg is half length or the note drifts out of tune.",
+  "Fixed-step slides/vibrato sound slower in high octaves since frequency doubles per octave; good players scale step by the gap to the neighbouring note.",
+  "Frame-locked tunes run ~20% faster on NTSC, NTSC tunes slow on PAL; fix with a 50 Hz CIA timer or skip every 6th call. Note tables are clock-dependent (~4% pitch).",
+  "Writing resonance to $D417 without care can drop voice filter routing; players often OR $0F into the low nybble.",
+  "Only one voice should own the shared filter at a time; the owner is usually selected by a pattern command.",
+  "Ghost-register dump rewrites unchanged registers every frame: costs time but gives tight, jitter-free SID write timing.",
+  "Hard restart needs foreknowledge: gate/ADSR cleared 1-2 frames before the next note; live/MIDI players skip it, delay every note a frame, or HR at note-off (cuts release).",
+  "In tape IRQ loaders poll a $D012 window (e.g. $7C-$84) instead of one line, since pulse IRQs make the main loop miss single lines; narrow it if music runs fast.",
+  "Music can keep playing during disk loads with IRQ loaders: only the byte transfer disables interrupts.",
+  "Duration counters decremented until negative (BPL) need lengths stored as n-1; data bytes then read n+$7F.",
+  "Some players zero AD/SR together with gate-off at note end: the voice is cut almost at once instead of releasing; a no-release flag bit skips it.",
+  "Pulse width kept and swept in the instrument table, not per voice: two voices on one instrument share and double-step the sweep.",
+  "Digi through $D418 volume while music plays cross-modulates both; 3+1 players keep samples in 8-15 (3-bit sample +8) to reduce distortion.",
+  "Published note tables are not all correct; on PAL the top note B-7 exceeds $FFFF and is unreachable.",
+  "Tuned for 50 Hz: from a 60 Hz NTSC raster IRQ the tune plays fast; skip every 6th call or drive PLAY from a 50 Hz CIA timer IRQ."
+ ],
+ "tips": [
+  "Pulse width packed in one byte with nybbles swapped: LDA pw,y / STA $D402,x / STA $D403,x sets both; stray low-nybble bits are harmless.",
+  "Fastest pitch lookup: a full note table of all octaves (lo/hi) rather than computing octaves by shifts.",
+  "Loop voices with an index register instead of triplicating code; only extreme speed players (John Player) unroll.",
+  "Speed-ups: spread note init over two frames (advance pattern, then read note), avoid JSRs, skip vibrato/pulse on note-fetch frames.",
+  "Old-style hard restart: when duration counter hits 2, clear gate and zero ADSR; start new note writing waveform, AD, SR in memory order for sharpest attack; not timing sensitive.",
+  "Alternate hard restart (TinyMidi): SR=$01, AD=$0F, gate off, then retrigger with AD=$01 SR=$DA.",
+  "Sound effects: dedicate a voice, or let an effect override a voice while the song keeps sequencing on separate variables underneath (as in classic game players).",
+  "Music init idiom: clear $D400-$D418 with LDX #$18 loop, write $08 (test bit) then $00 to each control reg to reset oscillators, then $0F to $D418.",
+  "Placeholder stub during development: JMP INIT/JMP PLAY that burns random 7-18 raster lines, scribbles its ZP, and is padded to the real tune size so overlaps show early.",
+  "Voice 3 can act as a silent LFO: triangle at low freq, muted via $D418 bit 7, $D41B read and added to another voice's freq, volume or cutoff.",
+  "Hold space to fast-forward: if $DC01 = $EF, call PLAY again without waiting for the raster line.",
+  "Store only the top octave of the note table and fill lower octaves by repeated LSR/ROR halving at init; a table an octave too high is fixed the same way.",
+  "Classic vibrato: frame counter AND #7, EOR #7 when >3 gives 0,1,2,3,3,2,1,0; add (freq(note+1)-freq(note))>>depth that many times; skipped if note <8 frames.",
+  "Tie/append without retrigger: control value ANDed with $FF or $FE (made by DEC of $FF) before STA $D404, so gate is not set again and no new attack starts.",
+  "Arpeggio tables hold upward semitone offsets (0,3,7 = minor chord), rewriting freq lo/hi each tick; skip vibrato while arpeggio owns the voice.",
+  "Waveform macro: table byte AND #$FE then ORA gate state each tick, so waveform steps never retrigger; bytes may also change ring/sync bits.",
+  "Pulse width often set at note-on only for pulse waveform ($40); PWM macros may write only $D403; PWM LFO amplitude is much larger than pitch vibrato.",
+  "Music IRQ line: $FA (line 250) keeps it off-screen; line 1 or 257 are both fine for once-per-frame play.",
+  "Compact data: interval coding (-8..7 in 4 bits, escapes for jumps, durations, effects) roughly halves tune size; broken chords expand 8 bytes to a 16-note measure.",
+  "KickAssembler LoadSid() gives init, play, startSong, location, size and data; startSong is 1-based, so call init with A = startSong-1.",
+  "Example note bytes (classic driver): $84,$04,$24 = length 4, instrument 4, pitch $24 (C-3); $D6,$98,$25,$FF = length $16, appended, portamento up speed $18, pitch $25, pattern end."
+ ],
+ "variants": [
+  "Sequence bytes (example): $00-$7F pattern, $80-$BF transpose, $C0-$FE repeat, $FF jump + position byte.",
+  "GoatTracker pattern: $00-$5D note + cmd/data bytes, $5E keyoff, $5F rest; $60-$BD note without cmd, $BE keyoff, $BF rest; $C0-$FE long rest ($FE=2 rows, $FD=3); $FF end.",
+  "SadoTracker pattern: $00-$5F note, $60-$BF duration, $C0-$DF instrument, $E0-$EF arpeggio, $F0-$FE commands, $FF end; init MUSIC+0 (A=subtune), play MUSIC+3.",
+  "GoatTracker tied note: frequency change only, no gate reset, hard restart or pulse reinit (an infinitely fast portamento).",
+  "Classic style: flag bits in the note byte say whether instrument/command bytes follow.",
+  "JCH 20.G4: sequence step byte pair AA,BB; AA $7F end, $80 nothing, $90 tie, $A0-$BF instrument, $C0-$DF supertable; BB $00 gate off, $01+ note, $7E gate hold.",
+  "JCH 20.G4 editor layout: arp $18CB/$19CB, filter $1ACB, pulse $1BCB, instruments $1CCB, seq ptr lo/hi $1DCB/$1ECB, super $1FCB, voice lists $20CB/$24CB/$28CB, seqs $2CCB+.",
+  "Matt Gray Driller: play_voice with X=0/7/14; tune_ctrl 0=stop ($D418=0), $AB=playing, other=start tune N; track $FF loop, $FE stop; pattern $FF end.",
+  "Driller pattern codes $FA-$FC + param (instrument = param*8; $FB/$FC slide mode 1/2), $FD+ + duration; others are note indices; tempo counter decremented only on X=$0E.",
+  "Driller 8-byte instrument: pulse nybbles, wave/gate, AD, SR, PW sweep speed, arp selector, start ctrl ($80 noise/$40 pulse), flags (b0 vibrato, b1 reset pulse, b2 two-tick gate).",
+  "Driller PWM: speed added to pulse lo with carry to hi, direction flips at hi=$0E or below $08; start waveform written first, real waveform rewritten 2 frames later.",
+  "Macro Player (~$180 bytes): one fxt table of branch offsets into wave/ADSR/pulse/filter/goto handlers, dispatched by a self-modified branch; SID mirror at $3400 copied X=$18..0.",
+  "Macro Player patterns: $00 gate off, $80/$81 + macro index, $F8-$FD = 1-6 rests; ping-pong pulse table with markers 1 (forward) and $FD (back); voices run 3..1 for ring-mod.",
+  "Microtracker ($1000/$1003, ZP $30-$47): voice 1 drum track writing only freq hi + wave per frame, voice 2 lead with pulse/vibrato, voice 3 filter track; zero word in voice 1 restarts.",
+  "256-byte tune+player (Tiny SID): 7-byte ZP voice blocks, byte = note low nybble + instrument high nybble (AD/ctrl/duration tables), SR=0; $00 = jump; syncs with CPX $D012.",
+  "MIDI-style engines: note_on allocates one of 3 voices round-robin, stealing the oldest (FIFO) if none free; macros at 50-400 Hz from a CIA timer IRQ; NMI only buffers MIDI.",
+  "Ghost-register players run with $01=$30 writing a RAM mirror (e.g. $4000-$4018), then $01 restored and 25 bytes copied to $D400-$D418.",
+  "Classic driver: song = 6 bytes (3 track lo, 3 track hi, offset song*6 as n*2+n*4); track $FF loop, $FE stop all; patterns via split lo/hi tables, end $FF.",
+  "Classic driver note: byte1 b0-4 length, b5 no release, b6 append, b7 extra byte; byte2 +ve instrument, -ve portamento (b1-6 speed, b0 down); then pitch (0=C-0).",
+  "Classic driver 8-byte instrument: PW lo, PW hi, control, AD, SR, vibrato depth, pulse speed (b0-4 delay, b5-7 step), fx (b0 drum, b1 skydive, b2 octave arp).",
+  "Classic driver fx: drum = $80 noise first frame then waveform, freq hi DEC per frame; skydive = freq hi DEC every 2nd frame to 0; octave arp = note/note+12 alternate frames.",
+  "Classic driver mstatus: $C0 off and silence SID, $80 off and silent, $40 init pending, other = playing; tested with BIT (N/V); voices X=2..0; note tick every speed+1 frames.",
+  "Classic driver PWM: pulse changed every delay frames by the step, direction flips at PW hi $0E and $08 (range $0800-$0EFF); PW hi masked AND #$0F.",
+  "Nibble-command player: two 4-bit commands per byte (low first), args as whole bytes after, split lo/hi jump table; rest cmds return from the IRQ, rest length 0 does not.",
+  "Nibble player cmds: 1-3 freq+ctrl voice n, 4 voices 1+2, 5 all three, 7 AD x3 then SR x3, 10 PW x3, 12 rest length, 13 ctrl bytes, 14 $D418/$D417/$D416, 9/11 loop.",
+  "4K-demo player: bytes <$80 index note table, >=$80 commands (restart, duration, volume, note count, voices 1/1+2/1+2+3) before the notes; note 0 = rest (ungate).",
+  "Tiny player format: 0-95 notes, >=$80 duration (&$7F), 96 hold, 97 gate toggle, 100 no fx, 0 end/loop; gate toggle writes $20 when <2 frames remain.",
+  "JCH instrument: AD, SR (release 9+ for echo), vib speed/delay, vib depth, fx (hi nybble 1 = fixed-pitch drum, lo = filter mode), filter/pulse/wave ptrs.",
+  "JCH wave table: 2 bytes, upward pitch offset and waveform nybble (1 tri, 2 saw, 4 pulse, 8 noise) + ring/volume nybble; pulse/filter bytes nybble-swapped ($E3 = $03E0).",
+  "JCH editor data: block numbers valid to $72, $FF00 ends a tune and loops; blocks over 80 lines corrupt on packing.",
+  "Double-speed IRQ: handler swaps its raster compare between two lines from a 2-entry table via a self-modified index, calling PLAY on each.",
+  "Split-screen games with two IRQs per frame call PLAY on every other IRQ to keep one call per frame.",
+  "Classic driver vibrato: (frame AND 7) folded with EOR #7 when >=4 gives 0,1,2,3,3,2,1,0; the gap to the next note's frequency is halved depth times and scaled by it; off for notes shorter than 8.",
+  "Classic driver pulse sweep: width bounces between square and a narrow pulse at pulse-speed per frame, reversing at each end; the current width is stored back into the instrument.",
+  "Classic driver drums: bass drums are pulse with only the first frame of noise; skydive falls more slowly than a drum."
+ ],
+ "timing": [
+  "Called once per frame: 50 Hz PAL, 60 Hz NTSC; multispeed 2x-8x (up to 400 Hz, 600 Hz seen) needs extra raster IRQs or CIA timers, at proportional rastertime.",
+  "Typical rastertime: small players ~13 lines (Macro Player $0D vs old $25); heavy ones more; demos budget it with a border-colour band.",
+  "Waveform, AD, SR written in that order at note start gives the sharpest attack; hard restart lead is 1-2 frames.",
+  "Classic-style speed counter: with speed 1 a note tick is 2 frames, so length $1F lasts 64 frames; effects still run every frame.",
+  "Classic driver, speed 1: a note of length $1F lasts about 64 calls, just over a second at 50 Hz."
+ ],
+ "re_signals": [
+  "JSR $xx03 inside a raster IRQ followed by JMP $EA31/$EA81, with a matching LDA #n / JSR $xx00 at setup: music init/play pair.",
+  "Binary starting with two JMPs (4C xx xx 4C xx xx): relocated player jump table, INIT at +0, PLAY at +3 (sometimes more entries).",
+  "INC/DEC $D020 around a JSR: rastertime meter for the player.",
+  "LDX #$18 / LDA mirror,X / STA $D400,X / DEX / BPL: ghost-register dump; mirror location shows the player's RAM.",
+  "Indexed stores STA $D400,X / $D404,X with X in {0,7,14} and per-voice tables at the same stride: voice loop.",
+  "Paired lo/hi tables of ~96 16-bit entries rising by ~6% each: note frequency table; table base locates note decoding.",
+  "AND #$FE then STA $D404,X: note off; ORA #$01: gate on; storing $08 to $D404: test-bit oscillator reset / hard gate kill.",
+  "STA $D405,X/$D406,X with $00/$0F/$01 shortly before a gate-on: hard restart.",
+  "LDA #$35 / STA $01 around the play JSR: tune under KERNAL/BASIC ROM.",
+  "CMP #$FF / CMP #$C0 / CMP #$80 ladders on bytes from a pattern pointer: sequence/pattern command decoding.",
+  "Counter decremented per frame, reloaded when negative and gating note fetches: tempo divider.",
+  "Bytes split into low/high nybbles indexing a 16-entry split jump table: packed-command music interpreter.",
+  "ASL x3 on an instrument number, 8-byte records written to $D402-$D406 at offsets 0/7/14, JMP init/play/stop at base: classic-style player.",
+  "Freq hi byte DEC'd per frame after $80 written to the control reg: classic-driver drum; DEC every second frame to zero: skydive.",
+  "Note table starting $0116 (C-0), lo bytes $16,$27,$38,$4B,$5E,$73, hi rising $01..$F8: standard PAL equal-tempered table.",
+  "SID-pattern writes to $DE00-$DE1C (or $D420/$D500/$DF00): stereo/second-SID player; probing code must cope with no chip there.",
+  "Data block at $1000-$1FFF with 4C xx 10 4C xx 10: ripped demo tune, usually under $1000 bytes; init with A=X=Y=0.",
+  "Drum = one frame of noise then an 8-bit drop of the frequency high byte only: hallmark of the classic driver.",
+  "Three JMPs at the module start (init, play, stop) and a status byte with $40/$80/$C0 states.",
+  "Instrument table in 8-byte records whose bytes 0-1 are rewritten at runtime (pulse sweep stores into the instrument).",
+  "AND #$FE on a stored control byte before writing $D404+n*7: release start; AND with an $FF/$FE flag at note start: legato."
+ ],
+ "addresses": [
+  {
+   "addr": "$D400-$D406",
+   "role": "voice 1 freq, pulse, control, AD, SR; voices 2/3 at +7/+14; freq comes from note tables, modified by portamento/vibrato"
+  },
+  {
+   "addr": "$D402-$D403",
+   "role": "pulse width, often written with the same packed byte; swept each frame from the instrument"
+  },
+  {
+   "addr": "$D404",
+   "role": "waveform/gate; gate bit 0 toggled for note on/off, bit 3 test for reset"
+  },
+  {
+   "addr": "$D405-$D406",
+   "role": "AD/SR; zeroed for hard restart"
+  },
+  {
+   "addr": "$D415-$D417",
+   "role": "filter cutoff and resonance/routing, owned by one voice or commands"
+  },
+  {
+   "addr": "$D418",
+   "role": "volume and filter mode; $00 to silence, bit 7 mutes voice 3; $0F = full volume, no filter"
+  },
+  {
+   "addr": "$D41B",
+   "role": "OSC3 output, used as LFO or random source"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster line for the play IRQ or poll"
+  },
+  {
+   "addr": "$D020",
+   "role": "border colour rastertime meter"
+  },
+  {
+   "addr": "$0314",
+   "role": "IRQ vector pointed at the play handler"
+  },
+  {
+   "addr": "$0001",
+   "role": "$35 around play for tunes under ROM; $30 for ghost-register play under I/O"
+  },
+  {
+   "addr": "$EA31",
+   "role": "KERNAL IRQ continuation with keyboard scan; $EA81 pops registers only"
+  },
+  {
+   "addr": "$1000",
+   "role": "conventional INIT; $1003 PLAY"
+  },
+  {
+   "addr": "$DC01",
+   "role": "keyboard row read; $EF = space for fast-forward"
+  },
+  {
+   "addr": "$DC0D",
+   "role": "$7F disables CIA1 IRQs so only the raster IRQ runs the player"
+  },
+  {
+   "addr": "$DE00",
+   "role": "common second-SID address on I/O1 for stereo tunes"
+  }
+ ],
+ "related_topics": [
+  "raster-irq",
+  "sid-registers",
+  "sid-hard-restart",
+  "sid-filters",
+  "sid-sound-effects",
+  "note-frequency-tables",
+  "pal-ntsc",
+  "ram-under-rom",
+  "banking-01",
+  "irq-loaders",
+  "file-formats",
+  "raster-timing",
+  "cia-timers",
+  "digi-samples"
+ ],
+ "model_notes": [
+  "Typical players use roughly 1000-2500 cycles (15-40 raster lines) per call; 3000-8000 cycles is the heavy end.",
+  "Many PSID tunes start with more than two JMPs or put INIT/PLAY elsewhere; the .sid header gives the true init/play addresses.",
+  "Driller pitch slide uses CLC then SBC, which subtracts one extra; it is part of how the tune sounds, so keep it when reproducing.",
+  "Second SIDs are also mapped at $D420, $D500 or $DF00; the $DE00 choice is one of several.",
+  "PAL vs NTSC clock differ by ~3.8% (985248 vs 1022727 Hz), about 0.65 semitone, so a fixed note table plays off-pitch on the other system."
+ ],
+ "scene": [
+  "Used for many early classic-driver game tunes; in one well-known game the module sits at $8000-$9554 and the player code is roughly 900-1000 bytes without sound fx."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D400-$D414"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D418"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "irq_chain",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "idiom_match",
+   "where": {
+    "family": "player"
+   },
+   "strength": "strong"
+  },
+  {
+   "kind": "record",
+   "type": "signature_match",
+   "where": {
+    "family": "player"
+   },
+   "strength": "strong"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "irq-loaders/playing-music-from-a-main-loop-only-inside-a-raster-window"
+  },
+  {
+   "id": "tiny-three-voice-tick-player-with-sequence-jumps",
+   "title": "Tiny three-voice tick player with sequence jumps",
+   "shows": "Per-voice countdown loop: when a voice's tick counter expires it reads the next sequence byte (0 means jump), splits it into note index and instrument, and writes frequency, AD, duration and control to the voice's SID registers using X as a stride-7 voice offset.",
+   "code": "\t\tdec TICKCOUNTERS,x\n\t\tbne @loopend\n\t\t\n\t\t;Time for new sound settings, turn gate and oscillator off..\n\t\tlda #8\n\t\tsta $d404,x\n    ...\n\t\tldy DATAPOS,x\n\t@newseq:\n\t\tiny\n\t\tlda @musicdata-1,y\t;Get databyte\n\t\tbne @nonewseq\n\t\tlda @musicdata-0,y\t;Get jumpval if it's jumptime\n\t\ttay\t\t\t;..and use new one instead\n\t\tbpl @newseq\t\t;This means data may not be larger than $80 bytes\n\t@nonewseq:\n\t\tsty DATAPOS,x\n\t\tpha\n\t\tand #$0f\t\t;Note value\n\t\ttay\n\t\tlda @freqhi,y\n\t\tsta $d401,x\t\t;Freq hi\n\t\tlda @freqlo,y\n\t\tsta $d400,x\t\t;Freq lo\n\t\tpla\n\t\tlsr\n\t\tlsr\n\t\tlsr\n\t\tlsr\n\t\ttay\n\t\tlda adtab,y\n\t\tsta $d405,x\n\t\tlda durtab,y\n\t\tsta TICKCOUNTERS,x\n\t\tlda ctrltab,y\n\t\tsta $d404,x\n\t\t\n@loopend:\n\t\ttxa\n\t\t.byte $cb,7\t\t;axs #7 / sbx #7 / whatever..\n\t\tbpl @innerloop",
+   "addresses": [
+    "$D400",
+    "$D401",
+    "$D404",
+    "$D405",
+    "$D417",
+    "$D418"
+   ],
+   "notes": "Voice registers are addressed as $D400+X with X stepping 14, 7, 0. Frequency tables are indexed by the low nibble, instrument tables by the high nibble. The SBX #7 is hand-coded as .byte $cb,7.",
+   "also": [
+    "sid-registers",
+    "note-frequency-tables"
+   ]
+  },
+  {
+   "ref": "sid-registers/silence-the-sid-and-set-up-voice-3-as-a-noise-source"
+  },
+  {
+   "id": "player-tick-dispatching-through-a-task-table",
+   "title": "Player tick dispatching through a task table",
+   "shows": "The player patches a branch operand from a table of offsets so each frame jumps to a different task (notes, table, sequencer), with a filter table step at the end.",
+   "code": "player   sec\n         ldx #$0e\nloop_    bpl *+2\n\ntempoc   ldx #0\n         lda frametask,x\n         sta loop_+1\n         dex\n;------------------------------- Filter routine table\n         bmi conduct           \nfilter   ldy #$00      \n         lda d416,y\n         beq nofilt\n         sta sid+22\nfiltdir  iny\n         sty filter+1\nnofilt   stx tempoc+1\n         rts\n    ...\nnotes    = <chk_seq-loop_-2\n;soft     = <gateoff-loop_-2\nhard     = <clr_sr-loop_-2\nseq      = <patternc-loop_-2\ntable    = <table_-loop_-2\n\nframetask .byte notes\n          .byte table\n          .byte table   ;change this to \".byte hard\", and remember to enable hard restart code above for Hard Restart\n          .byte seq\n          .byte table\nframe_end .byte table",
+   "addresses": [
+    "$D416"
+   ],
+   "notes": "Branch offsets are computed as label differences; the bpl operand is self-modified.",
+   "also": [
+    "self-modifying-code",
+    "dispatch-tables"
+   ]
+  },
+  {
+   "ref": "irq-handling/music-player-hooked-on-the-kernal-irq-vector"
+  },
+  {
+   "ref": "note-frequency-tables/note-index-to-sid-frequency-via-split-lo-hi-tables"
+  },
+  {
+   "id": "track-list-to-pattern-pointer-through-lookup-tables",
+   "title": "Track list to pattern pointer through lookup tables",
+   "shows": "Reads the next pattern number from the voice's track list through a zero-page pointer, then looks up that pattern's address in separate low and high byte tables to set up the pattern pointer.",
+   "code": "L09B6:\n\tlda\tvoice1_trackptr,x\t\t; 09B6\n\tsta\ttrack_ptr\t\t\t; 09B9\n\tlda\tvoice1_trackptr+1,x\t\t; 09BB\n\tsta\ttrack_ptr+1\t\t\t; 09BE\n\tldy\tvoice1_track_index,x\t\t; 09C0\n\tlda\t(track_ptr),y\t\t\t; 09C3\n\ttay\t\t\t\t\t; 09C5\n\tlda\tpattern_lobytes,y\t\t; 09C6\n\tsta\tpattern_ptr\t\t\t; 09C9\n\tlda\tpattern_hibytes,y\t\t; 09CB\n\tsta\tpattern_ptr+1\t\t\t; 09CE\n\tlda\t#$FF\t\t\t\t; 09D0  .\n\tsta\tcontrol3\t\t\t; 09D2\n\tlda\t#$00\t\t\t\t; 09D5  .\n\tsta\tvoice1_whatever+2,x\t\t; 09D7\n\tsta\tvoice1_whatever+1,x\t\t; 09DA\n\tsta\tvoice1_whatever,x\t\t; 09DD",
+   "notes": "Two-level music data: a track is a list of pattern numbers, each pattern a stream of notes and control codes. Zero page $FB/$FD hold the pointers.",
+   "also": [
+    "dispatch-tables"
+   ]
+  },
+  {
+   "ref": "sid-hard-restart/per-voice-duration-countdown-with-hard-restart"
+  },
+  {
+   "ref": "banking-01/calling-a-music-player-in-ram-under-the-kernal"
+  },
+  {
+   "ref": "sid-sound-effects/bit-flagged-sid-register-stream"
+  },
+  {
+   "id": "play-tune-then-mirror-sid-registers-to-shadow-copy",
+   "title": "Play tune then mirror SID registers to shadow copy",
+   "shows": "Banks out ROM with $01, calls the music player, copies the 25 SID registers to RAM shadow bytes (SID is write-only), then restores $01 and writes them back.",
+   "code": "PlayMusic:                  lda $01                             // Grab SID data. This is called from IRQ.\n                            pha\n                            lda #$30\n                            sta $01\n                            jsr $1003\n                            ldx #$19\n!CopySIDData:               lda $d400,x\n                            sta SID_Ghostbytes,x\n                            dex\n                            bpl !CopySIDData-\n                            pla \n                            sta $01\n                            ldx #$19\n!CopyToSID:                 lda SID_Ghostbytes,x\n                            sta $d400,x\n                            dex\n                            bpl !CopyToSID-\n                            rts",
+   "addresses": [
+    "$01",
+    "$D400",
+    "$1003"
+   ],
+   "notes": "The shadow copy lets other code read what the player wrote, since SID registers cannot be read back. Player entry is at $1003 in this example.",
+   "also": [
+    "ram-under-rom",
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "poll-raster-line-to-call-music-play",
+   "title": "Poll raster line to call music play",
+   "shows": "Main loop waits until $D012 reaches a fixed line, then calls the music play routine bracketed by border colour changes to visualise CPU usage.",
+   "code": "mainloop:  lda $d012    ; load $d012\n           cmp #$80     ; is it equal to #$80?\n           bne mainloop ; if not, keep checking\n\n           inc $d020    ; inc border colour\n           jsr $1003    ; jump to music play routine\n           dec $d020    ; dec border colour\n           jmp mainloop ; keep looping",
+   "addresses": [
+    "$D012",
+    "$D020",
+    "$1003"
+   ],
+   "notes": "A polled loop can miss a line if other work runs long.",
+   "also": [
+    "raster-timing",
+    "game-loop"
+   ]
+  },
+  {
+   "id": "driving-a-music-player-from-a-raster-irq-at-50hz",
+   "title": "Driving a music player from a raster IRQ at 50Hz",
+   "shows": "Init the tune with A as song number, install a $0314 IRQ with a raster compare, then call the play routine once per frame inside the handler, bracketing it with INC/DEC $D020 to show its CPU cost as a border bar.",
+   "code": "    lda    #$00     ; init music number 0\n    jsr    music+0\n    sei             ; install the irq and a raster compare\n    lda    #<irq\n    ldx    #>irq\n    sta    $314\n    stx    $315\n    lda    #$1b\n    sta    $d011\n    lda    #$01\n    sta    $d01a\n    lda    #$7f\n    sta    $dc0d\n    cli\nloop =*\n    jmp    loop     ; endless loop (music is now playing off interrupt :-)\n\nirq =*\n    lda    #$01\n    sta    $d019\n    lda    #$3c\n    sta    $d012\n\n    inc    $d020    ; play music, and show a raster for the time it takes\n    jsr    music+3\n    dec    $d020\n\n    lda    #$14\n    sta    $d018\n    jmp    $ea31",
+   "addresses": [
+    "$0314",
+    "$0315",
+    "$D011",
+    "$D012",
+    "$D019",
+    "$D01A",
+    "$DC0D",
+    "$D020",
+    "$D018",
+    "$EA31"
+   ],
+   "notes": "Players of this family use entry points init at +0, play at +3, stop at +6. Tuned for 50Hz PAL; on NTSC it runs 60Hz too fast unless frames are skipped.",
+   "also": [
+    "raster-irq",
+    "irq-handling"
+   ]
+  },
+  {
+   "ref": "state-machines/bit-based-status-byte-off-kill-sound-init-or-play"
+  },
+  {
+   "id": "music-init-copy-song-s-track-pointers-and-reset-sid",
+   "title": "Music init: copy song's track pointers and reset SID",
+   "shows": "Multiplies the song number by 6 with shifts and an add, copies six track pointer bytes into the current-track variables, clears the three voice control registers, sets full volume and flags the init state.",
+   "code": "initmusic =*\n\n  lda #$00         ;music num\n  ldy #$00\n  asl\n  sta tempstore\n  asl\n  clc\n  adc tempstore    ;now music num*6\n  tax\n\n- lda songs,x      ;copy ptrs to this\n  sta currtrkhi,y  ;music's tracks to\n  inx              ;current tracks\n  iny\n  cpy #$06\n  bne -\n\n  lda #$00         ;clear control regs\n  sta $d404\n  sta $d40b\n  sta $d412\n  sta $d417\n\n  lda #$0f         ;full volume\n  sta $d418\n\n  lda #$40         ;flag init music\n  sta mstatus\n\n  rts",
+   "addresses": [
+    "$D404",
+    "$D40B",
+    "$D412",
+    "$D417",
+    "$D418"
+   ],
+   "notes": "Song number is hard-coded as #$00 in this listing; the x*6 trick is asl, asl, clc, adc of the first shift result.",
+   "also": [
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "reading-a-pattern-note-length-byte-flags-and-pitch-to-freque",
+   "title": "Reading a pattern note: length byte flags and pitch to frequency lookup",
+   "shows": "Takes the note length from the low 5 bits of the first byte, tests bit 6 with BIT/BVS for an appended note and bit 7 with BPL for an optional second byte, then doubles the pitch byte to index a lo/hi frequency table and writes the voice frequency registers.",
+   "code": "  lda ($04),y      ;get length of note\n  sta savelnthcc,x\n  sta templnthcc\n  and #$1f\n  sta lengthleft,x\n\n  bit templnthcc   ;test for append\n  bvs appendnote\n\n  inc patoffset,x  ;pt to next data\n\n  lda templnthcc   ;2nd byte needed?\n  bpl getpitch\n    ...\ngetpitch =*\n\n  iny\n  lda ($04),y      ;get pitch of note\n  sta notenum,x\n  asl              ;pitch*2\n  tay\n  lda frequenzlo,y ;save the appropriate\n  sta tempfreq     ;base frequency\n  lda frequenzhi,y\n  ldy tmpregofst\n  sta $d401,y\n  sta savefreqhi,x\n  lda tempfreq\n  sta $d400,y\n  sta savefreqlo,x\n  jmp +",
+   "addresses": [
+    "$D400",
+    "$D401"
+   ],
+   "notes": "Indirect pointer in zero page points at the current pattern. The voice register offset is passed in Y (0, 7, 14).",
+   "also": [
+    "note-frequency-tables",
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "loading-an-8-byte-instrument-definition-into-the-sid-voice",
+   "title": "Loading an 8-byte instrument definition into the SID voice",
+   "shows": "Index is instrument number times 8 by three ASLs; pulse width, control, attack/decay and sustain/release are read from fixed offsets and written to the voice registers, with the control byte masked by an append flag to suppress the gate retrigger.",
+   "code": "+ ldy tmpregofst\n  lda instrnr,x    ;instr num\n  stx tempstore\n  asl              ;instr num*8\n  asl\n  asl\n  tax\n\n  lda instr+2,x    ;get control reg val\n  sta tempctrl\n  lda instr+2,x\n  and appendfl     ;implement append\n  sta $d404,y\n\n  lda instr+0,x    ;get pulse width lo\n  sta $d402,y\n\n  lda instr+1,x    ;get pulse width hi\n  sta $d403,y\n\n  lda instr+3,x    ;get attack/decay\n  sta $d405,y\n\n  lda instr+4,x    ;get sustain/release\n  sta $d406,y\n\n  ldx tempstore    ;save control reg val\n  lda tempctrl\n  sta voicectrl,x",
+   "addresses": [
+    "$D402",
+    "$D403",
+    "$D404",
+    "$D405",
+    "$D406"
+   ],
+   "notes": "The append flag is $FF normally and decremented to $FE for an appended note, clearing the gate bit in the written control value.",
+   "also": [
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "vibrato-by-adding-a-shrinking-pitch-difference-a-varying-num",
+   "title": "Vibrato by adding a shrinking pitch difference a varying number of times",
+   "shows": "Folds a frame counter into an up-down value 0..3..0 with an EOR, computes the 16-bit difference to the next semitone and halves it vibrato-depth times, then adds that difference oscillation-value times to the base frequency.",
+   "code": "  lda counter      ;this is clever!!\n  and #7           ;the counter's turned\n  cmp #4           ;into an oscillating\n  bcc +            ;value (01233210)\n  eor #7\n+ sta oscilatval\n    ...\n  lda notenum,x    ;get base note\n  asl              ;note*2\n  tay              ;get diff btw note\n  sec              ;and note+1 frequency\n  lda frequenzlo+2,y\n  sbc frequenzlo,y\n  sta tmpvdiflo\n  lda frequenzhi+2,y\n  sbc frequenzhi,y\n\n- lsr              ;divide difference by\n  ror tmpvdiflo    ;2 for each vibrdepth\n  dec vibrdepth\n  bpl -\n  sta tmpvdifhi\n    ...\n  lda savelnthcc,x ;no vibrato if note\n  and #$1f         ;length less than 8\n  cmp #8\n  bcc +\n\n  ldy oscilatval\n\n- dey              ;depending on the osc\n  bmi +            ;value, add the vibr\n  clc              ;freq that many times\n  lda tmpvfrqlo    ;to the base freq\n  adc tmpvdiflo\n  sta tmpvfrqlo\n  lda tmpvfrqhi\n  adc tmpvdifhi\n  sta tmpvfrqhi\n  jmp -",
+   "addresses": [
+    "$D400",
+    "$D401"
+   ],
+   "notes": "Vibrato is skipped for notes shorter than 8 frames. The counter gives a triangle sequence 0,1,2,3,3,2,1,0.",
+   "also": [
+    "sid-registers",
+    "note-frequency-tables"
+   ]
+  },
+  {
+   "id": "pulse-width-sweep-between-two-limits",
+   "title": "Pulse width sweep between two limits",
+   "shows": "A direction flag per voice chooses adding or subtracting a pulse speed from the 16-bit pulse width, reversing at high byte $0E or $08; the new value is pushed, then written to both the SID pulse registers and back into the instrument data.",
+   "code": "  lda pulsedir,x   ;pulsedir 0 is up and\n  bne pulsedown    ;1 is down\n\n  lda pulsespeed   ;pulse width up\n  clc\n  adc instr+0,y    ;add the pulsespeed\n  pha              ;to the pulse width\n  lda instr+1,y\n  adc #$00\n  and #$0f\n  pha\n  cmp #$0e         ;go pulsedown when\n  bne dumpulse     ;the pulse value\n  inc pulsedir,x   ;reaches max ($0exx)\n  jmp dumpulse\n\npulsedown =*\n\n  sec              ;pulse width down\n  lda instr+0,y\n  sbc pulsespeed   ;sub the pulsespeed\n  pha              ;from the pulse width\n  lda instr+1,y\n  sbc #$00\n  and #$0f\n  pha\n  cmp #$08         ;go pulseup when\n  bne dumpulse     ;the pulse value\n  dec pulsedir,x   ;reaches min ($08xx)\n    ...\n  stx tempstore    ;dump pulse width to\n  ldx tmpregofst   ;chip and back into\n  pla              ;the instr data str\n  sta instr+1,y\n  sta $d403,x\n  pla\n  sta instr+0,y\n  sta $d402,x\n  ldx tempstore",
+   "addresses": [
+    "$D402",
+    "$D403"
+   ],
+   "notes": "Only the low nibble of the high byte is kept, matching the 12-bit SID pulse width.",
+   "also": [
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "portamento-add-or-subtract-a-16-bit-step-each-frame",
+   "title": "Portamento: add or subtract a 16-bit step each frame",
+   "shows": "Bit 0 of the portamento byte selects up or down while the other bits (masked with $7E) give the step; the stored frequency word is adjusted with carry/borrow and mirrored to the voice registers.",
+   "code": "  ldy tmpregofst\n  lda portaval,x   ;check for portamento\n  beq drums        ;none\n\n  and #$7e         ;toad unwanted bits\n  sta tempstore\n\n  lda portaval,x   ;bit0 signals up/down\n  and #$01\n  beq portup\n\n  sec              ;portamento down\n  lda savefreqlo,x ;sub portaval from\n  sbc tempstore    ;current frequency\n  sta savefreqlo,x\n  sta $d400,y\n  lda savefreqhi,x\n  sbc #$00         ;(word arithmetic)\n  sta savefreqhi,x\n  sta $d401,y\n  jmp drums\n\nportup =*\n\n  clc              ;portamento up\n  lda savefreqlo,x ;add portval to\n  adc tempstore    ;current frequency\n  sta savefreqlo,x\n  sta $d400,y\n  lda savefreqhi,x\n  adc #$00\n  sta savefreqhi,x\n  sta $d401,y",
+   "addresses": [
+    "$D400",
+    "$D401"
+   ],
+   "notes": "The saved frequency is kept in tables so effects can modify it without reading SID back, since SID registers are write-only.",
+   "also": [
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "drum-effect-noise-on-first-frame-then-a-fast-frequency-drop",
+   "title": "Drum effect: noise on first frame then a fast frequency drop",
+   "shows": "On each frame the frequency high byte is decremented and written to SID, giving a rapid pitch slide; the first frame of a note writes $80 (noise waveform) to the control register, later frames use the instrument's waveform unless it is zero.",
+   "code": "drums =*\n\n  lda instrfx      ;check if drums\n  and #$01         ;needed this instr\n  beq skydive\n\n  lda savefreqhi,x ;don't bother if freq\n  beq skydive      ;can't go any lower\n\n  lda lengthleft,x ;or if the note has\n  beq skydive      ;finished\n\n  lda savelnthcc,x ;check if this is the\n  and #$1f         ;first vbl for this\n  sec              ;instrument-note\n  sbc #$01\n  cmp lengthleft,x\n  ldy tmpregofst\n  bcc firstime\n\n  lda savefreqhi,x ;not the first time\n  dec savefreqhi,x ;so dec freqhi for\n  sta $d401,y      ;drum sound\n\n  lda voicectrl,x  ;if ctrlreg is 0 then\n  and #$fe         ;noise is used always\n  bne dumpctrl\n\nfirstime =*\n\n  lda savefreqhi,x ;noise is used for\n  sta $d401,y      ;the first vbl also\n  lda #$80         ;(set noise)\n\ndumpctrl =*\n\n  sta $d404,y",
+   "addresses": [
+    "$D401",
+    "$D404"
+   ],
+   "notes": "The first-frame test compares the original note length minus one against the remaining length.",
+   "also": [
+    "sid-sound-effects",
+    "sid-registers"
+   ]
+  },
+  {
+   "id": "two-step-octave-arpeggio-on-odd-and-even-frames",
+   "title": "Two-step octave arpeggio on odd and even frames",
+   "shows": "The low bit of the frame counter picks the note or the note plus 12 semitones, which is doubled to index the frequency tables and written to the voice frequency registers each frame.",
+   "code": "octarp =*\n\n  lda instrfx      ;check if arpt needed\n  and #$04\n  beq loopcont\n\n  lda counter      ;only 2 arpt values\n  and #$01\n  beq +\n\n  lda notenum,x    ;odd, note+12\n  clc\n  adc #$0c\n  jmp ++\n\n+ lda notenum,x    ;even, note\n\n+ asl              ;dump the corresponding\n  tay              ;frequencies\n  lda frequenzlo,y\n  sta tempfreq\n  lda frequenzhi,y\n  ldy tmpregofst\n  sta $d401,y\n  lda tempfreq\n  sta $d400,y",
+   "addresses": [
+    "$D400",
+    "$D401"
+   ],
+   "notes": "Runs at frame rate, so with 50Hz it alternates 25 times a second.",
+   "also": [
+    "note-frequency-tables"
+   ]
+  },
+  {
+   "ref": "note-frequency-tables/interleaved-lo-hi-sid-frequency-table-for-8-octaves"
+  },
+  {
+   "ref": "note-frequency-tables/build-a-frequency-table-by-octave-halving"
+  },
+  {
+   "ref": "banking-01/read-write-only-sid-registers-from-a-ram-copy"
+  },
+  {
+   "id": "music-player-init-and-per-frame-play-call",
+   "title": "Music player init and per-frame play call",
+   "shows": "Init is called once with the song number in A; the play routine is called once per frame from the raster IRQ.",
+   "code": "; Call init with song index 0\n    lda #0\n    jsr TUNE_INIT_ADDR\n\n; In raster IRQ (called each frame):\nplay_music:\n    jsr TUNE_PLAY_ADDR\n    ; ...other IRQ work...",
+   "notes": "Init and play addresses depend on the tune; PAL gives 50 calls a second.",
+   "also": [
+    "raster-irq"
+   ]
+  },
+  {
+   "id": "beat-synced-border-flash-and-reading-the-voice-3-envelope",
+   "title": "Beat-synced border flash and reading the voice 3 envelope",
+   "shows": "The raster IRQ acknowledges VIC, calls the player, tests the player's own row and tick counters to flash $D020 on the beat, and separately samples voice 3's envelope output at $D41C as another way to detect a beat.",
+   "code": "irq:    lda #1\n        sta $d019\n        jsr play                // once a frame, as a real player is called\n        // ---- the sync: read the player's counters\n        lda row\n        and #ROWS_PER_BEAT-1\n        bne off                 // not a beat row\n        lda tick\n        cmp #SPEED-FLASH+1      // tick counts SPEED..1 inside a row\n        bcc off\n        lda #ON\n        bne border\noff:    lda #OFF\nborder: sta $d020\n    ...\nenvrd:  lda $d41c               // ENV3: voice 3's envelope, 0-255\n        sta env",
+   "addresses": [
+    "$D019",
+    "$D020",
+    "$D41C",
+    "$EA81"
+   ],
+   "notes": "$D41C is read-only. Row and tick counters belong to the player, so this works with any player exposing them.",
+   "also": [
+    "raster-irq",
+    "sid-registers"
+   ]
+  },
+  {
+   "ref": "sid-filters/voice-3-envelope-as-filter-cutoff"
+  },
+  {
+   "ref": "sid-hard-restart/hard-restart-before-a-note-with-voice-3-envelope-reset"
+  },
+  {
+   "ref": "sid-filters/gating-voice-3-with-the-lead-as-a-filter-envelope-source"
+  },
+  {
+   "id": "pattern-byte-fetch-with-self-modified-read-address",
+   "title": "Pattern byte fetch with self-modified read address",
+   "shows": "A per-voice pattern pointer is patched into the operand of an LDA abs,Y; byte ranges are decoded as note, rest or tie, instrument ($80-$BF), duration ($C0-$FE) or end of pattern ($FF), with transpose added to real notes.",
+   "code": "mu_fetch:\n        lda mu_plo,x\n        sta mf_rd+1\n        lda mu_phi,x\n        sta mf_rd+2\n        ldy mu_ppos,x\nmf_rd:  lda $ffff,y\n        iny\n        cmp #$62\n        bcc mf_ev\n        cmp #$ff\n        beq mf_order\n        cmp #$c0\n        bcs mf_dur\n        and #$3f                // $80-$BF: instrument\n        sta mu_ni,x\n        jmp mf_rd\nmf_dur: sbc #$bf                // $C0-$FE: duration 1-63 steps (C set)\n        sta mu_dset,x\n        jmp mf_rd\nmf_ev:  sta mu_tmp\n        tya\n        sta mu_ppos,x\n        lda mu_tmp\n        cmp #$60\n        bcs mf_st               // rest or tie\n        adc mu_trn,x            // C clear\nmf_st:  sta mu_nn,x\n        rts",
+   "notes": "Command bytes loop back to read the next byte; only a note, rest or tie ends the fetch and stores the new position.",
+   "also": [
+    "self-modifying-code",
+    "state-machines"
+   ]
+  },
+  {
+   "id": "order-list-walk-to-the-next-pattern",
+   "title": "Order list walk to the next pattern",
+   "shows": "At pattern end the order list is read through patched operands: values $80 and up set the transpose, $FF followed by a position loops, and anything below selects a pattern whose address comes from low and high tables.",
+   "code": "mf_order:\n        lda mu_olo,x\n        sta mo_rd+1\n        sta mo_rd2+1\n        lda mu_ohi,x\n        sta mo_rd+2\n        sta mo_rd2+2\n        ldy mu_opos,x\nmo_rd:  lda $ffff,y\n        iny\n        cmp #$ff\n        beq mo_rd2\n        cmp #$80\n        bcc mo_pat\n        sbc #$a0                // $80-$BF: transpose -32..+31 (C set)\n        sta mu_trn,x\n        jmp mo_rd\nmo_rd2: lda $ffff,y             // $FF, position: loop\n        tay\n        jmp mo_rd\nmo_pat: sta mu_tmp\n        tya\n        sta mu_opos,x\n        ldy mu_tmp\n        lda tn_patlo,y\n        sta mu_plo,x\n        sta mf_rd+1\n        lda tn_pathi,y\n        sta mu_phi,x\n        sta mf_rd+2\n        ldy #0\n        jmp mf_rd",
+   "notes": "The loop marker is followed by the restart index, read with the same patched address.",
+   "also": [
+    "self-modifying-code",
+    "dispatch-tables"
+   ]
+  }
+ ]
+}

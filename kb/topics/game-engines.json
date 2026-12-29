@@ -1,0 +1,234 @@
+{
+ "id": "game-engines",
+ "title": "Game engine structure",
+ "group": "programming",
+ "keywords": [
+  "actor",
+  "actor table",
+  "object slots",
+  "move routine",
+  "jump table",
+  "block map",
+  "tile map",
+  "4x4 tiles",
+  "metatiles",
+  "world coordinates",
+  "leveldata",
+  "spawning",
+  "char bullets",
+  "script loader",
+  "execscript",
+  "virtual joystick",
+  "main loop sync",
+  "status bar",
+  "high score",
+  "seuck",
+  "metal warrior",
+  "3d game",
+  "maze"
+ ],
+ "summary": "Common architecture of C64 games: parallel-array actor slots with per-type dispatch tables, block/tile maps with lo/hi address tables, world-coordinate collision, IRQ-synced main loop.",
+ "how_it_works": [
+  "Actors live in parallel arrays indexed by slot (often 0-7 for 8 sprites): type, X lo/hi, Y, speed, frame, dir, hp; slot 0 is usually the player; type 0 = free slot.",
+  "Per-type property tables indexed by actor type: hotspot, size, colour, base frame, score, hp, and move-routine address as split lo/hi tables (actroutlo/actrouthi).",
+  "Actors are interchangeable and change type at runtime (enemy becomes explosion), so one slot pool serves enemies, bullets, effects and items.",
+  "World is a map of 8-bit block numbers (max 256 blocks), rows stored sequentially, row length in a header; each block is e.g. 4x4 screen codes (16 bytes) stored row-major.",
+  "Precomputed lo/hi tables of map-row starts and block starts replace multiplies; block size kept a power of two so block address is shifts only.",
+  "4x4 tile decode without tables: tile# AND #$0F, 4x ASL = tile data lo; tile# AND #$F0, 4x LSR + base page = hi; 256 tiles fit 4 KB (e.g. at $3000). 5x5 tiles need tables.",
+  "Far objects sit in compact leveldata (pos, type, hp); each frame a slice (~16 entries) is tested against a rectangle slightly larger than the screen to spawn actors; leaving actors return to leveldata.",
+  "Main loop waits on a SYNC flag set by the raster IRQ; IRQs split the screen (e.g. playfield at line 0, status-bar charset/hires/sprite colours at line $C4).",
+  "Scrolling work split per frame: scroll logic at frame start (decide scroll, adjust sprite offset), screen/colour shift and edge draw at frame end (MW4)."
+ ],
+ "steps": [
+  "Clear actor arrays; place player in slot 0.",
+  "Each frame: wait for IRQ sync flag; read joystick (or virtual joystick) into a control byte.",
+  "Loop over slots: skip type 0; JMP via move-routine lo/hi table for the actor's type.",
+  "Software collisions: bullets as points vs actor boxes, actor vs actor with summed sizes; background via map lookup.",
+  "Scan a slice of leveldata to spawn/despawn actors near the screen.",
+  "Copy actor positions to VIC sprite registers (world minus scroll), set frames/colours."
+ ],
+ "gotchas": [
+  "Routines like checkdeath/checklevelend abort their caller with PLA PLA (drop return address) then JMP; stack depth is not balanced per JSR.",
+  "Screen-coordinate-only collision misbehaves near screen edges because off-screen checks return a fixed answer (Turrican walkers); use world coords against map data.",
+  "Fixed-size actor arrays: effects can fill all slots and block player bullets; reserve indices or count free slots before spawning.",
+  "Partial-update optimisations bite: lift platforms only moving player/enemies/items left laid mines floating in Steel Ranger.",
+  "Loadable script code: a script routine that JSRs into something calling EXECSCRIPT may return into a different loaded file and crash; JMP instead, or queue a latent script.",
+  "Char bullets get dragged by a hardscroll; afterwards shift their coordinates by scroll direction and restore backdrop chars left behind.",
+  "Overlapping char bullets: erase in reverse order of drawing so saved chars restore correctly.",
+  "Tile decoders often hardcode on-screen tile counts (#$0A = 40/4) and map width; after each tile row the map pointer steps back by screen tiles and forward by map width.",
+  "Row copy loops using a self-modified STA $FFFF often stop on a low-byte-only compare (start+$28), which assumes no wrap mismatch at page boundaries.",
+  "Acceleration structures that deactivate actors lose their exact positions; leveldata holds only coarse (often block-accurate) coords."
+ ],
+ "tips": [
+  "Screen RAM as collision map: row = Y/8, column = 16-bit X/8 via LSR/ROR, read char; e.g. codes below 32 walkable.",
+  "Screen row tables: rowlo/rowhi = 40*row; keep rowhi relative (0-3) and ORA the screen page for double buffering; colour RAM hi = (hi AND $03) OR $D8.",
+  "Char bullets: tables bullet_row ($FF = inactive), column, direction, saved char, saved colour; restore, move, bounds-check (col<40, row<25), save, draw. Count is bounded only by table size (a common version uses 8 slots), not by the 8 hardware sprites.",
+  "Bullet/actor direction byte reuses $DC00 bit layout (0 up, 1 down, 2 left, 3 right) so joystick reads and AI share code.",
+  "Virtual joystick: AI and cutscenes drive the same player-style update routine with a synthetic control byte (0 = idle); MW4 enemy AI does this.",
+  "World coords as 16-bit with hi byte = block index, lo = position in 32px block (3 subpixel bits): map lookup is the hi byte, activation tests compare hi bytes; sprite placement needs rotates.",
+  "Simpler alternative: 16-bit pixel world coords (MW1/2): sprite = world - scroll, but slow collisions and no subpixel.",
+  "Code-based actor rendering: engine calls a per-actor draw routine (e.g. grapple rope computing angle/length) instead of fixed N-sprite layouts.",
+  "Full 1000-byte screen shift costs over half a frame; spread it across frames with double buffering.",
+  "Colour per tile (attribute table by tile#) is cheaper than colour per char when shifting colour RAM.",
+  "High score compare on screen-code digits: multi-byte SEC/SBC from least to most significant digit, BPL = not a new record; works since digit codes are ordered.",
+  "3D flight: on thrust add the ship's front vector (length 64, scaled down e.g. /16 keeping the fraction) to velocity; add velocity to position every frame.",
+  "Cheap 3D collision: compare view-space object centres (already rotated/translated, viewer at origin) against a threshold on all three axes.",
+  "Laser hit test: draw objects far to near, check after each whether the screen-centre pixels got plotted, clear them; the last object to touch them is hit.",
+  "4-way key input in few bytes: JSR $FFE4 (GETIN), AND #$03 on the key code, index a 4-entry direction table.",
+  "Colour-only board render: filled-block chars on screen, per frame only colour RAM is written from a small colour table (~31 cycles per cell).",
+  "Share one move/collision-check routine across player, enemies and generator to save space; it must clear its own masks first or edge bugs appear."
+ ],
+ "variants": [
+  "Raw char-code maps with no block encoding (Commando, Ghosts'n Goblins): simple, memory hungry.",
+  "Per-area actor/object lists built on area entry instead of a rolling leveldata scan.",
+  "MW4 scripting: 2 KB loadable chunks of native code with a jump table at the start; EXECSCRIPT X=file, A=entry; 16-bit script id = file<<8 | entry; one-shot or per-frame latent; scripts are stateless.",
+  "Runtime-relocated loadable code: scan opcodes to a BRK, add a delta to 3-byte operands whose hi byte is in the dynamic range (MW4).",
+  "MW4 packed sprites: 6 slices of 7 bytes with a 1-bit empty flag each, stored facing right, unpacked into 20 sprite slots in the video bank.",
+  "Small games keep a half-resolution X in an objpos table and expand to VIC each frame: ASL then ROR $D010 builds the MSB register across the 8-sprite loop.",
+  "SEUCK games: fixed engine layout; known bugs include phantom enemies placed at top-left/top border and a player sticking at the right stop at slow speed.",
+  "Tiny Tetris: playfield drawn in colour RAM; pieces as 3 signed offsets from a centre box (7 pieces x 4 rotations = 84 bytes), drawn and tested via (zp),Y.",
+  "Tiny maze games store state in screen RAM: cell = 4-bit open-side mask (1 up, 2 right, 4 down, 8 left); ECM ($D011=$5B) colours states that are read back for collision.",
+  "512-byte 3D: single yaw angle 0-63 (INC/DEC + table lookup), tetrahedron objects (4 vertices, 12 bytes, edges implied), zero-page defaults as positions."
+ ],
+ "timing": [
+  "Leveldata activation scanned a few entries per frame (~16) to bound cost; risk is late spawns.",
+  "Whole-screen char shift (1000 bytes) > half a frame."
+ ],
+ "re_signals": [
+  "Indexed loads like LDA type,X / BEQ next followed by LDY type; LDA routlo,Y / PHA-or-STA pointer / JMP (ptr): actor dispatch.",
+  "Several same-length tables (8 or 16 bytes) indexed by X in a loop CPX #$08: actor parallel arrays; tables indexed by Y=type: per-type properties.",
+  "LSR/ROR of a 16-bit X then LDA (rowptr),Y with CMP #limit: background collision via screen RAM.",
+  "AND #$0F / ASL x4 and AND #$F0 / LSR x4 on a map byte: 4x4 tile address calculation.",
+  "Stores at offsets 0,$28,$50,$78 and pointer +$A0: drawing a 4-char-tall tile column; STA $FFFF patched each call: row extractor.",
+  "PLA PLA then JMP inside a subroutine: abort-to-state handler (death, level end).",
+  "Main loop spinning on LDA flag / BEQ, flag set in raster IRQ: frame sync.",
+  "JSR loader with X=file, A=entry then indirect JMP into a fixed load area: script/overlay system.",
+  "JMP at the load address over a block of data or variables: keeps the entry point fixed while data in front of the code changes size."
+ ],
+ "addresses": [
+  {
+   "addr": "$0400",
+   "role": "screen RAM; often doubles as collision map; row tables $0400+40*row"
+  },
+  {
+   "addr": "$D800",
+   "role": "colour RAM written alongside screen for char bullets/tiles"
+  },
+  {
+   "addr": "$DC00",
+   "role": "joystick port 2; its bit layout reused as direction byte"
+  },
+  {
+   "addr": "$D010",
+   "role": "sprite X MSB built by ASL/ROR in the expand loop"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster IRQ lines for playfield/status split and sync"
+  },
+  {
+   "addr": "$D018",
+   "role": "charset switch for status bar"
+  },
+  {
+   "addr": "$D016",
+   "role": "multicolour mode for tile graphics ($D8)"
+  },
+  {
+   "addr": "$FFE4",
+   "role": "GETIN for keyboard control in tiny games"
+  }
+ ],
+ "related_topics": [
+  "smooth-scrolling",
+  "sprites",
+  "sprite-collisions",
+  "raster-irq",
+  "relocation",
+  "self-modifying-code",
+  "joystick",
+  "colour-ram",
+  "charsets",
+  "optimisation"
+ ],
+ "model_notes": [
+  "Racked Off reads the joystick at $DC90: CIA1 registers mirror every $10 bytes through $DCFF, so $DC90 = $DC00.",
+  "ROR $D010 in an 8-iteration loop leaves sprite 0's MSB in bit 0 after the last rotate, so the loop must cover all 8 sprites.",
+  "Shifting colour RAM as well is another 1000 bytes, roughly doubling the cost of a full-screen shift; colour per tile avoids that."
+ ],
+ "triggers": [
+  {
+   "kind": "record",
+   "type": "dispatch_table",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DC00"
+   ],
+   "access": "read",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "state_machine",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "text-output/build-a-screen-row-address-lookup-table"
+  },
+  {
+   "id": "character-based-bullet-find-a-free-slot-save-background-draw",
+   "title": "Character-based bullet: find a free slot, save background, draw",
+   "shows": "Scans an 8-slot table for a free entry, looks up the screen address from row and column, saves the char under the bullet, and does the same on colour RAM by turning the high byte into $D8xx.",
+   "code": "newbullet:\t\t\t;called if player presses fire\n\tldx #7\t\t\t;maximum of 8 bullets\n-\tlda bullet_row,x\t;check if there's a free slot\n\tbmi setbullet\n\tdex\n\tbpl -\n\trts\t\n\nsetbullet:\t\n\tlda player_row\t\t;precalculated screen row (=y-coordinate) of player\n\tsta bullet_row,x\t;adjust this value if necessary, e.g. +/- 1 row\n\tlda player_column\t;precalculated screen column (=x-coordinate) of player...\n\tsta bullet_column,x\t;...adjust this value if necessary, e.g. +/- 1 column\n\t\t\t\n\tldy bullet_row,x\t;= y-coordinate\n\tlda rowlow,y\t\t;fetch corresponding screen address\n\tsta tmp0                ;zp address\n\tlda rowhi,y\n\tora #screen_hibyte\t;hibyte of screen buffer\n\tsta tmp0+1\n\nprintbullet:\n\tldy bullet_column,x\t;= x-coordinate\n\tlda (tmp0),y\t\t;read char underneath bullet...\n\tsta chararctertmp,x\t;...and store it\n\tlda #bullet\t\t;value of char bullet\n\tsta (tmp0),y\t\t;print bullet on screen\n\t\t\t\t\t\n\tlda tmp0+1\t\t;switch to colorRAM\n\tand #$03\n\tora #$d8\n\tsta tmp0+1\n\t\t\t\t\t\n\tlda (tmp0),y\t\t;read color of original char\n\tsta colortmp,x\t\t;and store it\n\tlda #bulletcolor\t;color of char bullet\n\tsta (tmp0),y\t\t;set color\n\t\t\t\t\t\n\trts",
+   "addresses": [
+    "$D800"
+   ],
+   "notes": "Converting a screen high byte to colour RAM with AND #$03 / ORA #$D8 works for any screen base that is 1K aligned.",
+   "also": [
+    "colour-ram",
+    "text-output"
+   ]
+  },
+  {
+   "id": "expand-a-4x4-tile-from-a-map-into-screen-ram",
+   "title": "Expand a 4x4 tile from a map into screen RAM",
+   "shows": "Reads a tile number from the map, turns its nibbles into a pointer into the tile data table, then copies the four characters of one tile row through a self-modified STA operand, stepping the screen pointer by four per tile.",
+   "code": "readmap:ldy #$00\n\tlda (mapdata),y\t\t//read actual tile number from map data\n\t\n\tand #$0f\t\t//calculate tile address\n\tasl\t\t\t//use lo-/hi-byte-tables for 5x5 tiles instead\n\tasl\n\tasl\n\tasl\n\tsta tiledata\t\t//lo-byte tile data\n\tlda (mapdata),y\n\tand #$f0\n\tlsr\n\tlsr\n\tlsr\n\tlsr\n\tclc\n        adc #tiledatamem\n\tsta tiledata+1\t\t//hi-byte tile data\n\t\t\t\t\n\tldx #$03\t\t//4 columns, #$04 for 5x5 tiles\n\tldy tileX\nreadchar:lda (tiledata),y  \t//read actual char from tile data\nprintchar:sta $ffff,x\t\t//print actual char\n\tdey\n\tdex\n\tbpl readchar\n\t\t\t\t\n\tinc mapdata\t\t//read next tile from map\n\tbne !+\n\tinc mapdata+1\n\t\t\t\t\n!:\tlda printchar+1\t\t//add four columns\n\tclc\t\t\t//to print next tile\n\tadc #$04\n\tsta printchar+1\n\tbcc !+\n\tinc printchar+2",
+   "notes": "Uses 16-character tiles at 16-byte stride. The screen destination address is patched into the STA operand rather than held in zero page.",
+   "also": [
+    "optimisation",
+    "self-modifying-code"
+   ]
+  },
+  {
+   "ref": "sprite-collisions/software-bullet-in-box-collision-test"
+  },
+  {
+   "id": "tile-map-decode-nibble-packed-tile-index-to-tile-data-pointe",
+   "title": "Tile-map decode: nibble-packed tile index to tile data pointer",
+   "shows": "Splits a map byte into low and high nibbles, shifts them into a 16-bit pointer into tile data, then copies tile characters to screen rows spaced $28 apart via indirect indexed stores.",
+   "code": "readcolumn:\tldy #$00\n\t\tlda (maptmp),y\t\t//calculate tile data address\n\t\tand #$0f\t\t//use tables for 5x5 tiles instead\t\t\t\n\t\tasl\n\t\tasl\n\t\tasl\n\t\tasl\n\t\tsta tiledata\t\t//lo-byte\n\t\tlda (maptmp),y\n\t\tand #$f0\n\t\tlsr\n\t\tlsr\n\t\tlsr\n\t\tlsr\n\t\tclc\n                adc #tilemem\t\t//hi-byte\n\t\tsta tiledata+1\t\t\t\t\n\t\t\t\n\t\tldy tileX\t\t\t\t\t\n\t\tlda (tiledata),y\t\t\t\n\t\tldy #$00\n\t\tsta (screenposition),y\t\n\t\tlda tileX\n\t\tclc\n\t\tadc #$04\n\t\ttay\n\t\tlda (tiledata),y\n\t\tldy #$28\n\t\tsta (screenposition),y",
+   "notes": "Tile data is assumed on 16-byte boundaries starting at $3000; screen row offsets $00,$28,$50,$78 are 40-column rows."
+  },
+  {
+   "ref": "self-modifying-code/map-row-source-pointer-patched-in-the-operand"
+  },
+  {
+   "ref": "text-output/decimal-score-held-as-screen-characters"
+  },
+  {
+   "ref": "sprite-collisions/hardware-flag-plus-software-distance-check-for-sprite-collis"
+  },
+  {
+   "ref": "sprite-collisions/reading-sprite-sprite-and-sprite-background-collision-regist"
+  },
+  {
+   "ref": "sprite-collisions/software-box-collision-against-a-sprite"
+  }
+ ]
+}

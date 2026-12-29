@@ -1,0 +1,797 @@
+{
+ "id": "tape",
+ "title": "Datasette tape I/O and turbo tape loaders",
+ "group": "io",
+ "keywords": [
+  "datasette",
+  "cassette",
+  "c2n",
+  "tape",
+  "turbo tape",
+  "turbo loader",
+  "tape loader",
+  "press play on tape",
+  "cassette buffer",
+  "tape header",
+  "pilot",
+  "sync byte",
+  "flag pin",
+  "motor",
+  "cassette sense",
+  "novaload",
+  "freeload",
+  "turbo 250",
+  "tape to disk",
+  "transfer",
+  "autoboot",
+  "828",
+  "tap file",
+  "autostart",
+  "countdown sync",
+  "end-of-data marker",
+  "prescaler"
+ ],
+ "summary": "Datasette I/O: CPU port $01 bits 3-5 drive write line, button sense and motor; read pulses arrive on CIA1 FLAG. Data is pulse width. KERNAL format is slow and double-written; turbo loaders replace it.",
+ "how_it_works": [
+  "$01 bit 3 = write line (out), bit 4 = button sense (in, 0 = a button down), bit 5 = motor (0 = on); DDR $00=$2F makes bit 4 the only input.",
+  "Read line goes to CIA1 FLAG ($DC0D bit 4), negative edge only: one edge per full write cycle, so data is the time between edges.",
+  "Writing: toggle $01 bit 3 (EOR #$08) at each timer underflow; one pulse = two equal halves, so a saver writes each length as 2 halves (446 = 2x223).",
+  "Reading: restart a CIA timer on each FLAG edge; underflow-before-edge (or timer value) classifies the pulse short/long = bit 0/1.",
+  "Motor interlock: keyscan IRQ ($EA31) polls sense each jiffy; no button -> CAS1 $C0=0 and motor off; button down and $C0=0 -> motor on (AND #$1F).",
+  "KERNAL: three pulse classes S/M/L; bit 0 = S+M dipole, bit 1 = M+S, byte marker = L+M, end-of-data = L+S; byte = marker, 8 bits LSB first, odd parity bit.",
+  "KERNAL block: leader of short pulses, 9 countdown sync bytes ($89..$81 first copy, $09..$01 repeat), data, XOR checksum; every block is written twice.",
+  "Header (192-byte buffer at ($B2), default $033C): type, start lo/hi, end lo/hi, name blank-padded to 187 bytes. FOUND shows only 16 chars; FAF compares the full SETNAM length ($B7) from offset 5.",
+  "Block types: 1 relocatable program (BLF), 2 data block, 3 fixed-address program (PLF), 4 data file header, 5 end-of-tape (stops header search).",
+  "Data files: CASOUT buffers CHROUT bytes, writes block type $02 + 191 bytes when full; tape CHRIN sets EOI (ST $40) when the trailing zero byte is hit.",
+  "Load: pass 1 stores bytes and logs bad addresses at $0100+ (PTR1 $9E, ~30 entries); pass 2 patches only those (PTR2 $9F), no rewind needed.",
+  "Verify (VERCK $93 nonzero) compares bytes with ($AC),Y instead of storing; mismatch sets PRP $B6 and ST $10.",
+  "Software servo: SVXT $92 accumulates per-dipole timing error and nudges CMP0 $B0, tracking speed drift; this lets PAL and NTSC tapes (~3.8% apart) interchange.",
+  "Tape IRQ handlers swap via BSIV $FCBD copying from BSIT $FD9B into $0314 by X: 8 leader write $FC6A, 10 data write $FBCD, 12 keyscan $EA31, 14 read $F92C.",
+  "Normal IRQ vector is parked in IRQTMP $029F/$02A0 during tape I/O; keyscan, STOP check and jiffy clock are suspended; TNIF $FC93 restores everything.",
+  "ST after tape ops: $04 short block, $08 long block, $10 read error/verify mismatch, $20 checksum error, $40 EOF, $80 end of tape."
+ ],
+ "steps": [
+  "SEI; $00=$2F; write $7F to $DC0D and $DD0D to kill CIA IRQs (some also defuse NMI: $0318=$C1, $0291=$80 locks Shift-C=, $9D=0 silences KERNAL).",
+  "Blank the screen ($D011=$0B or clear bit 4) so badlines do not steal cycles; wait for $D012=0 so blanking is in effect before timing pulses.",
+  "Wait for PLAY: LDA $01 / AND #$10 / BNE loop; then motor on ($01=$05/$07 or AND #$DF) and let the tape reach speed.",
+  "Program the threshold timer (CIA2 timer A $DD04/$DD05 or CIA1 timer); enable FLAG IRQ ($90 to $DC0D) or poll BIT $DC0D for bit 4.",
+  "Per edge: grab the timer-underflow flag (LSR $DD0D or LDA $DC0D/LSR/LSR into carry), restart timer ($19 to $DD0E/$DC0F), ROL/ROR into the byte.",
+  "Use a sentinel instead of a bit counter: preset the byte to $01 (or $7F/$FE) and stop when the marker bit falls into carry.",
+  "Hunt sync bit by bit until the pilot value matches, then require the sync/check byte(s) before byte-aligned reads.",
+  "Read header (start/end, maybe name), store via (zp),Y with $01 lowered to reach RAM under ROM/I/O, keep a running EOR checksum.",
+  "Check the checksum, restore $01/$D011/vectors, motor off (ORA #$20 / $01=$37), jump to the entry address or load the next file."
+ ],
+ "gotchas": [
+  "$01 bit 4 reads 0 while a button is down. Sense works only with DDR bit 4 = 0 ($00=$2F); do not change $00 otherwise.",
+  "With the standard IRQ running, keyscan rewrites the motor bit every jiffy; to own the motor set $C0 nonzero once a button is down (KERNAL stores its $01 there).",
+  "Accumulate checksums with EOR: OR saturates at $FF and hides errors. Real-world errors mostly come from head azimuth misalignment.",
+  "Badlines, sprite DMA and NMIs disturb pulse timing; KERNAL blanks the screen and stops RS-232 NMIs ($F0A4). Loaders keeping the screen on need wider margins.",
+  "Tape buffer pointer $B2/$B3 must be >= $0200 ($F7D0 carry test) or tape OPEN/LOAD/SAVE fails with ILLEGAL DEVICE NUMBER.",
+  "KERNAL load keeps its error log at $0100-$013E: deep stack use during a tape load corrupts it.",
+  "Load wait loop $F8BE ends when $0315 equals saved $02A0: a file that overwrites the IRQ vector high byte ends the load after its first block (autoboot trick).",
+  "Type 1 with SA=0 loads to $C3/$C4 (the LOAD X/Y address; BASIC passes its program start); type 3, or any SA != 0, loads to the header address. Save: SA bit 0 -> type 3, bit 1 -> extra EOT header.",
+  "Tape data files must be CLOSEd: CLOSE flushes the partial buffer with a $00 byte and, with SA bit 1 set, writes an EOT header.",
+  "STT1 waits while timer B low < 22 to dodge the $DC06/$DC07 high-byte rollover race; reuse that idea when reading a running 16-bit timer.",
+  "PRESS PLAY/RECORD prompts ignore $9D; suppress them by setting HIBASE $0288 to 160 (print into ROM) and restoring 4 afterwards.",
+  "Loaders using an unacknowledged CIA2 NMI or writing $DD05 at start-up can break freezer carts such as Freeze Frame IIIb.",
+  "CRA $19 = start + one-shot + force load counting phi2; $11 = start + force load in continuous mode (Novaload, Wildload rewrite it every pulse).",
+  "Some transfer sources compute end-start with SBC and no SEC, relying on carry from earlier code; the length is off by one if carry is clear.",
+  "Copying RAM under ROM to disk: SEI, then INC $01 / DEC $01 around each LDA (zp),Y; fragile if $01 low bits were not the expected $05.",
+  "A published Novaload 'special' listing can be garbled (self-modified branch targets lost); not assemblable as printed.",
+  "Read line is inverted relative to the write line: saves time rising transitions, loads time falling edges; direct tape-to-tape copying needs an inverter.",
+  "Code parked in the cassette buffer $033C-$03FB is overwritten by any tape LOAD/SAVE; tape-resident helpers must be disabled or reloaded first.",
+  "A tape LOAD ERROR still leaves the bytes in memory (first copy, patched where possible), so the program often runs anyway.",
+  "Protection: some loaders start CIA timers before loading and check them after, detecting an interrupted or frozen load; self-modifying loaders resist patching."
+ ],
+ "tips": [
+  "Pulse write in one store: STA $01 with two prepared values (e.g. $06/$0E) sets the data bit and keeps the memory config.",
+  "A saver driven by a continuous auto-restart CIA timer keeps pulse lengths exact on every code path; underflow already set on entry = code too slow.",
+  "Cycle-counted savers tune the time constant per code path and cut it by 2 where an INC of the address high byte adds cycles.",
+  "KERNAL uses only $033C-$0350 of the header buffer; $0351-$03FB loads with the header for free, the usual home of autoboot loader code.",
+  "Long tape names (up to 187 chars) are shown truncated to 16 but kept on tape, so code can ride in the name field.",
+  "Autoboot: a tape file covering $0302 (BASIC warm start) runs when LOAD ends via JMP ($0302); $02A7-$02FF and $030C-$0313 are also safe to overwrite.",
+  "Single-copy KERNAL save: hook the STOP vector $0328 during SAVE and force pass counter $BE to 0 so the repeat copy is skipped.",
+  "Custom header writer: copy the KERNAL save path ($F5DD/$F76A/$F7A9), patch it to fill the buffer tail with loader code, then JSR $F86B.",
+  "$A6=$BF (POKE 166,191) forces the 192-byte write buffer out; OPEN for read also presets $A6=$BF so the first CHRIN reads a block.",
+  "Datasette OPEN SA: 0 read, 1 write, 2 write plus EOT on close. When tape is idle $033C-$03FB is free RAM ($0340/$0380 = sprite blocks 13/14).",
+  "ROR $D011 / ROL $D011 blanks and restores the screen keeping bit 4 in carry; a minimal loader can live at $0100 (SYS 256).",
+  "After a turbo load, start BASIC with JSR $E453, $A660, $A68E then JMP $A7AE (or JMP $080D for packed programs).",
+  "Cracker look-ahead: SYS 63276 ($F72C) reads the next header into $033C; edit start/end (e.g. +$10 high), SYS 62828 ($F56C) loads the body there, unstarted.",
+  "Threshold from code: timer started at N, ISR tests M (EOR #$02/LSR/LSR = >= $0200): threshold = N-M, e.g. $03A0-$0200 = $01A0 = TAP $34. Cheaper than SEC/SBC.",
+  "TAP byte = pulse cycles/8 at PAL 985248 Hz (~us*0.123156); quantisation can merge near-equal pulses. Convert loader thresholds the same way to match a TAP.",
+  "8-cycle prescale: CIA2 timer A latch 7 ($DD04=7, $DD05=0, CRA $11), timer B counting its underflows ($DD0F=$59) from $FFFF makes $DD06 a pulse length in TAP units.",
+  "A minimal CBM-format reader checks only the first pulse of each dipole and skips parity, servo and second-copy correction; fine for clean tapes only.",
+  "Countdown sync may start mid-run: on a mismatch at the first byte read another, otherwise restart matching from $89, so a partial then full countdown still syncs.",
+  "Bits enter by ROL (MSB first) or ROR (LSB first); find the loader's bit order before decoding its blocks from a TAP.",
+  "Self-modifying BCS operand, rewritten per state (pilot, sync, header, data, checksum), lets one FLAG ISR dispatch byte handlers without JMP and stay relocatable.",
+  "Halt after load: 3-byte CLC/BCC loop ($18 $90 $FD) fits tiny loader gaps; enter a monitor once it runs and read the end address from the store pointer.",
+  "Alternative autostart hook: the CBM data block points CHROUT vector $0326 at the loader, which then runs when BASIC prints READY. after LOAD.",
+  "Loader exit: JSR $FC93 (screen on, motor off, IRQ back), JSR $E453 to restore BASIC vectors $0300-$030B (undoes a $0302 hook; a $0326 hook needs $FD15); bad checksum often JMP $FCE2.",
+  "Tape merge: LIST to a tape data file, load the target, take input from tape ($99=1) with RETURNs in the key buffer; the final error is harmless, then CLOSE."
+ ],
+ "variants": [
+  "KERNAL: S/M/L dipoles with parity, servo, two copies per block; header block then data block, each with its own leader.",
+  "Turbo Tape / Turbo 250 (Mr.Z): pilot $02, sync 9..1, start/end, data, EOR checksum in $D7; left-arrow L/S BASIC commands via CHRGET wedge at $02A7.",
+  "Turbo 250 relocates code blocks to $02A7, $0334, $010B and $FF3B (under KERNAL) and hooks BASIC dispatch $0308.",
+  "FreeLoad: $80 pilot bytes of $40, marker $5A, start/end, data, XOR sum; saver timer $70 (0) / $FF (1); loader at $02A7 samples CIA1 timer A ($0368) via $DC05.",
+  "Novaload: CIA1 timer A $03F4 (special) or $81F4 (standard), $DC0E=$11 per pulse; bit from $DC05 (EOR #$02/LSR/LSR or EOR #$80/ASL); byte preset $7F.",
+  "Novaload stream: pilot of $80, block id $AA, name length, name, 6-byte header (+4 bytes in last block, +5 count of 256-byte blocks), checksum per block.",
+  "Ocean/Imagine loader: CIA2 timer A $01E0, $DD0E=$19; pilot 255 zero bits then ones, $AA (v2+); 256-byte blocks led by control byte + address high; chain ends at hi=0 or hi != prev+1.",
+  "U.S. Gold: CIA2 timer A $0168; pilot $20s, sync $FF, 16-byte name, start/end, data, XOR checksum.",
+  "Virgin: KERNAL-loaded first stage, threshold $015E; $40 pilot bytes of $AA, bit-scan to $50, 8-byte header at $F7-$FE (file no, $D011, load, end, jump).",
+  "Cult: CIA1 timer B latch $01A0 restarted in FLAG IRQ, bit from timer high byte (EOR #$02, LSR, LSR) into $A9; primed $7F, $80 then sync $AA; vector at $FFFE.",
+  "Wildload: pilot $A0, sync $0A..$01, 5-byte header (load, length, control); data EOR load-address low; control $FF or address 0 = skip file; timer $01E0.",
+  "Pavloda: sync on 100 one-bits then the first zero; 9-bit bytes with a leading 1 as start marker; checksum = sum of bytes plus carry.",
+  "Burner: loader at $0300-$03FF EOR $59; byte at $035E ($A9/$85/$D0) gives version 1/2/3-4; timer $0180; sync $96s then $81; trailer = file count + jump.",
+  "IRQ loader: CIA1 timer B $0240 restarted with $19 to $DC0F in the FLAG IRQ; sync $02s, check $5A (or 9..0), start/end, data, EOR checksum.",
+  "Obfuscated loaders: a fake decrypt loop overwrites executed code at $02A7 while a CIA2 timer NMI resumes the real code, defeating freezer disassembly.",
+  "Tutorial-style turbo: threshold $027C (TAP $50; bits TAP $36/$65), MSB first, pilot $40, sync $5A, unused byte, load, end+1, data, XOR checksum.",
+  "10-byte loader header: load, end, exec, then flags: chain another file; jump to exec, else relink BASIC ($A533) and put RUN+RETURN in the keyboard buffer.",
+  "Firebird Gold reloads a fresh copy of its loader over itself; Cyberload encrypts data and switches between two load systems: patch where each stage ends.",
+  "Disk-to-tape conversions hook disk LOAD requests and read from tape instead, often resident high (e.g. $FD00) to survive multi-part programs."
+ ],
+ "timing": [
+  "KERNAL pulse widths: short 296-424 us, medium 440-576 us, long 600-744 us depending on model; a break is a much longer pulse.",
+  "KERNAL read: width (=$FFFF-T)/4 in $B1 vs CMP0: <60 noise; up to +48 short; up to +86 medium; up to +130 long; above that error.",
+  "KERNAL motor start delay ~326,656 cycles (255x255 loop) before reading or writing.",
+  "Leader: $AB=$69 units before headers, $14 before data; leader half-cycle timer $78; $A7 counts $50 cycles per unit; ~80 trailing sync pulses after a block.",
+  "After FOUND the newer KERNAL waits ~8.5 s (jiffy $A1) or any key; the original KERNAL required the C= key.",
+  "Common turbo: 0 = 216, 1 = 326 cycles, threshold 263. IRQ-tolerant (survives badlines/music): 0 = 446, 1 = 668, threshold 576 ($0240).",
+  "FreeLoad-style saver timer: $78 is the minimum a real C2N records; $80 safe; $88/$90/$A0 safer for duplication; $B0/$C0 slow turbo.",
+  "Typical turbo loader thresholds seen: $0168, $015E, $0180, $01A0, $01E0, $0240, $027C, $0368.",
+  "Nominal CBM periods 352/512/672 us (2840/1953/1488 Hz), TAP $2B/$3F/$53; real C64 tapes measure nearer TAP $30/$42/$56. Plus/4 and C16 use half these frequencies.",
+  "One KERNAL byte = 20 pulses (L+M marker plus 9 dipoles), ~8.96 ms at nominal widths.",
+  "Leader ~10 s before the first header, ~2 s before later blocks; the two copies of a block are split by only a short run of short pulses (~20 ms)."
+ ],
+ "re_signals": [
+  "LDA $01 / EOR #$08 / STA $01 in a timed loop = tape saver writing pulses.",
+  "$90 to $DC0D or BIT $DC0D with #$10, timer restart with $19 to $DC0F/$DD0E, LSR $DD0D or LDA $DC0D/LSR/LSR then ROL = turbo tape bit read.",
+  "LDA $01 / AND #$10 / BNE loop = wait for PLAY; AND #$DF / ORA #$20 on $01, or $01=$05/$07 vs $37/$27 = motor on/off.",
+  "$D011=$0B together with $0318=$C1, $0291=$80, $9D=0 = loader prologue.",
+  "JSR $F7D7 then $F84F after SETLFS/SETNAM = loading via KERNAL tape internals; followed by OPEN/CHKOUT/CHROUT to disk = tape-to-disk transfer tool.",
+  "Direct JSR $F817 or $F838 = custom code reusing the PRESS PLAY / RECORD prompts.",
+  "INC/DEC $D020 or STA $D020 per bit or byte inside an IRQ = loading stripes.",
+  "Byte preset to $01/$7F shifted until carry out, compared with constants like $40, $5A, $AA, $96, 9..1 = sync hunt in a turbo loader.",
+  "Code placed at $02A7-$02FF, $0351-$03FB, or a tape file overwriting $0302/$0314 = autoboot loader.",
+  "Reads of $033D-$0340 and $0341 = using the tape header start, end and name.",
+  "Byte loop JSR getbyte / STA (zp),Y / INC zp / end test, then SEI / LDA #$35 / STA $01 / JMP start = turbo loader finishing and entering the program.",
+  "$1F to $DC0D, read $DC0D, then $90 (FLAG only), ISR vector at $FFFE with $01=$05 = IRQ-driven tape loader.",
+  "CIA2 timer A=7 with timer B chained ($DD0F=$59), pulse compares near $30/$42/$56 (as $FF-x) = CBM-format tape decoder.",
+  "STOP vector $0328 aimed at LDA #$80 / ORA $91 / JMP $F6EF = loader masking RUN/STOP while it loads.",
+  "JMP $FCE2 right after a checksum compare = turbo loader resetting the machine on a load error."
+ ],
+ "addresses": [
+  {
+   "addr": "$0000",
+   "role": "CPU port DDR; $2F makes bit 4 (sense) input"
+  },
+  {
+   "addr": "$0001",
+   "role": "bit 3 write line, bit 4 sense (0 = pressed), bit 5 motor (0 = on)"
+  },
+  {
+   "addr": "$DC0D",
+   "role": "CIA1 ICR; bit 4 FLAG = tape read edge; $90 enables, $7F clears"
+  },
+  {
+   "addr": "$DC04",
+   "role": "CIA1 timer A: KERNAL dipole timeout; some turbo loaders' pulse counter"
+  },
+  {
+   "addr": "$DC06",
+   "role": "CIA1 timer B: KERNAL pulse width read/write timing"
+  },
+  {
+   "addr": "$DC0F",
+   "role": "CIA1 CRB; $19 restarts timer B one-shot per pulse"
+  },
+  {
+   "addr": "$DD04",
+   "role": "CIA2 timer A latch: common turbo short/long threshold"
+  },
+  {
+   "addr": "$DD0D",
+   "role": "CIA2 ICR; bit 0 underflow read via LSR as the data bit"
+  },
+  {
+   "addr": "$DD0E",
+   "role": "CIA2 CRA; $19 restart per pulse"
+  },
+  {
+   "addr": "$D011",
+   "role": "bit 4 cleared to blank screen during tape I/O"
+  },
+  {
+   "addr": "$D020",
+   "role": "border flashed as load effect"
+  },
+  {
+   "addr": "$0090",
+   "role": "ST: tape error bits"
+  },
+  {
+   "addr": "$0092",
+   "role": "SVXT servo timing error"
+  },
+  {
+   "addr": "$0093",
+   "role": "VERCK load/verify flag"
+  },
+  {
+   "addr": "$009E",
+   "role": "PTR1 pass-1 error log index"
+  },
+  {
+   "addr": "$009F",
+   "role": "PTR2 pass-2 correction index"
+  },
+  {
+   "addr": "$00A6",
+   "role": "BUFPT tape buffer index"
+  },
+  {
+   "addr": "$00AA",
+   "role": "RDFLG read state: bit 7 wait zeros, bit 6 data, else countdown"
+  },
+  {
+   "addr": "$00B0",
+   "role": "CMP0 software servo offset"
+  },
+  {
+   "addr": "$00B2",
+   "role": "TAPE1 tape buffer pointer, default $033C"
+  },
+  {
+   "addr": "$00BE",
+   "role": "FSBLK copies remaining"
+  },
+  {
+   "addr": "$00C0",
+   "role": "CAS1 motor interlock"
+  },
+  {
+   "addr": "$00C1",
+   "role": "STAL I/O start; $AC/$AD working pointer, $AE/$AF end"
+  },
+  {
+   "addr": "$0100",
+   "role": "BAD: pass-1 bad byte log ($0100-$013E)"
+  },
+  {
+   "addr": "$029F",
+   "role": "IRQTMP saved IRQ vector; $02A0=0 means none saved (STOP zeroes it); load wait ends when $0315 matches $02A0"
+  },
+  {
+   "addr": "$02A2",
+   "role": "CASTON saved CIA1 CRA; $02A3 ICR copy; $02A4 timer A pending flag"
+  },
+  {
+   "addr": "$0302",
+   "role": "BASIC warm start vector: tape autoboot hook"
+  },
+  {
+   "addr": "$0328",
+   "role": "STOP vector: hooked to alter $BE during save"
+  },
+  {
+   "addr": "$033C",
+   "role": "192-byte tape buffer: type, start, end, name at $0341"
+  },
+  {
+   "addr": "$EA31",
+   "role": "keyscan IRQ: motor interlock"
+  },
+  {
+   "addr": "$F0A4",
+   "role": "stops RS-232 NMIs before tape I/O"
+  },
+  {
+   "addr": "$F72C",
+   "role": "FAH find next header"
+  },
+  {
+   "addr": "$F76A",
+   "role": "TAPEH write header"
+  },
+  {
+   "addr": "$F7D7",
+   "role": "LDAD1 point I/O at buffer; called by transfer tools"
+  },
+  {
+   "addr": "$F7EA",
+   "role": "FAF find header by name"
+  },
+  {
+   "addr": "$F817",
+   "role": "PRESS PLAY ON TAPE wait; $F838 PLAY & RECORD"
+  },
+  {
+   "addr": "$F82E",
+   "role": "CS10 sense test (Z=1 pressed)"
+  },
+  {
+   "addr": "$F841",
+   "role": "RBLK read block; $F84F load body used by transfer tools"
+  },
+  {
+   "addr": "$F864",
+   "role": "WBLK write block"
+  },
+  {
+   "addr": "$F875",
+   "role": "common tape start: IRQ swap, blank, motor on, delay"
+  },
+  {
+   "addr": "$F8E2",
+   "role": "STT1 arm timer A timeout"
+  },
+  {
+   "addr": "$F92C",
+   "role": "read IRQ: pulse classification"
+  },
+  {
+   "addr": "$FA70",
+   "role": "byte handler / pass state machine"
+  },
+  {
+   "addr": "$FBA6",
+   "role": "write bit: timer B + toggle $01 bit 3"
+  },
+  {
+   "addr": "$FBCD",
+   "role": "write data IRQ"
+  },
+  {
+   "addr": "$FC6A",
+   "role": "write leader IRQ"
+  },
+  {
+   "addr": "$FC93",
+   "role": "TNIF restore after tape"
+  },
+  {
+   "addr": "$FCBD",
+   "role": "BSIV set tape IRQ vector"
+  },
+  {
+   "addr": "$FCCA",
+   "role": "TNOF motor off"
+  },
+  {
+   "addr": "$FD9B",
+   "role": "BSIT tape IRQ vector table"
+  },
+  {
+   "addr": "$0099",
+   "role": "DFLTN: 1 = BASIC input from tape (merge trick)"
+  },
+  {
+   "addr": "$009B",
+   "role": "PRTY tape byte parity work"
+  },
+  {
+   "addr": "$00A5",
+   "role": "CNTDN sync countdown before block data"
+  },
+  {
+   "addr": "$00BF",
+   "role": "MYCH tape input byte assembly"
+  },
+  {
+   "addr": "$00C3",
+   "role": "MEMUSS load/save data address; header uses buffer, body goes straight here"
+  },
+  {
+   "addr": "$0326",
+   "role": "CHROUT vector: alternative tape autostart hook"
+  },
+  {
+   "addr": "$DD06",
+   "role": "CIA2 timer B: pulse timer in many turbo and minimal loaders"
+  },
+  {
+   "addr": "$DD0F",
+   "role": "CIA2 CRB; $19 one-shot restart per pulse, $59 counts timer A underflows"
+  },
+  {
+   "addr": "$F56C",
+   "role": "load body from tape using header at $033C (SYS 62828)"
+  },
+  {
+   "addr": "$F8D0",
+   "role": "TSTOP: STOP key test during tape I/O"
+  },
+  {
+   "addr": "$FCD1",
+   "role": "compare tape pointer with end address"
+  },
+  {
+   "addr": "$FCDB",
+   "role": "advance tape pointer"
+  },
+  {
+   "addr": "$FCE2",
+   "role": "reset; turbo loaders jump here on checksum error"
+  }
+ ],
+ "related_topics": [
+  "irq-loaders",
+  "fastloaders",
+  "cia-timers",
+  "kernal-io",
+  "self-modifying-code",
+  "relocation",
+  "copy-protection"
+ ],
+ "model_notes": [
+  "Datasette sense cannot tell RECORD from PLAY: any key closes it, so PRESS RECORD & PLAY is not enforced by hardware.",
+  "TAP images store pulse lengths in units of 8 cycles; KERNAL S/M/L are roughly $30/$42/$56 there, a quick way to identify the format.",
+  "Bit 4 polarity fixed from KERNAL behaviour: CS10 BIT $01 gives Z=1 (bit clear) when a button is down."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$F72C",
+    "$F76A"
+   ],
+   "access": "any",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DC0D"
+   ],
+   "access": "read",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DC06-$DC07"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "writing-turbo-tape-bits-by-toggling-the-cassette-output-bit",
+   "title": "Writing turbo tape bits by toggling the cassette output bit",
+   "shows": "Shifts each byte out MSB first and writes a pulse by storing a $01 value with bit 3 inverted, with padded delay loops whose length differs for 0 and 1 bits and a running EOR checksum.",
+   "code": "SAVE\tSTA BUFFER\t; Store the byte in a buffer\n\tEOR CHECKSUM\n\tSTA CHECKSUM\t; Calculate checksum\n\tLDA #$08\n\tSTA BITCNT\t; Initialise bit counter\nGO\tASL BUFFER\n\tJSR WAIT\t; Make the needed delay\n\tDEC BITCNT\n\tBNE GO\n\tRTS\n\nWAIT\tLDA #$06\t; Used for inverting the cass. data output line\n\tJSR WAIT2\n\tLDX #$2A\t; TC\n\tLDA #$0E\t; Used for inverting the cass. data output line\n\tJSR WAIT2\n\tLDX #$26\t; TC\n\tRTS\n\nWAIT2\tDEX\n\tBNE WAIT2\t; Make the needed delay\n\tBCC B0\t\t; If recording a 0 bit, no more delay needed\n\tLDX #$15\t; TC\nB1\tDEX\n\tBNE B1\t\t; Make more delay if bit 1\nB0\tSTA $01\t\t; Record a pulse on tape\n\tRTS",
+   "addresses": [
+    "$01"
+   ],
+   "notes": "Each pause is split in two because only every second edge is seen on the read line. Time constants in X are tuned so the total cycles per bit stay constant across code paths.",
+   "also": [
+    "6502-instructions",
+    "banking-01"
+   ]
+  },
+  {
+   "id": "setting-up-a-cia1-flag-line-interrupt-for-tape-reading",
+   "title": "Setting up a CIA1 FLAG-line interrupt for tape reading",
+   "shows": "Switches off ROMs and starts the cassette motor via $01, disables VIC and CIA sources, enables only the FLAG interrupt in CIA1, loads timer B with the pulse threshold, and installs NMI and IRQ vectors at $FFFA and $FFFE in RAM.",
+   "code": "\tLDA $01\t\t; Disable KERNAL and BASIC ROM and enable cass. motor\n\tAND #$DD\n\tSTA $01\n\tLDA #$00\t; Disable VIC-II interupts\n\tSTA $D01A\n\tLDA $D019\t; Acknowledge VIC-II interupts\n\tSTA $D019\n\tLDA #$7F\t; Disable CIAs interupts\n\tSTA $DC0D\n\tSTA $DD0D\n\tLDA #$90\t; Enable FLAG (cass. input) interrupt\n\tSTA $DC0D\n\tLDA #$40\t; Set timer value to 576 cycles\n\tLDX #$02\n\tSTA $DC06\n\tSTX $DC07\n\tLDA $DC0D\t; Acknowledge CIAs interrupts\n\tLDA $DD0D\n\tLDA #<NMI\t; Initialise NMI vector\n\tLDX #>NMI\n\tSTA $FFFA\n\tSTX $FFFB\n\tLDA #<IRQ\t; Initialise IRQ vector\n\tLDX #>IRQ\n\tSTA $FFFE\n\tSTX $FFFF",
+   "addresses": [
+    "$01",
+    "$D01A",
+    "$D019",
+    "$DC0D",
+    "$DD0D",
+    "$DC06",
+    "$DC07",
+    "$FFFA",
+    "$FFFB",
+    "$FFFE",
+    "$FFFF"
+   ],
+   "notes": "With the KERNAL banked out the hardware vectors are used directly. The timer value is the midpoint between the two pulse lengths.",
+   "also": [
+    "irq-loaders",
+    "cia-timers",
+    "irq-handling",
+    "banking-01"
+   ]
+  },
+  {
+   "id": "tape-bit-decoding-in-an-irq-with-a-timer-b-underflow-flag",
+   "title": "Tape bit decoding in an IRQ with a timer-B underflow flag",
+   "shows": "On each FLAG interrupt reads the CIA1 ICR, restarts timer B, shifts the timer-expired bit into carry, and rotates it into a byte buffer; a counter signals when 8 bits are collected and dispatches by state. The handler ends by reading ICR to acknowledge and restoring registers.",
+   "code": "IRQ\tPHA\n\tTXA\n\tPHA\n\tTYA\n\tPHA\n\tLDA $DC0D\t; See if counter has finished counting (no = bit 0,\n\tLDX #$19\t; yes = bit 1). Start counter again\n\tSTX $DC0F\n\tLSR A\t\t; Get counter finished flag in CARRY\n\tLSR A\n\tROL $BD\t\t; Put the bit in buffer\n\tLDA $BD\n\tINC $D020\t; Make the screen flash\n\tDEC $D020\n\tLDX $FC\n\tBEQ GETSYNCHRO\t; If no synchronisation, reach it\n\tDEC BITCNT\n\tLDX BITCNT\n\tBEQ CONT\n\tJMP RET\nCONT\tLDX #$08\n\tSTX BITCNT\n\tLDX $FC\n    ...\nRET\tLDA $DC0D\t; Acknowledge interrupt\n\tPLA\n\tTAY\n\tPLA\n\tTAX\n\tPLA\nNMI\tRTI",
+   "addresses": [
+    "$DC0D",
+    "$DC0F",
+    "$D020"
+   ],
+   "notes": "A long pulse lets the timer expire before the next edge, so the bit means 1. The state byte selects sync, check, address, data or checksum handling.",
+   "also": [
+    "irq-loaders",
+    "cia-timers",
+    "irq-handling"
+   ]
+  },
+  {
+   "id": "read-tape-bits-and-bytes-through-the-cia-1-flag-line",
+   "title": "Read tape bits and bytes through the CIA 1 flag line",
+   "shows": "Waits for the cassette read edge in the CIA1 interrupt register, restarts CIA2 timer A, and takes the bit from the CIA2 interrupt register; bytes are rolled in eight bits at a time and a sync routine searches for marker values.",
+   "code": "sync     jsr fbit    ;sync\nendian1  ror $bd\n         lda $bd\nsync1    = *+1\n         cmp #$96\n         bne sync\nwsync    jsr fbyte\nsync2    = *+1\n         cmp #$96\n         beq wsync\nsync3    = *+1\n         cmp #$81\n         bne sync\n         rts\n\nfbyte    ldx #$08    ;get byte\ngbyte    jsr fbit\nendian2  ror $bd\n         inc $d020\n         dex\n         bne gbyte\n         lda $bd\n         rts\n\nfbit     lda #$10    ;get bit\ngbit     bit $dc0d\n         beq gbit\n         lda $dd0d\n         lsr a\n         lda #$19\n         sta $dd0e\n         rts",
+   "addresses": [
+    "$DC0D",
+    "$DD0D",
+    "$DD0E",
+    "$D020",
+    "$BD"
+   ],
+   "notes": "Timer underflow versus edge arrival decides 0 or 1. Marker values are patched in by the code that identifies the loader variant.",
+   "also": [
+    "cia-timers",
+    "fastloaders"
+   ]
+  },
+  {
+   "id": "tape-loader-bit-and-byte-fetch-using-cia-timer",
+   "title": "Tape loader bit and byte fetch using CIA timer",
+   "shows": "Waits for a tape pulse, restarts a CIA timer in one-shot mode, waits for its underflow and compares to the flag line state to decide the bit; the byte is built by rotating bits in with a marker bit in X.",
+   "code": "fetch    ldx #$01\nloopb    jsr getbit\n         txa\n         rol a\n         inc $d020\n         tax\n         bcc loopb\n         rts\n\ngetbit   lda #$10\nsync3    bit $dc0d\n         beq sync3\n         lda #$00\n         sta $d020\n         lda #$99\n         sta $dd0e\n         lsr $dd0d\nsync4    lsr $dd0d\n         bcc sync4\n         lda $dc0d\n         and #$10\n         bne sync5\n         clc\nsync5    rts",
+   "addresses": [
+    "$DC0D",
+    "$DD0D",
+    "$DD0E",
+    "$D020"
+   ],
+   "notes": "A marker bit set in X ends the loop when it falls out into carry after eight rotations.",
+   "also": [
+    "cia-timers",
+    "fastloaders"
+   ]
+  },
+  {
+   "id": "tape-loader-irq-that-decodes-bits-from-cia-timer-values",
+   "title": "Tape loader IRQ that decodes bits from CIA timer values",
+   "shows": "On each tape pulse interrupt the handler reads the CIA timer high byte, restarts the timer, derives the bit from it and rotates it into a byte accumulator while syncing on a marker byte.",
+   "code": "      0392  48             PHA           ;main irq\n      0393  98             TYA           \n      0394  48             PHA          \n      0395  AD 07 DC       LDA $DC07     ;get threshold high\n      0398  A0 11          LDY #$11      ;reset timer and irq\n      039A  8C 0F DC       STY $DC0F     \n      039D  EE 20 D0       INC $D020     ;load effect\n      03A0  49 02          EOR #$02      ;adjust threshold (invert bits)\n      03A2  4A             LSR           \n      03A3  4A             LSR           ;move bit 2 into carry\n      03A4  66 A9          ROR $A9       ;rol in the bit\n      03A6  90 0F          BCC $03B7     ;carry set? (sync or byte in)\n      03A8  EA             NOP           \n      03A9  AD 0D DC       LDA $DC0D     ;clear flags\n      03AC  68             PLA           \n      03AD  A8             TAY           \n      03AE  68             PLA           \n      03AF  40             RTI           ;exit irq\n  \n      03B0  A9 7F          LDA #$7F      ;initialize input byte #%01111111\n      03B2  85 A9          STA $A9       \n      03B4  D0 F3          BNE $03A9     ;jump always\n      03B6  EA             NOP           \n\n      03B7  A5 A9          LDA $A9       ;get completed byte\n      03B9  A4 95          LDY $95       ;0 = were still syncing\n      03BB  D0 09          BNE $03C6     ;(Y has set the flags or not)\n      03BD  C9 80          CMP #$80       \n      03BF  D0 E8          BNE $03A9     ;exit irq\n      03C1  85 95          STA $95       \n      03C3  F0 EB          BEQ $03B0     ;branch always",
+   "addresses": [
+    "$DC07",
+    "$DC0F",
+    "$DC0D",
+    "$D020",
+    "$A9",
+    "$95"
+   ],
+   "notes": "The bit comes from one bit of the timer high byte after XOR; sync uses a 1-then-pattern byte; the IRQ vector at $FFFE is used with only I/O visible.",
+   "also": [
+    "cia-timers",
+    "irq-handling"
+   ]
+  },
+  {
+   "id": "turbo-tape-byte-writer-driven-by-cia-2-timer",
+   "title": "Turbo tape byte writer driven by CIA 2 timer",
+   "shows": "Shifts a byte out MSB first with ROL, and for each bit loads CIA 2 timer A with a short or long period, then toggles the cassette write line at $01 bit 3 on each timer underflow to make a pulse pair; also keeps an EOR checksum.",
+   "code": "SENDBYTE       STA BYTE                 ; Store Byte to be written\n               EOR CHKSM2\n               STA CHKSM2               ; Create a checksum\n               LDA #8\n               STA BCOUNT\nGETBIT         ROL BYTE                 ; Rotate out & write each BIT\n               JSR SENDBIT\n               DEC BCOUNT\n               BNE GETBIT\n               RTS\n    ...\nSENDBIT        LDX #$70                 ; Timing for a '0' bit\n               BCC BIT1\n               LDX #$FF                 ; Timing for a '1' bit\nBIT1           STX $DD04\n               LDA #$00\n               STA $DD05\n               LDA #$01\nWAIT           BIT $DD0D                ; Wait for NMI\n               BEQ WAIT\n               LDA $01\n               EOR #$08\n               STA $01                  ; Send Pulse to tape\n\n               LDA $D020                ; Does the mindless border\n               EOR #5\n               STA $D020                ; flashing\n\n               LDA #$19\n               STA $DD0E                ; Start timer counting down\n               LDA #$01\nWAIT2          BIT $DD0D                ; Wait for NMI\n               BEQ WAIT2\n               LDA $01\n               EOR #$08\n               STA $01                  ; Stop sending Pulse",
+   "addresses": [
+    "$01",
+    "$DD04",
+    "$DD05",
+    "$DD0D",
+    "$DD0E",
+    "$D020"
+   ],
+   "notes": "Polled, not interrupt driven. Pulse width encodes the bit ($70 for 0, $FF for 1). Cassette motor and ROM state are set elsewhere with $01 = 5.",
+   "also": [
+    "cia-timers"
+   ]
+  },
+  {
+   "id": "screen-off-and-tape-motor-on-then-restore",
+   "title": "Screen off and tape motor on, then restore",
+   "shows": "Clears DEN in $D011 to stop badlines and masks $01 to start the cassette motor and drop BASIC; at the end $01 and $D011 are restored.",
+   "code": "\tLDA $D011\t; Disable VIC-II (This has to be done because of\n\tAND #$EF        ; badlines\n\tSTA $D011\n\tLDA $01\t\t; Disable BASIC ROM and enable cass. motor\n\tAND #$DE\n\tSTA $01\n    ...\n\tLDA $01\t\t; Disable cass. motor and enable BASIC ROM again\n\tORA #$21\n\tSTA $01\n\tLDA $D011\t; Enable VIC-II\n\tORA #$10\n\tSTA $D011",
+   "addresses": [
+    "$D011",
+    "$01"
+   ],
+   "notes": "Masks AND #$DE and ORA #$21 are specific to this loader; they change LORAM and the motor bit together.",
+   "also": [
+    "vic",
+    "banking-01"
+   ]
+  },
+  {
+   "id": "tape-pulse-loader-driven-by-cia1-timer-irq",
+   "title": "Tape pulse loader driven by CIA1 timer IRQ",
+   "shows": "Disables CIA interrupts, installs a handler in $0314, preloads timer A and enables the FLAG-line interrupt from the tape read pin; each pulse reads the timer high byte to classify short or long, restarts the timer and shifts the bit into a byte accumulator.",
+   "code": "         sei           ;begin loader 1\n         lda #$07\n         sta $01\n         lda #$1f\n         sta $dc0d\n         sta $dd0d\n         lda $dc0d\n         lda $dd0d\n         ldx #$01\n         stx $ab       ;eof marker\n         dex\n         stx $a5       ;address low\n         stx $a7       ;y index\n         lda #$55      ;sync\n         sta $aa\n         lda #<irq1\n         sta $0314\n         lda #>irq1\n         sta $0315\n         lda #$f4      ;timing constant\n         sta $dc04\n         lda #$03\n         sta $dc05\n         lda #$90      ;init irq on flag\n         sta $dc0d     ;input\n         cli\n    ...\nirq1\n         lda $dc05\n         ldy #$11\n         sty $dc0e\n         inc $d020     ;load effect\n         eor #$02\n         lsr a\n         lsr a\n         ror $a9\n         lda $a9\n\n    ...\nexitirq1 lda $dc0d\n         jmp $ea81",
+   "addresses": [
+    "$0314",
+    "$0315",
+    "$DC04",
+    "$DC05",
+    "$DC0D",
+    "$DC0E",
+    "$DD0D",
+    "$D020",
+    "$EA81"
+   ],
+   "notes": "The handler exits by acknowledging $DC0D and jumping into the KERNAL IRQ tail at $EA81. The border flickers as a load effect.",
+   "also": [
+    "irq-handling",
+    "cia-timers"
+   ]
+  },
+  {
+   "id": "control-the-tape-motor-and-load-a-tape-block",
+   "title": "Control the tape motor and load a tape block",
+   "shows": "Clears or sets bit 5 of $01 to switch the motor, then sets up SETLFS/SETNAM and jumps into the KERNAL tape load internals.",
+   "code": "ton      lda $01\n         and #$df\n         sta $01\n         rts\n\ntof      lda $01\n         ora #$20\n         sta $01\n         rts\n    ...\nlod\n         lda #$01\n         tax\n         tay\n         jsr $ffba\n         lda #$00\n         jsr $ffbd\n         lda #$00\n         sta $c0\n         sta $93\n         lda #$3c\n         ldx #$03\n         sta ldal\n         stx ldah\n         jsr $f7d7\n         jmp $f84f",
+   "addresses": [
+    "$01",
+    "$FFBA",
+    "$FFBD",
+    "$F7D7",
+    "$F84F",
+    "$C0",
+    "$93"
+   ],
+   "notes": "Calls into KERNAL ROM internals directly.",
+   "also": [
+    "kernal-io"
+   ]
+  },
+  {
+   "id": "tape-turbo-bit-and-byte-reader",
+   "title": "Tape turbo bit and byte reader",
+   "shows": "Reads a byte by pre-loading $01 and rotating until it falls into carry, with each bit taken from the CIA1 flag line and CIA2 timer A underflow state.",
+   "code": "get_byte\n  lda\t#$01\t\n  sta\tbytebuffer\t;init the to-be-read byte with 1\nnext_bit\n  jsr\tget_bit\t\n  rol\tbytebuffer\t\n  bcc\tnext_bit\t;is the initial 1 shiftet into carry already?\n  lda\tbytebuffer\t; much nicer than ldx #8: dex: loop\n  rts\t\n;---------------------------------\nget_bit\n  lda\t#$10\t\nbit_loop\n  bit\t$dc0d\t\n  beq\tbit_loop\t;busy loop to detect signal\n  lda\t$dd0d\t\n  pha\t\n  lda\t#$19\t\n  sta\t$dd0e\t\n  pla\n#ifdef FX\n  sta $d020 ;use bitvalue as d020 effect (I love that one)\n#endif\n  lsr\t\n  rts\t",
+   "addresses": [
+    "$DC0D",
+    "$DD0D",
+    "$DD0E",
+    "$BD"
+   ],
+   "notes": "Byte buffer doubles as bit counter. Bit value is also written to the border colour in the original.",
+   "also": [
+    "fastloaders",
+    "cia-timers"
+   ]
+  },
+  {
+   "ref": "ram-under-rom/store-loaded-byte-under-i-o-via-01-decrement"
+  },
+  {
+   "id": "turbo-tape-load-loop-with-checksum",
+   "title": "Turbo tape load loop with checksum",
+   "shows": "Loads each byte through DEC/INC of $01 so it lands in RAM under ROM, XORs a checksum and advances a pointer until the end address is reached.",
+   "code": "loadloop jsr getbyte ;load loop\n         dec $01\n         sta ($ae),y\n         inc $01\n         eor $07\n         sta $07     ;calc chksum\n\n         inc $ae     ;real load addy\n         bne skip1\n         inc $af\nskip1\n         inc $66     ;emulated load addy\n         bne skip2\n         inc $67\nskip2\n         lda $66     ;check eof\n         cmp $68\n         lda $67\n         sbc $69\n         bcc loadloop\n    ...\ngetbyte\n         lda #$01    ;fetch a byte\n         sta $c0\nbitget   jsr getbit\n         bcc bitget\n         sta $d020   ;load effect\n         rts\ngetbit\n         lda #$10\nwbit     bit $dc0d   ;wait flag line\n         beq wbit\n         lsr $dd0d   ;get bit\n         rol $c0\n         lda #$19\n         sta $dd0e   ;restart countdown\n         lda $c0     ;get current byte\n         rts",
+   "addresses": [
+    "$01",
+    "$DC0D",
+    "$DD0D",
+    "$DD0E",
+    "$D020"
+   ],
+   "notes": "Bit reading uses the CIA1 flag line and CIA2 timer restart per bit.",
+   "also": [
+    "fastloaders",
+    "ram-under-rom"
+   ]
+  },
+  {
+   "ref": "optimisation/single-byte-as-bit-counter-and-value"
+  },
+  {
+   "id": "turbo-tape-bit-and-byte-reader-using-cia1-timer-a",
+   "title": "Turbo tape bit and byte reader using CIA1 timer A",
+   "shows": "Starts CIA1 timer A with a threshold, then waits for the FLAG interrupt bit in $DC0D and reads the timer high byte to tell a short pulse from a long one. A byte is assembled by rotating bits into a register preloaded with $7F until the carry signals completion, while the border colour changes as a load effect.",
+   "code": "i0345                  ;loader\n         lda #$f4      ;timing\n         sta $dc04\n         lda #$81      ;$01f4+$80 = bit\n         sta $dc05\n         lda #$01      ;load addy\n         sta $ac       ;$0801-$0100\n         lda #$07\n         sta $ad\n         lda #$2f      ;io normal\n         sta $00\n         lda #$07      ;tape motor on\n         sta $01\n    ...\ni03d4    clc           ;calc checksum\n         lda $a3\n         adc $aa\n         sta $a3\n\ni03db    lda #$7f      ;get byte\ni03dd    pha           ;get bit\n         inc $d020\n         ldx #$11\n         lda #$10\ni03e5    bit $dc0d\n         beq i03e5\n         lda $dc05\n         stx $dc0e\n         eor #$80\n         asl a\n         pla\n         ror a\n         bcs i03dd\n         sta $aa\n         rts",
+   "addresses": [
+    "$DC04",
+    "$DC05",
+    "$DC0D",
+    "$DC0E",
+    "$D020",
+    "$00",
+    "$01"
+   ],
+   "notes": "$01 values $07 and $27 switch the tape motor on and off. A checksum is accumulated in the byte routine's entry point.",
+   "also": [
+    "cia-timers",
+    "fastloaders"
+   ]
+  },
+  {
+   "id": "cia2-timer-based-tape-pulse-reader",
+   "title": "CIA2 timer based tape pulse reader",
+   "shows": "Configures CIA2 timer A with a $01E0 threshold and reads the high byte of the timer at each FLAG edge to decide each bit; bits are rotated into a byte preloaded with $80 until the marker bit reaches carry.",
+   "code": "         lda #$e0    ;$01e0 threshold\n         sta $dd04\n         lda #$01\n         sta $dd05\n         lda #$19\n         sta $dd0e\n         lda #$07\n         sta $01\n    ...\ngetbyte\n         lda #$80    ;get a byte\n         sta $02\nbyteget  jsr getbit\n         ror $02\n         bcc byteget\n         lda $02\n         rts\ngetbit\n         lda #$10    ;get a bit\n         bit $dc0d\n         beq getbit\n         ldx $dd05\n         lda $dd0d\n         lsr a\n         lda #$19\n         sta $dd0e\n         stx $d020   ;load effect\n         rts",
+   "addresses": [
+    "$DD04",
+    "$DD05",
+    "$DD0D",
+    "$DD0E",
+    "$DC0D",
+    "$01"
+   ],
+   "notes": "The cassette read line is routed to FLAG on CIA1, while the timer measuring the pulse is on CIA2.",
+   "also": [
+    "cia-timers",
+    "fastloaders"
+   ]
+  },
+  {
+   "id": "tape-write-bit-load-cia1-timer-b-and-toggle-the-write-line",
+   "title": "Tape write bit: load CIA1 timer B and toggle the write line",
+   "shows": "Selects a long or short time constant from the data bit, starts timer B one-shot and flips bit 3 of $01.",
+   "code": ".,FBA6 A5 BD    LDA $BD         get tape write byte\n.,FBA8 4A       LSR             shift lsb into Cb\n.,FBA9 A9 60    LDA #$60        set time constant low byte for bit = 0\n.,FBAB 90 02    BCC $FBAF       branch if bit was 0\n.,FBAD A9 B0    LDA #$B0        set time constant low byte for bit = 1\n.,FBAF A2 00    LDX #$00        set time constant high byte\n.,FBB1 8D 06 DC STA $DC06       save VIA 1 timer B low byte\n.,FBB4 8E 07 DC STX $DC07       save VIA 1 timer B high byte\n.,FBB7 AD 0D DC LDA $DC0D       read VIA 1 ICR\n.,FBBA A9 19    LDA #$19        load timer B, timer B single shot, start timer B\n.,FBBC 8D 0F DC STA $DC0F       save VIA 1 CRB\n.,FBBF A5 01    LDA $01         read the 6510 I/O port\n.,FBC1 49 08    EOR #$08        toggle tape out bit\n.,FBC3 85 01    STA $01         save the 6510 I/O port\n.,FBC5 29 08    AND #$08        mask tape out bit\n.,FBC7 60       RTS",
+   "addresses": [
+    "$DC06",
+    "$DC07",
+    "$DC0D",
+    "$DC0F",
+    "$01",
+    "$BD"
+   ],
+   "notes": "Timer constants are $60 and $B0.",
+   "also": [
+    "cia-timers"
+   ]
+  },
+  {
+   "id": "tape-flag-line-isr-classifying-pulses-into-bits",
+   "title": "Tape FLAG-line ISR classifying pulses into bits",
+   "shows": "FLAG interrupt reads CIA1 timer A, restarts it, shifts the pulse length into a byte buffer via ROL, and a self-modified branch selects the next loader stage.",
+   "code": "0351  48             PHA            ; We'll be using A and Y registers\n0352  98             TYA            ; so we save them on the processor stack,\n0353  48             PHA            ; just as every Interrupt Service Routine does.\n\n0354  AD 20 D0       LDA $D020      ; Perform border flash among 2 colors\n0357  49 05          EOR #$05\n0359  8D 20 D0       STA $D020\n\n035C  AD 05 DC       LDA $DC05      ; Read the Timer value\n\n035F  A0 19          LDY #$19       ; CIA #1 Control Register A re-initialized\n0361  8C 0E DC       STY $DC0E      ; for the next pulse measurement:\n                                    ;  Start Timer A                (bit 0)\n                                    ;  Timer A run mode: continuous (bit 3)\n                                    ;  Force latched value to be\n                                    ;  loaded to Timer A counter    (bit 4)\n\n0364  49 02          EOR #$02       ; This piece of code subtracts $200 clock cycles\n0366  4A             LSR            ; from the Timer value. (4)\n0367  4A             LSR            ; Carry is set when pulse is bigger than Threshold\n                                    ; ie. [Latch value - $200] clock cycles.\n\n0368  26 03          ROL $03        ; Group bits with MSb First\n\n036A  A5 03          LDA $03\n036C  90 02          BCC $0370      ; IF AND ONLY IF the last bit of a byte was just\n                                    ; read, a 0 will be moved from bit 7 of $03\n                                    ; to the Carry by the \"ROL $03\" instruction,\n                                    ; otherwise the Carry will be set (see code\n                                    ; at $0379 to understand why).\n                                    ; Therefore Carry is set IFF a complete byte\n                                    ; is not yet available.(5)\n                                    ; If a complete byte is available, it is kept\n                                    ; by the A register.\n\n; (4) Why not to use the SBC instruction to subtract?\n;     Answer: with SBC we should invert the carry bit (that holds\n;     the borrow at the end of the instruction) to use it in the\n;     following \"ROL $03\" instruction.\n;     Also remember that SBC would need a CLC before it and that it\n;     affects more Processor Status register bits (N, Z, C, and V).\n\n; (5) This is a self-modified Branch which branches to different addresses during load,\n;     to properly use the available byte just read.\n    ...\n036E  B0 0D          BCS $037D      ; Always jumps\n\n; -----------------------------------------------------------------------------------\n0370  C9 40          CMP #$40       ; Check if this byte is the FIRST Pilot Byte\n0372  D0 09          BNE $037D\n0374  A9 16          LDA #$16\n0376  8D 6D 03       STA $036D      ; Change the branch at $036C, to jump to $0384\n; -----------------------------------------------------------------------------------\n\n; This code is executed everytime we exit from the ISR (with the RTI).\n;\n\n0379  A9 FE          LDA #$FE       ; This will cause the \"ROL $03\" instruction to\n037B  85 03          STA $03        ; always set Carry if a whole byte was not yet\n                                    ; built in the byte buffer at $03.\n\n037D  AD 0D DC       LDA $DC0D      ; Clear Interrupt Latch.\n                                    ; This register is clear-on-read.\n\n0380  68             PLA            ; Pop the values of A and Y registers from\n0381  A8             TAY            ; the Processor stack before returning.\n0382  68             PLA\n\n0383  40             RTI",
+   "addresses": [
+    "$DC05",
+    "$DC0E",
+    "$DC0D",
+    "$D020",
+    "$036D"
+   ],
+   "notes": "Branch operand at $036D is rewritten to switch states.",
+   "also": [
+    "irq-loaders",
+    "self-modifying-code",
+    "cia-timers"
+   ]
+  },
+  {
+   "id": "polled-tape-turbo-bit-and-byte-reader",
+   "title": "Polled tape turbo bit and byte reader",
+   "shows": "Polls $DC0D for the FLAG pulse, reads CIA2 timer B underflow into carry, restarts timer B, and assembles 8 bits MSB first.",
+   "code": "02D4  AD  0D  DC  LDA $DC0D  ; Checks the interrupt register\n02D7  29  10      AND #$10   ; to see if the pulse (negative\n02D9  F0  F9      BEQ $02D4  ; edge on a C64) came in or not\n\n02DB  AD  0D  DD  LDA $DD0D  ; Checks the countdown (bit 2 will\n                             ; be 1 if countdown runned out)\n\n02DE  8E  07  DD  STX $DD07  ; Sets a new Timer B countdown\n\n02E1  4A          LSR        ; Move bit 2 to the Carry bit\n02E2  4A          LSR\n02E3  A9  19      LDA #$19   ; Starts Timer B (one shot, force\n02E5  8D  0F  DD  STA $DD0F  ; latch value being loaded)\n02E8  60          RTS\n    ...\n0351  78          SEI\n\n0352  A9  07      LDA #$07   ; Sets a Threshold value via\n0354  8D  06  DD  STA $DD06  ; Timer B countdown\n0357  A2  01      LDX #$01\n\n0359  20  D4  02  JSR $02D4  ; Tries to align bits of leader\n035C  26  F7      ROL $F7    ; with MSbF until...\n035E  A5  F7      LDA $F7\n0360  C9  63      CMP #$63   ; ... a Lead-in byte is found.\n0362  D0  F5      BNE $0359\n0364  A0  64      LDY #$64   ; Sync train start value\n\n0366  20  E7  03  JSR $03E7\n0369  C9  63      CMP #$63   ; Reads the whole leader\n036B  F0  F9      BEQ $0366\n\n036D  C4  F7      CPY $F7\n036F  D0  E8      BNE $0359\n0371  20  E7  03  JSR $03E7\n0374  C8          INY        ; Reads the whole Sync train\n0375  D0  F6      BNE $036D\n    ...\n--Read byte subroutine-------------\n03E7  A9  07      LDA #$07   ; 8 bits to read...\n03E9  85  F8      STA $F8\n03EB  20  D4  02  JSR $02D4\n03EE  26  F7      ROL $F7    ; ...grouping them with MSbF\n                             ; ROL retrieves the Carry\n                             ; bit where incoming bit was\n                             ; stored (code at $02E1)\n03F0  EE  20  D0  INC $D020  ; Performs border flashing\n03F3  C6  F8      DEC $F8\n03F5  10  F4      BPL $03EB\n03F7  A5  F7      LDA $F7\n03F9  60          RTS",
+   "addresses": [
+    "$DC0D",
+    "$DD0D",
+    "$DD07",
+    "$DD06",
+    "$DD0F",
+    "$F7",
+    "$D020"
+   ],
+   "notes": "Interrupts are disabled while polling.",
+   "also": [
+    "fastloaders",
+    "cia-timers"
+   ]
+  },
+  {
+   "id": "tape-pulse-measure-and-byte-assembly-with-marker-bit",
+   "title": "Tape pulse measure and byte assembly with marker bit",
+   "shows": "Times each pulse with CIA2 timer B and builds bytes by rotating bits into a register preloaded with a marker bit that signals completion.",
+   "code": "get_pulse:\n    lda #$10\np1: bit $dc0d       ;wait for start\n    bne p1          ;of pulse\n    ldx #%01011001  ;value to restart timer b\np2: bit $dc0d       ;wait for end\n    beq p2          ;of pulse\n    lda $dd06       ;read timer b\n    stx $dd0f       ;restart timer b\n    cmp #$ff-threshold_short_medium\n    rts             ;c=1: short\n\nget_byte:\n    jsr get_pulse\n    cmp #$ff-threshold_medium_long\n    bcs get_byte    ;not long\n    jsr get_pulse\n    bcs b2          ;short = end of data\n    lda #%01111111\nb1: pha\n    jsr get_pulse   ;ignore first\n    jsr get_pulse\n    pla\n    ror             ;shift in bit\n    bcs b1          ;until canary bit\nb2: rts",
+   "addresses": [
+    "$DC0D",
+    "$DD06",
+    "$DD0F"
+   ],
+   "notes": "Thresholds are symbolic constants defined elsewhere.",
+   "also": [
+    "cia-timers"
+   ]
+  }
+ ]
+}

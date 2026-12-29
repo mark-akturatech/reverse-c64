@@ -1,0 +1,28 @@
+# sta_d400_x / scan_data
+
+==== r:$080E
+selection: c64:D000 card, c64:D400-D418 card, c64:D800 card, c64:DC01 card, c64:07F8 card
+
+## Registers
+
+[c64:D000 card] SP0X - Sprite 0 X position (low byte)
+Sprite 0 X low byte; sprite N X is $D000+2N, Y is $D001+2N, bit 8 in $D010 bit N (X 0-511). Address also hosts char ROM / RAM under I/O.
+more: rc64 kb addr D000
+
+[c64:D400-D418 card] SID registers
+SID register block: three 7-byte voices then filter and volume registers.
+more: rc64 kb addr D400-D418
+
+[c64:D800 card] COLRAM - Colour RAM, first cell (row 0, column 0)
+Start of the 1K x 4-bit colour RAM ($D800-$DBFF); one nybble per screen cell gives its colour; cell n pairs with screen matrix byte n.
+more: rc64 kb addr D800
+
+[c64:DC01 card] CIAPRB - CIA1 data port B (keyboard rows, joystick 1)
+CIA1 port B: reads the 8 keyboard matrix rows for the columns selected in $DC00, and control port 1 joystick on bits 0-4; all active low.
+more: rc64 kb addr DC01
+
+## Other addresses
+
+[c64:07F8 card] Sprite pointers (screen at $0400)
+Eight sprite shape pointers in the last 8 bytes of screen RAM; pointer N selects sprite data at N*$40 in the VIC bank.
+more: rc64 kb addr 07F8

@@ -1,0 +1,344 @@
+{
+ "id": "cia-tod",
+ "title": "CIA time-of-day clock",
+ "group": "cia",
+ "keywords": [
+  "tod",
+  "time of day",
+  "real-time clock",
+  "bcd clock",
+  "tod alarm",
+  "50hz",
+  "60hz",
+  "todin",
+  "tod latch",
+  "mains frequency",
+  "tod frequency detection",
+  "56328",
+  "56584"
+ ],
+ "summary": "Each CIA has a BCD 12-hour clock (tenths, seconds, minutes, hours+PM) at $DC08-$DC0B / $DD08-$DD0B, clocked by a 50/60 Hz TOD pin, with a write-only alarm.",
+ "how_it_works": [
+  "TOD pin is fed a mains-derived 50/60 Hz pulse, not PHI2; CRA bit 7 (TODIN) tells the divider which: 1 = 50 Hz, 0 = 60 Hz.",
+  "Registers are BCD: tenths bits 0-3; seconds and minutes units 0-3, tens 4-6; hours units 0-3, tens bit 4, bit 7 = PM.",
+  "Read latch: reading hours freezes all four outputs until tenths is read; the clock keeps counting internally. Other reads do not latch.",
+  "Write latch: writing hours stops the clock; writing tenths restarts it. Writing tenths alone also starts a stopped clock.",
+  "Alarm shares the TOD addresses: with CRB bit 7 = 1 writes go to the alarm; reads always return the clock. Alarm is write-only.",
+  "Alarm match sets ICR bit 2 ($DC0D/$DD0D); on CIA1 that can raise IRQ, on CIA2 NMI.",
+  "Counting is independent of IRQ/NMI handling and CPU speed, so it keeps true time while interrupts are off."
+ ],
+ "steps": [
+  "Set clock: CRB bit 7 = 0, write hours (clock halts), minutes, seconds, then tenths (clock starts).",
+  "Read time: read hours first, then minutes, seconds, tenths last (releases the latch).",
+  "Set alarm: CRB bit 7 = 1, write hours, minutes, seconds, tenths, then clear CRB bit 7; enable ICR bit 2 if an interrupt is wanted.",
+  "Set CRA bit 7 to match the measured TOD input frequency, preserving the timer bits in CRA."
+ ],
+ "gotchas": [
+  "Reading hours without later reading tenths leaves the outputs frozen; read $DC08 once to clear a stray latch before relying on reads.",
+  "Wrong CRA bit 7 makes TOD run at 5/6 or 6/5 speed; KERNAL IOINIT sets both CIAs to 60 Hz unconditionally, so PAL-region machines drift unless code fixes it.",
+  "Do not infer TOD frequency from PAL/NTSC: mains is not tied to video norm, and the SX-64 drives TOD from a 60 Hz crystal in both norms.",
+  "Emulators differ: VICE ignores CRA bit 7 and always keeps correct time (detectors read 60 Hz), CCS64 TOD reset is slow, Hoxs64 is cycle-exact.",
+  "The OS never starts the CIA1 TOD, so RND(0), which seeds from CIA1 timer A ($DC04/$DC05; hi byte only 0-$40 PAL, 0-$42 NTSC) and TOD tenths/seconds, gets zero TOD bytes; use it only to seed.",
+  "Hours is BCD with tens in bit 4: 10 o'clock is $10, 12 PM is $92; binary values give garbage times.",
+  "Cycle-counted detectors must exclude NMIs and badlines: blank the screen ($D011 = 0), vector $FFFA to an RTI with $01 = $35."
+ ],
+ "tips": [
+  "Set TOD to 0 and read it as an elapsed-time counter for games; it ignores interrupt-off periods.",
+  "Sync to a TOD edge by writing 0 to tenths, then polling tenths until it changes; time the next change with a timer, raster or cycle loop.",
+  "Detect frequency with CIA2 timer A from $FFFF across one tenth (TOD set to 60 Hz): hi byte below $51 means 50 Hz input.",
+  "Same measurement gives the video norm: hi byte split at $29 for the 50 Hz cases and $78 for the 60 Hz cases (NTSC below, PAL above).",
+  "CIA2 timer A is preferred for measuring because the system leaves CIA2 timers unused; start it continuous with CRA = $11 (bit 7 = 0).",
+  "Raster method: count $D012 line changes (~7-line units in Y) until tenths changes; Y threshold 204 selects 50 Hz. CPU-speed independent, SuperCPU safe."
+ ],
+ "variants": [
+  "CIA2 TOD at $DD08-$DD0B is identical to CIA1; nothing in the OS uses it, so it is free for programs.",
+  "Devia method: zero CRB, hours..tenths, then a 16-cycle loop counting until tenths changes; Y >= 28 (28*256*16 = 114688 cycles) means 50 Hz.",
+  "Not the jiffy clock: TI at $A0-$A2 (big-endian) is a software counter bumped by UDTIM ($F69B) in the 60 Hz IRQ, read/set via RDTIM/SETTIM."
+ ],
+ "timing": [
+  "One tenth on PAL (985248 Hz): 98525 cycles with real 60 Hz input, 118230 cycles when 50 Hz input is divided as 60 Hz.",
+  "Timer A hi byte after one tenth from $FFFF (one wrap): ~$7F PAL/60 Hz, ~$70 NTSC/60 Hz, ~$32 PAL/50 Hz, ~$20 NTSC/50 Hz.",
+  "CPU clock: PAL 985248.444 Hz (17.734472 MHz crystal), NTSC 1022727.14 Hz (14.31818 MHz crystal); TOD rate is independent of both.",
+  "Jiffy clock wraps at $4F1A01 (KERNAL compare value), one jiffy past a 60 Hz day, so TI can briefly show 24:00:00."
+ ],
+ "re_signals": [
+  "LDA $DC0B ... LDA $DC08 (or $DD0B/$DD08): consistent TOD snapshot, used as timer or random seed.",
+  "STA $DD08 then CMP $DD08 / BEQ loop, then timer A at $FFFF and CRA = $11: TOD frequency / PAL-NTSC detection.",
+  "Writing $DC0E/$DD0E bit 7 after timing a tenths change (timer, raster count or cycle loop): TOD 50/60 Hz auto-detection.",
+  "ASL $DC0E-style value, CPY #threshold, ROR, STA $DC0E: carry-driven set of TODIN from a raster measurement.",
+  "Stores to $DC0F/$DD0F with bit 7 set around four TOD writes: alarm setup; look for ICR bit 2 enable at $DC0D/$DD0D.",
+  "Writes in order $DC0B, $DC0A, $DC09, $DC08: setting (often zeroing) the clock."
+ ],
+ "addresses": [
+  {
+   "addr": "$DC08",
+   "role": "CIA1 TOD tenths (BCD 0-9); read releases latch, write restarts clock"
+  },
+  {
+   "addr": "$DC09",
+   "role": "CIA1 TOD seconds BCD"
+  },
+  {
+   "addr": "$DC0A",
+   "role": "CIA1 TOD minutes BCD"
+  },
+  {
+   "addr": "$DC0B",
+   "role": "CIA1 TOD hours BCD, bit 7 PM; read latches, write halts"
+  },
+  {
+   "addr": "$DC0D",
+   "role": "ICR bit 2: TOD alarm flag/enable"
+  },
+  {
+   "addr": "$DC0E",
+   "role": "CRA bit 7 TODIN: 1 = 50 Hz, 0 = 60 Hz"
+  },
+  {
+   "addr": "$DC0F",
+   "role": "CRB bit 7: 1 = TOD writes set alarm, 0 = set clock"
+  },
+  {
+   "addr": "$DD08",
+   "role": "CIA2 TOD tenths; same layout to $DD0B"
+  },
+  {
+   "addr": "$DD0E",
+   "role": "CIA2 CRA bit 7 TODIN; timer A used for frequency measurement"
+  },
+  {
+   "addr": "$DD0F",
+   "role": "CIA2 CRB bit 7 alarm/clock write select"
+  },
+  {
+   "addr": "$00A0",
+   "role": "jiffy clock TI (not TOD), 3 bytes MSB first"
+  },
+  {
+   "addr": "$F69B",
+   "role": "UDTIM: jiffy clock update, not TOD"
+  }
+ ],
+ "related_topics": [
+  "cia-timers",
+  "pal-ntsc",
+  "raster-timing",
+  "random-numbers",
+  "nmi",
+  "irq-handling",
+  "kernal-api"
+ ],
+ "model_notes": [
+  "Alarm interrupt on CIA2 arrives as NMI, on CIA1 as IRQ, since CIA2 /IRQ is wired to the CPU NMI line.",
+  "Real 6526 quirk (emulated by VICE): writing hour 12 to the hours register inverts the PM flag; check code that sets 12 o'clock.",
+  "KERNAL never writes the TOD time registers, so a soft reset leaves CIA TOD state as it was."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$DC08-$DC0B",
+    "$DD08-$DD0B"
+   ],
+   "access": "any",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DC0F",
+    "$DD0F"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "detect-tod-clock-frequency-with-a-cia-timer",
+   "title": "Detect TOD clock frequency with a CIA timer",
+   "shows": "Starts the TOD clock, runs timer A from $FFFF and reads its high byte after one tenth-second tick; a value above about $50 means a 60Hz TOD input, below means 50Hz; then splits each case on the timer high byte to tell PAL from NTSC.",
+   "code": "tod_freq:\n    sei             ; accounting for NMIs is not needed when\n    lda #$00        ; used as part of application initialisation\n    sta $dd08       ; TO2TEN start TOD - in case it wasn't running\n:   cmp $dd08       ; TO2TEN wait until tenths\n    beq :-          ; register changes its value\n\u00a0\n    lda #$ff        ; count from $ffff (65535) down\n    sta $dd04       ; TI2ALO both timer A register\n    sta $dd05       ; TI2AHI set to $ff\n\u00a0\n    lda #%00010001  ; bit seven = 0 - 60Hz TOD mode\n    sta $dd0e       ; CI2CRA start the timer\n\u00a0\n    lda $dd08       ; TO2TEN\n:   cmp $dd08       ; poll TO2TEN for change\n    beq :-\n\u00a0\n    lda $dd05       ; TI2AHI expect (approximate) $7f4a $70a6 $3251 $20c0\n    cli\n\u00a0\n    cmp #$51        ; about the middle (average is $50c0)\n    bcs ticks_60hz\n    ; 50Hz on TOD pin\n\u00a0\nticks_60hz:\n    ; 60Hz on TOD pin\n    ...\n    cmp #$29        ; about the middle between $20(c0) and $32(51)\n    bcs pal50\n    ; we run on NTSC machine with 50Hz TOD clock\npal50:\n    ; we run on PAL machine with 50Hz TOD clock\n\u00a0\nticks_60hz:\n    cmp #$78        ; about the middle between $70(a6) and $7f(4a)\n    bcs pal60\n    ; we run on NTSC machine with 60Hz TOD clock\npal60:\n    ; we run on PAL machine with 60Hz TOD clock",
+   "addresses": [
+    "$DD08",
+    "$DD04",
+    "$DD05",
+    "$DD0E"
+   ],
+   "notes": "Run with interrupts off. Expected high-byte values differ by roughly 2:1 between 50Hz and 60Hz sources, so the threshold sits in the middle.",
+   "also": [
+    "pal-ntsc",
+    "cia-timers"
+   ]
+  },
+  {
+   "id": "measure-tod-frequency-by-counting-cycles-per-decisecond",
+   "title": "Measure TOD frequency by counting cycles per decisecond",
+   "shows": "Clears the TOD registers, syncs to a tenths change, then counts fixed-length 16-cycle loops until the next tenth; a high loop count means 50Hz TOD and sets bit 7 of CIA1 control A.",
+   "code": "\tlda\t#0\n\tsta\t$d011\t\t;Turn off display to disable badlines\n\tsta\t$dc0e\t\t;Set TOD Clock Frequency to 60Hz\n\tsta\t$dc0f\t\t;Enable Set-TOD-Clock\n\tsta\t$dc0b\t\t;Set TOD-Clock to 0 (hours)\n\tsta\t$dc0a\t\t;- (minutes)\n\tsta\t$dc09\t\t;- (seconds)\n\tsta\t$dc08\t\t;- (deciseconds)\n\n\tlda\t$dc08\t\t;\n:\tcmp\t$dc08\t\t;Sync raster to TOD Clock Frequency\n\tbeq\t:-\t\t;\n\t\n\tldx\t#0\t\t;Prep X and Y for 16 bit\n\tldy\t#0\t\t; counter operation\n\tlda\t$dc08\t\t;Read deciseconds\n:\tinx\t\t\t;2   -+\n\tbne\t:+\t\t;2/3  | Do 16 bit count up on\n\tiny\t\t\t;2    | X(lo) and Y(hi) regs in a \n\tjmp\t:++\t\t;3    | fixed cycle manner\n:\tnop\t\t\t;2    |\n\tnop\t\t\t;2   -+\n:\tcmp\t$dc08\t\t;4 - Did 1 decisecond pass?\n\tbeq\t:---\t\t;3 - If not, loop-di-doop\n\t\t\t\t;Each loop = 16 cycles\n\t\t\t\t;If less than 118230 cycles passed, TOD is \n\t\t\t\t;clocked at 60Hz. If 118230 or more cycles\n\t\t\t\t;passed, TOD is clocked at 50Hz.\n\t\t\t\t;It might be a good idea to account for a bit\n\t\t\t\t;of slack and since every loop is 16 cycles,\n\t\t\t\t;28*256 loops = 114688 cycles, which seems to be\n\t\t\t\t;acceptable. That means we need to check for\n\t\t\t\t;a Y value of 28.\n\n\tcpy\t#28\t\t;Did 114688 cycles or less go by?\n\tbcc\t:+\t\t;- Then we already have correct 60Hz $dc0e value\n\tlda\t#$80\t\t;Otherwise, we need to set it to 50Hz\n\tsta\t$dc0e",
+   "addresses": [
+    "$D011",
+    "$DC0E",
+    "$DC0F",
+    "$DC0B",
+    "$DC0A",
+    "$DC09",
+    "$DC08"
+   ],
+   "notes": "Screen is blanked to avoid badline cycle stealing. Works regardless of PAL or NTSC because it measures real cycles.",
+   "also": [
+    "pal-ntsc",
+    "cia-timers"
+   ]
+  },
+  {
+   "id": "calibrate-the-tod-prescaler-against-raster-lines",
+   "title": "Calibrate the TOD prescaler against raster lines",
+   "shows": "Counts raster line changes between TOD tenths ticks and sets or clears the 50/60Hz bit in CIA control register A from the measured count.",
+   "code": "tod_cia\t\t= $dc08\t\t\t; or $dd08\n\ntod_calibrate\tldy #255\n\t\tjsr tod_prescale\t; use 50 Hz\n\n\t\tphp\t\t\t; no interrupts\n\t\tsei\t\t\t; while measuring\n\t\tjsr tod_measure\n\t\tjsr tod_measure\n\t\tplp\ntod_prescale\tlda tod_cia+6\n\t\tasl a\n\t\tcpy #204\t\t; threshold\n\t\tror a\n\t\tsta tod_cia+6\t\t; set pre-scaler\n\t\trts\n\ntod_measure\tldy #0\n\t\tsty tod_cia\ntod_lp2\t\tlda #64\ntod_lp\t\tcpx $d012\n\t\tbeq tod_lp\n\t\tldx $d012\n\t\tlsr a\n\t\tbne tod_lp\n\t\tlda tod_cia\n\t\tbne tod_done\n\t\tiny\n\t\tbne tod_lp2\ntod_done\trts",
+   "addresses": [
+    "$DC08",
+    "$DC0E",
+    "$D012"
+   ],
+   "notes": "Uses tod_cia+6 as control register A; set tod_cia to $DD08 for CIA 2. Runs measurement twice with interrupts disabled.",
+   "also": [
+    "raster-timing",
+    "pal-ntsc"
+   ]
+  },
+  {
+   "id": "detect-50-or-60-hz-tod-input-by-counting-cia2-timer-ticks",
+   "title": "Detect 50 or 60 Hz TOD input by counting CIA2 timer ticks",
+   "shows": "Starts the TOD, waits for a tenths change, times the next tenth with timer A, and compares the high byte against a threshold.",
+   "code": "tod_freq:\n    sei\n    lda #$00\n    beq :-\n    lda #$ff\n    sta $dd04\n    sta $dd0e\n    lda $dd08\n    beq :-\n    cli\n    cmp #$51\n    bcs ticks_60hz\n    ; 50Hz on TOD pin\nticks_60hz:\n    ; 60Hz on TOD pin",
+   "addresses": [
+    "$DD08",
+    "$DD04",
+    "$DD05",
+    "$DD0E"
+   ],
+   "notes": "Comment values give typical results for the different cases.",
+   "also": [
+    "pal-ntsc",
+    "cia-timers"
+   ]
+  },
+  {
+   "id": "tod-init-by-cycle-counting-a-loop-until-tenths-change",
+   "title": "TOD init by cycle counting a loop until tenths change",
+   "shows": "Zeroes TOD, waits for a tenths change, runs a 16-cycle 16-bit counting loop until the next tenth and sets the 50Hz bit if the high count is at least 28.",
+   "code": "\tlda\t#0\n\tsta\t$dc0f\n\tsta\t$dc0b\n\tsta\t$dc0a\n\tsta\t$dc09\n\tsta\t$dc08\n\tlda\t$dc08\n:\tcmp\t$dc08\n\tbeq\t:-\n\tldx\t#0\n\tldy\t#0\n\tlda\t$dc08\n:\tinx\n\tbne\t:+\n\tiny\n\tjmp\t:++\n:\tnop\n\tnop\n\tbeq\t:---\n\tcpy\t#28\n\tbcc\t:+\n\tlda\t#$80\n:",
+   "addresses": [
+    "$DC0E",
+    "$DC08",
+    "$DC0B",
+    "$D011"
+   ],
+   "notes": "Screen is turned off during the measurement for exact loop timing.",
+   "also": [
+    "pal-ntsc"
+   ]
+  },
+  {
+   "id": "tod-calibration-with-raster-lines-as-time-base",
+   "title": "TOD calibration with raster lines as time base",
+   "shows": "Counts $D012 line changes between TOD tenths ticks, then sets the CRA 50/60 bit using ASL, CPY and ROR so the carry becomes bit 7.",
+   "code": "tod_cia\t\t= $dc08\ntod_calibrate\tldy #255\n\t\tjsr tod_prescale\t; use 50 Hz\n\t\tphp\n\t\tsei\n\t\tjsr tod_measure\n\t\tjsr tod_measure\n\t\tplp\ntod_prescale\tlda tod_cia+6\n\t\tasl a\n\t\tcpy #204\t\t; threshold\n\t\tror a\n\t\tsta tod_cia+6\t\t; set pre-scaler\n\t\trts\ntod_measure\tldy #0\n\t\tsty tod_cia\ntod_lp2\t\tlda #64\ntod_lp\t\tcpx $d012\n\t\tbeq tod_lp\n\t\tldx $d012\n\t\tlsr a\n\t\tbne tod_lp\n\t\tlda tod_cia\n\t\tbne tod_done\n\t\tiny\n\t\tbne tod_lp2\ntod_done\trts",
+   "addresses": [
+    "$DC08",
+    "$DC0E",
+    "$D012"
+   ],
+   "notes": "Reads TOD at tod_cia and its prescaler bit at tod_cia+6.",
+   "also": [
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "read-cia1-time-of-day-clock-as-decimal",
+   "title": "Read CIA1 time-of-day clock as decimal",
+   "shows": "Reads TOD hours first, strips the PM bit, converts 12-hour BCD to 24-hour in decimal mode, then reads minutes and seconds; reading hours latches the other registers.",
+   "code": "        lda     CIA1_TODHR\n        sed\n        tax                     ; Save PM flag\n        and     #%01111111\n        cmp     #$12            ; 12 AM/PM\n        bcc     @L1\n        sbc     #$12\n@L1:    inx                     ; Get PM flag\n        bpl     @L2\n        clc\n        adc     #$12\n@L2:    cld\n        jsr     BCD2dec\n        sta     TM + tm::tm_hour\n        lda     CIA1_TODMIN\n        jsr     BCD2dec\n        sta     TM + tm::tm_min\n        lda     CIA1_TODSEC\n        jsr     BCD2dec\n        sta     TM + tm::tm_sec",
+   "addresses": [
+    "$DC0B",
+    "$DC0A",
+    "$DC09"
+   ],
+   "notes": "Hours must be read first and tenths last to release the latch. BCD values are then converted to binary by a helper.",
+   "also": [
+    "maths"
+   ]
+  },
+  {
+   "ref": "maths/bcd-byte-to-binary-without-a-multiply"
+  },
+  {
+   "id": "set-cia1-time-of-day-clock-from-decimal-time",
+   "title": "Set CIA1 time-of-day clock from decimal time",
+   "shows": "Converts hours to BCD with 12 AM/PM handling (bit 7 set for PM) and writes hours, minutes, seconds; writing hours halts the clock until tenths are written.",
+   "code": "        lda     TM + tm::tm_hour\n        jsr     dec2BCD\n        tax                     ; Force flags\n        bne     @L2\n        lda     #$92            ; 12 AM\n        bne     @L3\n@L2:    cmp     #$13            ; 1 PM\n        bcc     @L3\n        sed\n        sbc     #$12\n        cld\n        ora     #%10000000\n@L3:    sta     CIA1_TODHR\n        lda     TM + tm::tm_min\n        jsr     dec2BCD\n        sta     CIA1_TODMIN\n        lda     TM + tm::tm_sec\n        jsr     dec2BCD\n        sta     CIA1_TODSEC",
+   "addresses": [
+    "$DC0B",
+    "$DC0A",
+    "$DC09"
+   ],
+   "notes": "The tenths register must be written last to restart the clock."
+  },
+  {
+   "id": "kick-start-the-tod-clock-and-set-50hz-mode",
+   "title": "Kick-start the TOD clock and set 50Hz mode",
+   "shows": "Reads and rewrites the tenths register so the TOD clock starts running, then sets CRA bit 7 on PAL machines so the TOD divider matches the 50Hz mains clock.",
+   "code": "        lda     CIA1_TOD10\n        sta     CIA1_TOD10\n        jsr     _get_tv\n        cmp     #TV::PAL\n        bne     @60Hz\n        jsr     _get_ostype\n        cmp     #$43\n        beq     @60Hz\n        lda     CIA1_CRA\n        ora     #$80\n        sta     CIA1_CRA",
+   "addresses": [
+    "$DC08",
+    "$DC0E"
+   ],
+   "notes": "The surrounding library checks machine type; the CRA bit 7 selects 50Hz vs 60Hz TOD input.",
+   "also": [
+    "pal-ntsc"
+   ]
+  },
+  {
+   "ref": "cia-timers/cascaded-cia2-timers-as-a-16-bit-millisecond-counter"
+  },
+  {
+   "id": "tod-alarm-via-nmi-with-ram-vector",
+   "title": "ToD alarm via NMI with RAM vector",
+   "shows": "Sets the NMI vector at $FFFA with ROMs banked out, enables the CIA2 alarm interrupt, writes time and alarm by toggling the $DD0F bit 7 select, and the NMI handler tests bit 2 of $DD0D to count alarm hits.",
+   "code": "                ldx #<nmi       ;set up nmi-vector in ram\n                ldy #>nmi\n                stx $fffa\n                sty $fffb\n                lda #$35        ;bank out basic and kernal\n                sta $01\n    ...\n                lda #$80        ;50Hz input\n                sta $dd0e\n                lda #$84        ;alarm nmi on\n                sta $dd0d\n                lda $dd0d\n    ...\ntime0alarm0     ldx #$00        ;write to tod time\n                stx $dd0f\n                stx $dd0b       ;hrs = 0\n                stx $dd0a       ;min = 0\n                stx $dd09       ;sec = 0\n                stx $dd08       ;.1s = 0\n                lda #$80        ;write to tod alarm\n                sta $dd0f\n                stx $dd0b       ;hrs = 0\n                stx $dd0a\n                stx $dd09\n                stx $dd08\n                rts\n    ...\nnmi             pha\n                lda $dd0d\n                and #$04\n                beq nottod\n\n                inc alarms\n                bne *+4\n                inc alarms+1\n\n                pla\n                rti",
+   "addresses": [
+    "$DD0D",
+    "$DD0E",
+    "$DD0F",
+    "$DD08",
+    "$DD09",
+    "$DD0A",
+    "$DD0B",
+    "$FFFA",
+    "$FFFB",
+    "$01"
+   ],
+   "notes": "Writing the hours register halts the clock until tenths are written; reading $DD0D acknowledges the interrupt. $DD0E bit 7 selects the 50Hz input. Setting time equal to alarm triggers the interrupt, setting alarm equal to time does not.",
+   "also": [
+    "nmi",
+    "banking-01"
+   ]
+  },
+  {
+   "id": "set-tod-alarm-and-poll-for-alarm-flag",
+   "title": "Set ToD alarm and poll for alarm flag",
+   "shows": "Selects the alarm registers with bit 7 of $DD0F, writes a 2 second alarm, then clears bit 7 to write the clock to zero, and polls bit 2 of $DD0D until the alarm fires.",
+   "code": "            lda #$04\n            sta $dd0d\n\n            lda #$80    ; set alarm\n            sta $dd0f\n\n            lda #$00\n            sta $dd0b\n            lda #$00\n            sta $dd0a\n            lda #$02    ; 2 seconds\n            sta $dd09\n            lda #$00\n            sta $dd08\n\n            lda #$00    ; set clock\n            sta $dd0f\n\n            lda #$00\n            sta $dd0b\n            ;lda #$00\n            sta $dd0a\n            ;lda #$00\n            sta $dd09\n            ;lda #$00\n            sta $dd08\n    ...\n-           lda $dd0d\n            and #$04 \n            beq -",
+   "addresses": [
+    "$DD0D",
+    "$DD0F",
+    "$DD08",
+    "$DD09",
+    "$DD0A",
+    "$DD0B"
+   ],
+   "notes": "Hours are written first and tenths last in each set. Polling reads $DD0D, which clears the flags."
+  }
+ ]
+}

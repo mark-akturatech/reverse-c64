@@ -1,0 +1,14 @@
+# irq_chain_two / terminology
+
+==== program
+selection: topic:irq-handling card, topic:raster-irq card
+
+## Topics
+
+[topic:irq-handling summary] IRQ handling
+6510 IRQ path on the C64: CIA1, VIC-II and cartridge share one level-sensitive /IRQ line, vectored via $FFFE to the KERNAL stub $FF48 and on through $0314, or straight from RAM $FFFE with ROMs banked out.
+more: rc64 kb topic irq-handling
+
+[topic:raster-irq summary] Raster interrupts
+The VIC-II pulls /IRQ when the beam reaches a 9-bit compare line ($D012 + $D011 bit 7); handlers change VIC registers mid-frame, play music and pace the main loop.
+more: rc64 kb topic raster-irq

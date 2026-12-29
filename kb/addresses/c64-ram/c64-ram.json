@@ -1,0 +1,398 @@
+{
+ "space": "c64-ram",
+ "region": "c64-ram",
+ "records": [
+  {
+   "key": "A000-BFFF",
+   "space": "c64-ram",
+   "addr": "$A000",
+   "end": "$BFFF",
+   "name": "RAM under BASIC ROM",
+   "group": "ram",
+   "subgroup": "under-rom",
+   "keywords": [
+    "ram under basic",
+    "basic off",
+    "loram",
+    "hiram",
+    "$36",
+    "$35",
+    "$34",
+    "40960",
+    "8k ram",
+    "basic rom banked out"
+   ],
+   "summary": "8 KB of RAM sharing $A000-$BFFF with BASIC ROM; CPU reads it when $01 LORAM or HIRAM is 0, writes always land in it.",
+   "access": {
+    "read": "BASIC ROM when $01 bits 0 and 1 are both 1 ($37, $33); RAM otherwise ($36, $35, $34, $32, $31, $30).",
+    "write": "Always RAM, even while BASIC ROM is visible (no cartridge). ROM is never written."
+   },
+   "visible_when": "$01 & %011 != %011 with no cartridge, e.g. $36 (I/O + KERNAL), $35 (I/O only), $34/$30 (all RAM).",
+   "usage": [
+    "$36 frees 8 KB for code or data while keeping KERNAL calls and the KERNAL IRQ handler; BASIC itself is unusable.",
+    "Games, music and decrunchers load or unpack straight into it: writes need no banking, only reads do.",
+    "Copy BASIC to RAM and patch it: LDA $A000,X / STA $A000,X with ROM in, then $01=$36 runs the patched copy.",
+    "VIC bank 2 ($8000-$BFFF, $DD00 bits 0-1 = %01) always sees this RAM, so bitmaps, screens and sprites can live here."
+   ],
+   "gotchas": [
+    {
+     "text": "Reading back data you just wrote here returns BASIC ROM bytes unless $01 is changed first; a common bug in copy and checksum loops.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Clearing only HIRAM also removes BASIC, so $35 exposes this RAM too.",
+     "when": []
+    },
+    {
+     "text": "BASIC warm/cold start vectors ($A000/$A002) are read from RAM when BASIC is out; STOP+RESTORE or a BRK through the KERNAL can jump through garbage.",
+     "when": [
+      "rom_banked_out"
+     ]
+    },
+    {
+     "text": "With a 16K cartridge (EXROM=0, GAME=0) ROMH replaces BASIC here whenever HIRAM=1; in Ultimax mode the range is unmapped (open bus), no RAM.",
+     "when": []
+    },
+    {
+     "text": "Never visible to the VIC as ROM: VIC reads of $A000-$BFFF in bank 2 always see RAM.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "LDA #$36 / STA $01 near start-up: program wants $A000-$BFFF as RAM but keeps KERNAL.",
+    "Loader or depacker writing $A000-$BFFF with $01=$37 is fine; reads from it under $37 are ROM reads (often a BASIC copy to RAM).",
+    "Code or tables assembled at $A000+ with JSR into it implies $01 already banked BASIC out."
+   ],
+   "related": [
+    {
+     "addr": "$0001",
+     "why": "LORAM/HIRAM select ROM or RAM here"
+    },
+    {
+     "addr": "$A000-$A001",
+     "why": "BASIC ROM content at the same addresses"
+    },
+    {
+     "addr": "$DD00",
+     "why": "VIC bank 2 sees this RAM"
+    }
+   ],
+   "authority": "inferred",
+   "basis": "Model knowledge of the PLA memory map and common usage; no source notes",
+   "access_when": {
+    "read": [
+     "read"
+    ],
+    "write": [
+     "write"
+    ]
+   }
+  },
+  {
+   "key": "D000-DFFF",
+   "space": "c64-ram",
+   "addr": "$D000",
+   "end": "$DFFF",
+   "name": "RAM under I/O and character ROM",
+   "group": "ram",
+   "subgroup": "under-io",
+   "keywords": [
+    "ram under io",
+    "ram under i/o",
+    "$34",
+    "$30",
+    "charen",
+    "all ram",
+    "53248",
+    "4k ram",
+    "char rom copy",
+    "bank 3"
+   ],
+   "summary": "4 KB of RAM at $D000-$DFFF behind I/O and char ROM; the CPU reads it only when $01 bits 0-1 are both 0 ($34, $30).",
+   "access": {
+    "read": "RAM only when LORAM=HIRAM=0 (CHAREN ignored). Otherwise I/O (CHAREN=1) or char ROM (CHAREN=0).",
+    "write": "RAM when RAM or char ROM is mapped; with I/O mapped, writes go to the I/O chips and never reach this RAM."
+   },
+   "visible_when": "$01 & %011 == 0 ($34, $30). With CHAREN=0 and LORAM or HIRAM set ($33, $32, $31) char ROM reads, RAM writes.",
+   "usage": [
+    "Depackers and loaders switch to $34 to unpack across the full 64 KB, then restore $37 or $35 before starting the program.",
+    "Copying the char set: with $01=$33 (or $31) LDA $D000,X / STA $3000,X reads char ROM; STA $D000,X writes the RAM below.",
+    "VIC bank 3 ($C000-$FFFF) always sees this RAM at $D000-$DFFF, never char ROM or I/O: common home for sprites, charsets or a screen.",
+    "Spare storage for data that is only touched with interrupts off."
+   ],
+   "gotchas": [
+    {
+     "text": "Interrupts must be off (SEI) while $01 is $34: with I/O gone no VIC/CIA IRQ can be acknowledged, and KERNAL is out so vectors come from RAM $FFFA-$FFFF.",
+     "when": [
+      "rom_banked_out"
+     ]
+    },
+    {
+     "text": "NMI (RESTORE, CIA2) cannot be masked; under $34 it vectors through RAM $FFFA/$FFFB, which must point at a handler or RTI.",
+     "when": [
+      "rom_banked_out"
+     ]
+    },
+    {
+     "text": "Colour RAM ($D800-$DBFF) is a separate 1K x 4-bit chip in I/O space, not this RAM; under $34 $D800 reads this RAM instead.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "Writing $D000-$DFFF with I/O mapped hits VIC/SID/CIA registers (and $DE00-$DFFF cartridge I/O); data meant for RAM is lost and hardware changes.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "In Ultimax mode $D000-$DFFF is always I/O; there is no RAM access here.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "SEI / LDA #$34 / STA $01 ... LDA #$37 (or $35) / STA $01 / CLI: a block that reads or writes RAM under I/O.",
+    "LDA #$33 / STA $01 with reads from $D000-$DFFF: char ROM copy, not RAM access.",
+    "$DD00 bits 0-1 = %00 with $D018 pointers into $D000-$DFFF: graphics stored in this RAM for VIC bank 3."
+   ],
+   "related": [
+    {
+     "addr": "$0001",
+     "why": "LORAM/HIRAM/CHAREN select I/O, char ROM or RAM here"
+    },
+    {
+     "addr": "$D000-$DFFF",
+     "why": "the I/O and char ROM views of the same range"
+    },
+    {
+     "addr": "$FFFA-$FFFB",
+     "why": "NMI vector read from RAM while $01 is $34"
+    },
+    {
+     "addr": "$DD00",
+     "why": "VIC bank 3 sees this RAM"
+    }
+   ],
+   "authority": "inferred",
+   "basis": "Model knowledge of the PLA memory map and common usage; no source notes",
+   "access_when": {
+    "read": [
+     "read"
+    ],
+    "write": [
+     "write"
+    ]
+   }
+  },
+  {
+   "key": "E000-FFF9",
+   "space": "c64-ram",
+   "addr": "$E000",
+   "end": "$FFF9",
+   "name": "RAM under KERNAL ROM",
+   "group": "ram",
+   "subgroup": "under-rom",
+   "keywords": [
+    "ram under kernal",
+    "kernal off",
+    "hiram",
+    "$35",
+    "$34",
+    "57344",
+    "8k ram",
+    "kernal copy",
+    "bank 3",
+    "bitmap at $e000"
+   ],
+   "summary": "8 KB of RAM behind KERNAL ROM; the CPU reads it when $01 HIRAM is 0, writes always land in it.",
+   "access": {
+    "read": "KERNAL ROM when HIRAM=1 ($37, $36, $33, $32); RAM when HIRAM=0 ($35, $34, $31, $30).",
+    "write": "Always RAM (no cartridge), even with KERNAL visible."
+   },
+   "visible_when": "$01 bit 1 (HIRAM) = 0, e.g. $35 (I/O + RAM), $34/$30 (all RAM). This also removes BASIC.",
+   "usage": [
+    "$35 is the usual game and demo config: I/O kept, BASIC and KERNAL gone, $A000-$BFFF and $E000-$FFFF free.",
+    "Bitmap at $E000 with screen at $C000-$CFFF or $D000+ in VIC bank 3: VIC always sees RAM here.",
+    "Copy KERNAL to RAM and patch it: LDA $E000,X / STA $E000,X under $37 (reads ROM, writes RAM), then $01=$35; used by fastloaders.",
+    "Music, code and tables packed here by depackers that run with $34."
+   ],
+   "gotchas": [
+    {
+     "text": "With HIRAM=0 every KERNAL call ($FFD2, $FFE4, $FFBA ...) and the KERNAL IRQ/NMI handlers are whatever RAM holds; calling them crashes unless copied.",
+     "when": [
+      "rom_banked_out"
+     ]
+    },
+    {
+     "text": "IRQ/BRK and NMI vectors then come from RAM $FFFE/$FFFA; set them first (writes reach RAM even with ROM in) and SEI around the switch.",
+     "when": [
+      "rom_banked_out"
+     ]
+    },
+    {
+     "text": "A RAM IRQ handler is entered straight from the CPU, without the KERNAL $FF48 register push; it must save A/X/Y itself and end with RTI, not JMP $EA31.",
+     "when": [
+      "in_irq",
+      "rom_banked_out"
+     ]
+    },
+    {
+     "text": "Reads of freshly written data return KERNAL bytes until $01 changes: checksum or verify loops often fail this way.",
+     "when": [
+      "read"
+     ]
+    },
+    {
+     "text": "With a cartridge in Ultimax mode $E000-$FFFF is ROMH and RAM is unreachable.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "SEI / LDA #$35 / STA $01 plus stores to $FFFE/$FFFF: program takes over the machine with its own IRQ handler.",
+    "Absolute code or data addresses in $E000-$FFF9 that are not KERNAL entry points: RAM under KERNAL is in use.",
+    "Loop copying $E000-$FFFF onto itself: KERNAL being moved to RAM for patching."
+   ],
+   "related": [
+    {
+     "addr": "$0001",
+     "why": "HIRAM selects ROM or RAM here"
+    },
+    {
+     "addr": "$E000-$FFFF",
+     "why": "KERNAL ROM view of the same range"
+    },
+    {
+     "addr": "$FFFA-$FFFF",
+     "why": "RAM hardware vectors just above, used in the same configs"
+    },
+    {
+     "addr": "$DD00",
+     "why": "VIC bank 3 sees this RAM"
+    }
+   ],
+   "authority": "inferred",
+   "basis": "Model knowledge of the PLA memory map and common usage; no source notes",
+   "access_when": {
+    "read": [
+     "read"
+    ],
+    "write": [
+     "write"
+    ]
+   }
+  },
+  {
+   "key": "FFFA-FFFF",
+   "space": "c64-ram",
+   "addr": "$FFFA",
+   "end": "$FFFF",
+   "name": "RAM NMI, RESET and IRQ/BRK vectors",
+   "group": "ram",
+   "subgroup": "vectors",
+   "keywords": [
+    "ram vectors",
+    "nmi vector",
+    "irq vector",
+    "brk vector",
+    "reset vector",
+    "$fffe",
+    "$fffa",
+    "kernal off",
+    "$35",
+    "65534"
+   ],
+   "summary": "RAM copy of the 6510 hardware vectors (NMI $FFFA, RESET $FFFC, IRQ/BRK $FFFE, lo/hi); the CPU fetches them when HIRAM=0.",
+   "access": {
+    "read": "CPU vector fetches and reads see RAM when $01 HIRAM=0; KERNAL ROM ($FE43, $FCE2, $FF48) otherwise.",
+    "write": "Always RAM, so vectors can be set before KERNAL is banked out."
+   },
+   "visible_when": "$01 bit 1 = 0 ($35, $34, $31, $30).",
+   "bits": [
+    {
+     "bits": "$FFFA-$FFFB",
+     "name": "NMI",
+     "meaning": "NMI handler address, lo/hi (RESTORE key, CIA2 interrupts, cartridge NMI)."
+    },
+    {
+     "bits": "$FFFC-$FFFD",
+     "name": "RESET",
+     "meaning": "Reset vector; never used from RAM on a real reset (see gotchas)."
+    },
+    {
+     "bits": "$FFFE-$FFFF",
+     "name": "IRQ/BRK",
+     "meaning": "IRQ and BRK handler address, lo/hi (VIC raster, CIA1 timers)."
+    }
+   ],
+   "usage": [
+    "Games and demos under $35 put their raster IRQ handler address at $FFFE/$FFFF and skip the KERNAL dispatch at $FF48.",
+    "Pointing $FFFA/$FFFB at an RTI disables the RESTORE key; an NMI left unacknowledged on CIA2 also blocks further NMIs.",
+    "Depackers running under $34 set $FFFA to an RTI so a RESTORE press cannot crash the unpack."
+   ],
+   "gotchas": [
+    {
+     "text": "Reset sets the 6510 port DDR $00 to all inputs, so pull-ups map KERNAL in: the RAM RESET vector is never fetched (except in Ultimax, where the cartridge supplies vectors).",
+     "when": []
+    },
+    {
+     "text": "No KERNAL $FF48 stub: the RAM IRQ handler must push/pull A, X, Y itself, and BRK and IRQ share the vector (test B flag on stack if BRK matters).",
+     "when": [
+      "in_irq",
+      "rom_banked_out"
+     ]
+    },
+    {
+     "text": "Handler entered with $01 as the program left it; if code switches to $34 inside, an IRQ there finds no I/O to acknowledge.",
+     "when": [
+      "in_irq"
+     ]
+    },
+    {
+     "text": "Leaving $FFFE/$FFFF unset then clearing HIRAM with interrupts on sends the next IRQ to whatever RAM held (often $0000 garbage or KERNAL leftovers).",
+     "when": [
+      "rom_banked_out"
+     ]
+    }
+   ],
+   "re_signals": [
+    "LDA #<irq / STA $FFFE / LDA #>irq / STA $FFFF followed by LDA #$35 / STA $01: custom IRQ with KERNAL off.",
+    "STA $FFFA / STA $FFFB with an address of a lone RTI ($40): RESTORE/NMI neutralised.",
+    "Handler that itself starts PHA/TXA/PHA/TYA/PHA (or STA/STX/STY into self-modified LDA #imm restores) and ends RTI: entered via RAM $FFFE. A $0314 handler skips that push, since $FF48 already did it."
+   ],
+   "related": [
+    {
+     "addr": "$FFFA-$FFFB",
+     "why": "KERNAL ROM NMI vector at the same address"
+    },
+    {
+     "addr": "$FFFC",
+     "why": "KERNAL ROM reset vector"
+    },
+    {
+     "addr": "$FFFE",
+     "why": "KERNAL ROM IRQ/BRK vector"
+    },
+    {
+     "addr": "$0314",
+     "why": "KERNAL RAM IRQ vector, used only while KERNAL ROM is in"
+    },
+    {
+     "addr": "$0001",
+     "why": "HIRAM decides ROM or RAM vectors"
+    }
+   ],
+   "authority": "inferred",
+   "basis": "Model knowledge of the PLA memory map and common usage; no source notes",
+   "access_when": {
+    "read": [
+     "read"
+    ],
+    "write": [
+     "write"
+    ]
+   }
+  }
+ ]
+}

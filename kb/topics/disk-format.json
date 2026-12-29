@@ -1,0 +1,257 @@
+{
+ "id": "disk-format",
+ "title": "1541 disk format notes",
+ "group": "disk",
+ "keywords": [
+  "directory",
+  "track 18",
+  "sector link",
+  "interleave",
+  "gap",
+  "formatter",
+  "PRG type",
+  "254 bytes",
+  "BAM",
+  "GCR",
+  "sync mark",
+  "header block",
+  "data block",
+  "side sector",
+  "REL file",
+  "D64",
+  "file type byte",
+  "speed zones",
+  "checksum",
+  "splat file"
+ ],
+ "summary": "Layout and format quirks of 1541 disks relevant to loaders, formatters and viruses.",
+ "how_it_works": [
+  "Sector link: track byte 0 means last sector and the sector byte is the index of the last used byte; otherwise 254 data bytes.",
+  "Directory entries are 32 bytes apart, filename at +3; type masked with #$83 must equal $82 for PRG.",
+  "Fast loaders often search only the first directory sector (T18/S1) and match only the first two name letters.",
+  "Directory block counts are informational; DOS ignores them on load.",
+  "35 tracks (1 outermost), 683 blocks of 256 bytes; zones: T1-17 21 sectors (0-20), T18-24 19, T25-30 18, T31-35 17.",
+  "Capacity 174848 bytes; 664 blocks free (track 18 excluded) = 168656 bytes of SEQ data (254 per block), 168654 for a PRG after the load address.",
+  "Constant 300 rpm; the bit clock divisor 13/14/15/16 per zone gives 307692/285714/266667/250000 bit/s (zone 1 outermost).",
+  "T18/S0 BAM: $00-$01 link 18/1, $02 'A' ($41), $03 0, $04-$8F 4 bytes per track at T*4: free count then 3-byte bitmap, LSB = sector 0, 1 = free.",
+  "BAM tail: name $90-$9F padded $A0, $A0-$A1 $A0, ID $A2-$A3, $A4 $A0, DOS type '2A' $A5-$A6, $A7-$AA $A0, rest 0 (some disks put text at $B4-$BF).",
+  "Directory: T18/S1 onward, sectors 1-18 = 144 entries; 8 slots of 32 bytes at 0,32,...,224 (entry data at 2,34,...,226); only slot 0's two leading bytes are the chain link, the rest unused.",
+  "Entry (from slot+2): +0 type, +1-2 first T/S, +3-18 name ($A0 pad), +19-20 REL side sector, +21 REL record length, +26-27 @-replace T/S, +28-29 blocks lo/hi.",
+  "Type byte: $80 DEL, $81 SEQ, $82 PRG, $83 USR, $84 REL; bit 7 clear = unclosed (splat, *PRG), bit 6 = locked (<, $C0-$C4), bit 5 = @-replace in progress, $00 = scratched.",
+  "Last directory sector links $00,$FF; directory sectors chain with interleave 3 (1,4,7,...,16, then 2,5,...), data files around 10.",
+  "REL: data blocks are a normal chain with fixed-length records packed across sectors; side sectors index them (120 per side sector, max 6 = 720 blocks).",
+  "Side sector: 0-1 link (last: $00 + last-used index), 2 number 0-5, 3 record length, 4-15 T/S of all six side sectors, 16-255 120 data-block T/S pointers.",
+  "REL records: max length 254, unused bytes $00, an empty record is $FF then $00s; 1, 2, 127, 254 are the only lengths that never span a sector.",
+  "On disk each sector is sync, header, gap, sync, data, tail gap. Sync = 10+ one bits, normally five $FF written in sync mode (40 bits), detected in hardware.",
+  "Header (8 bytes): $08, checksum, sector, track, ID2, ID1, $0F, $0F, then an 8-byte $55 gap. Checksum = EOR of sector, track and both ID bytes.",
+  "Data block (260 bytes): $07, 256 bytes, EOR checksum of the 256, $00, $00, then a $55 tail gap. Checksums are computed before GCR.",
+  "GCR: each nybble becomes 5 bits (0=01010 1=01011 2=10010 3=10011 4=01110 5=01111 6=10110 7=10111 8=01001 9=11001 A=11010 B=11011 C=01101 D=11101 E=11110 F=10101).",
+  "GCR never has more than two 0 bits or eight 1 bits in a row, so motor drift cannot miscount zeros and only a sync has 10+ ones. 4 bytes become 5 GCR bytes.",
+  "Sector on disk = 5 sync + 10 header GCR + 8 gap + 5 sync + 325 data GCR = 353 bytes plus tail gap. A one bit is a flux reversal, a zero is none.",
+  "Headers are written only at format; a write rewrites the whole data block with its sync, timed by counting the header gap. The tail gap is never read.",
+  "Format: erase with 10240 $FF, write 2400 $FF + 2400 $55 to measure the track, split the rest into tail gaps; under 4 bytes of gap fails."
+ ],
+ "gotchas": [
+  "Fast formatters (Action Replay etc.) hardcode gap sizes for 300 rpm without measuring, so disks written on a slow drive fail when written on a fast drive; ROM format measures each track.",
+  "A virus appending sectors without updating the directory count is invisible in a listing.",
+  "Standard interleave 10 gives a loader about 5x KERNAL speed; lower interleave loses a rotation per sector.",
+  "Changing the BAM disk ID ($A2-$A3) is cosmetic: every sector header keeps the format ID, which the drive checks (error 29).",
+  "Blocks written by U2 or B-A are kept only if allocated; VALIDATE frees any block not chained from a directory entry, but never frees directory sectors.",
+  "B-A only clears the BAM bit: SAVE avoids the block, U2 can still overwrite it.",
+  "Unclosed files: the entry is written at open, the BAM only at close, so a splat file's blocks are unallocated; scratched ($00) entries keep data until overwritten.",
+  "Locked ($Cx) files cannot be scratched but can be renamed and copied; DOS has no lock command, so code that sets bit 6 edits the entry directly.",
+  "Chains are forward-only: a damaged link cannot be recovered by walking backwards.",
+  "A new side sector requires updating the side-sector table (bytes 4-15) in every earlier side sector and the previous one's link.",
+  "4040 writes a 9-byte header gap, so 1541 and 4040 disks are read- but not write-compatible; 2031 is compatible, 2040 readable.",
+  "Data on raw tracks (e.g. strings on T1-3 read with B-R, or a C128 boot sector at T1/S0) is lost by file copiers; games may check the disk ID at T18/S0 offset 162-163."
+ ],
+ "variants": [
+  "Gap handling: stock 1541 measures each track, JiffyDOS uses static gaps per speed zone, Speed DOS+ measures once per speed zone.",
+  "BHP virus: allocates 8 free sectors on the host's track, moves host's first sector to the last, puts its own first sector in place; checks T18/S0.",
+  "DEL ($80) differs from scratched ($00): made only by editing the type byte, still LOADable as PRG or readable with ,DEL,R; once used as a protection decoy.",
+  "USR ($83) files have SEQ/PRG structure; direct-access USR files must keep normal T/S links or VALIDATE frees them.",
+  "Deliberate errors: 21 by writing non-sync bytes over a track (single sector needs two destroyed), 23 by a bad data checksum, 20 by a late header rewrite corrupting the $08.",
+  "Multi-ID disks: a custom formatter loads drive $12/$13 per track from an ID table before calling FORMT $FAC7.",
+  "Physical protection: errors, odd header/gap data, tracks 36-40 (head reaches 70+ half-tracks), no-sync track, wrong density, fat or spiral tracks.",
+  "KickAssembler .disk builds a D64 (default ID ' 2A', interleave 10); file type 'rel' with dashes as separator lines, hide omits an entry, '<' locks."
+ ],
+ "related_topics": [
+  "1541-dos",
+  "fastloaders",
+  "copy-protection",
+  "irq-loaders",
+  "1541-internals",
+  "file-formats",
+  "iec-bus",
+  "kickassembler"
+ ],
+ "tips": [
+  "Blocks free = sum of each track's BAM count byte; the listing omits track 18 (fresh disk 664 of 683).",
+  "Directory read as file \"$\": BASIC-like lines, block count as line number, name in quotes; strip $A0 pads; a line starting 'b' (BLOCKS FREE) ends it.",
+  "$A0 inside a name hides the rest outside the quotes in a listing: used for comments or LOAD-by-cursor lines.",
+  "@-replace: DOS sets bit 5, writes the new copy with its first T/S at +26-27, then frees the old chain and moves it to +1-2, restoring the type.",
+  "REL record N: offset = (N-1)*len; block b = offset DIV 254; side sector b DIV 120, pointer at 16+2*(b MOD 120); byte 2 + offset MOD 254.",
+  "After the last REL record DOS pre-writes a partial record: $FF after the end index, then $00s.",
+  "D64: track 18 starts at $16500 (BAM), name $16590, ID $165A2/$165A3; track 4 at $3F00. Zero the BAM count/bits at $16504-$1650F to mark T1-3 used.",
+  "Single-sector loaders: C64 code in the first half, drive code in the second; with the 2-byte link 254 bytes are usable."
+ ],
+ "timing": [
+  "Tail gap per zone: T1-17 4-7 bytes, T18-24 9-12, T25-30 5-8, T31-35 4-8; the gap before sector 0 is over 100.",
+  "Error 20 search gives up after 90 headers without GCR $52 (the encoded $08) after a sync."
+ ],
+ "re_signals": [
+  "Compare of the first byte after a sync with $52 (header) or $55 (data block): raw GCR reader.",
+  "Table of the 16 quintuples $0A,$0B,$12,$13,$0E,$0F,$16,$17,$09,$19,$1A,$1B,$0D,$1D,$1E,$15, or decode loops in 5-byte groups: GCR codec.",
+  "EOR over 256 bytes, or of sector/track/ID bytes into a checksum: sector writer or header forger.",
+  "Code reading 4-byte groups from T18/S0 at T*4 and summing byte 0: blocks-free count; masking slot+2 with $83 or $40: file type / lock handling.",
+  "Error order in drive code: SEEK 21 (no sync), 20, 27 (header checksum), 29 (ID); READ 20, 22 (block id), 23 (data checksum); 66 out of range."
+ ],
+ "addresses": [
+  {
+   "addr": "$0012",
+   "role": "drive: master disk ID 1, checked against headers (error 29)"
+  },
+  {
+   "addr": "$0013",
+   "role": "drive: master disk ID 2"
+  },
+  {
+   "addr": "$0016",
+   "role": "drive: ID from last header read (SEEK)"
+  },
+  {
+   "addr": "$0047",
+   "role": "drive: expected data block id ($07)"
+  },
+  {
+   "addr": "$003A",
+   "role": "drive: data checksum; incremented to forge error 23"
+  },
+  {
+   "addr": "$0700",
+   "role": "drive: BAM buffer (T18/S0 copy)"
+  },
+  {
+   "addr": "$1C00",
+   "role": "drive VIA2 port B: bit 7 sync, 5-6 density ($60/$40/$20/$00 per zone), 4 WP, 3 LED, 2 motor, 0-1 stepper"
+  },
+  {
+   "addr": "$1C01",
+   "role": "drive VIA2 port A: GCR byte to/from head after byte-ready"
+  },
+  {
+   "addr": "$1C0C",
+   "role": "drive VIA2 PCR: bit 5 set = read, clear = write"
+  },
+  {
+   "addr": "$FAC7",
+   "role": "drive ROM: FORMT, format a track"
+  }
+ ],
+ "pull_only": true,
+ "snippets": [
+  {
+   "ref": "1541-internals/drive-code-that-harvests-sector-track-sector-links-in-one-re"
+  },
+  {
+   "ref": "kernal-io/read-a-raw-disk-sector-through-a-buffer-channel"
+  },
+  {
+   "ref": "1541-dos/write-a-raw-sector-with-buffer-channel-and-u2"
+  },
+  {
+   "ref": "1541-internals/byte-ready-wait-loop-for-reading-disk-data"
+  },
+  {
+   "ref": "1541-internals/read-and-write-sync-and-data-bytes-on-the-drive-via"
+  },
+  {
+   "ref": "1541-internals/sector-read-with-sync-wait"
+  },
+  {
+   "ref": "1541-internals/writing-a-sector-sync-then-data"
+  },
+  {
+   "ref": "1541-internals/block-checksum-by-eor"
+  },
+  {
+   "ref": "1541-internals/drive-raw-gcr-read-with-sync-detection"
+  },
+  {
+   "ref": "1541-internals/step-the-1541-head-by-changing-the-stepper-phase-bits-throug"
+  },
+  {
+   "id": "build-a-1541-bam-sector-for-a-blank-disk",
+   "title": "Build a 1541 BAM sector for a blank disk",
+   "shows": "Fills the track 18 sector 0 buffer: directory link to 18/1, DOS version $41, then four bytes per track holding the free count and a bitmap whose last byte is looked up from the sectors-per-track count.",
+   "code": "        lda #18\n        sta bamBuf+0\n        lda #1\n        sta bamBuf+1\n        lda #$41\n        sta bamBuf+2\n        lda #$00\n        sta bamBuf+3\n        ldx #0\n        ldy #4\nbbLoop:\n        lda sectorsPerTrack,x\n        sta bamBuf,y\n        lda #$FF\n        sta bamBuf+1,y\n        sta bamBuf+2,y\n        stx bbTmpX\n        lda sectorsPerTrack,x\n        tax\n        lda bamByte3Tbl-17,x   // indexed by (sectorCount-17): 17->$01,18->$03,19->$07,20->$0F,21->$1F\n        ldx bbTmpX\n        sta bamBuf+3,y\n        iny\n        iny\n        iny\n        iny\n        inx\n        cpx #35\n        bne bbLoop",
+   "notes": "Only the first bitmap byte pattern for 17-21 sectors comes from a small table; the bitmap bytes for the other tracks are all $FF.",
+   "also": [
+    "1541-dos"
+   ]
+  },
+  {
+   "ref": "1541-internals/set-the-drive-job-track-and-sector-with-m-w-to-000a"
+  },
+  {
+   "ref": "1541-dos/1541-job-queue-sector-verify-loop"
+  },
+  {
+   "ref": "1541-dos/interleaved-sector-read-with-done-bitmap"
+  },
+  {
+   "ref": "1541-internals/set-the-density-bit-rate-bits-of-1c00-for-a-job-s-track"
+  },
+  {
+   "ref": "copy-protection/erase-a-whole-track-with-non-sync-bytes-21-error"
+  },
+  {
+   "ref": "copy-protection/bad-data-checksum-find-header-wait-out-gap-switch-to-write"
+  },
+  {
+   "ref": "1541-internals/write-sync-then-the-325-byte-gcr-data-block"
+  },
+  {
+   "id": "sectors-per-track-by-zone-next-sector-number",
+   "title": "Sectors per track by zone, next sector number",
+   "shows": "Picks 21/19/18/17 sectors from the track number in $19 (boundaries 18, 25, 31), increments the sector in $18 and wraps it to 0 at the zone limit.",
+   "code": "LDY #$14\nLDA $19\nCMP #$12\nBCC ZONE\nDEY\nDEY\nCMP #$19\nBCC ZONE\nDEY\nCMP #$1F\nBCC ZONE\nDEY\nZONE INC $18\nCMP $18\nBCC HEADER\nBEQ HEADER\nLDA #$00\nSTA $19",
+   "drive": [
+    "$0018",
+    "$0019"
+   ],
+   "notes": "The zone table recognisable in any 1541 format or nibbler code: tracks 1-17 = 21, 18-24 = 19, 25-30 = 18, 31-35 = 17.",
+   "also": [
+    "1541-internals"
+   ],
+   "ocr_fixed": true
+  },
+  {
+   "ref": "copy-protection/rebuild-and-rewrite-a-sector-header-in-place"
+  },
+  {
+   "id": "build-a-custom-header-table-for-the-rom-formatter",
+   "title": "Build a custom header table for the ROM formatter",
+   "shows": "Fills $0300 with 8-byte headers per sector (block ID, checksum, sector, track, ID lo/hi, two $0F gap bytes) and computes each EOR checksum; a wrong block ID ($09 instead of $08) gives every sector error 20.",
+   "code": "LDX #$00\nHEADER LDA #$09 ; HBID\nSTA $0300,X\nINX\nINX ; CHECKSUM\nLDA $0628\nSTA $0300,X ; SECTOR\nINX\nLDA $51\nSTA $0300,X ; TRACK\nINX\nLDA #$00\nSTA $0300,X ; IDL\nINX\nSTA $0300,X ; IDH\nINX\nLDA #$0F\nSTA $0300,X ; GAP\nINX\nSTA $0300,X ; GAP\nINX\n;\nLDA #$00 ; COMPUTE CHECKSUM\nEOR $02FA,X\nEOR $02FB,X\nEOR $02FC,X\nEOR $02FD,X\nSTA $02F9,X\n;\nINC $0628\nLDA $0628\nCMP $43\nBNE HEADER",
+   "drive": [
+    "$0300",
+    "$0051",
+    "$0043",
+    "$0628"
+   ],
+   "notes": "A variant leaves the ID at $08 and adds INC $02F9,X after the checksum to make error 27 (bad header checksum) instead.",
+   "also": [
+    "copy-protection",
+    "1541-internals"
+   ],
+   "ocr_fixed": true
+  },
+  {
+   "ref": "1541-internals/gcr-the-headers-then-run-the-rom-track-writer-as-an-execute-"
+  },
+  {
+   "ref": "copy-protection/format-with-a-different-disk-id-on-every-track"
+  }
+ ]
+}

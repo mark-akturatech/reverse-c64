@@ -1,0 +1,165 @@
+{
+ "id": "sprite-stretching",
+ "title": "Sprite stretching",
+ "group": "vic",
+ "keywords": [
+  "sprite stretch",
+  "stretcher",
+  "$d017",
+  "y-expand toggle",
+  "sine stretch",
+  "zoom sprites",
+  "line repeat",
+  "stretch table"
+ ],
+ "summary": "Repeat individual sprite data lines by clearing then setting the $D017 Y-expand bit within a raster line, per sprite and per line, for sine and zoom stretches far beyond 2x.",
+ "how_it_works": [
+  "Each sprite has a flip-flop enabling the +3 step of its data counter. Clearing the $D017 bit sets it at once; at line end it resets only if the bit is 1. Clear then set within one line = line shown again.",
+  "Per raster line write a table byte to $D017, then its EOR #$FF: a 0 bit repeats that sprite's line, a 1 bit lets it advance.",
+  "Stretch data: 20 advance (1) bits per sprite across its 21 lines; the last line keeps stretching until stretching stops."
+ ],
+ "steps": [
+  "Build per-line heights by accumulating Height*(2+sin) with the fraction carried, so the stretcher needs no fractions; minimum 1 line each.",
+  "Clear the stretch table (unrolled), then plot one bit per sprite data line: Y += line size, ORA mask into the table.",
+  "In a cycle-exact raster loop, per line: STA $D017 table value, then EOR #$FF / STA $D017."
+ ],
+ "gotchas": [
+  "Clearing the bit on cycle 15, while the VIC updates the data counter, garbles MCBASE (sprite crunch): data reads from the wrong offset, the end value $3F can be missed after 21 lines, and the sprite shows again.",
+  "Needs a cycle-exact raster routine; PAL code will not sync on NTSC without changes."
+ ],
+ "tips": [
+  "Self-modify the table builder (loop counter, ORA mask, table offsets in operands); unrolling the inner loop gains about 17 percent, both loops about 25 percent.",
+  "Open top/bottom borders with an NMI so the stretcher needs only one raster IRQ position."
+ ],
+ "variants": [
+  "A 1/8-line fractional table (5-bit integer, 3-bit remainder per sprite) is exact but too slow for real demo use."
+ ],
+ "timing": [
+  "Stretch loop: 46 cycles plus 17 cycles of sprite DMA = 63, exactly one PAL line.",
+  "NTSC lines are shorter: all 8 sprites cannot be stretched individually there; syncing needs extra NOPs.",
+  "128-byte unrolled table clear about 514 cycles; ~8.7 lines per sprite in the fast builder, so 8 sprites take just under 80 lines (a quarter PAL frame)."
+ ],
+ "re_signals": [
+  "Two back-to-back STA $D017 per raster line with complementary values (table byte, then EOR #$FF): sprite stretcher, not plain expansion.",
+  "Table built with ORA of a per-sprite bit mask at sine-driven Y steps feeding that loop: stretch table generator."
+ ],
+ "addresses": [
+  {
+   "addr": "$D017",
+   "role": "Y-expand toggled twice per line"
+  }
+ ],
+ "related_topics": [
+  "sprite-crunch",
+  "sprites",
+  "stable-raster",
+  "open-borders",
+  "raster-timing",
+  "pal-ntsc",
+  "demo-effects"
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D017"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "loop",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "d017-stretcher-loop-with-fld-and-side-border-opening",
+   "title": "$D017 stretcher loop with FLD and side border opening",
+   "shows": "Each line clears then sets $D017 from a table so selected sprites are stretched, while a dec $D016 then inc $D016 pair opens the side border and a $D011 write from a table inhibits bad lines, giving cycles for the sprite fetches.",
+   "code": "stretcher\n        ldy #0\n        ldx #0\n-       sty $d017               ; set Y-stretch to false\n        lda d017_table,x        ; set Y-stretch to true for selected sprites\n        sta $d017\n        lda d011_table,x\n        bit $ea\n        nop\n        nop\n        dec $d016               ; open side border and do FLD to inhibit\n        sta $d011               ; bad lines\n        inc $d016\n        inx\n        cpx #64\n        bne -\n        rts",
+   "addresses": [
+    "$D017",
+    "$D016",
+    "$D011"
+   ],
+   "notes": "The first and last sprite lines must be blank so the endless stretched line is invisible. Page alignment of the loop matters.",
+   "also": [
+    "dysp",
+    "open-borders",
+    "fld"
+   ]
+  },
+  {
+   "ref": "dysp/building-the-d017-table-by-masking-bits-per-sprite"
+  },
+  {
+   "id": "per-line-sprite-pointer-change-with-d017-stretch-toggle",
+   "title": "Per-line sprite pointer change with $D017 stretch toggle",
+   "shows": "On each raster line, toggles $D017 down and up while storing a table byte to all sprite pointers, so the sprite data pointer changes every line.",
+   "code": "\tldx #5 ; Wait a few cycles to make the d017-stretch work..\n\tdex    ; ..and all sprite pointers update on the same line.\n\tbne *-1\n\tnop\n\n\tldx #0\nloop2\n\tdec $d017 ; Do $d017-stretching as we have learned\n\tlda FppTab,x ; Get value from table..\n\tsta $07f8    ; ..and store to all sprite pointers\n\tsta $07f9\n\tsta $07fa\n\tsta $07fb\n\tsta $07fc\n\tsta $07fd\n\n\t; Note: here we should store to $07fe and $07ff also,\n\t; but there are not enough cycles in this loop (44 cycles).\n\t; To make FPP on all sprites, unroll the loop.\n\n\tinc $d017 ; Set back $d017\n\tinx\n\tbpl loop2",
+   "addresses": [
+    "$D017",
+    "$07F8",
+    "$07F9",
+    "$07FA",
+    "$07FB",
+    "$07FC",
+    "$07FD"
+   ],
+   "notes": "Needs cycle-exact entry; the loop fits in one line only for six pointers.",
+   "also": [
+    "sprites",
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "per-line-sprite-y-stretch-with-a-table-and-d011-stepping",
+   "title": "Per-line sprite Y stretch with a table and $D011 stepping",
+   "shows": "A 44-cycle loop writes a table byte to $D017 each raster line while stepping the $D011 Y scroll to avoid badlines, so sprites stretch on chosen lines only.",
+   "code": "loop1\n\tjsr StretchCalc ; Make beautiful stretching.\n\n\tlda #$40 ; Wait for sprite y-position\n\tcmp $d012\n\tbne *-3\n\n\tldx #4 ; Wait a few cycles to make the d017-stretch work\n\tdex\n\tbne *-1\n\n\tldx #0\nloop2\n\tlda StretchTab,x ; $ff will stretch, 0 will step one line of graphics in the sprite\n\tsta $d017\n\n\tsec\n\tlda $d011\n\tsbc #7\n\tora #$18\n\tsta $d011 ; Step d011 each line to avoid badlines\n\n\tbit $ea ; Make the whole loop 44 cycles = one raster line when using 8 sprites\n\tnop\n\tnop\n\tnop\n\n\tlda #0 ; Set back for the next line\n\tsta $d017\n\n\tinx\n\tcpx #100\n\tbne loop2 ; Loop 100 times\n\n\tlda #$1b ; Set back char-screen mode\n\tsta $d011\n\tjmp loop1",
+   "addresses": [
+    "$D012",
+    "$D017",
+    "$D011"
+   ],
+   "notes": "Loop is cycle-exact for 8 sprites; the table is page-aligned so the indexed load is always 4 cycles.",
+   "also": [
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "per-scanline-loop-stretching-sprites-while-opening-the-side-",
+   "title": "Per-scanline loop stretching sprites while opening the side borders",
+   "shows": "A 46-cycle loop that runs once per raster line: it sets YSCROLL to move bad lines, writes a background colour, toggles $D016 to open the side border, then writes $D017 with a table byte and its complement so a zero bit makes VIC repeat that sprite line.",
+   "code": "IRQ     LDX #$01\n        LDY #$08        ; 'normal' $D016\n        NOP             ; Timing\n        NOP\n        NOP\n        BIT $EA         ; (Add NOP's etc. for NTSC)\nLOOP6   LDA YSCROLL-1,X ; Move the screen (bad lines)      5\n        STA $D011                                          4\n        LDA COLORS,X    ; Load the background color        4\n        DEC $D016       ; Open the border                  6\n        STA $D021       ; Set the background color         4\n        STY $D016       ; Screen to normal                 4\n        LDA STRETCH,X   ; Stretch the sprites              4\n        STA $D017                                          4\n        EOR #$FF                                           2\n        STA $D017                                          4\n                        ; (Add NOP for NTSC     +2)\n        INX             ; Increase counter                 2\n        BPL LOOP6       ; Loop 127 times                 + 3",
+   "addresses": [
+    "$D011",
+    "$D016",
+    "$D017",
+    "$D021"
+   ],
+   "notes": "PAL timing; NOPs must be added for NTSC. Clearing then re-setting a Y-expand bit within one line makes VIC think it already displayed the first of the doubled lines, so the same data line is shown again.",
+   "also": [
+    "open-borders",
+    "raster-irq",
+    "raster-bars"
+   ]
+  },
+  {
+   "id": "self-modifying-plotter-that-builds-the-sprite-stretch-bit-ta",
+   "title": "Self-modifying plotter that builds the sprite stretch bit table",
+   "shows": "For each of 7 sprites, steps through 20 sprite lines using a sine-driven start and a per-line size table, ORing one mask bit into a stretch data table; the mask, indices and loop counter are patched straight into the instruction operands.",
+   "code": "0b90    lda #$06        ; Number of sprites-1 (here I used only 7 sprites)\n0b92    sta $0b96\n0b95    ldx #$[ff]      ; Load counter\n0b97    clc             ; Clear carry for adc\n0b98    lda SINPOS,x    ; Stretch sinus position\n0b9b    sta $0bd1       ; Set low bytes of indices\n0b9e    sta $0bb8\n0ba1    adc SINSPEED,x  ; Add stretch sinus speed (carry is not set)\n0ba4    and #$7f        ; Table is 128 bytes (twice)\n0ba6    sta SINPOS,x    ; Save new sinus position\n0ba9    lda YSINPOS,x   ; Get the Y sinus position\n0bac    adc YSINSPEED,x ; Add Y sinus speed\n0baf    sta YSINPOS,x   ; Save new Y sinus position\n0bb2    tay             ; Position to index register\n0bb3    lda YSINUS,y    ; Get Y-position from table (can be 256 bytes long)\n0bb6    sec             ; adc either sets or clears carry, we have to set it\n0bb7    sbc SIZET[1e]   ; Subtract size of the sprite/2 to get the sprite\n0bba    clc             ;  to stretch from the middle.\n0bbb    tay             ; MaxSize/2 < Y-sinus < AreaHeight-MaxSize/2\n0bbc    lda MASK,x      ; Get the ora-mask for this pass\n0bbf    sta $0bcb       ; Store mask\n0bc2    sta $0bdb\n0bc5    ldx #$13        ; 19 lines here + 1 after\n0bc7    lda DATA,y      ; Load & ora-mask & store\n0bca    ora #[$01]\n0bcc    sta DATA,y\n0bcf    tya\n0bd0    adc STRETCH[1e],x ; Add the stretch from the table (carry is not set)\n0bd3    tay\n0bd4    dex             ; decrease counter\n0bd5    bne $0bc7       ; Do the 19 lines\n0bd7    lda DATA,y      ; Load & ora-mask & store the 20th line\n0bda    ora #[$01]\n0bdc    sta DATA,y\n0bdf    dec $0b96       ; Next sprite(s)\n0be2    bpl $0b95\n0be4    rts",
+   "notes": "Operands in square brackets are patched at run time. The stretch table feeds a per-line $D017 writer; the table must be cleared before each pass and its tables page-aligned.",
+   "also": [
+    "self-modifying-code",
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "sprite-crunch/sprite-crunch-template-per-raster-row"
+  }
+ ]
+}

@@ -1,0 +1,23 @@
+table_dispatch_six.prg: 117 bytes owned
+  code (proven)                    76 bytes   65.0%
+  data: address_table              18 bytes   15.4%
+  data: basic_stub                 12 bytes   10.3%
+  unknown                           7 bytes    6.0%
+  data: screen_data                 3 bytes    2.6%
+  data: variable                    1 bytes    0.9%
+routines 8, blocks 12, data objects 9
+unresolved indirect sites 0, islands 0 (unreferenced 0), open questions 1, parked 0
+authority: observed 6, derived 332, inferred 6
+layouts: 6 of 9 data objects described (18 bytes)
+previews: 0 of 1 graphics objects
+state machines: 1 table (derived 1, inferred 0)
+runs: none (record one with `rc64 trace`, then `rc64 analyze`)
+analysis: 4 rounds, converged
+ledger: 0/17 complete; open: named 16, documented 17, reviewed 17, reproduces 0
+verify: PASS cb5fdc3104f6314131b358430f67471bb3867c1f44a3cdf5e669d198cb68f56f
+quality (behind a passing gate):
+  automatic labels left 22 of 23 (95.7%): dat 8, lbl 2, sub 8, u 2, zp 2
+  magic numbers 7 of 7 immediates (bare numbers other than 0, 1, 255)
+  comment-linter failures 1 of 8 comments: raw_address 1
+  comment density 8 of 37 instructions (21.6%); routine headers 0 of 8
+  house style: naming 0; terminology 0; headers 0; comments 0

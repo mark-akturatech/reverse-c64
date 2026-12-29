@@ -1,0 +1,723 @@
+{
+ "id": "fastloaders",
+ "title": "Fastloaders (disk and tape)",
+ "group": "io",
+ "keywords": [
+  "fastloader",
+  "turbo loader",
+  "drive code",
+  "M-W",
+  "M-E",
+  "2-bit transfer",
+  "ATN protocol",
+  "IRQ loader",
+  "out-of-order loading",
+  "GCR decode",
+  "tape turbo",
+  "Novaload",
+  "Turbo 250",
+  "Krill",
+  "Spindle",
+  "Bitfire",
+  "Flexloader",
+  "drivecode upload",
+  "$DD00",
+  "$1800",
+  "burst mode",
+  "1571 fast serial",
+  "on-the-fly GCR",
+  "Vorpal",
+  "stack autostart",
+  "loader injector",
+  "RapidLok"
+ ],
+ "summary": "Replace the slow KERNAL serial or tape routines: disk loaders upload custom code to the 1541 CPU and talk a private bit-banged protocol over $DD00/$1800; tape turbos time pulses with a CIA timer.",
+ "how_it_works": [
+  "C64 uploads drive code via M-W (32 bytes per command, usually to $0300+) and starts it with M-E; the drive then ignores the KERNAL protocol.",
+  "Common bootstrap: upload only a tiny stub (e.g. 3x$20 bytes) via M-W, M-E it, then the stub pulls the rest (e.g. 5 pages) over the fast protocol.",
+  "After SEI and never returning to drive ROM, a stub can place code anywhere in drive RAM (mind the stack), beyond the $0300-$07FF buffers.",
+  "Typical drive layout: code at $0500, sector buffer at $0400; drive SEI during transfer for exact timing, CLI only while reading/idle so the motor can stop.",
+  "Simple drive code finds files itself: walks dir chain from 18/1, type AND #$83 = $82 (PRG), compares first name chars at type byte+3 (entry offset 5), entries 32 bytes apart.",
+  "Sector link: 2-byte T/S then 254 data bytes; track 0 marks last block and the sector byte then gives index of last used byte.",
+  "1-bit protocols: drive puts a bit on DATA and releases CLK; C64 waits CLK high ($DD00 bit 6), reads bit 7, toggles CLK out (bit 4) to ack. C64->drive likewise, LSB first.",
+  "2-bit protocols: drive puts two bits on CLK+DATA at once; C64 reads $DD00 bits 7/6 four times per byte, shifting 2 between reads, with cycle-exact timing.",
+  "2-bit ATN protocol: C64 toggles ATN by writing $37/$3F to $DD02 (DDR bit 3) after each bit pair; the drive presents the next pair on each toggle. $DD00 data untouched.",
+  "Example block protocol: count byte ($00 end, $01 error/not found, n>=2: n-1 bytes follow), bytes sent in reverse order; C64 consumes buffer backward.",
+  "Tape turbos: CIA timer measures pulse width, FLAG IRQ ($DC0D bit 4) fires per pulse, timer value read at the pulse classifies 0/1 bit; then sync byte(s), header, data, checksum.",
+  "Stock ROM transfer handshakes every bit in software (about 400 bytes/s) and disables IRQs at times; drive code plus buffers must fit the 1541's 2 KB RAM.",
+  "Stock CBM tape format trades speed for tolerance of tape speed drift and dropouts; turbo formats drop that margin.",
+  "Lockstep protocols drop per-bit handshakes: both CPUs at 1 MHz, 4 steps (2 bits each) per byte, about 20000 bytes/s in theory; small resyncs absorb clock drift.",
+  "Drive side often sends through a 16-entry nybble table that spreads each 4 bits onto the line bits pre-inverted, so the C64 needs no fix-up.",
+  "C64 receive: four LDA/EOR $DD00 reads merged with LSR LSR assemble a byte in about 28 cycles; drive code must be cycle-synchronised.",
+  "Burst (1570/71/81): sender CIA shift register in output mode, receiver input; DATA carries data, SRQ is the fast clock, CLK toggle acks each byte.",
+  "Burst detection: drive sends a fast byte when it receives a secondary address; host may send its own any time after drive reset.",
+  "Burst per-block status byte: 0/1 = 254 bytes follow, $1F = EOI then a count of remaining bytes, 2+ = error or file not found.",
+  "1541 decodes GCR in software (2040/4040 in hardware), so stock DOS misses its own interleave; with two sectors read per revolution the sustained ceiling is about 300/60*2*254 = 2540 bytes/s.",
+  "Drive ROM has no hooks for a faster transfer, so fast copiers skip DOS file commands and use raw sector or track access with their own comms."
+ ],
+ "steps": [
+  "Set device ($BA) and clear status ($90); LISTEN + SECOND $6F; CIOUT 'M-W',lo,hi,$20 + 32 bytes; UNLSN executes it; repeat per 32-byte block.",
+  "LISTEN/SECOND $6F again, CIOUT 'M-E',lo,hi, UNLSN: drive code starts (e.g. Flexloader table $4D,$2D,$45,$05,$02 = M-E $0205).",
+  "C64 side: SEI (or sync to raster), blank screen or dodge badlines, switch SuperCPU to 1MHz ($D07A) for the transfer.",
+  "Send filename/track-sector request to drive; receive count/status byte, then data bytes; store via pointer, advance until end marker.",
+  "Restore SuperCPU fast mode ($D07B), restore IRQ/screen; exit via saved stack pointer so it can return from any depth (tsx at entry, txs + rts).",
+  "Burst load: OPEN 15, send 'U0'+$1F then the filename, CLRCHN, SEI, set CLK low and toggle; read status, load address, then 252/254-byte blocks.",
+  "Hooking ILOAD: save old $0330/$0331 as fallback (VERIFY, '$', ':' names), check $0331 does not already point at own code, then point it at the new routine."
+ ],
+ "gotchas": [
+  "Any normal KERNAL disk call asserts ATN (pulls it low) and the drive code, which quits on ATN, exits to ROM: re-upload/re-init the loader afterwards. Conversely no uninstall is needed.",
+  "Low 2 bits of $DD00 are the VIC bank: 2-bit reads must EOR out the stored bank bits, and writes must preserve them, or data/screen breaks.",
+  "Krill's loader: set VIC bank with plain lda #bank / sta $DD00, not read-modify-write, or the bank change fails.",
+  "Non-IRQ 2-bit transfer needs IRQs off, no badlines (screen blanked), no sprites, and separate PAL/NTSC timing.",
+  "IEC lines are inverted at $DD00: bit set = line pulled low. Reading bits 7/6 gives DATA/CLK in as true levels.",
+  "2-bit ATN protocol breaks if another active drive is on the bus: it reacts to the ATN toggles.",
+  "Spindle-style stack-page GCR buffer: no PHA/PLA/JSR in drive code until the whole block is sent.",
+  "Flexloader init (JSR $FD15, $FDA3, $E5AA warm reset) is too slow for an IRQ; that loader is only safe with SEI and screen off.",
+  "JSR $FF8A (RESTOR) resets cart-patched LOAD/SAVE vectors at $0330/$0332 and loses the cart fastload; avoid it (and the usual IOINIT $FF84 + RESTOR init pair) before LOAD/SAVE.",
+  "1541 Ultimate direct DMA load of PRG/T64 skips cart startup: no fastload installed. Mount a D64 and LOAD normally instead.",
+  "AR 6.0 / Retro Replay fastload leave drive $1802 at $7A not $1A; on device 9-11 a later 'UI' resets it to device 8. Fix: write $1A to $1802.",
+  "Flexloader pokes $0F into drive $1C07 (timer 1 latch hi, used for head-step rate): very fast; CSDb says min $18, safer $20-$28.",
+  "Burst loader cannot detect a fast-capable drive; a 1541 will likely hang it. Convention: prefix ':' to the filename to force the slow load.",
+  "The C64 SRQ line is tied to the cassette read input (CIA1 FLAG), so with SRQ wired to CNT1 for burst, tape fails while the drive is on; on a C128D in 64 mode use CIA2 SP2/CNT2.",
+  "Burst with files under 252 bytes: the 1581 seems not to count the load address in the block size; loaders assume at least 2 bytes.",
+  "KERNAL CHROUT executes CLI, so a loader that uses KERNAL I/O for OPEN/CHKOUT must avoid it after its SEI.",
+  "Storing under ROM with $34 in $01 around STA ($AE),Y then $37 loses the caller's banking and leaves NMIs hitting with I/O off.",
+  "Opening the command channel from a loader: set $B9=15, $B7=0 and use a free logical file number (e.g. 239); restore the name length after.",
+  "Cycle-exact transfers drift on a different-speed C64 (the 1541 is always 1 MHz): retune cycle counts, easiest on the drive side. At 20 MHz they always fail.",
+  "C64 must not read until the drive's poll loop on $1800 sees the signal: e.g. 10 cycles worst case, padded with PHA/PLA/BIT $00.",
+  "On-the-fly GCR decoders cannot be debugged piecewise: the loop works only when all timing is right, and with the stack as output no JSR is possible.",
+  "Decoder pushing a sector with SP starting at 0 wraps around the stack page; start SP at $FF so it fills $01FF down to $0100 in one run.",
+  "Injected loader patches run inside its SEI/CLI critical sections: keep them short and preserve A, X, Y and the carry flag it relies on.",
+  "One protected load can hold several shadow files under one name; a dump must save each separately.",
+  "Clearing message flag $9D to hide LOAD output can change branches in a fastloader's exit code; redirect CHROUT instead.",
+  "A KERNAL LOAD through a fastloader may need an extra CLOSE of file 0 afterwards, or every second load is skipped.",
+  "Freezer carts (e.g. Final Cartridge) change how demos and their loaders behave; test with the cart removed.",
+  "A LOAD inside a running BASIC program restarts it from the first line with variables kept; boot programs guard with a flag (IF A=1 GOTO)."
+ ],
+ "tips": [
+  "Calling LOAD/SAVE through the $0330/$0332 vectors picks up any cart fastloader and falls back to KERNAL; also works with IDE-type devices.",
+  "Checksum sectors so the drive can read right after a step or motor start with no settle wait; a C64-side checksum also catches bus bit flips.",
+  "In-order speed depends on interleave vs C64 load: interleave 4 suits an idle C64, 7 can be bad. Files with different interleaves cannot share a track.",
+  "Fixed-interleave custom disk formats skip scanning and T/S chains: wanted-block list precomputed, link bytes carry data (256-byte sectors). Needs a d64 builder.",
+  "On-the-fly depacking: poll for new blocks before depacking, or the depacker stalls; with out-of-order loads it can only run over contiguous blocks.",
+  "Bit-counter-in-value: preset receive byte to $01 (or $7F/$80 variants), ROL/ROR per bit; carry out after 8 bits ends the loop without a counter.",
+  "Drive receive: wait on $1800, then sample 4 times with ASL/EOR combos and NOP padding to match the C64's cycle spacing.",
+  "Loader can mimic KERNAL status: Flexloader sets $90=$80 at EOF so a standard load loop stops; load pointer in $AE/$AF.",
+  "Tape autoboot code: $0351-$03FB (tape buffer after the 21-byte header) loads with the header at no extra cost; $02A7-$02FF (+$030C-$0313) is another free area a KERNAL tape file can load into.",
+  "On-the-fly GCR (drive): output via PHA (3 cycles, auto-decrement) instead of STA abs,Y frees X and Y; 256 bytes fill the stack page, checksum byte after.",
+  "Put the whole decode loop in drive zero page so each self-modified operand write is a 1-cycle-cheaper zero-page STA/SAX.",
+  "Partial-decode alternative: split each GCR byte into high and low nybble buffers (512 bytes) while reading, finish decode and checksum after.",
+  "Nybbles may stay unjoined when the transfer protocol sends small bit groups anyway.",
+  "BVC once per 3 GCR bytes, then for the last 2: after a sync, bytes at fixed cycle offsets per bit rate. Read early in the safe window (3-cycle BVC jitter).",
+  "Decoder entry: read $1C01, compare with $55 (data block marker), LDX #$FF / TXS, then enter the loop with the NOP delay it needs.",
+  "Robust drive decoder for utilities: retry 3 times on bad marker (error 04) or checksum (05), save and restore stack tail and zero page to return to DOS.",
+  "Single-sector autoboot: C64 code in the first half, drive code in the second; the sector is still in drive buffer $0400, so M-E runs it there.",
+  "Raw-track copying: stream live GCR and check it with a 5-byte parallel XOR of raw GCR, split between drive and C64, skipping full decode.",
+  "Free C64 RAM for loader code: $02A7-$02FF ($59 = 89 bytes) and $0334-$03FF, which includes the tape buffer $033C-$03FB (tape routines unusable afterwards).",
+  "Wait on $D012 before a transfer: below line 50 is safe; otherwise skip the line just before a badline ((raster AND 7)=2 with YSCROLL 3).",
+  "Dumping a protected loader: hook STOP $0328/$0329 (LOAD calls it mid-load), then patch the decrypted loader to log start/end and RTS addresses.",
+  "A STOP-vector hook must return with Z clear (e.g. after CMP #$55); Z set aborts the load as Run/Stop.",
+  "When dumping, relocate loads via the high byte in $AF and replace the RTS address on the stack so the loaded file does not autostart.",
+  "Cracking tape single-loads: move the loader to disk unstarted, patch it to halt after each load and dump; multi-loads need a new disk loader."
+ ],
+ "variants": [
+  "Plain loaders: IRQs and screen off, periodic resync since drive and C64 clocks differ (drive is relatively faster on PAL).",
+  "IRQ loaders (demos): run while music/effects play; early ones started transfers at chosen $D012 lines to dodge badlines; ATN-clocked ones tolerate any timing.",
+  "Out-of-order loading: drive spends one revolution listing a track's wanted sectors, then sends blocks as they pass the head until the list is empty.",
+  "GCR decode: Booze stores nibbles interleaved in 8 places with a $80 table; Spindle decodes fully on the fly with two $100 tables into the stack page; Krill/Bitfire mostly on the fly then post-process.",
+  "Depack coupling: Spindle packs each block self-contained (small window, worse ratio); Krill keeps a C64 blockmap; Bitfire sends min-wanted-block deltas advancing a barrier.",
+  "Drive-calc: uploaded drive code is a coprocessor (e.g. 3D rotation) streaming results back each frame over the same protocol.",
+  "Flexloader 3.0 (Jayce/Focus): non-drive-locking, ~224 bytes drive code at $0300-$03DF, 2-bit reads of $DD00 after writing $0B then 3 to signal ready.",
+  "Berzerk Redux disk IRQ loader: immune to badlines/NMIs/sprites; can rewrite data of an existing file in place (same length).",
+  "Tape: Novaload (CIA1 timer A $DC04/05, $03F4 or $81F4, byte preset $7F, sync $80 then $AA), Ocean/Imagine type 1 (CIA2 timer A $01E0, $DD0E=$19).",
+  "Tape: Burner sync = $96 run then $81, 4-byte start/end header, data, trailer with file count and jump; Cult primes $7F, waits $AA, $95 sync flag.",
+  "Tape: Turbo 250 (Mr.Z) EOR-encoded blocks after SYS 2066 stub, copies code to $02A7, $0334, $010B and $FF3B (under ROM), hooks $0308.",
+  "Burst fastload (1570/71/81, C128): CIA serial port on IEC DATA/SRQ; a C64 needs CIA1 SP1/CNT1 (user port 5/4) or CIA2 SP2/CNT2 (7/6) wired in.",
+  "JiffyDOS: replacement C64 KERNAL and drive ROMs with a faster byte protocol, no drive upload.",
+  "Vorpal: non-standard disk encoding read, decoded and sent on the fly; 3 bytes per 113-cycle serial loop.",
+  "Heureka Sprint: faster but less dense GCR-like encoding (about 228 bytes per block), needing its own disk writer.",
+  "Full on-the-fly read, decode and checksum on a stock 1541: 5 GCR bytes, 12 AND fragments, 8 sparse indexes into odd/even 256-byte tables.",
+  "Stack autostart loader: code loaded into $01ED-$01F7 with the rest of the page $02, so LOAD returns into it or into a JMP at $0203.",
+  "GEOS disk turbo: EnterTurbo $C214 uploads and runs drive code if needed; ExitTurbo $C232 back to ROM keeping it, PurgeTurbo $C235 drops it.",
+  "Parallel-cable 1541 mods: copiers using them moved a 35-track disk in about 15 s of transfer.",
+  "Old protected loaders run B-E on channel 2 then read sectors with B-P/U3 repeatedly, decrypting the loaded code with the last sector."
+ ],
+ "timing": [
+  "2-bit receive loops are cycle-counted against the drive; a single badline or sprite DMA during a byte corrupts it unless the protocol is handshaked per pair (ATN).",
+  "PAL and NTSC need separate C64-side receive timings (different CPU clocks vs the fixed 1MHz drive).",
+  "SuperCPU must be in 1MHz mode ($D07A) during drive->C64 transfer, $D07B to return to turbo.",
+  "GCR byte every 26 cycles in the densest zone (up to 32): a 5-byte group in 130 cycles; a NOP is needed only at slow bit rates where byte 3 is late.",
+  "IRQ-friendly GCR loader: about 3 revolutions per track on tracks 18-35, 4 on 1-17 (25 badlines, no sprites), before serial overhead.",
+  "Reading a track in 2 revolutions needs 257 bytes sent in about 364 GCR byte times (9464 us), 36.8 us/byte; even 37.67 us/byte misses it.",
+  "Raw GCR copy at 300 rpm: 5 tracks/s plus stepping, about 7.5 s read and 7.5 s write for 35 tracks; a disk needs 4 passes through C64 RAM.",
+  "PAL/NTSC loaders patch cycle padding by $02A6: e.g. two NOPs (4 cycles) on PAL versus ASL zp (5 cycles) on NTSC.",
+  "Slowed stock IEC holds lines about 60 us per step (under 1 KB/s) because VIC DMA steals cycles; badlines every 8 lines break unhandshaked timing."
+ ],
+ "re_signals": [
+  "Repeated $FFB1 LISTEN / $FF93 SECOND $6F / $FFA8 CIOUT 'M-W',lo,hi,$20 + data, $FFAE UNLSN: drive-code upload before a fastloader. Look for a 'M-E' table.",
+  "Blocks of 6502 code assembled for $0300-$07FF and reading/writing $1800, $1C00, $1C01: drive code payload stored inside the C64 program.",
+  "Tight loops on $DD00 with BIT/BVC or BMI waits, ORA/AND #$10 or EOR #$10 toggling CLK, LSR LSR between reads: custom serial receive.",
+  "Alternating stores of $37/$3F (or similar) to $DD02: 2-bit ATN-clocked loader.",
+  "LDA $D012 / SBC / BCS waits before each byte: badline-dodging transfer, typical of early IRQ loaders.",
+  "Stores to $D07A/$D07B around a loop: SuperCPU-aware loader.",
+  "FLAG IRQ reading $DC05 or $DD05 high byte, $11 or $19 to a CIA control reg, shifting into a byte preset to $7F, comparing $80/$AA/$96: tape turbo.",
+  "TSX saved at entry with TXS before final RTS: loader that bails out from any depth on error/EOF.",
+  "Drive code reading $1C01 with ANDs by $F8,$07,$C0,$3E,$F0,$0F,$80,$03,$7C,$E0,$1F, SAX into operands, and PHA output: on-the-fly GCR decoder.",
+  "Loop polling $DC0D bit 3, reading $DC0C, then EOR #$10 on $DD00: burst-mode receive. $DC0E=$C1 sends, $81 receives.",
+  "'U0' followed by byte $1F on channel 15: burst fastload command.",
+  "Tape loader end: SEI / LDA #$35 / STA $01 / JMP start; the JMP target is the main program entry.",
+  "Tape get-byte polling $DC0D bit 4 and timing with CIA2 timer B, then STA (ptr),Y and pointer checks: tape fastloader loop.",
+  "Loader code at $0200-$0329 using $0310-$0312 as a JMP slot and touching $0328: load-complete hook; patch $0311/$0312 to intercept.",
+  "File loading over $01ED-$01FF with $02 filler and code at $0203: stack autostart fastloader boot."
+ ],
+ "addresses": [
+  {
+   "addr": "$DD00",
+   "role": "C64 IEC lines: bit 3 ATN out, 4 CLK out, 5 DATA out, 6 CLK in, 7 DATA in; bits 0-1 VIC bank"
+  },
+  {
+   "addr": "$DD02",
+   "role": "CIA2 port A DDR; toggling bit 3 ($37/$3F) clocks the 2-bit ATN protocol"
+  },
+  {
+   "addr": "$1800",
+   "role": "1541 VIA1 port B: drive-side bus lines and ATN in"
+  },
+  {
+   "addr": "$1802",
+   "role": "1541 VIA1 DDRB; loaders set $7A, default $1A"
+  },
+  {
+   "addr": "$1C07",
+   "role": "1541 VIA2 timer 1 latch hi; loaders shorten it to speed head stepping"
+  },
+  {
+   "addr": "$0300",
+   "role": "usual drive RAM target of M-W uploads"
+  },
+  {
+   "addr": "$0330",
+   "role": "ILOAD vector (normally $F4A5); cart fastloaders hook it"
+  },
+  {
+   "addr": "$0332",
+   "role": "ISAVE vector; cart fastsave hook"
+  },
+  {
+   "addr": "$0090",
+   "role": "KERNAL status; some loaders set $80 at EOF to mimic KERNAL"
+  },
+  {
+   "addr": "$00BA",
+   "role": "current device number used for the upload"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster line used to time transfers away from badlines"
+  },
+  {
+   "addr": "$D07A",
+   "role": "SuperCPU slow mode during transfer ($D07B fast)"
+  },
+  {
+   "addr": "$DC05",
+   "role": "CIA1 timer A hi sampled per pulse by tape turbos"
+  },
+  {
+   "addr": "$DD05",
+   "role": "CIA2 timer A hi sampled by Ocean/Imagine tape loader"
+  },
+  {
+   "addr": "$DC0D",
+   "role": "CIA1 ICR: FLAG (bit 4) fires per tape pulse"
+  },
+  {
+   "addr": "$033C",
+   "role": "tape buffer; $0351-$03FB free for autoboot loader code"
+  },
+  {
+   "addr": "$1C01",
+   "role": "1541 VIA2 port A: next raw GCR byte after the BVC/CLV byte-ready sync"
+  },
+  {
+   "addr": "$DC0C",
+   "role": "CIA1 serial data register: burst-mode byte in/out"
+  },
+  {
+   "addr": "$DC0E",
+   "role": "CIA1 CRA: $C1 SP output (send), $81 SP input (receive) for burst"
+  },
+  {
+   "addr": "$0328",
+   "role": "STOP vector; called during LOAD, used to inject code into a running loader"
+  },
+  {
+   "addr": "$02A7",
+   "role": "free RAM $02A7-$02FF for loader stubs"
+  },
+  {
+   "addr": "$0203",
+   "role": "JMP target reached by stack-autostart loaders"
+  },
+  {
+   "addr": "$02A6",
+   "role": "PAL/NTSC flag used to patch loader timing"
+  }
+ ],
+ "related_topics": [
+  "irq-loaders",
+  "iec-bus",
+  "1541-dos",
+  "1541-internals",
+  "disk-format",
+  "tape",
+  "raster-timing",
+  "vic-banks",
+  "copy-protection",
+  "vectors",
+  "cia-serial-port",
+  "kernal-io",
+  "pal-ntsc",
+  "supercpu"
+ ],
+ "model_notes": [
+  "$1C07 in drive DOS sets the job-loop IRQ rate, which paces head stepping; 'stepper frequency' in some loaders is a loose name for that.",
+  "Upload sequence uses LISTEN $FFB1, SECOND $FF93 and UNLSN $FFAE; the source only named $FFA8/$FFB1/$FF93, UNLSN filled in.",
+  "Badline position assumes default YSCROLL 3: the badline is where (raster AND 7) equals YSCROLL.",
+  "Errors 04/05 are the drive job codes for data block not found and checksum error (DOS errors 22 and 23)."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$DD00"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DD02"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFB1",
+    "$FF93",
+    "$FFA8",
+    "$FFAE"
+   ],
+   "access": "any",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "c64-side-of-a-2-bit-per-clock-fast-byte-receive",
+   "title": "C64 side of a 2-bit-per-clock fast byte receive",
+   "shows": "Pulls CLK low, waits for the drive to answer on DATA, waits out a badline, releases CLK and then samples $DD00 four times with shifts and EORs to assemble one byte from CLK/DATA pairs with cycle-exact timing.",
+   "code": "fastload_get:   lda $dd00               ;CLK low\n                ora #$10\n                sta $dd00\nfastload_waitdrive:\n                bit $dd00               ;Wait for 1541 to signal data ready by\n                bmi fastload_waitdrive  ;setting DATA low\n                sei\n    ...\nfastload_waitbadline:\n                lda $d011\n                clc                     ;Wait until a badline won't distract\n                sbc $d012               ;the timing\n                and #$07\n                beq fastload_waitbadline\n    ...\n                lda $dd00\n                and #$03\n                sta $dd00               ;Set CLK high\n    ...\nfastload_delay: bpl fastload_delay2\nfastload_delay2:nop\n                nop\n                nop\n                nop\n                sta fastload_eor+1\n    ...\n                lda $dd00\n                lsr\n                lsr\n                eor $dd00\n                lsr\n                lsr\n                eor $dd00\n                lsr\n                lsr\n    ...\nfastload_eor:   eor #$00\n                eor $dd00\n                cli\n                rts",
+   "addresses": [
+    "$DD00",
+    "$D011",
+    "$D012"
+   ],
+   "notes": "IRQs are off during the byte and sprites must be disabled. The low two bits of $DD00 hold the VIC bank, hence the EOR with the saved value. The delay branch is patched for PAL versus NTSC.",
+   "also": [
+    "iec-bus",
+    "raster-timing",
+    "cia-serial-port"
+   ]
+  },
+  {
+   "id": "1541-side-of-the-2-bit-send-with-a-nibble-lookup-table",
+   "title": "1541 side of the 2-bit send with a nibble lookup table",
+   "shows": "Waits for CLK low, answers with DATA low, waits for CLK high, then writes four pre-encoded CLK/DATA pairs to $1800 back to back, using a 16-entry table to convert a nibble to line states.",
+   "code": "sendbyte:       sta datbf\n                lsr\n                lsr\n                lsr\n                lsr\n                \n                lda #$04\nsendwait:       bit $1800               ;Wait for CLK==low\n                beq sendwait\n    ...\n                lsr                     ;Set DATA=low\n                sta $1800\n                lda sendtbl,x           ;Get the CLK,DATA pairs for low nybble\n                pha\n                lda datbf\n                and #$0f\n                tax\n                lda #$04\n    ...\nsendwait2:      bit $1800               ;Wait for CLK==high (start of high speed transfer)\n                bne sendwait2\n                lda sendtbl,x           ;Get the CLK,DATA pairs for high nybble\n    ...\n                sta $1800\n                asl\n                and #$0f\n                sta $1800\n                pla\n                sta $1800\n                asl\n                and #$0f\n                sta $1800\n                \n    ...\n                nop\n                nop\n                lda #$00                ;CLK=DATA=high\n                sta $1800\n                rts\n\nsendtbl:        dc.b $0f,$07,$0d,$05\n                dc.b $0b,$03,$09,$01\n                dc.b $0e,$06,$0c,$04\n                dc.b $0a,$02,$08,$00",
+   "drive": [
+    "$1800"
+   ],
+   "notes": "Each pair takes 8 cycles to match the C64 receiver. The line states are inverted on the drive side, which the table accounts for.",
+   "also": [
+    "iec-bus",
+    "1541-internals"
+   ]
+  },
+  {
+   "id": "1541-asynchronous-bit-by-bit-receive-from-the-c64",
+   "title": "1541 asynchronous bit-by-bit receive from the C64",
+   "shows": "Receives a byte one bit per handshake on CLK and DATA: waits for either line low, reads the bit, acknowledges by driving the opposite line, rotates it into a variable, and waits for release. An ATN edge aborts by discarding the return address.",
+   "code": "getbyte:        ldy #$08                ;Counter: receive 8 bits\nrecvbit:        lda #$85\n                and $1800               ;Wait for CLK==low || DATA==low\n                bmi gotatn              ;Quit if ATN\n                beq recvbit\n                lsr                     ;Read the data bit\n                lda #2                  ;Prepare for CLK=high, DATA=low\n                bcc rskip\n                lda #8                  ;Prepare for CLK=low, DATA=high\nrskip:          sta $1800               ;Acknowledge the bit received\n                ror datbf               ;and store it\nrwait:          lda $1800               ;Wait for CLK==high || DATA==high\n                and #5\n                eor #5\n                beq rwait\n                lda #0\n                sta $1800               ;Set CLK=DATA=high\n                dey\n                bne recvbit             ;Loop until all bits have been received\n                lda datbf               ;Return the data to A\n                rts\ngotatn:         pla                     ;If ATN goes low, exit to the operating\n                pla                     ;system. Just discard the return address.\n                rts",
+   "drive": [
+    "$1800"
+   ],
+   "notes": "No timing requirement on either side, which is why it is used for commands and filenames while the 2-bit path carries data.",
+   "also": [
+    "iec-bus",
+    "1541-internals"
+   ]
+  },
+  {
+   "ref": "1541-dos/reading-a-sector-through-the-drive-job-queue"
+  },
+  {
+   "ref": "nmi/neutralising-restore-by-firing-one-nmi-and-never-acknowledgi"
+  },
+  {
+   "id": "c64-asynchronous-send-of-a-byte-over-clk-and-data",
+   "title": "C64 asynchronous send of a byte over CLK and DATA",
+   "shows": "Sends each bit LSB first by setting CLK low and DATA to the bit value in $DD00, waits for the drive to pull both lines low, releases both, and waits for them to come back high before the next bit.",
+   "code": "sendbyte:       sta loadtempreg\n                ldy #$08                ;Bit counter\nsendbyte_bitloop:\n                lsr loadtempreg         ;Rotate byte to be sent\n                lda $dd00\n                and #$ff-$30\n                ora #$10\n                bcc sendbyte_zerobit\n                eor #$30\nsendbyte_zerobit:\n                sta $dd00\n                lda #$c0                ;Wait for CLK & DATA low\nsendbyte_ack:   bit $dd00\n                bne sendbyte_ack\n                lda $dd00\n                and #$ff-$30            ;Set DATA and CLK high\n                sta $dd00\nsendbyte_ack2:  bit $dd00               ;Wait for CLK & DATA high\n                bvc sendbyte_ack2\n                bpl sendbyte_ack2\n                dey\n                bne sendbyte_bitloop\nsendbyte_endloop:\n                rts",
+   "addresses": [
+    "$DD00"
+   ],
+   "notes": "Pure handshake, so interrupts may stay enabled. The mask $FF-$30 clears the CLK and DATA output bits only and leaves the VIC bank bits.",
+   "also": [
+    "iec-bus",
+    "cia-serial-port"
+   ]
+  },
+  {
+   "ref": "1541-internals/drive-code-that-harvests-sector-track-sector-links-in-one-re"
+  },
+  {
+   "ref": "1541-internals/running-custom-drive-code-with-the-seek-and-execute-job-e0"
+  },
+  {
+   "id": "upload-drive-code-with-memory-write-in-32-byte-chunks",
+   "title": "Upload drive code with Memory-Write in 32-byte chunks",
+   "shows": "Listens on the drive, sends a reversed W-M command string plus 32 code bytes per block via CIOUT, UNLSN to execute each command, with self-modifying pointers advanced until the end label.",
+   "code": "initfastload:   lda #<drvprog           ;Initialize selfmodifying code\n                sta il_mwbyte+1\n                lda #>drvprog\n                sta il_mwbyte+2\n                lda #<drive\n                sta mwcmd+2\n                lda #>drive\n                sta mwcmd+1\nil_mwloop:      jsr il_device           ;Set drive to listen\n                ldx #lmwcmd - 1\nil_sendmw:      lda mwcmd,x             ;Send M-W command\n                jsr ciout\n                dex\n                bpl il_sendmw\n                ldx #0\nil_mwbyte:      lda drvprog,x             ;Send AMOUNT bytes of drive\n                jsr ciout                 ;code\n                inx\n                cpx #AMOUNT\n                bne il_mwbyte\n                jsr unlsn               ;Unlisten starts the command\n                lda mwcmd+2\n                clc\n                adc #AMOUNT\n                sta mwcmd+2\n                bcc il_nohigh\n                inc mwcmd+1\nil_nohigh:      lda il_mwbyte+1\n                clc                     ;Move pointers\n                adc #AMOUNT\n                sta il_mwbyte+1\n                tax\n                bcc il_nohigh2\n                inc il_mwbyte+2\nil_nohigh2:     lda il_mwbyte+2\n                cpx #<drvprogend\n                sbc #>drvprogend\n                bcc il_mwloop",
+   "addresses": [
+    "$FFA8",
+    "$FFAE",
+    "$FFB1",
+    "$FF93",
+    "$BA"
+   ],
+   "notes": "Command strings are stored reversed and sent with a descending index. Secondary address $6F opens the command channel.",
+   "also": [
+    "1541-dos",
+    "iec-bus",
+    "kernal-io"
+   ]
+  },
+  {
+   "ref": "1541-dos/start-uploaded-drive-code-with-memory-execute"
+  },
+  {
+   "ref": "irq-loaders/c64-sends-a-byte-to-the-drive-bit-by-bit-on-clk-data"
+  },
+  {
+   "ref": "irq-loaders/c64-receives-a-byte-from-the-drive-one-bit-per-clk-toggle"
+  },
+  {
+   "ref": "1541-internals/drive-side-sector-read-via-the-job-queue-with-retries"
+  },
+  {
+   "ref": "tape/read-tape-bits-and-bytes-through-the-cia-1-flag-line"
+  },
+  {
+   "ref": "tape/tape-loader-bit-and-byte-fetch-using-cia-timer"
+  },
+  {
+   "id": "c64-side-of-a-2-bit-pair-byte-send-to-the-drive",
+   "title": "C64 side of a 2-bit-pair byte send to the drive",
+   "shows": "Waits for the drive to release the bus, waits for the raster to be outside the display window, then clocks a byte out as two nybbles through a lookup table written straight to $DD00 with fixed cycle spacing.",
+   "code": "SENDDRIV\n         PHA\n         LSR A\n         LSR A\n         LSR A\n         LSR A\n         TAX\n\n         BIT $DD00\n         BVC *-3\n\n         SEC\nX4       LDA $D012\n         SBC #$32\n         BCS X4    ;now only on the top and bottom border transfer\n    ...\nX5\n         LDA #$03\n         STA $DD00\n         LDA TABKON,X\n         STA $DD00\n         LSR A\n         LSR A\n         AND #$F7\n         STA $DD00\n         PLA\n         AND #$0F\n         TAX\n         LDA TABKON,X\n         STA $DD00\n         LSR A\n         LSR A\n         AND #$F7\n         STA $DD00\n         LDA #$23\n         NOP\n         NOP\n         NOP\n         STA $DD00\n         RTS",
+   "addresses": [
+    "$DD00",
+    "$D012"
+   ],
+   "notes": "The nybble table maps each value to a $DD00 pattern; timing relies on a badline-free window (top/bottom border), so it is cycle-sensitive and PAL/NTSC dependent.",
+   "also": [
+    "iec-bus",
+    "cia-serial-port"
+   ]
+  },
+  {
+   "id": "drive-side-fast-byte-receive-loop",
+   "title": "Drive-side fast byte receive loop",
+   "shows": "Runs in drive RAM: handshakes by writing $1800, then samples $1800 with ASL/EOR and NOP padding to rebuild a byte from timed bit pairs, storing into a self-modified page address.",
+   "code": "READBLOK LDY #$00\n;-\nREADBT\n         LDA #$00\n         STA $1800\nWTR1     LDA $1800\n         BNE *-3\n         PHP\n         LDA $1800\n         ASL A\n         PLP\n         EOR $1800\n         ASL A\n         ASL A\n         ASL A\n         NOP\n         NOP\n         NOP\n         EOR $1800\n         ASL A\n         NOP\n         NOP\n         NOP\n         EOR $1800\nADDR     = *+2\n         STA $0300,Y\n         STA LASTGET\n       ; NOP\n         INY\n         BNE WTR1\nSETLINE\n         LDA #$08\n         STA $1800\nLASTGET  = *+1\n         LDA #$00\n         RTS",
+   "drive": [
+    "$1800",
+    "$0300"
+   ],
+   "notes": "The ADDR label patches the high byte of the STA operand; a BIT-skip ($2C) trick selects the entry point.",
+   "also": [
+    "1541-internals",
+    "iec-bus"
+   ]
+  },
+  {
+   "id": "raster-synced-byte-receive-macros-on-dd00",
+   "title": "Raster-synced byte receive macros on $DD00",
+   "shows": "One macro polls $D012 until a non-badline slot, the other strobes $DD00 and samples it four times with LSR/EOR to build a byte, with an undocumented ASR used to clear carry.",
+   "code": "!macro rcv_1byte_sync {\n.poll\n         lda $d012\n         sbc #$31\n         bcc +\n         and #$07\n         cmp #$01\n         bcc .poll\n+\n}\n!macro rcv_1byte {\n         lda #%00001011\n         sta $dd00\n         nop\n         eor #%00001000\n         sta $dd00\n         lda #$ff\n         eor $dd00\n         lsr\n         lsr\n         eor $dd00\n         lsr\n         lsr\n         eor $dd00\n         lsr\n         asr #$fe       ;lets carry be cleared after lsr!\n         eor $dd00\n}",
+   "addresses": [
+    "$DD00",
+    "$D012"
+   ],
+   "notes": "Uses the illegal ASR opcode; cycle timing is critical and PAL/NTSC dependent.",
+   "also": [
+    "iec-bus",
+    "cia-serial-port",
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "drive-side-byte-send-macro-with-nybble-table",
+   "title": "Drive-side byte send macro with nybble table",
+   "shows": "Splits a byte with the illegal SBX trick, waits on bit 7 of $1800, and sends two 2-bit pairs using a nybble lookup table and ASL/AND #$0A.",
+   "code": "bin2ser\n         !byte %1111, %0111, %1101, %0101, %1011, %0011, %1001, %0001\n         !byte %1110, %0110, %1100, %0100, %1010, %0010, %1000, %0000\n    ...\n!macro snd_1byte {\n         ldx #$0f\n         sbx #$00\n         lsr\n         lsr\n         lsr\n         lsr\n         sta .y1+1\n         lda bin2ser,x\n.poll\n         bit $1800\n         bpl .poll\n         sta $1800\n         asl\n         and #$0a\n         sta $1800\n.y1      lda bin2ser\n         sta $1800\n         asl\n         and #$0a\n         sta $1800\n}",
+   "drive": [
+    "$1800",
+    "$1802"
+   ],
+   "notes": "The table is placed first in the uploaded block so it also serves as the lookup base.",
+   "also": [
+    "1541-internals",
+    "iec-bus",
+    "illegal-opcodes"
+   ]
+  },
+  {
+   "id": "receive-a-byte-as-two-bit-pairs-with-atn-toggles",
+   "title": "Receive a byte as two-bit pairs with ATN toggles",
+   "shows": "Reads the serial port three times while toggling ATN through the data direction register to tell the drive to present the next pair of bits, with NOPs for timing and a self-modified ora to join the halves.",
+   "code": "                ldx #$37\n                lda $dd00          ;receive the first two bits (7 and 6 data and clock in)\n                stx $dd02          ;set ATN hi and command floppy to put the next two bits on the bus\n                lsr                ;shift away bits\n                lsr\n                nop                ;waste cycles to be sure floppy has the new bits on the bus, if we get\n                                   ;interrupted, it does not hurt, bits will remain on the bus until fetched.\n                nop\n                ldy #$3f\n                ora $dd00          ;fetch next 2 bits\n                sty $dd02          ;toggle ATN\n                lsr\n                lsr\n                nop\n                nop\n                nop\n                ora $dd00          ;now ATN is 0 and ora can happen without killing bit 3 (else it would be set)\n                stx $dd02\n                lsr\n                lsr\n                sta .nibble + 1\n                lda #$c0   \n                and $dd00          ;grab the upper two bits only\n                sty $dd02          ;last toggle of ATN\n.nibble         ora #$00           ;glue bits together, and voila, we have transferred one byte",
+   "addresses": [
+    "$DD00",
+    "$DD02"
+   ],
+   "notes": "Timing between ATN toggles and reads is cycle-critical and assumes no badlines or sprites interfering.",
+   "also": [
+    "iec-bus"
+   ]
+  },
+  {
+   "ref": "tape/tape-turbo-bit-and-byte-reader"
+  },
+  {
+   "ref": "tape/turbo-tape-load-loop-with-checksum"
+  },
+  {
+   "ref": "1541-internals/byte-ready-wait-loop-for-reading-disk-data"
+  },
+  {
+   "ref": "1541-internals/on-the-fly-gcr-nybble-decoding-with-self-modified-table-look"
+  },
+  {
+   "id": "c64-side-one-bit-per-ack-receive",
+   "title": "C64 side one-bit-per-ack receive",
+   "shows": "Waits for the drive, then in a loop XORs the clock bit in $DD00 to acknowledge each bit while shifting the data bit into a buffer.",
+   "code": "fastload_get:   bit $dd00               ;Wait until 1541 is ready to send\n                bvc fastload_get        ;(CLK=high)\n                lda #$0f\n                and $dd00\n                sta $dd00\n                nop\n                ldy #$08                ;Bit counter\nfastload_bitloop:\n                nop\n                nop\n                lda #$10\n                eor $dd00               ;Take databit from serialport and\n                sta $dd00               ;store reversed clockbit\n                asl\n                rol temp1\n                lda temp1\n                dey\n                bne fastload_bitloop\n                rts",
+   "addresses": [
+    "$DD00"
+   ],
+   "notes": "Inverse of the drive send routine; timing is by NOP padding.",
+   "also": [
+    "iec-bus"
+   ]
+  },
+  {
+   "id": "hooking-load-and-starting-cia1-serial-burst",
+   "title": "Hooking LOAD and starting CIA1 serial burst",
+   "shows": "Intercepts the LOAD vector, falls through for directories, and wakes the drive by sending a byte through the CIA1 serial register with timer A.",
+   "code": "MyLoad: ;sta $93\n        cmp #0          ; Is it a prg-load-operation ?\n        bne OldVrfy     ; If not, use the normal routine\n        stx $ae         ; Store the load address\n        sty $af\n        tay             ; ldy #0\n        lda ($bb),y     ; Get the first char from filename\n        ldy $af\n        cmp #$24        ; Do we want a directory ($) ?\n        beq OldLoad     ; Use the old routine if directory\n        cmp #58         ; ':'\n        beq OldLoad\n\n        ; Activate Burst, the drive then knows we can handle it\n        sei             ; We are polling the serial reg. intr. bit\n        ldy #1          ; Set the clock rate to the fastest possible\n        sty $dc04\n        dey             ; = ldy #0\n        sty $dc05\n        lda #$c1\n        sta $dc0e       ; Start TimerA, Serial Out, TOD 50Hz\n        bit $dc0d       ; Clear interrupt register\n        lda #8          ; Data to be sent, and interrupt mask\n        sta $dc0c       ; (actually we just wake up the other end,\n0$      bit $dc0d       ;  so that it believes that we can do\n                        ;  burst transfers, data can be anything)\n        beq 0$          ; Then we poll the serial (data sent)\n        ; Clears the interrupt status\n\n        ; This program assumes you don't try to use it on a 1541\n        ; If you try anyway, your machine will probably lock up..\n\n        lda #$25        ; Set the normal (PAL) frequence to TimerA\n        sta $dc04       ; Change if you want to preserve NTSC-rate\n        lda #$40\n        sta $dc05\n        lda #$81\n        jmp LoadFile",
+   "addresses": [
+    "$0330",
+    "$DC04",
+    "$DC05",
+    "$DC0C",
+    "$DC0D",
+    "$DC0E"
+   ],
+   "notes": "Assumes a burst capable drive.",
+   "also": [
+    "cia-serial-port",
+    "kernal-io"
+   ]
+  },
+  {
+   "ref": "tape/turbo-tape-bit-and-byte-reader-using-cia1-timer-a"
+  },
+  {
+   "ref": "tape/cia2-timer-based-tape-pulse-reader"
+  },
+  {
+   "ref": "1541-dos/upload-drive-code-with-m-w-through-the-kernal-byte-sender"
+  },
+  {
+   "ref": "tape/polled-tape-turbo-bit-and-byte-reader"
+  },
+  {
+   "ref": "1541-internals/execute-job-jumps-into-a-drive-buffer"
+  },
+  {
+   "id": "1541-side-bit-receive-routine-for-a-custom-serial-protocol",
+   "title": "1541 side bit receive routine for a custom serial protocol",
+   "shows": "Drive-side routine that waits on clock using BIT on the serial port, samples data bits and rotates them into a byte, with ATN checks aborting via stack pops.",
+   "code": "0180   A0 04      L0180     LDY #$04\n0182   A9 04      L0182     LDA #$04\n0184   2C 00 18   L0184     BIT $1800      ; check if ATN is 1\n0187   30 1D                BMI L01A6      ; N flag is set so ATN is 1 (low). Branch to L01A6. \n0189   F0 F9                BEQ L0184      ; bit 2 ($04) CLOCK IN was 1 (low). Go back and wait\n018B   AD 00 18             LDA $1800\n018E   4A                   LSR A\n018F   66 14                ROR $14\n0191   A9 04                LDA #$04\n0193   2C 00 18   L0193     BIT $1800\n0196   30 0E                BMI L01A6\n0198   D0 F9                BNE L0193\n019A   AD 00 18             LDA $1800\n019D   4A                   LSR A\n019E   66 14                ROR $14\n01A0   88                   DEY\n01A1   D0 DF                BNE L0182\n01A3   A5 14                LDA $14\n01A5   60                   RTS\n01A6   68         L01A6     PLA\n01A7   68                   PLA\n01A8   60                   RTS",
+   "drive": [
+    "$1800",
+    "$14"
+   ],
+   "notes": "The code is placed in the drive stack page.",
+   "also": [
+    "iec-bus",
+    "1541-internals"
+   ]
+  },
+  {
+   "id": "1541-sends-a-byte-as-nibbles-over-the-serial-lines",
+   "title": "1541 sends a byte as nibbles over the serial lines",
+   "shows": "Drive loop that releases the lines, waits for the C64 ready signal, then writes four 2-bit groups to the serial port register using DATA and CLK as parallel output bits.",
+   "code": "0599   8D 00 18             STA $1800 ; release all lines high\n059C   C8         L059C     INY\n059D   B9 00 04             LDA $0400,Y ; load starting at $0401\n05A0   4A                   LSR A  ; shift the low 4 bits off\n05A1   4A                   LSR A\n05A2   4A                   LSR A\n05A3   4A                   LSR A\n05A4   AA                   TAX\n05A5   A9 01                LDA #$01\n05A7   8D 00 18             STA $1800 ; XXX - bit 0 (DATIN) is an input. What does setting it do?\n05AA   2C 00 18   L05AA     BIT $1800 ; wait for DATA IN to go high\n05AD   D0 FB                BNE L05AA\n05AF   8E 00 18             STX $1800 ; store the high nybble of the data byte\n                                      ; in PRB.\n                                      ; (the low 4 bits were shifted off above)\n                                      ; This uses DATAOUT and CLKOUT\n                                      ; (bits 1 and 3) to send\n                                      ; the first two bits which are bits 5 & 7\n                                      ; of the original byte\n05B2   8A                   TXA     \n05B3   0A                   ASL A     ; shift left. bit 0 gets shifted to bit 1\n                                      ; (CLKOUT) and bit 2 gets shifted to \n                                      ; bit 3 (DATAOUT).\n05B4   29 0F                AND #$0F  ; turn off the high 4 bits\n05B6   8D 00 18             STA $1800 ; DATAOUT and CLKOUT to send bits 1 and 3 \n                                      ; which were bits 4 & 6 of the original\n                                      ; byte.\n05B9   B9 00 04             LDA $0400,Y ; do the same for the low nybble\n05BC   29 0F                AND #$0F    ; by masking off the 4 high bits\n05BE   8D 00 18             STA $1800   ; and storing this in the VIA\n                                        ; (send bits 1 and 3)\n05C1   0A                   ASL A       ; shift left one bit\n05C2   29 0F                AND #$0F    ; mask off the high nybble\n05C4   EA                   NOP         ; wait an instruction\n05C5   8D 00 18             STA $1800   ; send bits 0 and 2\n05C8   C4 15                CPY $15     ; did we send the entire file?\n05CA   D0 D0                BNE L059C   ; no -- go back and send another byte",
+   "drive": [
+    "$1800",
+    "$0400"
+   ],
+   "notes": "Bits are split across the clock and data output lines, with a NOP for timing.",
+   "also": [
+    "1541-internals",
+    "iec-bus"
+   ]
+  },
+  {
+   "id": "c64-receives-a-byte-as-four-2-bit-groups-raster-synced",
+   "title": "C64 receives a byte as four 2-bit groups, raster-synced",
+   "shows": "Avoids badlines by waiting for a safe raster line, then reads $DD00 four times with cycle-counted spacing, shifting and EORing to assemble one byte.",
+   "code": "wait_raster:\n\tlda $D012\n\tcmp #50\n\tbcc wait_raster_end\n\tand #$07\n\tcmp #$02\n\tbeq wait_raster\nwait_raster_end:\n\t\n\tlda #VIC_OUT ; CLK=0 DATA=0\n\tsta $DD00 ; we're ready, start sending!\n\tpha ; 3 cycles\n\tpla ; 4 cycles\n\tbit $00 ; 3 cycles\n\tlda $DD00 ; get 2 bits into bits 6&7\n\tlsr\n\tlsr ; move down by 2 (bits 4&5)\n\teor $DD00 ; get 2 more bits\n\tlsr\n\tlsr ; move everything down (bits 2-5)\n\teor $DD00; get 2 more bits\n\tlsr\n\tlsr ; move everything down (bits 0-5)\n\teor $DD00 ; get last 2 bits, now 0-7 are populated\n\n\tldx #VIC_OUT | DATA_OUT ; CLK=0 DATA=1\n\tstx $DD00 ; not ready any more, don't start sending",
+   "addresses": [
+    "$DD00",
+    "$D012"
+   ],
+   "notes": "Reads are inverted for floppy-to-C64; timing is cycle exact and VIC bank bits must be preserved.",
+   "also": [
+    "cia-serial-port",
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "drive-sends-a-sector-byte-using-a-nibble-encoding-table",
+   "title": "Drive sends a sector byte using a nibble encoding table",
+   "shows": "Encodes each byte through a 16-entry table, waits for the C64 to be ready, then writes four 4-bit values to $1800 in a timed sequence.",
+   "code": "send_loop:\n; we can use $f9 as the byte counter, since we'll return it to 0\n; so it holds the correct buffer number \"0\" when we read the next sector\n\tldx $f9\n\tlda $0300,x\n\n; first encode\n\teor #3 ; fix up for receiver side (VIC bank!)\n\tpha ; save original\n\tlsr\n\tlsr\n\tlsr\n\tlsr ; get high nybble\n\ttax ; to X\n\tldy enc_tab,x ; super-encoded high nybble in Y\n\tldx #0\n\tstx $1800 ; DATA=0, CLK=0 -> we're ready to send!\n\tpla\n\tand #$0F ; lower nybble\n\ttax\n\tlda enc_tab,x ; super-encoded low nybble in A\n; then wait for C64 to be ready\nwait_c64:\n\tldx $1800\n\tbne wait_c64; needs all 0\n\n; then send\n\tsta $1800\n\tasl\n\tand #$0F\n\tsta $1800\n\ttya\n\tnop\n\tsta $1800\n\tasl\n\tand #$0F\n\tsta $1800",
+   "drive": [
+    "$1800",
+    "$0300",
+    "$F9"
+   ],
+   "notes": "Encoding table compensates for the inverted lines and VIC bank bits on the receiving side.",
+   "also": [
+    "1541-internals",
+    "iec-bus"
+   ]
+  },
+  {
+   "id": "receive-a-byte-as-2-bit-groups-from-the-serial-port",
+   "title": "Receive a byte as 2-bit groups from the serial port",
+   "shows": "Gathers a byte from four reads of $DD00, shifting and EORing so the bits from each read land in place.",
+   "code": "    lda $DD00 ; get 2 bits into bits 6-7\n    lsr\n    lsr       ; move down into bits 4-5\n    eor $DD00 ; get 2 more bits\n    lsr\n    lsr       ; move everything down to bits 2-5\n    eor $DD00 ; get 2 more bits\n    lsr\n    lsr       ; move everything down to bits 0-5",
+   "addresses": [
+    "$DD00"
+   ],
+   "notes": "Timing of the reads must match the drive sender.",
+   "also": [
+    "iec-bus",
+    "cia-serial-port"
+   ]
+  },
+  {
+   "id": "drive-sends-a-byte-as-2-bit-groups",
+   "title": "Drive sends a byte as 2-bit groups",
+   "shows": "Writes four 2-bit pairs to the drive serial port register, using ASL and masking to move the bits into position.",
+   "code": "    sta $1800 ; send bits 1 and 3 of A\n    asl       ; bits 0 and 2 become bits 1 and 3\n    and #$0F  ; mask off bit #4\n    sta $1800 ; send bits 0 and 1 in A\n    tya\n    nop\n    sta $1800 ; send bits 1 and 3 in Y\n    asl       ; bits 0 and 2 become bits 1 and 3\n    and #$0F  ; mask off bit #4\n    sta $1800 ; send bits 0 and 1 in Y",
+   "drive": [
+    "$1800"
+   ],
+   "notes": "Cycle-exact: the NOP and TYA pad the timing.",
+   "also": [
+    "iec-bus",
+    "1541-internals"
+   ]
+  },
+  {
+   "id": "wait-for-a-raster-line-safe-from-badlines",
+   "title": "Wait for a raster line safe from badlines",
+   "shows": "Waits until the raster is in the border area or not in the line before a badline, so that cycle-exact serial transfers are not disturbed.",
+   "code": "wait_raster:\n    lda $D012           ; vertical raster position (bits 0-7)\n    cmp #50             ; between 0-49 or 256-305?\n    bcc wait_raster_end ; yes, so it's safe\n    and #$07            ; lowest 3 bits\n    cmp #$02            ; are we in the line before a badline?\n    beq wait_raster     ; yes, then wait until we are not\nwait_raster_end:",
+   "addresses": [
+    "$D012"
+   ],
+   "notes": "Lines below 50 are safe; otherwise avoid line numbers where the low three bits equal 2.",
+   "also": [
+    "raster-timing",
+    "iec-bus"
+   ]
+  },
+  {
+   "id": "fast-loader-clk-data-handshake",
+   "title": "Fast loader CLK/DATA handshake",
+   "shows": "The handshake between C64 and drive: each side signals readiness by setting CLK and DATA levels on $DD00 and $1800 and polling the other side.",
+   "code": ";-----\n; C64 at initialization time\n    lda #VIC_OUT | DATA_OUT ; CLK=0 DATA=1\n    sta $DD00               ; we're not ready to receive\n\n;-----\n; drive at initialization time\n    lda #F_CLK_OUT          ; CLK=1 DATA=0\n    sta $1800               ; drive code running, we're not ready to send\n\n;-----\n; C64 waiting for drive code running\nwait_fast:\n    bit $DD00\n    bvs wait_fast           ; wait for CLK=1, i.e. drive code running\n\n;-----\n; drive when it is ready to send (i.e. byte in buffer and converted)\n    lda #0                  ; CLK=0 DATA=0\n    sta $1800               ; we're ready to send\n\n;-----\n; C64 waiting for drive ready to send\nwait_byte:\n    bit $DD00\n    bvc wait_byte           ; wait for CLK=0, i.e. drive ready to send\n\n;-----\n; C64 when it is ready to receive (i.e. not in danger of badline)\n    lda #VIC_OUT            ; CLK=0 DATA=0\n    sta $DD00               ; we're ready, start sending!\n\n;-----\n; drive waiting for C64 ready to receive\nwait_c64:\n    ldx $1800\n    bne wait_c64            ; needs all 0\n\n;-----\n; C64 after receiving a byte\n    lda #VIC_OUT | DATA_OUT ; CLK=0 DATA=1\n    sta $DD00               ; not ready any more, don't start sending\n\n;-----\n; drive after sending a byte\n    jsr $E9AE               ; CLK=1 (use ROM code to opimize for size)",
+   "addresses": [
+    "$DD00"
+   ],
+   "drive": [
+    "$1800",
+    "$E9AE"
+   ],
+   "notes": "Interleaves C64 and drive code in one listing.",
+   "also": [
+    "iec-bus",
+    "1541-internals"
+   ]
+  },
+  {
+   "id": "upload-and-execute-drive-code-with-m-e",
+   "title": "Upload and execute drive code with M-E",
+   "shows": "Opens the command channel through KERNAL routines and sends a memory-execute command whose target runs a sector read and then jumps to the loaded code.",
+   "code": "    lda #$0f\n    sta $b9   ; secondary address\n    sta $b8   ; logical file number\n    ldx #<cmd\n    ldy #>cmd\n    lda #cmd_end - cmd\n    jsr $fdf9 ; filnam\n    jsr $f34a ; open\n    brk\n\ncmd:\n    .byte \"M-E\"\n    .word $0200 + cmd_code - cmd\ncmd_code:\n    lda #18   ; track 18, sector 18\n    sta $08\n    sta $09\n    lda #1    ; buffer at $0400\n    sta $f9\n    jsr $d586 ; read sector\n    jmp $0400 ; jump to the code we loaded\ncmd_end:",
+   "addresses": [
+    "$FDF9",
+    "$F34A",
+    "$B8",
+    "$B9"
+   ],
+   "drive": [
+    "$D586",
+    "$0200",
+    "$0400",
+    "$F9"
+   ],
+   "notes": "Uses the ROM routines directly rather than the usual KERNAL calls.",
+   "also": [
+    "1541-dos",
+    "kernal-io"
+   ]
+  },
+  {
+   "id": "fast-serial-byte-receive-loop-reading-two-bits-per-dd00-read",
+   "title": "Fast serial byte receive loop reading two bits per $DD00 read",
+   "shows": "Handshake with the drive on clock/data, then a cycle-counted sequence of $DD00 reads that assemble one byte from bit pairs with lsr/eor, stored via a zero-page pointer; the nop padding is the timing contract with the drive code.",
+   "code": "lloadinnerloop:\n\tlda #$03\n\tsta $dd00\t; IEC lines inactive/high\nlwch1\tbit $dd00\n\tbvc lwch1\t; wait until 1541 sets clock inactive/high\n\tbmi lprocessdrivesignal\t; branch if data inactive/high (some signal to process)\nltransferblock:\n\tbit $dd00\n\tbpl ltransferblock\t; wait until 1541 sets data inactive/high\nltransferbyte:\n\tnop\t\t; timing critical section\n\tnop\n\tnop\n\tnop\n\tlda #$03\n\tldx #$23\n\tstx $dd00\t; data=active,clock=inactive,ATN=inactive\n\tbit $dd00\n\tbvc lloadinnerloop\t; branch if 1541 sets clock active (needs to load next block)\n\tnop\n\tsta $dd00\t; set data inactive\n\tlda $dd00\t; read bits 1/0\n\tnop\n\tlsr\n\tlsr\n\teor $dd00\t; read bits 3/2\n\tbit $00\t\t; burn cycles\n\tlsr\n\tlsr\n\teor $dd00\t; read bits 5/4\n\tbit $00\t\t; burn cycles\n\tlsr\n\tlsr\n\teor $dd00\t; read bits 7/6\n\teor #$03\n\tsta ($ae),y\t; store byte\n\tinc $ae\t\t; load address lo\n\tbne ltransferbyte\n\tinc $af\t\t; load address hi\n\tjmp ltransferbyte",
+   "addresses": [
+    "$DD00",
+    "$AE",
+    "$AF"
+   ],
+   "notes": "Interrupts and the screen must be off for the timing to hold; the final eor #$03 undoes the inverted IEC lines.",
+   "also": [
+    "iec-bus",
+    "cia-serial-port"
+   ]
+  }
+ ]
+}

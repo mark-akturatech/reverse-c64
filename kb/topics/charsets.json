@@ -1,0 +1,279 @@
+{
+ "id": "charsets",
+ "title": "Character sets (ROM and custom)",
+ "group": "vic",
+ "keywords": [
+  "character set",
+  "charset",
+  "font",
+  "chargen",
+  "character rom",
+  "custom characters",
+  "redefined characters",
+  "$D018",
+  "CHAREN",
+  "upper/lower case",
+  "big font",
+  "tiles",
+  "char animation",
+  "53272"
+ ],
+ "summary": "A charset is a 2K block of 256 glyphs x 8 bytes that the VIC reads for text modes; the 4K char ROM holds two sets, and games/demos almost always use a custom set in RAM.",
+ "how_it_works": [
+  "Glyph data address = VIC bank + charset base ($D018 bits 1-3 x $800) + screen code x 8 + row (0-7); one byte per row, MSB is the leftmost pixel.",
+  "VIC g-access address is CB11-13 from $D018, char code, then raster row RC0-2; a charset block is $800 bytes, 2K aligned.",
+  "Hires text: set bit = colour RAM nybble, clear bit = $D021.",
+  "Multicolour text ($D016 bit 4): pixel pairs, double width; 00=$D021, 01=$D022, 10=$D023, 11=colour RAM.",
+  "ECM: char code bits 6-7 select $D021-$D024 background; VIC forces address bits 9-10 to 0, so only the first 64 glyphs (512 bytes) are used.",
+  "Char ROM is 4K: set 1 upper case/graphics at $D000, set 2 lower/upper case at $D800; each set is 128 normal glyphs then 128 reversed (255-byte inverted).",
+  "Set 1 layout: $D000 letters, $D200 graphics, $D400 reversed letters, $D600 reversed graphics. '@' = $3C,$66,$6E,$6E,$60,$62,$3C,$00; 'A' at $D008 = $18,$3C,$66,$7E,$66,$66,$66,$00.",
+  "VIC sees the ROM image at bank+$1000-$1FFF only in banks 0 and 2 (CPU $1000 and $9000), for every fetch type (screen, sprites, bitmap too), except in Ultimax mode; banks 1 and 3 need a RAM charset.",
+  "The CPU sees RAM at $1000/$9000 and the char ROM only at $D000-$DFFF when $01 bit 2 (CHAREN) is 0, which hides all I/O.",
+  "A custom set is all or nothing: copy any ROM glyphs still needed. Redrawing a glyph changes only its look; the screen code keeps its meaning to code that compares it."
+ ],
+ "steps": [
+  "SEI (or mask CIA1: $DC0D=$7F, or stop timer A with $DC0E AND #$FE) so no IRQ touches I/O while it is hidden.",
+  "Clear $01 bit 2 (AND #$FB, or store $33/$32/$31) to map char ROM at $D000.",
+  "Copy the needed part ($D000-$D7FF for one set, 8 pages of 256) to a 2K-aligned RAM block inside the VIC bank; writes may target the RAM under $D000 itself.",
+  "Restore $01 (ORA #$04 or $37), then CLI or restore $DC0D=$81 / $DC0E bit 0.",
+  "Point $D018 bits 1-3 at the new block (and $DD00 if changing bank); from BASIC, lower top of memory (POKE 52/56,hi + CLR) to protect it."
+ ],
+ "gotchas": [
+  "While CHAREN=0 every VIC/SID/CIA register is gone: an IRQ handler that acks $DC0D/$D019 reads ROM instead and the machine misbehaves; keyboard scan must be off.",
+  "Placing screen, sprites or a RAM charset at $1000-$1FFF or $9000-$9FFF in banks 0/2 shows the ROM image instead; use bank 1/3 to free that area.",
+  "Charset offsets $0000 and $0800 in bank 0 clash with zero page/stack and the BASIC program start; $3000 ($D018 low nybble 12) is the classic BASIC spot.",
+  "ECM custom sets must put all needed shapes in codes 0-63; codes 64+ just repeat them with other backgrounds.",
+  "2x2 fonts: upper-left 0-63 and lower-right 192-255 always, but upper-right is 64-127 (row-wise) or 128-191 (column-wise); check the editor's layout.",
+  "Saving and restoring $01 inside code that may be called with I clear: use PHP/SEI ... PLP so the caller's I flag survives.",
+  "The KERNAL IRQ's SHIFT+C= handler does EOR #$02 on $D018: with a custom set it jumps to the neighbouring 2K block unless $0291 bit 7 is set."
+ ],
+ "tips": [
+  "Reading a glyph on the fly: code*8 via ASL/ROL into a high byte, ORA #$D0, read with $01=$32; safe inside an IRQ handler because I is already set.",
+  "Toggle case in code with EOR #$02 on $D018 (as the KERNAL does): bit 1 set picks the $1800 lower/upper set; $14/$15 = upper, $16/$17 = lower.",
+  "Edit charset RAM live: the screen updates immediately, so animating a few glyphs animates every cell that uses them.",
+  "1x2 fonts: chars 0-127 hold top halves, 128-255 bottoms, so bottom = code+128. 2x2 row-wise: right = code EOR $40, bottom = code EOR $80.",
+  "3x3/4x4 fonts share tiles between letters (B/D left edge, P/R top right) to fit 256 chars, so a letter-to-tile table exists.",
+  "Proportional text: store the set transposed (row n of all glyphs at base+n*$100) so LDA base,x / base+$100,x fetch rows; a width table plus running pixel count sets shifts.",
+  "Char packers hash each 8x8 cell and emit unique glyphs plus a screen map; tile packers do the same for 2x2 tiles with colour.",
+  "Make hires vertical strokes at least 2 pixels wide to avoid chroma noise on TV displays.",
+  "Align charset data by putting it first in the program, entered via a branch/JMP placed just before the aligned address.",
+  "Second ROM set starts at $D800; its upper 128 glyphs are reversed copies, so copying 1K (128 chars) suffices if reverse is done another way.",
+  "Text on a bitmap without a font: keep a table of 2-byte ROM glyph addresses and copy 8 bytes per glyph; in cell order the target is then at the next cell.",
+  "Generated charsets: e.g. 16 maze pieces built from a 4-bit open-side mask by a ~70-byte loop instead of 128 bytes of glyph data.",
+  "XOR a custom set with the ROM font before crunching: most glyphs match, so it packs far better; XOR again after unpacking.",
+  "Sparse or repetitive pictures convert to charset plus screen, saving about $1800 bytes against a bitmap.",
+  "Mixed multicolour: colour RAM bit 3 clear keeps a cell hires, so one set can hold double-wide tiles plus hires letters for status bars."
+ ],
+ "variants": [
+  "Charset plotting: 16x16 cells with code = column*16+row make each column 128 contiguous bytes (linear Y): a 128x128 canvas in 2K; plot = ORA. Circular layouts suit vectors.",
+  "Fullscreen char vectors / charmode bitmaps: char 0 is empty, each newly touched cell takes the next free char (pointer +8); quarter the memory of a bitmap, max 256 cells.",
+  "4x4 mode: glyphs encode 2x2 blocks per nybble, giving 80x50 'pixels'; used for fire gradients, plasmas and packed video (Reanim8ed).",
+  "Char bullets: reserved chars at the top of the set (e.g. $F8-$FF) built as background glyph AND mask OR shape; the cell under it is saved and restored each frame.",
+  "Twister/FLI-style: rewriting $D018 per raster line switches screen and charset, giving a different charset chunk every line.",
+  "Charset double buffer: draw into $3000 or $3800 while showing the other; flip with EOR #$02 on $D018 and EOR #$08 on the draw pointer high byte.",
+  "Fixed char window: a block of custom codes (e.g. 12x12 = 144) is placed once; only dot data is redrawn (dungeon views, chunky vectors), loops unrolled with SMC.",
+  "Charset tech-tech: switch $D018 per line to sets shifted one char; 7 sets plus screen fit in a 16K bank = 56 px of sway (64 with all eight using inverse chars)."
+ ],
+ "timing": [
+  "With exact timing an INC on a charset byte gives $FF while the VIC fetches it and $00 a cycle later; with linecrunch it alternates the byte per raster line."
+ ],
+ "re_signals": [
+  "LDA $01 / AND #$FB / STA $01 (or LDA #$33/$32/$31 STA $01) then LDA $D000,x / LDA ($FB),y loops with SEI: char ROM copy or glyph read.",
+  "Eight unrolled LDA $D000+n*$100,x / STA dest+n*$100,x pairs with INX/BNE: 2K charset copy.",
+  "Writes to $D018 with low nybble values 8/A/C/E (charset $2000-$3800) or ORA/AND on bits 1-3: custom charset selection.",
+  "ROL/ROR or LSR chains over 8 consecutive bytes, or byte rotations in a $800 block every N frames: char animation, scrolling starfield, water, DYCP.",
+  "Code value ASL x3 with ROL into a pointer high byte then ADC #>charset: computing a glyph address.",
+  "ORA #$02 / AND #$FD / EOR #$02 on $D018 together with $0291 bit 7: KERNAL-style case switching (CHR$(14)/142, SHIFT+C=).",
+  "EOR #$02 on $D018 once per frame with a pointer high byte toggling $30/$38: charset page-flip double buffer of a software renderer."
+ ],
+ "scene": [
+  "Games use RAM charsets as background tiles: cheaper to scroll than bitmap; parallax by shifting a few reserved glyphs against the scroll.",
+  "Parallax starfield: screen filled once with a repeating 4-char pattern offset per line; ROL-ing just those 32 bytes moves the whole field.",
+  "256-step char animations loop so INC on screen bytes wraps $FF to $00 seamlessly.",
+  "Charset blend-in: OR one shuffled bit position per step from the new set into the displayed one for a pixel dissolve.",
+  "Big scrollers read the ROM font in the IRQ and draw it column by column as solid/inverted screen chars (8x scale).",
+  "Music commonly sits at $1000: in bank 0 the VIC sees the ROM image there, so that RAM is useless for graphics anyway."
+ ],
+ "addresses": [
+  {
+   "addr": "$D018",
+   "role": "bits 1-3 charset base in 2K steps within the VIC bank; bit 1 alone toggles ROM upper/lower set"
+  },
+  {
+   "addr": "$DD00",
+   "role": "VIC bank; banks 0/2 see the ROM image at +$1000"
+  },
+  {
+   "addr": "$0001",
+   "role": "bit 2 CHAREN: 0 maps char ROM for the CPU at $D000 and hides I/O"
+  },
+  {
+   "addr": "$D000",
+   "role": "char ROM for the CPU: set 1 $D000-$D7FF, set 2 $D800-$DFFF"
+  },
+  {
+   "addr": "$1000",
+   "role": "ROM image as seen by the VIC in bank 0 ($9000 in bank 2)"
+  },
+  {
+   "addr": "$D016",
+   "role": "bit 4 multicolour text"
+  },
+  {
+   "addr": "$D011",
+   "role": "bit 6 ECM (64 glyphs only)"
+  },
+  {
+   "addr": "$D021",
+   "role": "background colour (clear bits, mc 00)"
+  },
+  {
+   "addr": "$D022",
+   "role": "multicolour 1 (01) / ECM background 1"
+  },
+  {
+   "addr": "$D023",
+   "role": "multicolour 2 (10) / ECM background 2"
+  },
+  {
+   "addr": "$DC0D",
+   "role": "mask CIA1 IRQs around a ROM copy"
+  },
+  {
+   "addr": "$DC0E",
+   "role": "bit 0 stops CIA1 timer A (keyscan IRQ) around a ROM copy"
+  },
+  {
+   "addr": "$0291",
+   "role": "MODE: bit 7 set locks SHIFT+C= case switching (CHR$(8) sets, CHR$(9) clears)"
+  },
+  {
+   "addr": "$EB48",
+   "role": "SHFLOG: SHIFT+C= toggles $D018 bit 1 once per press unless $0291 locks"
+  },
+  {
+   "addr": "$EC44",
+   "role": "CHROUT handler for CHR$(14)/CHR$(142) case switch"
+  },
+  {
+   "addr": "$0037",
+   "role": "MEMSIZ; lowered (with $33) to protect a charset from BASIC"
+  }
+ ],
+ "related_topics": [
+  "vic-banks",
+  "vic-memory-pointers",
+  "banking-01",
+  "screen-modes",
+  "smooth-scrolling",
+  "demo-effects",
+  "4x4-mode",
+  "bitmap-graphics",
+  "ram-under-rom",
+  "fli",
+  "tech-tech",
+  "decrunching"
+ ],
+ "model_notes": [
+  "$01=$33 keeps BASIC and KERNAL ROM mapped; $32 drops BASIC; $31 drops both. All three map char ROM at $D000 with I/O hidden.",
+  "SEI does not block NMI: a RESTORE press during a copy runs the NMI with I/O hidden; bank-switching demos may patch the NMI vector.",
+  "Multicolour text applies only to cells whose colour RAM bit 3 is set; 11 uses colour RAM bits 0-2 (colours 0-7). Others stay hires.",
+  "$D018 bit 0 is unused and reads 1, so the KERNAL's $14 reads back as $15."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D018"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$0001"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "rom_copy",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "banking-01/copy-character-rom-to-ram-by-banking-it-in"
+  },
+  {
+   "ref": "ram-under-rom/copy-a-rom-character-shape-through-a-01-switch"
+  },
+  {
+   "ref": "4x4-mode/plot-a-4x4-pixel-into-a-character-cell-bitmask"
+  },
+  {
+   "ref": "banking-01/save-and-restore-01-around-a-character-rom-read"
+  },
+  {
+   "ref": "demo-effects/logo-swing-using-a-sine-table-and-hardware-scroll"
+  },
+  {
+   "id": "copy-the-character-rom-into-ram",
+   "title": "Copy the character ROM into RAM",
+   "shows": "Banks the character ROM into the CPU address space with a $01 value of $31, copies the eight pages from $D000 to $2000 with an unrolled page-wise loop, and then restores $37.",
+   "code": "\t\t\tlda #$31\n\t\t\tsta $1\n\t\t\tldx #0\ncopyromchar\t\t\t\n\t\t\tlda $d000,x\n\t\t\tsta $2000,x\n\t\t\tlda $d100,x\n\t\t\tsta $2100,x\n\t\t\tlda $d200,x\n\t\t\tsta $2200,x\n\t\t\tlda $d300,x\n\t\t\tsta $2300,x\n\t\t\tlda $d400,x\n\t\t\tsta $2400,x\n\t\t\tlda $d500,x\n\t\t\tsta $2500,x\n\t\t\tlda $d600,x\n\t\t\tsta $2600,x\n\t\t\tlda $d700,x\n\t\t\tsta $2700,x\n\t\t\tinx\n\t\t\tbne copyromchar\n\t\t\t\n\t\t\tlda #$37\n\t\t\tsta $1",
+   "addresses": [
+    "$01",
+    "$D000",
+    "$2000"
+   ],
+   "notes": "Interrupts are disabled first because the I/O registers and KERNAL are not visible while $01 is $31. Afterwards VIC needs $D018 pointing at the RAM copy.",
+   "also": [
+    "banking-01",
+    "ram-under-rom"
+   ]
+  },
+  {
+   "ref": "banking-01/copy-character-rom-into-ram-by-clearing-the-charen-bit"
+  },
+  {
+   "ref": "demo-effects/magnify-one-character-8x-onto-the-text-screen"
+  },
+  {
+   "ref": "demo-effects/starfield-by-rotating-character-bytes"
+  },
+  {
+   "id": "shift-four-chars-left-as-one-wide-block",
+   "title": "Shift four chars left as one wide block",
+   "shows": "Uses ASL then ROL through pairs of chars so bits flow across character boundaries, for parallax scroll.",
+   "code": "\t\tldx #$00\nloop1:\t\tlda charB,x\t\t;bit7 charB -> carry\n\t\tasl\t\t\t\t\n\t\trol charA,x\t\t;carry -> bit0 charA\n\t\trol charB,x\t\t;bit7 charA -> bit0 charB\n\t\tlda charC,x\t\t;same here with C and D\n\t\tasl\n\t\trol charD,x\n\t\trol charC,x\n\t\tinx\n\t\tcpx #$08\n\t\tbne loop1\n\t\trts",
+   "also": [
+    "smooth-scrolling"
+   ]
+  },
+  {
+   "ref": "banking-01/copy-character-rom-to-ram-and-point-the-vic-at-it"
+  },
+  {
+   "ref": "bitmap-graphics/table-driven-pixel-plot-into-a-double-buffered-char-matrix"
+  },
+  {
+   "ref": "ram-under-rom/copy-character-rom-onto-the-ram-beneath-it"
+  },
+  {
+   "id": "toggle-upper-lowercase-charset",
+   "title": "Toggle upper/lowercase charset",
+   "shows": "Flips bit 1 of $D018 with EOR to switch the VIC character base between the two ROM sets.",
+   "code": ";\nkeylg2\n\tasl a\n\tcmp #$08        ;was it a control key",
+   "addresses": [
+    "$D018"
+   ],
+   "notes": "Triggered by the Commodore plus Shift combination.",
+   "also": [
+    "keyboard-matrix"
+   ]
+  }
+ ]
+}

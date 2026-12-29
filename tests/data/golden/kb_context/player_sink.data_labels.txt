@@ -1,0 +1,26 @@
+# player_sink / data_labels
+
+==== r:$080E
+selection: c64:D018 full, c64:D400-D418 card, c64:07F8 card
+
+## Registers
+
+[c64:D018 full] VMCSB - VIC-II memory control register (screen and charset/bitmap pointers)
+Selects where, inside the current 16K VIC bank, the VIC fetches the video matrix (screen) and the char/bitmap data.
+write: Fields take effect at the VIC's next fetch of that data type (see timing); no latching on write.
+write bit 0 - (unused)
+write bits 1-3 CB (address); charset base; bit 3 alone selects the bitmap half ($2000), bits 1-2 ignored in bitmap mode; in VIC banks 0 and 2 values 2-3 select the character ROM, not RAM
+write bits 4-7 VM (address); screen base; in VIC banks 0 and 2 a screen at bank+$1000-$1FFF is the character ROM
+gotcha: Bitmap sits at bank+$0000 or +$2000 (bits 1-2 ignored: any $x8..$xE shows +$2000); its screen matrix cannot overlap it, so it goes in the other 8K half.
+gotcha: Moving the screen does not tell the KERNAL: set $0288 to screen/256 or PRINT and the editor keep writing to the old screen.
+more: cut: gotchas 5, timing 5; not for this use: gotchas 3; rc64 kb addr D018 --full
+
+[c64:D400-D418 card] SID registers
+SID register block: three 7-byte voices then filter and volume registers.
+more: rc64 kb addr D400-D418
+
+## Other addresses
+
+[c64:07F8 card] Sprite pointers (screen at $0400)
+Eight sprite shape pointers in the last 8 bytes of screen RAM; pointer N selects sprite data at N*$40 in the VIC bank.
+more: rc64 kb addr 07F8

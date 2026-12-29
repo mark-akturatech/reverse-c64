@@ -1,0 +1,144 @@
+# kbctx_raster_irq / routine_comments
+
+==== r:$080E
+selection: c64:EA31 card, c64:0314-0315 full, c64:D012 full, c64:D019 full, c64:D01A full, topic:raster-irq card
+
+## ROM entry points
+
+[c64:EA31 card] KEY - Default IRQ handler (KERNAL keyboard/cursor IRQ)
+KEY ($EA31): default IRQ handler behind $0314; updates the jiffy clock, blinks the cursor, checks the tape motor, scans the keyboard, acks CIA1, then pulls Y/X/A and RTIs.
+more: rc64 kb addr EA31
+
+## Vectors
+
+[c64:0314-0315 full] CINV - IRQ vector (KERNAL IRQ hook)
+CINV: RAM IRQ vector the ROM IRQ stub jumps through after pushing A/X/Y; default $EA31 runs jiffy clock, cursor and keyscan. The usual hook for raster and music IRQs.
+write: Change with SEI/CLI or via KERNAL VECTOR ($FD1A, which does not set I itself); an IRQ mid-change crashes. Or restore via KERNAL RESTOR/VECTOR.
+gotcha: Replacing the handler without chaining stops keyboard scan, STOP check and jiffy clock unless old vector is called once per frame, or CIA1 timer IRQ is disabled ($DC0D=$7F).
+gotcha: Vector must be restored on exit/abort: a quit routine that RTSes without restoring $0314 or $D01A leaves the IRQ pointing at dead code.
+gotcha: RUN/STOP-RESTORE resets the vector to $EA31, silently disabling IRQ-wedge utilities until re-initialised by SYS; forgetting CLI after the install freezes the keyboard.
+gotcha: A half-written vector (IRQ between the lo and hi store) jumps to a mixed old/new address; store low byte to $0314 and high to $0315 in that order.
+more: cut: gotchas 4; not for this use: gotchas 7, timing 3; rc64 kb addr 0314-0315 --full
+
+## Registers
+
+[c64:D012 full] RASTER - VIC raster counter / raster compare
+Low 8 bits of the 9-bit raster line; read = current line, write = raster IRQ compare line. Bit 8 is $D011 bit 7.
+write: Compare line bits 0-7 (bit 8 = $D011 bit 7 as written). On match the VIC sets $D019 bit 0 (IRST); IRQ only if $D01A bit 0 set.
+write bits 0-7 RASTER (number); raster compare, low 8 bits
+gotcha: Compare is 9 bits: forgetting $D011 bit 7 shifts the IRQ by 256 lines; on NTSC or past $137 it never fires at all.
+gotcha: Code that assumed $D011 bit 7 = 0 at startup broke on KERNAL rev 3, which leaves compare at $137: line 150 became 406, IRQ never fired.
+gotcha: Writes to $D011 (e.g. $1B for text mode) also rewrite the compare high bit; $1B clears it, $9B sets it.
+chip: Max line: PAL $137 (311), NTSC R8 $106 (262), old NTSC R56A $105 (261); PAL-N (Drean) has 312 lines but 65 cycles/line.
+chip: Compare values above the NTSC max (including $107-$137) never match on NTSC.
+chip: Stable-raster delays differ: PAL 63 vs NTSC 65 cycles per line; demos patch NOPs or opcodes for NTSC.
+more: not for this use: gotchas 12, timing 5; rc64 kb addr D012 --full
+
+[c64:D019 full] VICIRQ - VIC interrupt request (latch) register
+Latched VIC IRQ flags (raster, sprite-bg, sprite-sprite, light pen) plus bit 7 'VIC IRQ asserted'; write 1 to a bit to acknowledge it.
+write: Writing 1 to bit 0-3 clears that latch; 0 bits are left alone. Bits 4-7 ignored. $0F/$FF clears all.
+write bit 0 IRST: 0 = -, 1 = ack raster
+write bit 1 IMBC: 0 = -, 1 = ack sprite-background
+write bit 2 IMMC: 0 = -, 1 = ack sprite-sprite
+write bit 3 ILP: 0 = -, 1 = ack light pen
+write bits 4-7 - (unused)
+gotcha: Writing 0 to a bit does nothing; you cannot set flags by writing.
+timing: Raster compare is tested in cycle 0 of each line, cycle 1 for line 0; the latch sets then.
+chip: RMW ack relies on the NMOS 6510 dummy write; reported to fail on C65 and SuperCPU, fine on C64DTV. Use LDA/STA for portable code.
+chip: KERNAL PAL/NTSC test fails on SuperCPU: the fast CPU reaches the check before raster line $137 has occurred.
+more: not for this use: gotchas 7, timing 2; rc64 kb addr D019 --full
+
+[c64:D01A full] IRQMASK - VIC interrupt enable (mask) register
+Enable mask for the four VIC IRQ sources; /IRQ is pulled low while any $D019 latch bit and its enable bit here are both 1.
+write: Bits 0-3 set the enables; bits 4-7 ignored, so $81 and $01 are equivalent.
+write bit 0 ERST: 0 = raster IRQ off, 1 = raster IRQ on
+write bit 1 EMBC: 0 = sprite-bg IRQ off, 1 = sprite-bg IRQ on
+write bit 2 EMMC: 0 = sprite-sprite IRQ off, 1 = sprite-sprite IRQ on
+write bit 3 ELP: 0 = light pen IRQ off, 1 = light pen IRQ on
+write bits 4-7 - (unused)
+gotcha: Enabling the raster bit alone is not enough on KERNAL setups: CIA1 timer IRQ shares the vector, so mask it ($DC0D=$7F) or chain once per frame.
+gotcha: $D019 latches events even when masked here; enabling a source whose latch is already set fires an IRQ at once. Ack $D019 before CLI.
+gotcha: Clearing a mask bit does not clear the $D019 latch; it only stops that latch from driving /IRQ and $D019 bit 7.
+more: not for this use: gotchas 2; rc64 kb addr D01A --full
+
+## Topics
+
+[topic:raster-irq summary] Raster interrupts
+The VIC-II pulls /IRQ when the beam reaches a 9-bit compare line ($D012 + $D011 bit 7); handlers change VIC registers mid-frame, play music and pace the main loop.
+more: rc64 kb topic raster-irq
+
+==== r:$082B
+selection: c64:D012 full, c64:D020 full, opcode:A7 full
+
+## Registers
+
+[c64:D012 full] RASTER - VIC raster counter / raster compare
+Low 8 bits of the 9-bit raster line; read = current line, write = raster IRQ compare line. Bit 8 is $D011 bit 7.
+read: Current raster line bits 0-7 (bit 8 = $D011 bit 7 as read).
+read bits 0-7: live
+timing: LDA #n / CMP $D012 / BNE loop is 7 cycles, so it exits at cycle 4-10 of the target line; start it before the line or it waits a frame.
+timing: CMP/CPX $D012 reads in its last cycle; a read can already see the new line, so before/after reads around a fixed delay reveal 0/1 cycle skew.
+timing: RASTER increments and the compare is tested at cycle 0 of each line; line 0 is special: counter reset and IRQ come one cycle later (cycle 1).
+timing: PAL 312 lines ($000-$137), 63 cycles/line; NTSC 6567R8 263 lines (max $106), 65 cycles; 6567R56A 262 lines (max $105), 64 cycles.
+gotcha: Low byte $00-$37 occurs twice per PAL frame (lines n and n+256); a poll for such a value without checking $D011 bit 7 fires twice.
+more: cut: gotchas 5, chip 3; not for this use: gotchas 9, timing 1; rc64 kb addr D012 --full
+
+[c64:D020 full] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+write: bits 0-3 colour; upper bits ignored
+write bits 0-3 EC: 0 = black, 1 = white, 10 = light red, 11 = dark grey, 12 = grey, 13 = light green, 14 = light blue, 15 = light grey, 2 = red, 3 = cyan, 4 = purple, 5 = green, 6 = blue, 7 = yellow, 8 = orange, 9 = brown
+write bits 4-7 - (unused)
+gotcha: Source comments are unreliable: LDA #4 'set border black' sets purple (black is 0); some code even labels $D020 BKGND and $D021 BORDER.
+gotcha: Koala picture files do not store the border colour; the viewer code must set $D020 itself.
+gotcha: A $D012 poll syncs to the line, not the cycle: per-line colour changes jitter a few pixels sideways and badlines break about 1 line in 8.
+gotcha: Sprites steal cycles on every line they cover and badlines steal ~40, so bars across them need cycle-exact timing or must avoid them.
+chip: PAL bar loops need 63 cycles per line, NTSC 65 (64 on old NTSC 6567R56A).
+more: cut: timing 3; not for this use: gotchas 5; rc64 kb addr D020 --full
+
+## Opcodes
+
+[opcode:A7] lax zp
+undocumented, stable, 2 bytes, 3 cycles, flags NZ
+Stable: SLO RLA SRE RRA SAX LAX DCP ISC ANC ALR ARR SBX USBC and the NOPs. Deterministic with care: SHA SHX SHY TAS LAS. Truly unpredictable: ANE $8B and LXA $AB.
+NOP #imm and LAX/ISC/RRA in self-modifying loops: obfuscated decryptors and protection.
+1541 code with LAX $1C01, SAX/SBX masks and PHA in a zero-page loop with self-modified operands: on-the-fly GCR decoder.
+more: rc64 kb topic illegal-opcodes
+
+==== r:$0838
+selection: c64:EA81 full, c64:D019 full, c64:D021 full
+
+## ROM entry points
+
+[c64:EA81 full] IRQ exit: pop Y, X, A and RTI
+Tail of the KERNAL IRQ handler: pulls Y, X, A and RTI, with no keyboard scan or cursor work.
+more: not for this use: gotchas 1; rc64 kb addr EA81 --full
+
+## Registers
+
+[c64:D019 full] VICIRQ - VIC interrupt request (latch) register
+Latched VIC IRQ flags (raster, sprite-bg, sprite-sprite, light pen) plus bit 7 'VIC IRQ asserted'; write 1 to a bit to acknowledge it.
+write: Writing 1 to bit 0-3 clears that latch; 0 bits are left alone. Bits 4-7 ignored. $0F/$FF clears all.
+write bit 0 IRST: 0 = -, 1 = ack raster
+write bit 1 IMBC: 0 = -, 1 = ack sprite-background
+write bit 2 IMMC: 0 = -, 1 = ack sprite-sprite
+write bit 3 ILP: 0 = -, 1 = ack light pen
+write bits 4-7 - (unused)
+timing: Raster compare is tested in cycle 0 of each line, cycle 1 for line 0; the latch sets then.
+timing: /IRQ goes low with phi0 falling at the start of the matching line; 1-based cycle charts call this cycle 1 (same moment as cycle 0 above).
+gotcha: Latches never self-clear; ack before RTI, and before CLI in nesting handlers, or the same IRQ fires again at once.
+gotcha: Writing 0 to a bit does nothing; you cannot set flags by writing.
+more: cut: chip 2; not for this use: gotchas 6, timing 1; rc64 kb addr D019 --full
+
+[c64:D021 full] BGCOL0 - Background colour 0
+VIC-II background colour 0: the screen colour behind text, %00 pixel colour in multicolour modes, ECM background for codes $00-$3F.
+read: Colour in bits 0-3
+write: Bits 0-3 colour 0-15; bits 4-7 ignored
+write bits 0-3 B0C: 0 = black, 1 = white, 10 = light red, 11 = dark grey, 12 = grey, 13 = light green, 14 = light blue, 15 = light grey, 2 = red, 3 = cyan, 4 = purple, 5 = green, 6 = blue, 7 = yellow, 8 = orange, 9 = brown
+write bits 4-7 - (unused)
+read bits 0-3: written
+read bits 4-7: fixed1
+timing: One CPU cycle = 8 hires pixels; a mid-line write changes colour at the beam position of the write cycle.
+timing: Changing colours within the visible area causes grey-dot artefacts on some VICs; carpet code switches $D021/$D022 off-screen to avoid them.
+timing: A badline leaves only ~20-23 CPU cycles, so a bar line that is a badline fits little more than LDA/STA $D021 and a few NOPs.
+chip: Grey-dot artefact on colour-register writes depends on VIC revision (see model_notes).
+more: cut: gotchas 4; not for this use: gotchas 3; rc64 kb addr D021 --full

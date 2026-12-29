@@ -1,0 +1,39 @@
+; irq_0859  r:$0859  [observed]  kind handler
+;   ranges $0859-$0864
+;   inputs a  outputs a  stack min 0
+;   calls -
+;   called from (entry)
+;   --- runs: entry executed (observed: machine-1, vice-1)
+;   --- entry state, context [program entry or interrupt]
+;     regs A=? (seen in a simulated run: {$08,$1F,$3E,$46}) X=? (seen in a simulated run: {$00,$01}) Y=? (seen in a simulated run: $00)  flags D0I1
+;     banking $01=$35 (derived, observed)
+;     $0000=$2F $0001=$35 $0314=$31 $0315=$EA $0316=$66 $0317=$FE
+;     $0318=$47 $0319=$FE $D011=$1B $D015=$00 $D016=$C8 $D018=$15
+;     $D01A=$01 $DC0D=$7F $DD00=$97 $DD02=$3F $FFFE=$59 $FFFF=$08
+;   --- summary (what a call does)
+;     A preserves  X preserves  Y preserves
+;     $D019 sets $01  $D020 transforms and $0F or $F0 +1
+;   --- registers written
+;     $D019 at $085C  VICIRQ = $01: acknowledge IRST  [derived]
+irq_0859:
+  0859  48        pha                         [observed, ran observed] seen A={$08,$1F,$3E,$46} X={$00,$01} Y=$00
+  085A  A9 01     lda #$01                    [observed, ran observed] seen A={$08,$1F,$3E,$46} X={$00,$01} Y=$00
+  085C  8D 19 D0  sta VICIRQ                  // acknowledge IRST  [observed, ran observed] seen X={$00,$01} Y=$00
+  085F  EE 20 D0  inc EXTCOL                  [observed, ran observed] seen X={$00,$01} Y=$00
+  0862  68        pla                         [observed, ran observed] seen X={$00,$01} Y=$00
+  0863  40        rti                         [observed, ran observed] seen A={$08,$1F,$3E,$46} X={$00,$01} Y=$00
+;   --- cells  -
+;   --- context
+;     reads -
+;     writes -
+;     side irq  handlers $0859
+;     phase steady (reason irq, handler $0859)
+;   --- seen running  -
+;   --- calls  -
+;   --- called with  -
+;   --- data neighbours  -
+;   --- callers  -
+;   --- callees  -
+;   --- same shape  -
+;   --- known algorithms (inferred)  -
+;   --- open questions  -

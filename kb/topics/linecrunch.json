@@ -1,0 +1,177 @@
+{
+ "id": "linecrunch",
+ "title": "Linecrunch and colour RAM double buffer",
+ "group": "vic",
+ "keywords": [
+  "linecrunch",
+  "colour RAM",
+  "double buffer",
+  "8x16 chars",
+  "invalid text mode",
+  "$D011",
+  "$D018"
+ ],
+ "summary": "Linecrunch used to build a colour RAM double buffer: even and odd rows in separate buffers, shown as doubled 8x16 text rows.",
+ "how_it_works": [
+  "VIC does not buffer colour RAM, so split even rows (buffer 0) and odd rows (buffer 1) and show one set at a time.",
+  "Each text row is shown twice; $D018 switches charset 0 then charset 1 on the repeat, giving 8x16 chars (upper half charset 0, lower charset 1, same code).",
+  "12 visible doubled rows give 24 lines of 8x16 chars, 40 columns.",
+  "Buffer 1 starts with one linecrunch of line 0 so odd rows appear first; crunch can start before the visible area to avoid a shift versus buffer 0 (otherwise use YSCROLL or FLD).",
+  "Done with stable and unstable raster IRQs; top/bottom border opened."
+ ],
+ "tips": [
+  "After a linecrunch, switch to invalid text mode (ECM+BMM etc, shows black) to hide the leftover last raster line, then back to valid mode for row 1."
+ ],
+ "addresses": [
+  {
+   "addr": "$D011",
+   "role": "mode bits for invalid mode, YSCROLL"
+  },
+  {
+   "addr": "$D018",
+   "role": "charset switch per repeated row"
+  },
+  {
+   "addr": "$D800",
+   "role": "colour RAM split into buffers"
+  }
+ ],
+ "related_topics": [
+  "raster-irq",
+  "stable-raster",
+  "fld"
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D011"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "irq_chain",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D018"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "vsp-trigger-and-line-crunch-via-d011-writes",
+   "title": "VSP trigger and line crunch via D011 writes",
+   "shows": "A D011 write at the right cycle shifts the screen horizontally; a loop then writes table values to D011 on successive raster lines to crunch away a chosen number of lines.",
+   "code": "\t; Do the VSP by tweaking the VIC2ScreenControlV register at the correct time\n\tlda #%01111011\t; Plus ECM/Bitmap to disable the screen output\n;\tlda #%00011011\t; Enable this line to see what is going on at the top of the screen\n\tdec VIC2ScreenControlV\n\tinc VIC2ScreenControlV\n\tsta VIC2ScreenControlV\n    ...\n\t; The number of lines to crunch\n\tldy .yPosOffset\n\tbeq .s3\n\n\t; The raster line to start crunching on\n\tldx #67\n.crunchLoop\n\t; Load the next screen value\n\tlda .table-67,x\n\t; Wait for the line...\n\tcpx VIC2Raster\n\tbne *-3\n\t; Produces a one line crunch\n\t; The timing of this store is quite critical, hence why the load is done before the raster line test\n\tsta VIC2ScreenControlV\n\tinx\n\tdey\n\tbne .crunchLoop\n\n\t; Display green until the screen is enabled\n\tlda #VIC2Colour_Green\n\tsta VIC2BorderColour\n    ...\n\t; Turn off ECM/Bitmap to enable the screen\n\tlda VIC2ScreenControlV\n\tand #%00011111\n\t; Wait for this raster line\n\tldx #67+26\n\tcpx VIC2Raster\n\tbne *-3\n\t; Enable the screen\n\tsta VIC2ScreenControlV",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$D020"
+   ],
+   "notes": "The load of the D011 value is done before the raster compare because the timing of the store is critical. ECM plus bitmap bits blank the screen while crunching.",
+   "also": [
+    "vsp-dma-delay",
+    "fli"
+   ]
+  },
+  {
+   "ref": "fld/flexible-pixel-distance-loop-per-line-fld-or-line-crunch-fro"
+  },
+  {
+   "id": "per-line-linecrunch-combined-with-a-d018-change",
+   "title": "Per-line linecrunch combined with a $D018 change",
+   "shows": "Each iteration writes $D011 with its low bits taken from the current raster line so the badline is suppressed, and changes $D018 from a table so the next line reads other graphics data.",
+   "code": "        ldx #0 ; Clear counter\nloop2\n        ldy #5 ; Wait some cycles\n        dey\n        bne *-1\n        nop\n        nop\n        nop\n        nop\n\n        ldy D018Table,x\n        lda $d012\n        and #7\n        ora #$18\n        sta $d011 ; Do one line of linecrunch\n        sty $d018 ; Set graphics bank of next line\n\n        inx\n        cpx #100\n        beq loop1 ; Exit if end is reached\n        jmp loop2 ; Otherwise loop",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$D018"
+   ],
+   "notes": "Cycle-exact on PAL; the delay loop and page-aligned table keep each iteration at 63 cycles.",
+   "also": [
+    "vic-memory-pointers",
+    "raster-timing"
+   ]
+  },
+  {
+   "id": "linecrunch-loop-rewriting-d011-each-line",
+   "title": "Linecrunch loop rewriting $D011 each line",
+   "shows": "Waits for a start raster, then every line writes a $D011 value whose yscroll matches the current raster line low bits, so the VIC never reaches a badline and the line is crunched.",
+   "code": "loop1\n        bit $d011 ; Wait for new frame\n        bpl *-3\n        bit $d011\n        bmi *-3\n\n        lda #$1b ; Set y-scroll to normal position (because we fcuk it up later on..)\n        sta $d011\n    ...\n        ldx NumCrunchLines\n        beq loop1 ; Skip if we want 0 crunched lines\nloop2\n        ldy #4 ; Wait some cycles\n        dey\n        bne *-1\n        ldy 0\n\n        lda $d012 ; Do one line of LineCrunch\n        and #7\n        ora #$18\n        inc $d021 ; d021-indicator\n        dec $d021\n        sta $d011\n\n        nop ; Wait some more cycles so that the whole loop ends up on 63 cycles (= one PAL raster line)\n        nop\n        nop\n        nop\n\n        dex ; Decrease counter\n        beq loop1 ; Exit if we reached 0\n        jmp loop2 ; Otherwise loop",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$D021"
+   ],
+   "notes": "Loop is padded to 63 cycles, one PAL line. The $D012 low 3 bits OR $18 build the yscroll value.",
+   "also": [
+    "raster-timing",
+    "stable-raster",
+    "vic"
+   ]
+  },
+  {
+   "id": "linecrunch-loop-after-a-double-irq-stabilisation",
+   "title": "Linecrunch loop after a double-IRQ stabilisation",
+   "shows": "After a stabilising second IRQ, a per-line loop rewrites the $D011 yscroll so badlines trigger early and rows are crunched.",
+   "code": "irqa        tsx\n            lda #<irqb\n            sta $fffe\n            inc $d012\n            inc $d019\n            cli\n            .fill 40,$ea\n    ...\nirqb        txs\n            ldx #8\n            dex\n            bne *-1\n            .byte 4,$ea ;nop $ea\n            lda $d012\n            cmp $d012 ;last cycle of CMP reads data from $d012\n            beq + ;add extra cycle if still the same line\n+           ldx #9\n            dex\n            bne *-1\n    ...\n            clc\n            lda initial_yscroll\n            ldx char_lines_to_crunch\ncrunchloop  adc #1\n            and #7\n            ora #$50\n            sta $d011\n            ldy #8 ;notice that there is lots of time left in the rasterline for more effects!\n            dey\n            bne *-1\n            nop\n            nop\n            .byte 4,$ea ;nop $ea\n            dex\n            bpl crunchloop",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$D019",
+    "$FFFE"
+   ],
+   "notes": "Interrupt runs with the KERNAL banked out ($01=$35).",
+   "also": [
+    "stable-raster",
+    "raster-irq"
+   ]
+  },
+  {
+   "id": "linecrunch-loop-driven-by-a-d011-table",
+   "title": "Linecrunch loop driven by a $D011 table",
+   "shows": "After a cycle-exact sync, each rasterline writes a table value into $D011 so the VIC thinks it is already on the next character row; two loops skip rows, then a final delay loop lines up the bad line before the FLI starts.",
+   "code": "IRQ     LDA #$18:STA $D016:LDX #0:LDA #$5A\n        INC DUMMY:DEC DUMMY             ; Synchronization\n        STX $D020:STX $D021:STA $D011\n\n        LDA #$15:STA $D018\n        LDA #$97:STA $DD00\n        LDX #44                 ; Wait for the 4th line\nLL      DEX:BPL LL:NOP\n        LDX #0\n\nLOOP3   NOP                     ; Linecrunch-part routine\n        LDA UPOS+6,X:INC DUMMY:STA $D011\n        NOP:NOP:INC DUMMY\n        NOP:NOP:NOP:NOP:NOP\n        NOP:NOP:NOP:NOP:NOP\n        NOP:NOP:NOP:NOP:NOP\n        INX\nE1      CPX #$10:BNE LOOP3      ; Skip that many character rows-4\n        BIT $EA\nLOOP4   LDA UPOS,X:INC DUMMY:STA $D011\n        NOP:NOP:NOP:INC DUMMY\n        NOP:NOP:NOP:NOP:NOP\n        NOP:NOP:NOP:NOP:NOP\n        NOP:NOP:NOP:NOP:LDA #0\n        INX\nE2      CPX #$1F:BNE LOOP4      ; Delay DMA until we are at the\n                                ;  'same place' each time\n\n        LDA #0:STA $D020        ; Now wait for the bad line and start FLI\n        BIT $EA:NOP\n        NOP:NOP:NOP:NOP\n        NOP:NOP:NOP:NOP\n        NOP:NOP:NOP:NOP\nB0      LDA #$92:STA $DD00:NOP  ; The right video bank",
+   "addresses": [
+    "$D011",
+    "$D016",
+    "$D018",
+    "$D020",
+    "$D021",
+    "$DD00"
+   ],
+   "notes": "PAL timing. The NOP padding sets the cycle count per line; the DUMMY inc/dec pairs are 6-cycle delays. Skipped rows make the video matrix counter wrap, so the screen is shifted by 24 positions.",
+   "also": [
+    "fli",
+    "vic-banks"
+   ]
+  },
+  {
+   "ref": "vsp-dma-delay/variable-delay-by-branching-into-a-nop-sled-then-line-crunch"
+  },
+  {
+   "id": "linecrunch-with-a-stabilised-raster-irq-pair",
+   "title": "Linecrunch with a stabilised raster IRQ pair",
+   "shows": "A first IRQ re-arms for the next line and NOPs until the second IRQ takes over, then a loop rewrites $D011 each line to crunch character lines.",
+   "code": "irqa        tsx\n            lda #<irqb\n            sta $fffe\n            inc $d012\n            inc $d019\n            cli\n            .fill 40,$ea\n    ...\nirqb        txs\n            ldx #8\n            dex\n            bne *-1\n            .byte 4,$ea ;nop $ea\n            lda $d012\n            cmp $d012 ;last cycle of CMP reads data from $d012\n            beq + ;add extra cycle if still the same line\n+           ldx #9\n            dex\n            bne *-1\n            ;this is the part that actually performs the linecrunch\n            clc\n            lda initial_yscroll\n            ldx char_lines_to_crunch\ncrunchloop  adc #1\n            and #7\n            ora #$50\n            sta $d011\n            ldy #8 ;notice that there is lots of time left in the rasterline for more effects!\n            dey\n            bne *-1\n            nop\n            nop\n            .byte 4,$ea ;nop $ea\n            dex\n            bpl crunchloop\n            and #%10111111 ;disable invalid gfx mode\n            sta $d011",
+   "addresses": [
+    "$D011",
+    "$D012",
+    "$D019",
+    "$FFFE"
+   ],
+   "notes": "Uses the invalid text mode bit in $D011 to cover the crunch bug area.",
+   "also": [
+    "stable-raster",
+    "smooth-scrolling"
+   ]
+  }
+ ]
+}

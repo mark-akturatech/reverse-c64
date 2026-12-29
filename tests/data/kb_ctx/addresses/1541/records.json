@@ -1,0 +1,113 @@
+{
+ "records": [
+  {
+   "key": "1C00",
+   "space": "1541",
+   "addr": "$1C00",
+   "symbol": "VIA2PB",
+   "name": "VIA2 port B (motor, LED, stepper, density)",
+   "group": "drive-via",
+   "subgroup": "via2",
+   "keywords": [
+    "drive LED",
+    "VIA2 port B",
+    "1541 LED",
+    "blink"
+   ],
+   "summary": "VIA2 port B, disk mechanism: bit 3 ($08) is the drive LED (1 = on); also motor, stepper phase, density and sync/write-protect sense.",
+   "bits": [
+    {
+     "bits": "3",
+     "name": "LED",
+     "meaning": "1 = drive LED on",
+     "values": {
+      "1": "on",
+      "0": "off"
+     }
+    },
+    {
+     "bits": "7",
+     "name": "SYNC",
+     "meaning": "sync detect, active low: reads 0 while a sync mark (10+ one bits) is under the head"
+    },
+    {
+     "bits": "5-6",
+     "name": "DENSITY",
+     "meaning": "bit-rate zone: $60 tracks 1-17 (21 sectors), $40 tracks 18-24 (19), $20 tracks 25-30 (18), $00 tracks 31-35 (17)"
+    },
+    {
+     "bits": "4",
+     "name": "WPS",
+     "meaning": "write-protect sense input"
+    },
+    {
+     "bits": "2",
+     "name": "MOTOR",
+     "meaning": "drive motor on"
+    },
+    {
+     "bits": "0-1",
+     "name": "STEP",
+     "meaning": "stepper phase; +1 (mod 4) steps inward half a track, -1 steps outward"
+    }
+   ],
+   "usage": [
+    "LED on: ORA #$08; off: AND #$F7; or EOR #$08 to flip.",
+    "Loaders light the LED when a sector read starts and flip it back on success.",
+    "Drive-calc code toggles it each rotation as an activity blink.",
+    "Sync wait: loop BIT $1C00 / BMI until bit 7 goes 0, then CLV and read $1C01 for the first byte after the sync.",
+    "Density change: read $1C00, AND #$9F, ORA zone value, write back.",
+    "Head step: read $1C00, add or subtract 1, mask to 2 bits, merge with AND #$FC / ORA keeping other bits, then wait for the head to settle (VIA timer, e.g. $D0 into $1805)."
+   ],
+   "re_signals": [
+    "EOR/ORA #$08 on $1C00 = LED toggle, not a data bit",
+    "Read job idiom: set T/S at $08/$09, job code in $01, CLI, poll bit 7, copy ID $16/$17 to $12/$13",
+    "Drive code touching the density or phase bits of $1C00 is custom disk-level work: format change, half-track or spiral stepping, extra-track read; typical of copy protection."
+   ],
+   "related": [
+    {
+     "addr": "$0008",
+     "why": "job queue track"
+    },
+    {
+     "addr": "$0001",
+     "why": "job queue command"
+    },
+    {
+     "addr": "$1C01",
+     "why": "GCR data port, read after the sync wait"
+    },
+    {
+     "addr": "$1C0C",
+     "why": "PCR: bit 5 selects read/write mode"
+    },
+    {
+     "addr": "$1805",
+     "why": "VIA1 timer high byte, used as head-settle delay"
+    }
+   ],
+   "topics": [
+    "1541-internals",
+    "irq-loaders"
+   ],
+   "model_notes": [
+    "Other port B bits (standard VIA2 layout): 0-1 stepper phase, 2 motor, 5-6 density, 7 SYNC input."
+   ],
+   "gotchas": [
+    {
+     "text": "Wrong-density tracks are a protection type: data reads as garbage unless the loader sets the matching density first.",
+     "when": [
+      "bit:5",
+      "bit:6"
+     ]
+    }
+   ],
+   "used_by_rom": [
+    {
+     "addr": "$C100",
+     "how": "SETLDA: loads drive number from $7F and sets bit 3 of $1C00 (LED on)"
+    }
+   ]
+  }
+ ]
+}

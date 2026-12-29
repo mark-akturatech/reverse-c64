@@ -1,0 +1,49 @@
+{
+ "id": "dithering",
+ "title": "Dithering",
+ "group": "graphics",
+ "keywords": [
+  "dithering",
+  "floyd-steinberg",
+  "error diffusion",
+  "palette mapping",
+  "jpeg viewer",
+  "ifli",
+  "grayscale",
+  "nearest colour"
+ ],
+ "summary": "Error-diffusion dithering (Floyd-Steinberg) maps images to the 16-colour palette or a few grays, as used by C64 JPEG viewers.",
+ "how_it_works": [
+  "Plot nearest available colour; error = wanted - plotted.",
+  "Distribute error: 7/16 right, 3/16 below-left, 5/16 below, 1/16 below-right.",
+  "Scan left to right, top to bottom."
+ ],
+ "gotchas": [
+  "Error buffers must hold negative values and values above the maximum (use signed 16-bit or wider).",
+  "At screen edges the share of error that falls off-screen is discarded."
+ ],
+ "tips": [
+  "Colour: three error buffers (R, G, B); nearest palette colour by squared RGB distance, no square root needed.",
+  "Only two image rows of error need storing: current and next."
+ ],
+ "variants": [
+  "On-C64 renderers: 2-gray 320x200 hires, 4-gray 160x100, full-colour IFLI, all Floyd-Steinberg."
+ ],
+ "re_signals": [
+  "Shifts by 4 (divide by 16) with multiplies by 7, 5, 3, 1 into a row buffer: Floyd-Steinberg diffusion."
+ ],
+ "related_topics": [
+  "bitmap-graphics",
+  "fli",
+  "screen-modes"
+ ],
+ "model_notes": [
+  "Two-row buffer note and disassembly signal added from knowledge."
+ ],
+ "pull_only": true,
+ "snippets": [
+  {
+   "ref": "digi-samples/5-bit-sample-playback-by-dithering-the-sid-volume-nibble"
+  }
+ ]
+}

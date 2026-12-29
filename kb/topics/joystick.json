@@ -1,0 +1,378 @@
+{
+ "id": "joystick",
+ "title": "Joystick input",
+ "group": "cia",
+ "keywords": [
+  "joystick",
+  "control port",
+  "port 2",
+  "port 1",
+  "fire button",
+  "$DC00",
+  "$DC01",
+  "56320",
+  "56321",
+  "dx dy",
+  "edge detect",
+  "auto-repeat",
+  "4-player adapter",
+  "inception",
+  "superpad64",
+  "neos mouse",
+  "1351",
+  "1350"
+ ],
+ "summary": "Digital joysticks read through CIA1: port 2 at $DC00 (PRA), port 1 at $DC01 (PRB); bits 0-4 = up, down, left, right, fire, active low (0 = closed).",
+ "how_it_works": [
+  "Five switches per stick pull CIA1 port lines low: bit0 up, bit1 down, bit2 left, bit3 right, bit4 fire. Released reads 1.",
+  "Counter-intuitive mapping: control port 2 = $DC00 (port A), control port 1 = $DC01 (port B). Same bit layout on both.",
+  "Lines are shared with the keyboard matrix: $DC00 also drives keyboard columns, $DC01 reads keyboard rows; DDR $DC02=$FF, $DC03=$00 by default.",
+  "Low nibble after inversion (NOT/EOR, AND #$0F): 1 up, 2 down, 4 left, 8 right, 5 up-left, 6 down-left, 9 up-right, 10 down-right; 3, 7, 11-15 impossible.",
+  "Bits 5-7 are not joystick: $DC00 bits 6-7 select paddle pair, $DC01 bits 6-7 can be timer A/B outputs; treat upper bits as unreliable.",
+  "Paddle fire buttons appear on bits 2 and 3 of the same port (same lines as left/right).",
+  "DB9 pins: 1-4 up/down/left/right, 5 POT Y, 6 fire (also light pen on port 1), 7 +5V (50mA max), 8 GND, 9 POT X."
+ ],
+ "steps": [
+  "Optionally write $FF to $DC00 so no keyboard column is driven low (needed for clean port 1 reads, harmless for port 2).",
+  "LDA $DC00 (port 2) or $DC01 (port 1).",
+  "Either EOR #$FF / AND #$1F for active-high bits, or decode raw with an LSR/BCS chain (carry set = not pressed).",
+  "Save previous reading for edge detection (fresh press) before overwriting the current one.",
+  "Restore $DC00 to the value the keyboard scan expects (KERNAL leaves $7F) if mixing with key reads."
+ ],
+ "gotchas": [
+  "Fire test is AND #$10 / BEQ pressed: zero means pressed. Inverting the branch is a classic bug.",
+  "Port 1 on $DC01 corrupts KERNAL keyscan: up=1, down=left-arrow, left=CTRL (slows listings), right=2, fire=SPACE. Hence most games use port 2.",
+  "Port 1 cannot be masked out of the keyscan; workarounds: stop keyscan IRQ ($DC0D=$7F, restore $81) during play, or flush buffer via $C6=0.",
+  "Held keys disturb joystick reads too: a key bridging a selected column to a row pulls a port 2/port 1 bit low. Write $FF to $DC00 first.",
+  "Writing $FF to $DC01 does not deselect columns; the column mask lives in $DC00 (SWIV j1read does this wrongly).",
+  "Exact CMP on whole byte ($7F idle, $7E up, $7D down, $7B left, $77 right) relies on $DC00 latch=$7F from KERNAL and ignores diagonals and fire.",
+  "Raw $DC00 values have bit 7 low ($7F idle) because the KERNAL leaves $7F in the column latch; $DC01 idles at $FF.",
+  "Clearing direction flags only when a direction is held leaves stale flags after release; clear them unconditionally.",
+  "Port 1 activity can start or stop mid keyboard scan; check $DC01 with all columns deselected both before and after scanning.",
+  "Source comments often mislabel bits (e.g. AGSP calls bit 3 'left'/fire): trust the masks, not the comments: bit2 left, bit3 right, bit4 fire."
+ ],
+ "tips": [
+  "LSR chain decode: LDX/LDY #0, then LSR+BCS around DEY (up), INY (down), DEX (left), INX (right); 5th LSR leaves fire in carry (C=0 pressed).",
+  "Return dx in A instead of X so it can go straight into a signed ADC without TXA.",
+  "Table decode: LDX $DC01 / CPX #$F0 (C=0 fire) / LDY ytab-$E5,X / LDA xtab-$E5,X: dy, dx as $01/$FF/$00, 27-byte tables, ~14 cycles.",
+  "Smaller table variant: CMP #$F0 / AND #$0F / TAX, tables indexed -5,X (11 bytes each); 4 cycles slower; fire sense in carry inverted.",
+  "Direction dispatch: table of branch offsets self-modified into a BEQ, landing on JMP stubs; offset 0 (idle) falls through to RTS.",
+  "Edge detect on active-low raw bits: new = (joy EOR last) AND last, masked $1F. On inverted bits: (cur EOR prev) AND cur.",
+  "Auto-repeat: after a delay counter expires, reset lastjoy to $FF so held directions register as fresh presses again.",
+  "Switch history: ROR each switch bit into its own byte per read; byte 0 = held 8 reads; BIT then BMI/BVC sees now (bit7) vs previous (bit6).",
+  "Any-stick test: AND $DC00 with $DC01; any 0 bit in 0-4 means movement on either port.",
+  "Keyboard/joystick disambiguation: $DC00=$00 then $DC01!=$FF = key or stick 1; $DC00=$FF then $DC01!=$FF = stick 1 only.",
+  "Single-key read immune to sticks: select column, test row bit, then set $DC00=$FF and recheck; still 0 means a joystick, not the key.",
+  "Using previous reading for steering inertia (current turn 2 steps, previous adds 1) is a cheap smoothing trick.",
+  "$DC02=$00 (port A all input) stops the keyboard columns being driven, so $DC00 reads only the port 2 stick; restore $FF before any keyscan.",
+  "Decode by inverting the low nibble (EOR #$0F, or 15 minus value via SBC) and using it to index a per-direction jump table; fire handled separately."
+ ],
+ "variants": [
+  "4-player adapter (userport): ports 3/4 on CIA2 $DD01; $DD03 bit 7 output, PB7 high selects port 3, low port 4; port 4 fire on bit 5, fold into bit 4.",
+  "4-player adapter is undetectable, but its routine reads the normal ports fine without it, so use it as the fallback.",
+  "4-player init does LDA/STA $DD01 to force SuperCPU clock stretching and release the port.",
+  "Inception 8-player (CIA1): $DC02=$1F, strobe via $DC00 bit 4, read high nibble then low nibble per stick, EOR #$1F; 8 result bytes.",
+  "Inception detect: after a read, stick 0 bits 5-7 all 0 means adapter present (no adapter leaves upper bits set).",
+  "SuperPad64 (userport, SNES pads): $DD03=$00, $DD02 bit 2 output; pulse PA2 ($DD00 bit 2) to latch, read $DD01 serially, one pad per bit (8 pads).",
+  "SuperPad64 bit order: B, Y, select, start, then up/down/left/right. Detect: read 17 times, byte 16 != byte 17 means a pad is present.",
+  "Multi-adapter detection order: SuperPad64, Inception, then 4-player/standard; results as 8 active-low bytes, bits 0-4 valid.",
+  "NEOS mouse in port 2: $DC02=$10, strobe $DC00 with $EF/$FF, read low nibble twice per axis (X then Y), combine nibbles into deltas.",
+  "1351 mouse buttons via $DC00 after writing $9F: bit 0 right button, bit 4 left button (position via SID POTs).",
+  "Userport ($DD01/$DD03) can also take a plain joystick as an alternate input.",
+  "1350 mouse just closes the joystick direction lines; the 1351 is proportional, but held right button at power-up puts it in joystick mode.",
+  "Type-in sprite drivers poll both sticks from a $0314 IRQ hook every tick and move sprites across the full 9-bit X range."
+ ],
+ "timing": [
+  "Inception needs NOP padding between $DC00 strobe writes and reads, and a pause (~$20*256 loop) between polls, or data is wrong.",
+  "Games usually poll once per frame, often inside the raster IRQ; raster-paced counters give menu auto-repeat delays."
+ ],
+ "re_signals": [
+  "LDA $DC00 followed by 4-5 LSR/BCS pairs with DEX/INX/DEY/INY or position updates = port 2 stick decode.",
+  "LDA #$FF / STA $DC00 / LDA $DC00 / EOR #$FF / STA joy (with prior joy copied to prevjoy) = port 2 poll with edge state.",
+  "AND #$10 / BEQ or BNE on a $DC00/$DC01 read = fire button test; CMP #$EF on $DC01 = port 1 fire alone.",
+  "CMP chain against $7F/$7E/$7D/$7B/$77 = simple 4-way port 2 read without diagonals.",
+  "LDX $DC01 / CPX #$F0 / LDY tab-$E5,X = table-driven signed joystick decode.",
+  "Reads of $DC90/$DC91 (or any $DCx0/$DCx1) are CIA1 $DC00/$DC01 via the 16-byte register mirror, often to obscure code.",
+  "Userport accesses with $DD03 bit 7 toggling or PA2 pulses on $DD00 = multi-player adapter support.",
+  "LDA $DC00,X in a loop with X=0/1 = reading both ports in turn (X=1 is port 1).",
+  "Searching a program for LDA $DC00 / LDA $DC01 is the quickest way to locate its joystick or key input code for patching."
+ ],
+ "addresses": [
+  {
+   "addr": "$DC00",
+   "role": "CIA1 PRA: read joystick port 2 (bits 0-4); write keyboard column select / paddle select (bits 6-7)"
+  },
+  {
+   "addr": "$DC01",
+   "role": "CIA1 PRB: read joystick port 1 (bits 0-4), shared with keyboard rows"
+  },
+  {
+   "addr": "$DC02",
+   "role": "CIA1 DDRA: $FF default; adapters/mice change it ($1F Inception, $10 NEOS)"
+  },
+  {
+   "addr": "$DC03",
+   "role": "CIA1 DDRB: $00 (input) for port 1 reads"
+  },
+  {
+   "addr": "$DC0D",
+   "role": "CIA1 ICR: disable keyscan IRQ ($7F) for clean port 1 use, restore $81"
+  },
+  {
+   "addr": "$00C6",
+   "role": "keyboard buffer count; zero to discard fake keys from port 1"
+  },
+  {
+   "addr": "$DD00",
+   "role": "CIA2 PRA: PA2 latch pulse for SuperPad64"
+  },
+  {
+   "addr": "$DD01",
+   "role": "CIA2 PRB (userport): 4-player ports 3/4, SuperPad64 data"
+  },
+  {
+   "addr": "$DD03",
+   "role": "CIA2 DDRB: bit 7 output selects 4-player port 3/4"
+  },
+  {
+   "addr": "$D419",
+   "role": "SID POTX: paddle/mouse position, buttons still on CIA1"
+  }
+ ],
+ "related_topics": [
+  "keyboard-matrix",
+  "input-handling",
+  "paddles-pots",
+  "raster-irq",
+  "self-modifying-code",
+  "dispatch-tables"
+ ],
+ "model_notes": [
+  "SuperPad64 source comment 'PA2 = high' on AND #$FB is wrong: AND #$FB clears bit 2, driving PA2 low.",
+  "Duo Blast compares $DC01 to $EF for SPACE without ever writing $DC00; it only works if $DC00 still selects column 7 ($7F)."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$DC00"
+   ],
+   "access": "read",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DC01"
+   ],
+   "access": "read",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "read-joystick-port-2-and-branch-on-direction-values",
+   "title": "Read joystick port 2 and branch on direction values",
+   "shows": "Loads $DC00 and compares the whole byte against the neutral value and the single-direction values (up is $7E, down $7D, left $7B, right $77), as active-low bits where a pressed direction clears its bit.",
+   "code": "joystick\t\t\t\n;lda $DC01\t\t\t; VALUE FOR JOYSTICK IN PORT ONE\n;cmp #$7F\t\t\t; NEUTRAL\n;bne _checkforup\nlda $DC00\t\t\t; VALUE FOR JOYSTICK IN PORT TWO\ncmp #$7F\nbne _checkforup\njmp mainloop\n  \t\t\t\t\t\n_checkforup\t\t\t\ncmp #$7E\t\t\t; UP                \nbne _checkfordown\t\t; NO NOT UP\nlda mapy\t\t        ; GET VALUE OF MAP POINTER\ncmp #0\t\t\t\t; MAKE SURE WE CAN STILL MOVE DOWN \nbeq _quitup\t\t        ; NO\nlda #2\t\t\t        ; VALUE TO USE  \nsta scrollstop\t\t\t; SET FLAG TO SCROLL UP \nlda #3\t\t\t\t; YSCROLL VALUE\nsta yscroll\t\t\t; SET SCREEN STARTING POSITION\n_quitup\t\t\t\t\njmp mainloop\t\t\t; END OF JOYSTICK LEFT",
+   "addresses": [
+    "$DC00"
+   ],
+   "notes": "Whole-byte compares only match one direction at a time, so diagonals and fire fall through as no input.",
+   "also": [
+    "input-handling"
+   ]
+  },
+  {
+   "id": "read-joystick-port-2-into-direction-and-fire-flags",
+   "title": "Read joystick port 2 into direction and fire flags",
+   "shows": "Writes $FF to the keyboard column register so no column is selected, reads the port, inverts it so pressed means 1, then shifts each direction bit into its own flag byte.",
+   "code": "j2read\tlda #$ff\n\tsta $dc00\t\t;for proper keyboard scan, with joystick scan\n\tlda $dc00\n\teor #$ff\n\tsta j2v\t\t\t;inverted value and backupped\n\tand #$0f\n\tbeq +\n\tlda #$00\t\t;clear directions\n\tsta j2u\n\tsta j2d\n\tsta j2l\n\tsta j2r\n\tlda j2v\t\t\t;calculate direction\n\tlsr\n\trol j2u\n\tlsr\n\trol j2d\n\tlsr\n\trol j2l\n\tlsr\n\trol j2r\n+\tlda j2v\n\tand #$10\n\tsta j2f\t\t\t;$10 for fire pressed\n\trts",
+   "addresses": [
+    "$DC00"
+   ],
+   "notes": "Port 1 is the same code on $DC01. The joystick shares lines with the keyboard matrix, so deselecting columns first avoids false reads.",
+   "also": [
+    "input-handling",
+    "keyboard-matrix"
+   ]
+  },
+  {
+   "id": "joystick-port-2-read-by-shifting-bits-out-of-dc00",
+   "title": "Joystick port 2 read by shifting bits out of $DC00",
+   "shows": "One read of $DC00 is shifted right with lsr; each carry test checks the next direction bit in turn (up, down, left, right, fire), active low, with clamped movement and a fire lockup flag.",
+   "code": "read1up  lda $dc00 ;Read port 2 \n         lsr a ;Joystick up \n         lsr a ;Joystick down \nleft1    lsr a ;Joystick left \n         bcs right1 \n         ldx plr1_x ;Move player 1 \n         dex        ;left across screen \n         dex        ;using 2 for speed \n         cpx #$0e   ;does the player \n         bcs set1   ;move further than \n         ldx #$0e   ;$0e, if so then \nset1     stx plr1_x ;stop. Else continue \nright1   lsr a      ;Joystick right \n         bcs fire1 \n         ldx plr1_x ;Move player 1 \n         inx        ;right across screen \n         inx        ;using the same \n         cpx #$9a   ;speed. If player \n         bcc set2   ;exceeds $9a, then \n         ldx #$9a   ;make the player \nset2     stx plr1_x ;stop. \n\nfire1    lsr a ;Firebutton \n         bcs nojoy1 \n         lda plr1lockup ;Is player fire \n         cmp #$00       ;control \n         bne nojoy1     ;unlocked. If so \n         lda #$01       ;then lock fire \n         sta plr1lockup ;and position \n         ldx plr1_x     ;the bullet x \n         stx plr1b_x    ;and y positions \n         ldx plr1_y     ;exactly at the \n         stx plr1b_y    ;same areas as \n                        ;the player. \nnojoy1   rts ",
+   "addresses": [
+    "$DC00"
+   ],
+   "notes": "Bits are active low, so carry set means not pressed. Port 1 uses $DC01 with the same code.",
+   "also": [
+    "input-handling",
+    "game-loop"
+   ]
+  },
+  {
+   "id": "joystick-read-through-offset-lookup-tables",
+   "title": "Joystick read through offset lookup tables",
+   "shows": "Loads the port byte into X, then uses it directly as an index into signed X and Y direction tables, with the table base biased by $E5 so unused values are never stored.",
+   "code": "Joystick:\n    ldx CIA1.DataPortB\n    cpx #%11110000      // Carry Clear = Fire, Set = No Fire.\n    ldy ytab - $e5,x\n    lda xtab - $e5,x\n    rts\nytab:\n    .byte $01, $ff, $00, $00, $01, $ff, $00, $00, $01, $ff, $00, $00, $00, $00, $00, $00\n    .byte $01, $ff, $00, $00, $01, $ff, $00, $00, $01, $ff, $00\nxtab:\n    .byte $01, $01, $01, $00, $ff, $ff, $ff, $00, $00, $00, $00, $00, $00, $00, $00, $00\n    .byte $01, $01, $01, $00, $ff, $ff, $ff, $00, $00, $00, $00",
+   "addresses": [
+    "$DC01"
+   ],
+   "notes": "Carry after the compare against %11110000 reports the fire button (clear is pressed). Joystick bits are active low.",
+   "also": [
+    "input-handling",
+    "dispatch-tables"
+   ]
+  },
+  {
+   "ref": "self-modifying-code/self-modified-relative-branch-as-a-jump-dispatch"
+  },
+  {
+   "id": "joystick-direction-and-fire-test-by-shifting-dc00",
+   "title": "Joystick direction and fire test by shifting $DC00",
+   "shows": "Reads CIA1 port A and shifts each direction bit out through carry, branching on set bit meaning not pressed; the same pattern repeats on $DC01 for the other port",
+   "code": "titloop\t\t\t\t\tlda #$00\n\t\t\t\t\t\tsta sync\n\t\t\t\t\t\tcmp sync\n\t\t\t\t\t\tbeq *-3\n\t\t\t\t\t\tjsr scrolltext\n\t\t\t\t\t\tjsr coleffect\n\t\t\t\t\t\tjsr makewinscore\n\t\t\t\t\t\tlda $dc00\n\t\t\t\t\t\tlsr\n\t\t\t\t\t\tbcs tdown1\n\t\t\t\t\t\tjsr addround\n\t\t\t\t\t\tjmp titloop\ntdown1\t\t\t\t\tlsr\n\t\t\t\t\t\tbcs tleft1\n\t\t\t\t\t\tjsr subround\n\t\t\t\t\t\tjmp titloop\ntleft1\t\t\t\t\tlsr\n\t\t\t\t\t\tbcs tright1\n\t\t\t\t\t\tjsr setslow\n\t\t\t\t\t\tjmp titloop\ntright1\t\t\t\t\tlsr\n\t\t\t\t\t\tbcs tfire1\n\t\t\t\t\t\tjsr setfast\n\t\t\t\t\t\tjmp titloop\ntfire1\t\t\t\t\tlsr\n\t\t\t\t\t\tbcs tp1\n\t\t\t\t\t\tjmp game\ntp1\t\t\t\t\t\tlda $dc01\n\t\t\t\t\t\tlsr\n\t\t\t\t\t\tbcs tdown2\n\t\t\t\t\t\tjsr addround\n\t\t\t\t\t\tjmp titloop\ntdown2\t\t\t\t\tlsr\n\t\t\t\t\t\tbcs tleft2\n\t\t\t\t\t\tjsr subround\n\t\t\t\t\t\tjmp titloop\ntleft2\t\t\t\t\tlsr\n\t\t\t\t\t\tbcs tright2\n\t\t\t\t\t\tjsr setslow\n\t\t\t\t\t\tjmp titloop\ntright2\t\t\t\t\tlsr\n\t\t\t\t\t\tbcs tfire2\n\t\t\t\t\t\tjsr setfast\n\t\t\t\t\t\tjmp titloop\ntfire2\t\t\t\t\tlsr\n\t\t\t\t\t\tbcs nojoyt\n\t\t\t\t\t\tjmp game\nnojoyt\t\t\t\t\t\tjmp titloop",
+   "addresses": [
+    "$DC00",
+    "$DC01"
+   ],
+   "notes": "Joystick bits are active low: bit 0 up, 1 down, 2 left, 3 right, 4 fire.",
+   "also": [
+    "input-handling"
+   ]
+  },
+  {
+   "id": "fire-button-read-with-a-hold-delay-counter",
+   "title": "Fire button read with a hold-delay counter",
+   "shows": "Shifts bit 4 of $DC00 into carry to test fire and counts presses up to a threshold before triggering, giving debounce",
+   "code": "fire1\t\t\tlda $dc00\n\t\t\t\tlsr\n\t\t\t\tlsr\n\t\t\t\tlsr\n\t\t\t\tlsr\n\t\t\t\tlsr\n\t\t\t\tbcs notpressed\n\t\t\t\tinc $21\n\t\t\t\tlda $21\n\t\t\t\tcmp #$08 ;firedelay\n\t\t\t\tbne notpressed\n\t\t\t\tlda #$0e\n\t\t\t\tsta $d028\n\t\t\t\tlda #$00\n\t\t\t\tsta $21",
+   "addresses": [
+    "$DC00"
+   ],
+   "notes": "Carry set means button not pressed.",
+   "also": [
+    "input-handling"
+   ]
+  },
+  {
+   "id": "test-the-joystick-2-fire-button",
+   "title": "Test the joystick 2 fire button",
+   "shows": "Masks bit 4 of $DC00 and branches when it is zero, because a pressed switch reads as 0.",
+   "code": "lda $dc00      ;read gameport2\nand #$10       ;isolate button bit\nbeq is_pressed ;if =0 then button is down, not vice versa!",
+   "addresses": [
+    "$DC00"
+   ],
+   "notes": "Port 2 is on CIA1 port A and shares lines with the keyboard matrix, so keys can look like joystick input.",
+   "also": [
+    "input-handling"
+   ]
+  },
+  {
+   "id": "joystick-decode-to-signed-dx-dy-and-fire-in-carry",
+   "title": "Joystick decode to signed dx/dy and fire in carry",
+   "shows": "A chain of LSR and BCS on $DC00 bits adjusts X and Y with INC/DEC to give -1/0/+1 deltas, then leaves the fire bit in carry on return.",
+   "code": "dx .byte 0\ndy .byte 0\n\ndjrr    lda $dc00     ; get input from port 2 only\ndjrrb   ldy #0        ; this routine reads and decodes the\n        ldx #0        ; joystick/firebutton input data in\n        lsr           ; the accumulator. this least significant\n        bcs djr0      ; 5 bits contain the switch closure\n        dey           ; information. if a switch is closed then it\ndjr0    lsr           ; produces a zero bit. if a switch is open then\n        bcs djr1      ; it produces a one bit. The joystick dir-\n        iny           ; ections are right, left, forward, backward\ndjr1    lsr           ; bit3=right, bit2=left, bit1=backward,\n        bcs djr2      ; bit0=forward and bit4=fire button.\n        dex           ; at rts time dx and dy contain 2's compliment\ndjr2    lsr           ; direction numbers i.e. $ff=-1, $00=0, $01=1.\n        bcs djr3      ; dx=1 (move right), dx=-1 (move left),\n        inx           ; dx=0 (no x change). dy=-1 (move up screen),\ndjr3    lsr           ; dy=0 (move down screen), dy=0 (no y change).\n        stx dx        ; the forward joystick position corresponds\n        sty dy        ; to move up the screen and the backward\n        rts           ; position to move down screen.",
+   "addresses": [
+    "$DC00"
+   ],
+   "notes": "Bit 0 is up and bit 1 is down; the final LSR leaves fire in carry (carry set = not pressed).",
+   "also": [
+    "input-handling"
+   ]
+  },
+  {
+   "id": "joystick-switch-history-by-shift",
+   "title": "Joystick switch history by shift",
+   "shows": "Reads $DC00 and shifts each switch bit into its own history byte with LSR/ROR, so each byte holds the last 8 readouts of one direction or the fire button.",
+   "code": "lda $dc00 ;read joystick port 2\nlsr       ;get switch bits\nror up    ;switch_history = switch_history/2 + 128*current_switch_state\nlsr       ;update the other switches' history the same way\nror down\nlsr\nror left\nlsr\nror right\nlsr\nror button\nrts",
+   "addresses": [
+    "$DC00"
+   ],
+   "notes": "Bit 7 of each byte is the newest sample. A byte of 0 means the switch was held for 8 readouts (active low).",
+   "also": [
+    "input-handling"
+   ]
+  },
+  {
+   "id": "detect-a-single-tap-from-switch-history",
+   "title": "Detect a single tap from switch history",
+   "shows": "BIT on the history byte: N is the newest sample and V the previous one, so BMI/BVC isolate the moment the switch goes from released to pressed.",
+   "code": "          bit button       ;check if the joystick has just been moved up:\n          bmi no_action    ;if not up at all\n          bvc no_action    ;or already up during the last joystick readout\n\n          jsr just_pressed ;else it has just been tapped, thus react",
+   "notes": "Relies on the history byte layout built by the shift-history reader.",
+   "also": [
+    "input-handling"
+   ]
+  },
+  {
+   "id": "detect-a-superpad-style-serial-pad-adapter",
+   "title": "Detect a SuperPad-style serial pad adapter",
+   "shows": "Configures CIA2 port bits, pulses the latch line, reads sixteen bytes and compares the 16th and 17th: if they differ a serial pad adapter is present.",
+   "code": "Adapter_init_SuperPad64:\n  lda #$00  \t\t\t; PB = input\n  sta $dd03\n  lda $dd02\n  ora #$04\n  sta $dd02     \t\t; PA2 = output for latch signal\n  lda $dd00\n  ora #$04 \t\t        ; PA2 = high\n  sta $dd00     \t\t\n  and #$fb \t\t        ; PA2 = high\n  sta $dd00     \t\t\n  ldx #$0f\nAdapter_init_SuperPad64Loop:\n  lda $dd01\t\t\t; read 16 bytes\n  dex\n  bpl Adapter_init_SuperPad64Loop\n  cmp $dd01\t\t\t; byte 16==byte 17?\n  beq Adapter_init_SuperPad64Done\t\t; yes\n  ldy #JOYSTICK_ADAPTER_SUPERPAD64\n  sty joystickAdapter\t\t; detected with at least one pad plugged in \nAdapter_init_SuperPad64Done:\n  rts",
+   "addresses": [
+    "$DD00",
+    "$DD01",
+    "$DD02",
+    "$DD03"
+   ],
+   "notes": "Detection fails if no pad is plugged into the adapter.",
+   "also": [
+    "cia-serial-port",
+    "input-handling"
+   ]
+  },
+  {
+   "id": "read-a-four-player-joystick-adapter",
+   "title": "Read a four-player joystick adapter",
+   "shows": "Reads ports 1 and 2 from CIA1, then toggles CIA2 port B bit 7 to select and read ports 3 and 4, merging the fire bit into the low five bits.",
+   "code": "Adapter_read_4Player:\t\n  lda $DC01 ; read Port1\n  ;and #$1F\n  sta joystickInput+$00\n\n  lda $DC00 ; read Port2\n  ;and #$1F\n  sta joystickInput+$01\n\n  lda $DD01 ; CIA2 PortB Bit7 = 1\n  ora #$80\n  sta $DD01\n\n  lda $DD01 ; read Port3\n  ;and #$1F\n  sta joystickInput+$02\n\n  lda $DD01 ; CIA2 PortB Bit7 = 0\n  and #$7F\n  sta $DD01\n\n  lda $DD01 ; read Port4\n  tax  ; x = a\n  and #$0F\n  sta joystickInput+$03\n  txa ; a = x\n  and #$20\n  lsr\n  ora joystickInput+$03\n  sta joystickInput+$03\n  rts\t",
+   "addresses": [
+    "$DC00",
+    "$DC01",
+    "$DD01"
+   ],
+   "notes": "Bits are active low (0 = pressed).",
+   "also": [
+    "input-handling",
+    "cia-timers"
+   ]
+  },
+  {
+   "ref": "input-handling/read-a-mouse-on-port-2"
+  },
+  {
+   "id": "wait-for-a-joystick-fire-button-press-edge",
+   "title": "Wait for a joystick fire-button press edge",
+   "shows": "Reads port 2, XORs with the previous reading to spot a change on bit 4, then checks that the bit is now 0 (active low) to accept only a press and not a release.",
+   "code": "waitfirej:\nlda joyport\t; a = joy\nsta lastjoy\t; update lastjoy\n- \nlda joyport\t; a = joy\ntax\t\t; save to x\neor lastjoy\t; joy xor lastjoy\nstx lastjoy\t; update lastjoy\nand #$10\t; test fire\nbeq -\t\t; jump if no change\ntxa\t\t; a = joy\nand #$10\t; test fire\nbne -\t\t; jump if rising edge\nrts",
+   "addresses": [
+    "$DC00"
+   ],
+   "notes": "Joystick lines are active low. $DC02 must be set to input first, which the program does earlier.",
+   "also": [
+    "input-handling"
+   ]
+  },
+  {
+   "ref": "keyboard-matrix/single-key-test-with-joystick-check-and-history"
+  },
+  {
+   "ref": "digi-samples/sawtooth-test-on-a-user-port-dac"
+  },
+  {
+   "id": "joystick-read-with-edge-detect-and-raster-paced-auto-repeat",
+   "title": "Joystick read with edge detect and raster-paced auto-repeat",
+   "shows": "Reads the active-low port, XORs and ANDs against the previous value to keep only newly pressed bits, and uses a raster-line wait as the repeat clock.",
+   "code": "getinput:\nlda #0\nsta joycount\t; reset joyrepeat counter\n-- lda #rastercmp\nldy joycount\n- cmp vicraster\nbne -           ; wait until raster = rastercmp\niny \t\t; y++\ncpy #joyrepeat  ; check if y >= joyrepeat\nbcc getinput_j  ; if not, skip\nldy #0          ; reset joyrepeat counter\nlda #$ff        ; reset lastjoy for repeat\nsta lastjoy\ngetinput_j:\nsty joycount\t; store joycount\nlda joyport\t; a = joy\ntax\t\t; save to x\neor lastjoy\t; a = joy xor lastjoy\nand lastjoy\t; a = a and lastjoy\nstx lastjoy\t; update lastjoy\nand #$1f        ; mask + test if anything is pressed\nbeq --          ; if not, wait\nrts\t\t; return (a = action)",
+   "addresses": [
+    "$DC00",
+    "$D012"
+   ],
+   "notes": "Port bits are active low; the code treats them as the raw port value and masks with $1F. Constants joyport, vicraster, rastercmp, joyrepeat are defined elsewhere.",
+   "also": [
+    "input-handling",
+    "raster-timing"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,82 @@
+{
+ "schema": 1,
+ "name": "answer-questions",
+ "row": "A8c",
+ "title": "every open question answered: the code, a look at the running program, sources (/re-answer, only with --deep)",
+ "flag": "deep",
+ "needs": [
+  "rewrite"
+ ],
+ "after": [
+  "rewrite"
+ ],
+ "makes": [
+  "answers"
+ ],
+ "run": {
+  "session": "/re-answer {ws}\n\nThis is an unattended run (rc64 pipeline, run {run}, started with --deep); nobody will answer questions. Pass --run {run} to every command that takes it. Run every shell command as `uv run rc64 ...` from the repository with the workspace as an argument, and tell the agent to do the same: other commands, `cd`, shell variables and pipes are denied. Follow the skill: the packet and its estimate, one question-answerer session at the packet's model and effort, the session's tokens, build and check. Every question gets an end: settled with a proof, or a best guess. Web searches use only the program's own title, author, publisher and year and generic words. If a usage limit stops you, stop at once: the answers recorded stand and the next run asks only for the rest. Never edit facts, sources or settings by hand. End with `rc64 ai questions status {ws}` and a short report.",
+  "probe": [
+   "ai",
+   "questions",
+   "packet",
+   "{ws}",
+   "--json"
+  ],
+  "skip": [
+   "written",
+   "moved"
+  ],
+  "refuse": [
+   "too_large",
+   "not_ready"
+  ],
+  "settled": [
+   "written"
+  ],
+  "tries": 2,
+  "writes": "answers",
+  "hit": [
+   {
+    "argv": [
+     "ai",
+     "questions",
+     "write",
+     "{ws}",
+     "--run",
+     "{run}"
+    ]
+   }
+  ],
+  "then": [
+   {
+    "argv": [
+     "analyze",
+     "{ws}"
+    ],
+    "ok": [
+     0,
+     1
+    ]
+   },
+   {
+    "argv": [
+     "build",
+     "{ws}"
+    ]
+   }
+  ],
+  "tools": [
+   "WebSearch",
+   "WebFetch"
+  ]
+ },
+ "estimate": {
+  "tasks": [
+   "answer-questions"
+  ],
+  "per_unit": {
+   "calls": 1,
+   "output": 90000
+  }
+ }
+}

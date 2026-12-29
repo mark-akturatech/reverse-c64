@@ -1,0 +1,384 @@
+{
+ "about": "C64 and 1541 knowledge base for reverse engineering: one record per address range in every address space, topics for techniques, and real code snippets.",
+ "spaces": {
+  "1541": {
+   "about": "the 1541 drive's own address space: RAM, VIA1 (serial), VIA2 (disk), DOS ROM",
+   "records": 683,
+   "files": [
+    {
+     "path": "addresses/1541/zeropage.json",
+     "region": "zeropage",
+     "from": "$0000",
+     "to": "$00FF",
+     "records": 179
+    },
+    {
+     "path": "addresses/1541/stack.json",
+     "region": "stack",
+     "from": "$0100",
+     "to": "$01FF",
+     "records": 5
+    },
+    {
+     "path": "addresses/1541/buffers.json",
+     "region": "buffers",
+     "from": "$0200",
+     "to": "$07FF",
+     "records": 85
+    },
+    {
+     "path": "addresses/1541/via1-serial.json",
+     "region": "via1-serial",
+     "from": "$1800",
+     "to": "$180F",
+     "records": 17
+    },
+    {
+     "path": "addresses/1541/via2-disk.json",
+     "region": "via2-disk",
+     "from": "$1C00",
+     "to": "$1C0F",
+     "records": 16
+    },
+    {
+     "path": "addresses/1541/dos-rom.json",
+     "region": "dos-rom",
+     "from": "$C000",
+     "to": "$FFFF",
+     "records": 381
+    }
+   ]
+  },
+  "c64": {
+   "about": "the C64 as the CPU sees it at power-on ($01 = $37): RAM, BASIC ROM, I/O, KERNAL ROM",
+   "records": 1271,
+   "files": [
+    {
+     "path": "addresses/c64/cpu-port.json",
+     "region": "cpu-port",
+     "from": "$0000",
+     "to": "$00FF",
+     "records": 4
+    },
+    {
+     "path": "addresses/c64/zeropage.json",
+     "region": "zeropage",
+     "from": "$0002",
+     "to": "$010A",
+     "records": 187
+    },
+    {
+     "path": "addresses/c64/stack.json",
+     "region": "stack",
+     "from": "$0100",
+     "to": "$01FF",
+     "records": 5
+    },
+    {
+     "path": "addresses/c64/system.json",
+     "region": "system",
+     "from": "$0200",
+     "to": "$03FF",
+     "records": 116
+    },
+    {
+     "path": "addresses/c64/screen.json",
+     "region": "screen",
+     "from": "$0400",
+     "to": "$07FF",
+     "records": 10
+    },
+    {
+     "path": "addresses/c64/ram.json",
+     "region": "ram",
+     "from": "$0800",
+     "to": "$9FFF",
+     "records": 76
+    },
+    {
+     "path": "addresses/c64/basic-rom.json",
+     "region": "basic-rom",
+     "from": "$A000",
+     "to": "$BFFF",
+     "records": 266
+    },
+    {
+     "path": "addresses/c64/ram-c000.json",
+     "region": "ram-c000",
+     "from": "$C000",
+     "to": "$CFFF",
+     "records": 53
+    },
+    {
+     "path": "addresses/c64/vic.json",
+     "region": "vic",
+     "from": "$D000",
+     "to": "$DFFF",
+     "records": 74
+    },
+    {
+     "path": "addresses/c64/sid.json",
+     "region": "sid",
+     "from": "$D400",
+     "to": "$D7FF",
+     "records": 43
+    },
+    {
+     "path": "addresses/c64/colour-ram.json",
+     "region": "colour-ram",
+     "from": "$D800",
+     "to": "$DBFF",
+     "records": 4
+    },
+    {
+     "path": "addresses/c64/cia1.json",
+     "region": "cia1",
+     "from": "$DC00",
+     "to": "$DCFF",
+     "records": 27
+    },
+    {
+     "path": "addresses/c64/cia2.json",
+     "region": "cia2",
+     "from": "$DD00",
+     "to": "$DDFF",
+     "records": 23
+    },
+    {
+     "path": "addresses/c64/io-expansion.json",
+     "region": "io-expansion",
+     "from": "$DE00",
+     "to": "$DFFF",
+     "records": 45
+    },
+    {
+     "path": "addresses/c64/kernal-rom.json",
+     "region": "kernal-rom",
+     "from": "$E000",
+     "to": "$FFFF",
+     "records": 338
+    }
+   ]
+  },
+  "c64-cart": {
+   "about": "cartridge ROML $8000-$9FFF and ROMH $A000-$BFFF or $E000-$FFFF (EXROM/GAME)",
+   "records": 4,
+   "files": [
+    {
+     "path": "addresses/c64-cart/c64-cart.json",
+     "region": "c64-cart",
+     "from": "$8000",
+     "to": "$FFFF",
+     "records": 4
+    }
+   ]
+  },
+  "c64-charrom": {
+   "about": "character ROM at $D000-$DFFF, seen by the CPU when CHAREN ($01 bit 2) is 0",
+   "records": 4,
+   "files": [
+    {
+     "path": "addresses/c64-charrom/c64-charrom.json",
+     "region": "c64-charrom",
+     "from": "$D000",
+     "to": "$DFFF",
+     "records": 4
+    }
+   ]
+  },
+  "c64-ram": {
+   "about": "RAM under BASIC, I/O and KERNAL, visible when $01 banks the ROMs or I/O out",
+   "records": 4,
+   "files": [
+    {
+     "path": "addresses/c64-ram/c64-ram.json",
+     "region": "c64-ram",
+     "from": "$A000",
+     "to": "$FFFF",
+     "records": 4
+    }
+   ]
+  }
+ },
+ "address_lookup": "An address belongs to every record in its space whose key range contains it ('D020' or 'D020-D02E'); read the most specific (smallest) first, then its part_of parents. A record with alias_of is a pointer to the real record's key.",
+ "topics": {
+  "path": "topics/<id>.json",
+  "count": 115,
+  "ids": [
+   "1541-dos",
+   "1541-internals",
+   "3d-graphics",
+   "4x4-mode",
+   "6502-instructions",
+   "ace-os",
+   "backup-copy",
+   "banking-01",
+   "basic-internals",
+   "basic-stub",
+   "basic-variables",
+   "basic-vectors",
+   "basic-wedge",
+   "bitmap-graphics",
+   "cartridge-exrom-game",
+   "charsets",
+   "chip-revisions",
+   "cia-serial-port",
+   "cia-timers",
+   "cia-tod",
+   "colour-ram",
+   "compression-packers",
+   "copy-protection",
+   "decrunching",
+   "demo-effects",
+   "digi-samples",
+   "disk-format",
+   "dispatch-tables",
+   "dithering",
+   "dungeon-3d-char-engine",
+   "dycp",
+   "dysp",
+   "emulators",
+   "fastloaders",
+   "file-formats",
+   "file-recovery",
+   "flash-rom-programming",
+   "fld",
+   "fli",
+   "floating-point",
+   "game-design",
+   "game-engines",
+   "game-loop",
+   "geos",
+   "glossary",
+   "iec-bus",
+   "illegal-opcodes",
+   "input-handling",
+   "irq-handling",
+   "irq-loaders",
+   "joystick",
+   "jpeg-decoding",
+   "kernal-api",
+   "kernal-io",
+   "keyboard-matrix",
+   "kickassembler",
+   "lightpen",
+   "line-drawing",
+   "linecrunch",
+   "maths",
+   "memory-map",
+   "midi",
+   "nmi",
+   "note-frequency-tables",
+   "open-borders",
+   "optimisation",
+   "paddles-pots",
+   "pal-ntsc",
+   "petscii-screencodes",
+   "plasma-effect",
+   "polygon-fill",
+   "ram-under-rom",
+   "ramlink-double-dma",
+   "random-numbers",
+   "raster-bars",
+   "raster-irq",
+   "raster-timing",
+   "relocation",
+   "retro-replay",
+   "reu",
+   "reverse-patching",
+   "rr-net",
+   "rs232",
+   "rs232-carts",
+   "rs232-swiftlink",
+   "screen-editor",
+   "screen-modes",
+   "self-modifying-code",
+   "sid-filters",
+   "sid-hard-restart",
+   "sid-music-players",
+   "sid-random",
+   "sid-registers",
+   "sid-sound-effects",
+   "smooth-scrolling",
+   "sorting",
+   "speedcode",
+   "sprite-collisions",
+   "sprite-crunch",
+   "sprite-multiplexing",
+   "sprite-stretching",
+   "sprites",
+   "stable-raster",
+   "state-machines",
+   "supercpu",
+   "tape",
+   "tech-tech",
+   "text-output",
+   "vectors",
+   "vic",
+   "vic-banks",
+   "vic-memory-pointers",
+   "video-connector",
+   "vsp-dma-delay",
+   "zeropage-usage"
+  ],
+  "aliases": {
+   "65816": "supercpu",
+   "arithmetic": "maths",
+   "file-copy": "backup-copy",
+   "keyboard": "keyboard-matrix",
+   "memory-read-write": "1541-dos",
+   "nmi-handling": "nmi",
+   "reu-programming": "reu",
+   "rnd": "random-numbers",
+   "rs232-acia": "rs232-swiftlink",
+   "sid": "sid-registers",
+   "sid-music-player": "sid-music-players",
+   "size-optimization": "optimisation",
+   "supercpu-65816": "supercpu",
+   "swiftlink-6551": "rs232-swiftlink",
+   "uart-16550": "rs232-carts"
+  }
+ },
+ "snippets": {
+  "count": 727,
+  "where": "topics/<topic>.json, field snippets: each {id, title, shows, code, addresses, drive, notes}; an entry {ref} points at a snippet kept in another topic",
+  "ref": "'<topic>/<id>' (as in an address record's snippets list) means the snippet with that id in topics/<topic>.json",
+  "code": "real code from the sources, copied verbatim; '    ...' marks lines left out"
+ },
+ "fields": {
+  "related": "addresses in the same space, or in c64 when the record is in another layer or the drive",
+  "members / part_of": "keys of contained / containing records in the same space",
+  "topics": "topic ids (topics/<id>.json)",
+  "authority": "observed | derived | inferred"
+ },
+ "tables": {
+  "path": "tables/<name>.json",
+  "names": [
+   "algorithms",
+   "basic_tokens",
+   "cart_reset",
+   "crt_types",
+   "io_chips",
+   "kernal_effects",
+   "kick_encodings",
+   "memory_config",
+   "note_tunings",
+   "opcodes",
+   "picture_formats",
+   "player_layouts",
+   "post_boot",
+   "registers",
+   "rom_images",
+   "signatures",
+   "techniques"
+  ],
+  "about": "structured tables read by the analysis: opcodes, memory_config, basic_tokens, post_boot, rom_images, crt_types, cart_reset, kernal_effects, signatures, algorithms, the splitters' kick_encodings, picture_formats and player_layouts, note_tunings, from the register sheet io_chips and registers, and techniques (snippet fingerprints and re_signals patterns)"
+ },
+ "core": {
+  "sheet": "core/C64_CORE.md",
+  "manifest": "core/C64_CORE.json",
+  "spec": "core/spec.json"
+ },
+ "taxonomy": "taxonomy/topics.json",
+ "sources": "docs/CREDITS.md"
+}

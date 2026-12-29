@@ -1,0 +1,257 @@
+{
+ "id": "supercpu",
+ "title": "SuperCPU and 65816 code",
+ "group": "cpu",
+ "keywords": [
+  "supercpu",
+  "65816",
+  "65802",
+  "native mode",
+  "16-bit",
+  "long addressing",
+  "mvn",
+  "mvp",
+  "per",
+  "pea",
+  "pei",
+  "jsl",
+  "jml",
+  "kickassembler pseudocommands",
+  "turbo",
+  "20 mhz",
+  "1 mhz",
+  "$d07a",
+  "$d07b",
+  "ram mirroring",
+  "vic optimisation",
+  "speed patch",
+  "65c816",
+  "emulation mode",
+  "xba",
+  "direct page",
+  "rep sep",
+  "16-bit accumulator",
+  "xce",
+  "rep",
+  "sep",
+  "rtl",
+  "wai",
+  "stp"
+ ],
+ "summary": "SuperCPU runs a 65816: 6510-compatible in emulation mode, plus 16-bit A/X/Y, 24-bit long addressing, block moves and stack-relative modes. KickAssembler needs macro libraries that emit raw opcodes. Its $D07x registers set speed and RAM mirroring; 20 MHz breaks timing-based C64 code.",
+ "how_it_works": [
+  "Opcodes shared with the 6510 keep their encoding; m=0 widens A and memory ops, x=0 widens both X and Y.",
+  "Width-sensitive shared ops: asl/lsr/rol/ror shift 16 bits when m=0; tax/tay/tsx/txs copy and stx/sty store 16 bits when x=0.",
+  "New ops: $1A inc A, $3A dec A, $5C jmp long, $22 jsr long, $DC jmp [abs], $7C jmp (abs,x), $FC jsr (abs,x).",
+  "Long/indirect modes, lda: $AF long, $BF long,x, $A7 [dp], $B7 [dp],y, $B2 (dp); ora: $0F, $07, $17; eor: $4F, $5F long,x, $47, $57, $52.",
+  "Stack-relative: lda $A3 sr / $B3 (sr),y; ora $03 / $13; eor $43 / $53.",
+  "Stack pushes: PER $62 pushes PC-relative address (16-bit offset = target-*-3), PEA $F4 pushes 16-bit immediate, PEI $D4 pushes a dp word.",
+  "MVN $54 / MVP $44: X=source, Y=dest, C=length-1; 7 cycles per byte; C ends at $FFFF. Object bytes are opcode, dest bank, source bank (reverse of source syntax).",
+  "Control registers sit in the VIC mirror area $D074-$D07F (stock C64 reads $FF there); they are write-only triggers: the value written is irrelevant.",
+  "$D07A selects 1 MHz, $D07B 20 MHz (software speed; the hardware speed switch overrides both); works with hardware registers on or off.",
+  "$D07E enables hardware registers, $D07D and $D07F disable them; enabling is needed to reach $D074-$D077 and the state flags.",
+  "$D074-$D077 pick which RAM is mirrored to the host: $8000-$BFFF (GEOS), $4000-$7FFF (VIC bank 1), $0400-$07FF (BASIC), or all memory (default).",
+  "Other state flags live at $D0Bx: read-only with hardware registers disabled, read/write when enabled.",
+  "CPU reads of mirrored RAM come from the SuperCPU's local RAM; only I/O ($D000-$DFFF) and mirror writes go to the host bus, which the VIC can see every 1 MHz cycle.",
+  "$D200-$D3FF is SuperCPU-reserved RAM: programs must not use it.",
+  "Registers: DBR, PBR, P are 8 bit; D, S, PC 16 bit; A, X, Y 8 or 16 bit per the M and X flags.",
+  "Direct page replaces zero page: any one-byte operand addresses D+offset; D=$0000 gives classic zero-page behaviour.",
+  "A has a hidden high byte B; XBA swaps A and B. 8->16-bit A exposes B as the high byte; 16->8 keeps B.",
+  "Switching index registers 16->8 bit zeroes their high bytes.",
+  "Transfers into a 16-bit register from 8-bit A move all 16 bits (B included); 8-bit index registers transfer only 8 bits.",
+  "Register width also sets how many bytes PHA/PHX/PLA etc. push and pull, and how many STZ writes; with 16-bit A, BIT copies bits 15/14 to N/V.",
+  "XCE swaps carry with the emulation flag E: CLC/XCE enters native mode, SEC/XCE returns to emulation.",
+  "In native mode P bit 5 becomes m (A width) and bit 4 becomes x (index width); both start at 1 (8-bit) after XCE.",
+  "REP #mask clears and SEP #mask sets P bits; they are the usual way to change m and x (PLP and RTI also load them from the stack). In emulation they leave B and bit 5 alone.",
+  "Back to emulation forces 8-bit A/X/Y, stack to page 1, and loses the X/Y high bytes.",
+  "XBA swaps the bytes of the 16-bit accumulator C (A low, B high); N and Z follow the new low byte even with m=0. 3 cycles.",
+  "JSL/RTL: long call pushes bank, then PC high, low; RTL ($6B) pulls PC (+1) then bank. 6 cycles.",
+  "WAI ($CB) stops after 3 cycles with RDY low until NMI, IRQ or RESET; ABORT ends it without restart. RTI returns to the instruction after WAI.",
+  "STP ($DB) halts the CPU until RESET.",
+  "TSB/TRB set/clear memory bits using A as mask; Z comes from A AND memory before the change."
+ ],
+ "gotchas": [
+  "Native-mode BRK clears D; RTI pulls 4 bytes (P, PC, PB); php/plp never save the e flag.",
+  "Overlapping block moves: MVN when dest is below source, MVP when dest is above.",
+  "An IRQ during MVN/MVP finishes the current byte; RTI returns to the instruction and the move resumes.",
+  "With 8-bit index regs or emulation mode, MVN/MVP addresses are limited to $00-$FF of each bank (index high bytes are 0).",
+  "Typical KickAssembler mvn/mvp macros emit operands as-is: pass bank numbers, not full addresses.",
+  "Macros choosing dp vs absolute by value size (lda, inc16) break on forward labels: KickAssembler .if cannot test unresolved values.",
+  "Library dex16/dey16 (>4) expand to txa/sec/sbc16/tax, inx16/iny16 to clc/adc16: they clobber A and carry and assume 16-bit A.",
+  "Library eor16 abs,y always emits $59 (no dp form); its indirect form emits $52 with a one-byte dp pointer.",
+  "VICE monitor misdisassembles 16-bit immediates and PER offsets in SuperCPU code; track m/x by hand.",
+  "Registers have shadows two bytes away ($D079/$D07B around $D07A): a fill over $D07x toggles speed for at most one instruction. Use only documented addresses.",
+  "6510 illegal opcodes are defined 65816 instructions, so copy protections and code using them fail on a SuperCPU.",
+  "At 20 MHz software delay loops, key/joystick busy-waits and unthrottled main loops run far too fast; software-timed fastloaders always fail.",
+  "V2 units default to stack and zero-page mirroring off; some games then run slowly and flicker. Try mirroring settings before patching.",
+  "Double-buffered games whose main loop outruns the IRQ buffer swap draw into the visible buffer and flicker; make the loop wait on the zero-page swap flag.",
+  "Time-limited programs (e.g. chess searching to a clock) show no speedup; not a bug.",
+  "On a SuperCPU in a C128D, writing $D030 (decrunchers' INC $D030 for 2 MHz) can lock the machine.",
+  "MVN/MVP always use the full 16-bit A as count, whatever the M flag.",
+  "Assemblers encode any one-byte address as direct page; force absolute with the assembler prefix when D is not 0 and you mean real $00xx.",
+  "Some docs list PLD as $AB; PLD is $2B, $AB is PLB.",
+  "Immediate operand length depends on m/x: with m=0 LDA #/ADC # etc. take 2 bytes; with x=0 LDX #/LDY #/CPX # do too. Track REP/SEP to decode.",
+  "SBC needs SEC first (carry set = no borrow), same as 6502, including the low word of a multi-word subtract.",
+  "WAI with I set does not run the handler: the IRQ just resumes execution at the next instruction (fastest IRQ response)."
+ ],
+ "tips": [
+  "When reading 65816 code, track REP/SEP state: immediate operand length of lda/adc/ldx/ldy/cpx etc. depends on m and x; PLP and RTI also change them.",
+  "Neutralise a decruncher's INC $D030 by changing the opcode to BIT abs ($2C): same length, no write.",
+  "Speed-independent delay: wait on raster compares (LDX #$FF / CPX $D012 / BNE / DEX / CPX #$FC / BNE) before JMPing the original routine.",
+  "Frame-count throttle: hook the IRQ exit (JMP $EA7B) to INC a counter (e.g. $CFFF); loops wait until it reaches N then clear it; patch the CMP operand to tune speed.",
+  "Patching a 2-byte instruction with a 3-byte JSR: move the following instruction (e.g. LDX #$00) into the patch routine.",
+  "Movement speed often comes from velocity shifts (LDA vel / LSR / LSR / ADC); NOPing an LSR doubles speed, so check for overflow.",
+  "FLI bug fix: three STA $D022 right after the badline-triggering STA $D011 drive chosen bytes onto the bus for columns 0-2; only %01/%10 colours, hires FLI unaffected.",
+  "Porting to CMD/other drives: strip fastloaders and track loaders, fix hardcoded device 8; files over ~202 blocks need a custom loader or crunching.",
+  "Run 6502-style code in native mode: all registers 8 bit, D=0, S=$01FF; vary DBR/PBR to run up to 256 such programs in separate banks.",
+  "Pattern fill with MVN: store pattern at start, X=start, Y=start+pattern length, A=area size-pattern size-1, MVN bank,bank. Any pattern length.",
+  "STZ clears memory without a register.",
+  "PEI pushes a word from direct page; PER pushes a PC-relative address, useful to locate data in relocatable code."
+ ],
+ "re_signals": [
+  "Opcodes $54/$44 followed by two bank bytes, $22/$5C with 3-byte operands, or $A3/$B3 used as stack-relative loads suggest 65816 code, especially near REP/SEP/XCE ($C2/$E2/$FB); on a 6510 $A3/$B3 are LAX (zp,x)/(zp),y and $54/$44/$5C are NOPs, so confirm by context.",
+  "Raw .byte runs inside KickAssembler sources usually come from a 65816 pseudocommand library.",
+  "Writes to $D07x (or $D0Bx) on a C64: SuperCPU-aware code switching speed or RAM mirroring.",
+  "BIT $D030 ($2C $30 $D0) where a decruncher would INC $D030: a SuperCPU/C128 compatibility patch.",
+  "Opcode $EB (XBA) and $C2/$E2 (REP/SEP) mark 65816 code; disassemble with M/X width tracking.",
+  "CLC; XCE at entry: switch to native mode (SuperCPU-aware program).",
+  "$18 $FB (CLC/XCE) or $C2/$E2 followed by $10/$20/$30 marks SuperCPU native code.",
+  "Stack/transfer: PHD $0B, PHK $4B, PHX $DA, PHY $5A, PLB $AB, PLD $2B, PLX $FA, PLY $7A, TCD $5B, TCS $1B, TDC $7B, TSC $3B, TXY $9B, TYX $BB.",
+  "Flags/control: REP $C2, SEP $E2, XCE $FB, XBA $EB, WAI $CB, STP $DB, RTL $6B.",
+  "STZ abs $9C, dp $64, abs,X $9E, dp,X $74; TSB abs $0C, dp $04; TRB abs $1C, dp $14.",
+  "Runs of these bytes decoding as illegal NMOS ops (ANC, ARR, SBX, DCP, LAX #, NOPs) suggest 65816 code, not data."
+ ],
+ "addresses": [
+  {
+   "addr": "$D07A",
+   "role": "SuperCPU: write to select 1 MHz"
+  },
+  {
+   "addr": "$D07B",
+   "role": "SuperCPU: write to select 20 MHz"
+  },
+  {
+   "addr": "$D07E",
+   "role": "SuperCPU: enable hardware registers"
+  },
+  {
+   "addr": "$D07F",
+   "role": "SuperCPU: disable hardware registers"
+  },
+  {
+   "addr": "$D074",
+   "role": "SuperCPU: mirror only $8000-$BFFF (GEOS optimisation)"
+  },
+  {
+   "addr": "$D075",
+   "role": "SuperCPU: mirror only $4000-$7FFF (VIC bank 1)"
+  },
+  {
+   "addr": "$D076",
+   "role": "SuperCPU: mirror only $0400-$07FF (BASIC screen)"
+  },
+  {
+   "addr": "$D077",
+   "role": "SuperCPU: mirror all memory (default)"
+  },
+  {
+   "addr": "$D07D",
+   "role": "SuperCPU: disable hardware registers"
+  },
+  {
+   "addr": "$D200",
+   "role": "SuperCPU reserved RAM $D200-$D3FF"
+  },
+  {
+   "addr": "$D030",
+   "role": "C128 speed register; INC from decrunchers can hang a SuperCPU 128D"
+  },
+  {
+   "addr": "$D022",
+   "role": "written 3x after a badline retrigger to feed FLI columns 0-2"
+  }
+ ],
+ "related_topics": [
+  "kickassembler",
+  "fli",
+  "game-loop",
+  "illegal-opcodes",
+  "fastloaders",
+  "copy-protection",
+  "self-modifying-code",
+  "6502-instructions"
+ ],
+ "model_notes": [
+  "Mode switching: clc/xce ($18 $FB) enters native mode, sec/xce returns to emulation; rep $C2 clears and sep $E2 sets m ($20) / x ($10). rep #$30 = $C2 $30.",
+  "xba $EB swaps A halves; in emulation mode txs forces S high byte to $01.",
+  "Interrupts clear D in both 65816 modes, unlike the NMOS 6510.",
+  "Speed and register-gate assignments ($D07A 1 MHz, $D07B 20 MHz, $D07E enable, $D07F disable) follow model knowledge where notes disagree.",
+  "Opcode values for REP/SEP/XCE/XBA/MVN/MVP/JML/JSL and the CLC;XCE idiom added from knowledge.",
+  "Operand-width desync when disassembling added from knowledge.",
+  "On NMOS 6510: $0B/$2B ANC#, $4B ALR#, $6B ARR#, $AB LAX#, $CB SBX#, $EB SBC#, $C2/$E2 NOP#, $DB DCP abs,Y, $FB ISC abs,Y, $9B TAS, $BB LAS.",
+  "Also on NMOS: $1B/$3B/$5B/$7B are SLO/RLA/SRE/RRA abs,Y; $9C SHY, $9E SHX; $04/$64/$14/$74/$0C/$1C NOPs; $DA/$5A/$FA/$7A one-byte NOPs.",
+  "TSB/TRB, STZ, PHX/PHY/PLX/PLY also exist on the 65C02; REP/SEP, XCE, XBA, PHD/PLD, PHK/PLB, TCD/TCS etc., JSL/RTL are 65816-only.",
+  "The B (high) half of C survives in emulation mode, so XBA still works there as a byte swap/temp register."
+ ],
+ "timing": [
+  "Absolute long addressing: +1 byte, +1 cycle.",
+  "Native mode drops the extra cycle for a branch taken across a page; indexed addressing still adds a cycle on page cross, and always adds it with 16-bit index registers.",
+  "BRL (16-bit relative) gives relocatable jumps for one cycle more than JMP.",
+  "PHX/PHY 3 cycles, PLX/PLY 4; +1 each when x=0. PLX/PLY set N and Z.",
+  "PHD 4 cycles (pushes 16 bits, high first), PLD 5; PHK and PLB are 8-bit.",
+  "16-bit A (m=0) adds 1 byte (immediate) and 1 cycle to ALU ops such as SBC; direct page with non-zero low byte adds 1 cycle.",
+  "RTL 6 cycles, XBA 3, WAI 3 before stopping."
+ ],
+ "steps": [
+  "CLC / XCE ($18 $FB): enter native mode.",
+  "REP #$30 ($C2 $30) for 16-bit A and X/Y, or SEP #$30 ($E2 $30) for 8-bit; #$20 = m only, #$10 = x only.",
+  "SEC / XCE ($38 $FB) before returning to 6502-style code."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$D07A-$D07F"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$D074-$D077"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "supercpu-native-mode-raster-irq-install",
+   "title": "SuperCPU native-mode raster IRQ install",
+   "shows": "Switches the 65816 to native mode with 16-bit registers, disables CIA1 interrupts, sets the raster compare, banks out ROMs and writes the native IRQ vector at $FFEE.",
+   "code": "    .pseudocommand RasterIRQ RasterCompareValue : IRQVector {\n        sei\n        :NativeMode            // Switch to 658C16 Native CPU mode\n        :BitMode16             // Switch to 16 bit registers\n        :lda #$007f\n        sta $dc0d              // Disable CIA #1 Interrupts\n        lda $dc0d              // Acknowledge pending CIA #1 Interrupts\n        :RasterCompare RasterCompareValue.getValue()\n        :lda #$0101\n        sta $d019              // Ack. Raster IRQ and enable Raster IRQ\n        :lda #$352f\n        sta $00                // Bank all RAM except IO\n        :lda #IRQVector.getValue()\n        sta $ffee              // Set IRQ Vector.\n        cli                    // Clear Interrupt Flag - Allow IRQs to trigger\n                               // IRQ Interrupt Handler.\n    }",
+   "addresses": [
+    "$DC0D",
+    "$D019",
+    "$D011",
+    "$FFEE",
+    "$00"
+   ],
+   "notes": "Uses KickAssembler pseudocommands for 65816 mode switches; the native IRQ vector is $FFEE, not $FFFE.",
+   "also": [
+    "raster-irq",
+    "irq-handling"
+   ]
+  },
+  {
+   "ref": "reverse-patching/frame-counting-irq-hook-to-slow-a-game"
+  },
+  {
+   "ref": "reverse-patching/raster-line-wait-delay-patch"
+  },
+  {
+   "ref": "fli/line-interruptible-fli-raster-handler"
+  }
+ ]
+}

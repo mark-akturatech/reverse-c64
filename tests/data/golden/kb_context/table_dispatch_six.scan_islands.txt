@@ -1,0 +1,55 @@
+# table_dispatch_six / scan_islands
+
+==== r:$080E
+selection: -
+
+==== r:$0830
+selection: c64:D020 card
+
+## Registers
+
+[c64:D020 card] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+more: rc64 kb addr D020
+
+==== r:$0837
+selection: c64:D020 card
+
+## Registers
+
+[c64:D020 card] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+more: rc64 kb addr D020
+
+==== r:$083B
+selection: c64:D020 card
+
+## Registers
+
+[c64:D020 card] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+more: rc64 kb addr D020
+
+==== r:$083F
+selection: c64:D021 card
+
+## Registers
+
+[c64:D021 card] BGCOL0 - Background colour 0
+VIC-II background colour 0: the screen colour behind text, %00 pixel colour in multicolour modes, ECM background for codes $00-$3F.
+more: rc64 kb addr D021
+
+==== r:$0845
+selection: c64:D021 card
+
+## Registers
+
+[c64:D021 card] BGCOL0 - Background colour 0
+VIC-II background colour 0: the screen colour behind text, %00 pixel colour in multicolour modes, ECM background for codes $00-$3F.
+more: rc64 kb addr D021
+
+==== r:$084B
+selection: -
+
+==== r:$085D
+selection: -

@@ -1,0 +1,13 @@
+# patched_jsr / scan_islands
+
+==== r:$080E
+selection: -
+
+==== r:$081C
+selection: c64:D020 card
+
+## Registers
+
+[c64:D020 card] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+more: rc64 kb addr D020

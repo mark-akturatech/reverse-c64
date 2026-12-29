@@ -1,0 +1,97 @@
+{
+ "id": "basic-variables",
+ "title": "BASIC variable storage",
+ "group": "basic",
+ "keywords": [
+  "basic variables",
+  "vartab",
+  "arytab",
+  "strend",
+  "variable table",
+  "array table",
+  "integer variable",
+  "string descriptor",
+  "fn definition",
+  "variable name encoding"
+ ],
+ "summary": "BASIC V2 stores simple variables as 7-byte entries from VARTAB ($2D/$2E) to ARYTAB ($2F/$30), then arrays up to STREND ($31/$32); type is coded in bit 7 of the two name bytes.",
+ "how_it_works": [
+  "VARTAB $2D/$2E: start of simple variables, also end of program text.",
+  "Simple entry 7 bytes: 2 name bytes, then 5 data bytes: float value; or integer (2 bytes, high first) plus padding; or string length + 2-byte pointer plus padding.",
+  "Type coding: bit 7 clear on both name bytes = float; set on both = integer (%); set on second only = string ($); set on first only = FN definition.",
+  "Arrays from ARYTAB $2F/$30 to STREND $31/$32: name (same coding), 2-byte offset to next array, dimension count, dimension sizes, then elements.",
+  "Undimensioned arrays default to 11 elements per dimension (0-10). Integer elements take 2 bytes vs 5 for float."
+ ],
+ "gotchas": [
+  "Variables exist only after RUN creates them; RUN/STOP-RESTORE keeps them, but editing a program line clears them.",
+  "Variables are created in first-use order, so lookup is linear: early-used variables are faster."
+ ],
+ "tips": [
+  "Variable lister: step $2D/$2E to $2F/$30 in 7s, then arrays to $31/$32 via each next-offset; print names with CHROUT $FFD2 after AND #$7F."
+ ],
+ "re_signals": [
+  "Loop over ($2D) with +7 steps, ending at $2F/$30, and AND #$7F on name bytes: BASIC variable dump or patcher.",
+  "Using offset at entry+2/+3 to jump between records up to $31/$32: walking the array table."
+ ],
+ "addresses": [
+  {
+   "addr": "$002D",
+   "role": "VARTAB: start of simple variables"
+  },
+  {
+   "addr": "$002F",
+   "role": "ARYTAB: start of arrays"
+  },
+  {
+   "addr": "$0031",
+   "role": "STREND: end of arrays"
+  },
+  {
+   "addr": "$FFD2",
+   "role": "CHROUT, prints names in a lister"
+  }
+ ],
+ "related_topics": [
+  "basic-internals",
+  "floating-point",
+  "zeropage-usage"
+ ],
+ "model_notes": [
+  "Integer and string entry layouts, editing-clears-variables, and first-use linear lookup added from knowledge.",
+  "Name type coding note was itself extractor knowledge; it matches BASIC V2."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$002D-$0032"
+   ],
+   "access": "read",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "loop",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "multiply-a-basic-integer-variable-by-ten",
+   "title": "Multiply a BASIC integer variable by ten",
+   "shows": "Reads a two-byte integer from the variable area through the $2D pointer, multiplies by ten with shift and add (x*4 + x, then *2), and writes it back high byte first.",
+   "code": "0880  LDY #$02\n0882  LDA ($2D),Y\n0884  STA $033C\n0887  STA $033E\n088A  LDY #$03\n088C  LDA ($2D),Y\n088E  STA $033D\n0891  STA $033F\n0894  ASL $033D\n0897  ROL $033C\n089A  ASL $033D\n089D  ROL $033C\n08A0  CLC\n08A1  LDA $033D\n08A4  ADC $033F\n08A7  STA $033D\n08AA  LDA $033C\n08AD  ADC $033E\n08B0  STA $033C\n08B3  ASL $033D\n08B6  ROL $033C\n08B9  LDY #$02\n08BB  LDA $033C\n08BE  STA ($2D),Y\n08C0  LDY #$03\n08C2  LDA $033D\n08C5  STA ($2D),Y\n08C7  RTS",
+   "addresses": [
+    "$2D",
+    "$033C",
+    "$033D",
+    "$033E",
+    "$033F"
+   ],
+   "notes": "Integer variables store high byte first.",
+   "also": [
+    "maths"
+   ]
+  }
+ ]
+}

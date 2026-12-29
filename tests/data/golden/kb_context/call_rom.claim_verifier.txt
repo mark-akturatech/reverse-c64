@@ -1,0 +1,4 @@
+# call_rom / claim_verifier
+
+==== r:$080E
+selection: c64:FFD2 omit, c64:FFE4 omit

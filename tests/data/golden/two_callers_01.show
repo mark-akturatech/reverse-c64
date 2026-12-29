@@ -1,0 +1,48 @@
+; sub_0821  r:$0821  [derived]  kind subroutine
+;   ranges $0821-$082A
+;   inputs -  outputs a  stack min 0
+;   calls sub_082a
+;   called from r:$080E
+;   --- entry state, every context (2)
+;     $0000=$2F $0314=$31 $0315=$EA $0316=$66 $0317=$FE $0318=$47
+;     $0319=$FE $D011=$1B $D015=$00 $D016=$C8 $D018=$15 $D01A=$00
+;     $DC0D=$81 $DD00=$97 $DD02=$3F
+;   --- entry state, context [$0812]
+;     regs A=$36  flags N0D0I0Z0
+;     banking $01=$36
+;     $0001=$36
+;   --- entry state, context [$0819]
+;     regs A=$35  flags N0D0I0Z0
+;     banking $01=$35
+;     $0001=$35 $0400=%xx1xx110 $0401=%xx1xx110
+;   --- summary (what a call does)
+;     A copies $0001 bits $D8 unknown  X preserves  Y preserves
+;     $0400 copies $0001 bits $D8 unknown  $0401 copies $0001 bits $D8 unknown
+sub_0821:
+  0821  A5 01     lda R6510
+  0823  8D 00 04  sta $0400
+  0826  20 2A 08  jsr sub_082a
+  0829  60        rts
+;   --- cells
+;     $0001 R6510  r  init  shapes enum(stores_3, 3 sites) param(caller_stores, 2 sites)  stores $35,$36,$37  readers 2 writers 1  web all its readers and writers
+;     $0400  w  init  shapes -  unknown stores 1  readers 0 writers 1  webs local sub_0821
+;     $0401  w  init  shapes -  unknown stores 1  readers 0 writers 1  webs local sub_082a
+;   --- context
+;     reads $0001
+;     writes $0400-$0401
+;     side mainline
+;     phase init
+;   --- seen running  -
+;   --- calls
+;     $0826 -> sub_082a  no inputs  [derived]
+;   --- called with
+;     $0812 in sub_080e  no inputs  [derived]
+;     $0819 in sub_080e  no inputs  [derived]
+;   --- data neighbours  -
+;   --- callers
+;     sub_080e  r:$080E  in - out a  init mainline
+;   --- callees
+;     sub_082a  r:$082A  in - out a  init mainline
+;   --- same shape  -
+;   --- known algorithms (inferred)  -
+;   --- open questions  -

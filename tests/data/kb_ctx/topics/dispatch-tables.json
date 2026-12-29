@@ -1,0 +1,171 @@
+{
+ "id": "dispatch-tables",
+ "title": "Dispatch tables and jump-on-byte",
+ "group": "cpu",
+ "keywords": [
+  "jump table",
+  "dispatch",
+  "rts trick",
+  "address-1",
+  "jmp indirect",
+  "self-modified jmp",
+  "split lo/hi table",
+  "branch dispatch",
+  "stack dispatch",
+  "token dispatch",
+  "vector table",
+  "IGONE wedge",
+  "STMDSP"
+ ],
+ "summary": "Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.",
+ "how_it_works": [
+  "Index byte selects an entry in a handler table: one word table (index*2) or two parallel lo/hi byte tables (index used directly).",
+  "JMP (ind) form: STA patches the low byte of the indirect pointer so it points into an aligned word table; 9 cycles (8 if code in ZP), max 128 entries.",
+  "RTS form: push table entry hi then lo, then RTS; RTS adds 1, so tables store target-1. JSR pushes return-1 (PCH then PCL), hence the -1.",
+  "Self-modified JSR/JMP form: copy lo/hi from split tables into the operand bytes (label+1/+2) of a JSR/JMP abs, then execute it.",
+  "(zp,X) selects one of several 16-bit pointers in a ZP table, X stepping by 2 per entry.",
+  "BASIC tokens: $80-$A2 statements (END..NEW), $A3-$A9 keywords that never start a statement, $AA-$B3 operators, $B4-$CA functions, $CB GO.",
+  "BASIC tables: statements ($A00C) and operators ($A080) hold address-1 for RTS dispatch; functions ($A052) hold true addresses, reached by JMPER's JMP."
+ ],
+ "steps": [
+  "Load selector (token, type, opcode, command byte) into A; subtract base and/or ASL to form the table index.",
+  "TAX/TAY, then LDA tablehi,X / PHA / LDA tablelo,X / PHA / RTS (entries = target-1), or STA into a JMP/JSR operand.",
+  "Handler ends with RTS back to the dispatcher's caller (RTS form) or to after the patched JSR."
+ ],
+ "variants": [
+  ">128 entries: ASL, BCS to a second self-modified JMP (table+$100); 13 cycles for 0-127, 14 for 128-255 (one less in ZP).",
+  "Stack dispatch: TAX/TXS/RTS with the vector table at $0100; 8-10 cycles, max 128 entries; handlers must not use the stack or must move SP.",
+  "Low-byte dispatch: patch low byte of JMP abs; 7 cycles (6 in ZP); all handlers in one page, byte codes tied to addresses.",
+  "High-byte dispatch: patch high byte of JMP $xx00-style; 7 cycles (6 in ZP); each handler on its own page at the same low byte.",
+  "Branch dispatch: patch offset of BNE */BEQ * (any branch known to be taken); 7 cycles, +1 on page cross; offset 0 falls through, saving a cycle.",
+  "Joystick: table of branch offsets patched into BEQ *, landing on JMP stubs per direction; idle offset 0 falls through to RTS; CMP leaves fire in carry.",
+  "Speedcode entry: aligned word table, TYA/ASL/STA jmp+1/JMP (dest) emulates JMP (abs),Y (Y 0-$7F); if targets share a page patch only a low byte.",
+  "Unrolled partial loop: LDX ymul3,Y / STX bra+1 / LDY #7 / BPL * into a STA (dst),Y / DEY chain; the entry point implies Y so DEYs keep it right.",
+  "Combined precedence/dispatch table: BASIC operator table holds 1 precedence byte + address-1 (3 bytes per entry).",
+  "IGONE wedge ($0308): JSR CHRGET, token in $E0+ -> (token EOR $E0)*2 indexes an address-1 table, PHA hi/lo, JMP CHRGET; exit via NEWSTT $A7AE, else fall to $A7E7.",
+  "Countdown dispatch: LDX code / BEQ h0 / DEX / BEQ h1 / DEX / BEQ h2 ...; loads and DEX set Z, so no CMP is needed for small codes."
+ ],
+ "gotchas": [
+  "RTS-dispatch tables hold address-1; reading them as plain pointers gives targets one byte early (mid-instruction).",
+  "Word-table JMP (ind) needs even indices: ASL first, so only 128 entries fit one table.",
+  "Self-modifying dispatchers break if code is in ROM or the patched operand is shared by an IRQ handler.",
+  "Stack dispatch overwrites $0100 page usage; the real stack must live elsewhere while handlers run.",
+  "Faking an RTI return: push the exact address (RTI does not add 1, unlike RTS) and a P byte with I clear."
+ ],
+ "tips": [
+  "Put a self-modifying dispatcher in zero page: 1 cycle faster and 1 byte smaller (patching STA becomes ZP).",
+  "Split lo/hi tables avoid the ASL and allow up to 256 entries with plain LDA table,X.",
+  "ca65: build parallel arrays (init lo/hi, run lo/hi, frame counts) with one segment per array and a macro emitting one byte per segment per entry.",
+  "Tail call into a handler: push handler-1 then JMP CHRGET; its RTS enters the handler with A = next char and TXTPTR advanced.",
+  "Statement entries (table holds these -1): END $A831, FOR $A742, NEXT $AD1E, DATA $A8F8, INPUT# $ABA5, INPUT $ABBF, DIM $B081, READ $AC06, LET $A9A5.",
+  "More statements: GOTO $A8A0, RUN $A871, IF $A928, RESTORE $A81D, GOSUB $A883, RETURN $A8D2, REM $A93B, STOP $A82F, ON $A94B, WAIT $B82D.",
+  "More: LOAD $E168, SAVE $E156, VERIFY $E165, DEF $B3B3, POKE $B824, PRINT# $AA80, PRINT $AAA0, CONT $A857, LIST $A69C, CLR $A65E, CMD $AA86.",
+  "More: SYS $E12A, OPEN $E1BE, CLOSE $E1C7, GET $AB7B, NEW $A642.",
+  "Function entries (true addresses): SGN $BC39, INT $BCCC, ABS $BC58, USR $0310, FRE $B37D, POS $B39E, SQR $BF71, RND $E097, LOG $B9EA, EXP $BFED.",
+  "More functions: COS $E264, SIN $E26B, TAN $E2B4, ATN $E30E, PEEK $B80D, LEN $B77C, STR$ $B465, VAL $B7AD, ASC $B78B, CHR$ $B6EC.",
+  "More: LEFT$ $B700, RIGHT$ $B72C, MID$ $B737. Operators (table holds -1): + $B86A, - $B853, * $BA2B, / $BB12, ^ $BF7B, AND $AFE9, OR $AFE6, relations $B016."
+ ],
+ "timing": [
+  "STA+JMP (ind): 9 (8 ZP). Two-table ASL/BCS: 13/14. TAX/TXS/RTS: 8-10. Patched JMP low or high byte: 7 (6 ZP). Patched branch: 7, +1 page cross."
+ ],
+ "re_signals": [
+  "LDA t,X/PHA/LDA t2,X/PHA/RTS (hi pushed first): RTS dispatch; label tables as target-1 words (e.g. .word handler-1).",
+  "Pairs of tables with values like $A8/$2F: a split hi/lo table; find the index source to name entries.",
+  "STA to label+1 or label+2 right before a JMP/JSR/branch at label: self-modified dispatch; the source tables are code pointers.",
+  "ASL then STA into a JMP ($xxxx) operand: word-table dispatch on a byte code (decompressor, script VM, music player commands).",
+  "TXS followed by RTS with no stack setup: stack-page vector table at $0100.",
+  "Game actor loops: actor type -1 indexes lo/hi move-routine tables stored into a JSR operand.",
+  "BASIC ROM: token-$80 *2 indexes $A00C, hi/lo pushed, JMP $0073 (CHRGET) whose RTS enters the statement with A/flags for the next char.",
+  "Token CMP #$E0 / EOR #$E0 / ASL indexing a table, then PHA/PHA/JMP $0073 inside a $0308 hook: BASIC statement wedge."
+ ],
+ "addresses": [
+  {
+   "addr": "$A00C",
+   "role": "BASIC statement dispatch table STMDSP, tokens $80-$A2 (END..NEW), address-1 words"
+  },
+  {
+   "addr": "$A052",
+   "role": "BASIC function dispatch table FUNDSP, tokens $B4-$CA (SGN..MID$), called through JMPER at $0054"
+  },
+  {
+   "addr": "$A080",
+   "role": "BASIC operator table: precedence byte + address-1 per operator"
+  },
+  {
+   "addr": "$A7E4",
+   "role": "NEWSTT/GONE: executes statement via push-address-1 and CHRGET RTS"
+  },
+  {
+   "addr": "$A7ED",
+   "role": "statement dispatch: 0 ends, <$80 implicit LET, token <$A3 indexes $A00C"
+  },
+  {
+   "addr": "$AE20",
+   "role": "operator execution: pushes vector-1 from $A081/$A082, RTS dispatch"
+  },
+  {
+   "addr": "$0054",
+   "role": "JMPER: $4C + address from $A052, used to call BASIC functions"
+  },
+  {
+   "addr": "$0073",
+   "role": "CHRGET; its RTS is used as the dispatch jump"
+  },
+  {
+   "addr": "$0100",
+   "role": "stack page; holds vectors in TXS/RTS dispatch"
+  },
+  {
+   "addr": "$0310",
+   "role": "USR vector; USR entry in the function table jumps through it"
+  },
+  {
+   "addr": "$0308",
+   "role": "IGONE vector hooked by statement wedges"
+  },
+  {
+   "addr": "$A7AE",
+   "role": "NEWSTT: wedge handlers exit here to run the next statement"
+  },
+  {
+   "addr": "$A7E7",
+   "role": "normal statement execute; wedges fall through to it for standard tokens"
+  }
+ ],
+ "related_topics": [
+  "self-modifying-code",
+  "basic-internals",
+  "joystick",
+  "6502-instructions",
+  "speedcode",
+  "basic-wedge",
+  "basic-vectors"
+ ],
+ "model_notes": [
+  "Stack dispatch: TXS sets SP, RTS pulls $0101+SP and $0102+SP then adds 1, so the $0100 table entries are target-1 too.",
+  "6502 JMP ($xxFF) wraps within the page; aligned word tables with even indices never hit this.",
+  "The error-message pointer table (30 words, indexed by error number) is at $A328; the message texts start at $A19E."
+ ],
+ "triggers": [
+  {
+   "kind": "record",
+   "type": "dispatch_table",
+   "strength": "strong"
+  },
+  {
+   "kind": "record",
+   "type": "stack_return",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "vector_cell",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "command_table",
+   "strength": "strong"
+  }
+ ]
+}

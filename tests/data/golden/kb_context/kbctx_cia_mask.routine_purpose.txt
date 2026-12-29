@@ -1,0 +1,36 @@
+# kbctx_cia_mask / routine_purpose
+
+==== r:$080E
+selection: c64:D016 full, c64:DD0D full
+
+## Registers
+
+[c64:D016 full] SCROLX - VIC control register 2 (horizontal fine scroll, 38/40 columns, multicolor)
+VIC-II control 2: XSCROLL fine horizontal scroll (bits 0-2), 38/40-column select (bit 3), multicolor enable (bit 4).
+write: bits 0-5 effective; any line, no badline latch needed
+write bits 0-2 XSCROLL (number)
+write bit 3 CSEL: 0 = 38 columns, 1 = 40 columns
+write bit 4 MCM: 0 = MCM off, 1 = MCM on
+write bit 5 RES: 0 = -, 1 = RES 1 (no effect on C64)
+write bits 6-7 - (unused)
+gotcha: Multicolor text is per cell: colour RAM 0-7 stays hires (colour 0-7), 8-15 multicolor with %11 = colour AND 7.
+gotcha: Multicolor bitmap %11 pair uses full colour RAM nybble; %01/%10 use screen RAM high/low nybble; %00 is $D021.
+gotcha: MCM decides sprite priority/collision foreground: hires bit 1; multicolor %10/%11 only, %01 counts as background.
+gotcha: MCM + ECM ($D011 bit 6) is an invalid mode: black output, but graphics still generated and collide with sprites.
+gotcha: ORA #$30 into $D016 silently turns on multicolor (bit 4); colour RAM >=8 cells then flicker/change.
+more: cut: gotchas 4, timing 5, chip 2; not for this use: gotchas 1, timing 1; rc64 kb addr D016 --full
+
+[c64:DD0D full] CI2ICR - CIA 2 interrupt control register
+CIA2 interrupt flags (read, clears on read) and enable mask (write); its output drives the 6510 /NMI line, not IRQ.
+write: Bit 7=1 sets, bit 7=0 clears, each mask bit written as 1; bits written as 0 are unchanged.
+write bit 0 TA: 0 = -, 1 = Timer A
+write bit 1 TB: 0 = -, 1 = Timer B
+write bit 2 ALRM: 0 = -, 1 = TOD alarm
+write bit 3 SP: 0 = -, 1 = serial port
+write bit 4 FLAG: 0 = -, 1 = FLAG line
+write bits 5-6 - (unused)
+write bit 7 S/C: 0 = clear, 1 = set
+gotcha: SEI does not mask CIA2: sources reach /NMI. Disable them here and install handlers via $0318/$0319 or $FFFA/$FFFB.
+chip: 6526 vs 6526A detect: $81 to $DD0D, timer A=4 one-shot started just before INC flag; 6526A interrupts 1 cycle earlier so INC is skipped (flag 0), old 6526 gives 1.
+chip: Test needs $01 set so $FFFA comes from RAM, screen and sprites off for cycle exactness; fire code then patches NMI handler timing per CIA type.
+more: not for this use: gotchas 7, timing 2; rc64 kb addr DD0D --full

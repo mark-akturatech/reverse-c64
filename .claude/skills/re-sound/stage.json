@@ -1,0 +1,64 @@
+{
+ "schema": 1,
+ "name": "sound-export",
+ "row": "A11a",
+ "title": "every sound as one playable .sid (/re-sound)",
+ "needs": [
+  "data"
+ ],
+ "after": [
+  "docs"
+ ],
+ "makes": [
+  "sound"
+ ],
+ "run": {
+  "session": "/re-sound {ws}\n\nThis is an unattended run (rc64 pipeline, run {run}); nobody will answer questions. Pass --run {run} to every command that takes it. Run every shell command as `uv run rc64 ...` from the repository with the workspace as an argument: other commands, `cd`, shell variables and pipes are denied. Follow the skill: packet, then on `ask` the sound-exporter at the packet's model and effort, record, at most one retry, write, prove. On `hit` write from the store with no call, then prove. rc64 runs VICE on a hidden display, never start VICE yourself. If a usage limit stops you, stop at once: the next run resumes from the workspace's state. Never edit facts, sources or settings by hand. End with `rc64 ai sound show {ws}` and a short report.",
+  "probe": [
+   "ai",
+   "sound",
+   "packet",
+   "{ws}",
+   "--json"
+  ],
+  "skip": [
+   "silent"
+  ],
+  "writes": "sound",
+  "hit": [
+   {
+    "argv": [
+     "ai",
+     "sound",
+     "write",
+     "{ws}",
+     "--run",
+     "{run}"
+    ]
+   },
+   {
+    "argv": [
+     "ai",
+     "sound",
+     "prove",
+     "{ws}",
+     "--run",
+     "{run}"
+    ],
+    "ok": [
+     0,
+     1
+    ]
+   }
+  ]
+ },
+ "estimate": {
+  "tasks": [
+   "sound"
+  ],
+  "per_unit": {
+   "calls": 2,
+   "output": 65000
+  }
+ }
+}

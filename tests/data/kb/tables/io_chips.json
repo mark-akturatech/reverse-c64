@@ -1,0 +1,66 @@
+{
+ "about": "test KB",
+ "chips": [
+  {
+   "id": "cpu_port",
+   "name": "6510 port",
+   "span": "$0000-$0001",
+   "period": null,
+   "registers": 2,
+   "unused_read": null,
+   "note": "always present, whatever the banking; not mirrored"
+  },
+  {
+   "id": "vic",
+   "name": "VIC-II",
+   "span": "$D000-$D3FF",
+   "period": "$40",
+   "registers": 47,
+   "unused_read": "$FF",
+   "note": "$D02F-$D03F read $FF on a C64 (a C128 has registers at $D02F-$D030)"
+  },
+  {
+   "id": "sid",
+   "name": "SID",
+   "span": "$D400-$D7FF",
+   "period": "$20",
+   "registers": 29,
+   "unused_read": "live",
+   "note": "mirrors assume one SID; stereo tunes expect a second SID at an address such as $D420, $D500 or $DE00"
+  },
+  {
+   "id": "colour",
+   "name": "colour RAM",
+   "span": "$D800-$DBFF",
+   "period": null,
+   "registers": 1024,
+   "unused_read": "live",
+   "note": "4-bit cells: bits 0-3 read back as written, bits 4-7 read live; seen at $D800 only while I/O is banked in, never moved by the VIC bank"
+  },
+  {
+   "id": "cia1",
+   "name": "CIA 1",
+   "span": "$DC00-$DCFF",
+   "period": "$10",
+   "registers": 16,
+   "unused_read": null
+  },
+  {
+   "id": "cia2",
+   "name": "CIA 2",
+   "span": "$DD00-$DDFF",
+   "period": "$10",
+   "registers": 16,
+   "unused_read": null
+  },
+  {
+   "id": "io_ext",
+   "name": "I/O 1 and I/O 2",
+   "span": "$DE00-$DFFF",
+   "period": null,
+   "registers": 0,
+   "unused_read": "live",
+   "note": "open bus (the VIC's last fetch) unless a cartridge decodes it; never RAM"
+  }
+ ]
+}

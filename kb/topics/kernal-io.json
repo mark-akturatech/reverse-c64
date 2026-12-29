@@ -1,0 +1,900 @@
+{
+ "id": "kernal-io",
+ "title": "KERNAL file and channel I/O",
+ "group": "kernal",
+ "keywords": [
+  "setlfs",
+  "setnam",
+  "open",
+  "close",
+  "chkin",
+  "chkout",
+  "clrchn",
+  "chrin",
+  "basin",
+  "chrout",
+  "bsout",
+  "getin",
+  "load",
+  "save",
+  "readst",
+  "logical file",
+  "secondary address",
+  "device number",
+  "iec",
+  "listen",
+  "talk",
+  "ciout",
+  "acptr",
+  "unlisten",
+  "msgflg",
+  "status $90",
+  "file table",
+  "rs-232",
+  "i/o error"
+ ],
+ "summary": "KERNAL jump-table API for logical files and channels: SETLFS/SETNAM describe a file, OPEN/LOAD/SAVE act on it, CHKIN/CHKOUT route CHRIN/CHROUT/GETIN to a device, errors return C=1 with code in A.",
+ "how_it_works": [
+  "SETLFS: A=logical file, X=device, Y=secondary ($FF = none). SETNAM: A=name length, X/Y=name ptr (A=0: no name). Both just store into $B7-$BC.",
+  "Zero-page state: FNLEN $B7, LA $B8, SA $B9, FA $BA, FNADR $BB/$BC; LDTND $98 open count; DFLTN $99 input dev (0); DFLTO $9A output dev (3); MSGFLG $9D; ST $90.",
+  "OPEN appends LA/FA/SA|$60 to parallel tables LAT $0259, FAT $0263, SAT $026D (10 entries) and bumps $98; then dispatches by device.",
+  "OPEN errors: LA 0 -> 6, LA already in table -> 2, $98 >= 10 -> 1. Serial OPEN skips the bus if SA bit 7 set or FNLEN 0, else LISTEN, SECOND SA|$F0, name via CIOUT, UNLISTEN.",
+  "CHKIN/CHKOUT (X=LA): LOOKUP ($F30F, clears ST) finds the entry, JZ100 ($F31F) copies it to $B8-$BA, then per device: serial gets TALK+TKSA or LISTEN+SECOND; result stored in $99/$9A.",
+  "CHRIN/CHROUT/GETIN dispatch on $99/$9A: 0 keyboard, 1 tape, 2 RS-232, 3 screen, 4+ serial bus (4-30 usable) (CHROUT >3 -> CIOUT $EDDD, CHRIN >3 -> ACPTR $EE13).",
+  "CLRCHN: UNLISTEN if $9A > 3, UNTALK if $99 > 3, then $9A=3, $99=0. Tape/RS-232 channels are left as is.",
+  "CLOSE (A=LA): not-open returns C=0 silently. Serial sends LISTEN, SECOND $E0|SA, UNLISTEN (only if SA bit 7 clear). Table compacts by moving the last entry into the hole.",
+  "CLALL just zeroes $98 (files forgotten, no device close) and falls into CLRCHN.",
+  "LOAD (A=0 load, 1 verify -> $93): serial forces SA $60, TALK/TKSA, first two bytes = file load address; SA 0 uses X/Y (via $C3/$C4) instead. Returns end+1 in X/Y ($AE/$AF).",
+  "SAVE: A = zero-page offset of a 2-byte start pointer, X/Y = end address (exclusive). Serial forces SA $61, sends start lo/hi then data via CIOUT, UNLISTEN, CLSEI.",
+  "Error exit ($F6FB-$F715): CLRCHN, prints I/O ERROR #n only if $9D bit 6, returns A=code with C=1. Codes 1 too many files, 2 file open, 3 not open, 4 not found,",
+  "...5 device not present, 6 not input file, 7 not output file, 8 missing filename, 9 illegal device. LOAD also returns A=0/C=1 for STOP; BASIC maps ST errors to $1D LOAD ERROR.",
+  "Serial bus raw layer: LISTEN $FFB1 (dev|$20), SECOND $FF93, CIOUT $FFA8, UNLSN $FFAE ($3F); TALK $FFB4 (dev|$40), TKSA $FF96, ACPTR $FFA5, UNTLK $FFAB ($5F). SA on wire is $60|sa.",
+  "Default vector targets: OPEN $F34A, CLOSE $F291, CHKIN $F20E, CHKOUT $F250, CLRCHN $F333, CHRIN $F157, CHROUT $F1CA, STOP $F6ED, GETIN $F13E, CLALL $F32F.",
+  "LOAD $F49E, SAVE $F5DD; SETNAM $FDF9, SETLFS $FE00, READST $FE07, SETMSG $FE18, SETTMO $FE21; send SA+name $F3D5; find file $F30F, set file values $F31F.",
+  "LOOKUP $F30F searches LAT downward from $98-1: Z=1 and X=index if found. Entry $F314 skips the ST clear (A = file number).",
+  "Messages: table $F0BD, last char of each has bit 7 set; $F12B prints offset Y only if $9D bit 7: $0C SEARCHING, $17 FOR, $49 LOADING, $51 SAVING, $59 VERIFYING.",
+  "Registers: CHROUT keeps A/X/Y; CHKIN, CHKOUT, CLRCHN trash A/X; OPEN, CLOSE, GETIN may trash X/Y. CHRIN/CHROUT/GETIN report errors through ST, not A.",
+  "STOP: Z=1 only if RUN/STOP alone was down at the last keyscan (A = that keyboard row, active low: $7F = STOP); when pressed it also runs CLRCHN and empties the key queue."
+ ],
+ "steps": [
+  "SETNAM: LDA #len / LDX #<name / LDY #>name / JSR $FFBD.",
+  "SETLFS: LDA #lfn / LDX $BA (BNE +, LDX #8) / LDY #sa / JSR $FFBA.",
+  "JSR $FFC0 OPEN; on C=1 A holds the error code, but still CLOSE the lfn.",
+  "LDX #lfn / JSR $FFC6 CHKIN (or $FFC9 CHKOUT).",
+  "Loop: JSR $FFB7 READST (bit 6 = EOF, other bits = error), JSR $FFCF CHRIN or $FFD2 CHROUT.",
+  "LDA #lfn / JSR $FFC3 CLOSE, then JSR $FFCC CLRCHN (order of these two varies; both are needed).",
+  "LOAD/SAVE skip OPEN/CHKIN: SETNAM, SETLFS, then LDA #0 / LDX/LDY addr / JSR $FFD5, or LDA #zp / LDX/LDY end / JSR $FFD8; check carry."
+ ],
+ "gotchas": [
+  "Failed OPEN (C=1, e.g. A=5 device not present) still occupies the table slot: CLOSE the lfn or the next OPEN of it gives error 2.",
+  "OPEN success does not mean the disk file exists: FILE NOT FOUND/FILE EXISTS live on channel 15; read it to check.",
+  "Reading channel 15 (OPEN 15,8,15 + CHRIN) hangs if the device is absent; check ST bit 7 after OPEN/CHKIN first.",
+  "CIOUT holds one byte back so EOI can mark the last; the final byte only goes out at UNLISTEN. Forget UNLSN/CLRCHN and it is lost.",
+  "Serial CHRIN returns $0D with C=0 once ST is non-zero, so reading past EOF yields CRs instead of hanging; test READST before each CHRIN.",
+  "Output reaches every serial device still listening: CLRCHN before switching to another device's channel.",
+  "OPEN stores SA|$60 in SAT and in $B9; code inspecting SA after OPEN sees bits 5-6 set. SA bit 7 ($FF) means 'no secondary address'.",
+  "Directory '$' must be opened with SA 0 (load-style listing); data files use SA 2-14, 15 is the command channel, 0/1 are reserved for LOAD/SAVE.",
+  "LOAD SA 0 relocates to X/Y; any nonzero SA uses the file's header address. FNLEN 0 is error 8 on serial; tape accepts no name.",
+  "KERNAL disk calls do SEI/CLI internally (ACPTR, CSBERR end with CLI): IRQs come back on. Mask sources at the chip if they must stay off.",
+  "LISTEN/TALK/tape first call RSP232 ($F0A4), which kills RS-232 NMIs and zeroes $02A1; RS-232 must be re-armed by the program.",
+  "Tape-write CLOSE that hits STOP returns A=0/C=1 without removing the table entry.",
+  "BASIC LOAD from a running program restarts it at the first line (no CLR); ,8,1 loads of code need a flag guard to avoid a reload loop.",
+  "BASIC OPEN with device >= 3 and no SA passes $FF; for devices < 3 the default is 0.",
+  "RS-232 OPEN grabs 512 bytes at top of memory ($F7/$F9 buffer ptrs, MEMSIZ -512) with no space check and BASIC does a CLR: open it before variables.",
+  "RS-232 CHRIN spins until a non-null byte and only exits on DSR/DCD error; use GETIN (returns 0, RSSTAT bit 3 when empty). CHROUT blocks on a full buffer.",
+  "RS-232 CLOSE discards unsent buffered bytes: wait for $02A1 bit 0 clear (transmit done) before closing.",
+  "Reading ST via READST clears RS-232 RSSTAT $0297; bit 3 (buffer empty) is set when idle, so ST=8 is normal.",
+  "LA > 127 makes BASIC PRINT#/CMD send LF after every CR (BASIC CRDO tests CHANNL $13 bit 7); KERNAL CHROUT itself never adds LF, so machine code must send $0A itself.",
+  "TAB on printers uses the screen cursor column; GET# returns CHR$(0) as \"\" (BASIC-level quirks of the same channels).",
+  "ST reflects only the last device used: input then output before testing loses the input's EOF/error. Grab it right after the read (LDX $90 / PHP).",
+  "EOI (ST bit 6) comes with the CHRIN that returns the last byte, and that byte is valid: save ST per byte and stop after storing it, or the loop overruns.",
+  "From a file, GETIN returning 0 is a real $00 data byte, not 'no key'; only ST marks the end.",
+  "Polling STOP ($FFE1) in a file loop: if RUN/STOP is held it runs CLRCHN, silently dropping the CHKIN/CHKOUT channel.",
+  "Games often own $90-$C2; KERNAL SETLFS/OPEN/SAVE overwrite it. Copy $90-$C2 aside and restore it around any KERNAL file call added to such code.",
+  "CLALL only forgets the table entries: disk files open for writing are never properly closed. CLOSE each file instead.",
+  "Device 31 is unusable on the bus: 31|$20 = $3F and 31|$40 = $5F are the UNLISTEN/UNTALK codes, so serial devices are 4-30.",
+  "RS-232 missing DSR at OPEN/CHKIN/CHKOUT stores $40 in RSSTAT ($F00D) and returns C=0: no error code, so check READST bit 6.",
+  "RS-232 baud codes 11-15 (3600-19200) do not work on the C64: the timing tables only cover codes 1-10.",
+  "Keyboard GETIN reads the IRQ-filled buffer at $0277: under SEI no key ever arrives, so CLI before a JSR $FFE4 / BEQ wait loop.",
+  "INPUT# is capped at 88 chars, splits at comma/colon and drops leading spaces; machine-code line readers use a CHRIN loop instead."
+ ],
+ "tips": [
+  "LDX $BA / BNE + / LDX #8: reuse the last-used (boot) device instead of hardcoding 8; tools that LOAD/SAVE for the user should save and restore $BA.",
+  "STA $9D with 0 (or JSR $FF90 SETMSG) silences SEARCHING/LOADING and I/O ERROR text; BASIC sets $80 in direct mode, 0 when running.",
+  "PRESS PLAY ON TAPE ignores $9D; one trick is pointing $0288 (screen page) at ROM ($A0) so it prints nowhere, then restoring 4.",
+  "Hook $0328 (STOP vector, default $F6ED): it is called per byte during KERNAL LOAD/SAVE, e.g. INC $D020 for a flashing-border loader.",
+  "Save any range: set a zp pointer (often $C1/$C2 or $FB) to start, LDA #ptr, LDX/LDY = end+1, JSR $FFD8. From BASIC: temporarily move $2B/$2C and $2D/$2E.",
+  "Fast raw load: OPEN with SA $60 path then loop ACPTR $EE13/$FFA5 checking $90 bit 6 (BIT $90 / BVS); discard first two bytes; lets data land under ROM.",
+  "Raw save: SA $61, LISTEN $ED0C + SECOND $EDB9, CIOUT $EDDD per byte, UNLSN $EDFE. Prefix name with \"@0:\" to overwrite.",
+  "Drive commands (M-W, M-E, N0:, U1/U2): LISTEN dev + SECOND $6F, CIOUT bytes, UNLSN; or SETNAM the command and OPEN 15,dev,15.",
+  "Read the error channel raw: TALK dev, TKSA $6F, ACPTR until CR; first char not '0' means error.",
+  "Status test idiom: BIT $90 then BMI (device not present) / BVS (EOI); mask #$BF to ignore EOF when checking for errors.",
+  "Skipping CLRCHN leaves listeners active: e.g. disk TALK + printer LISTEN copies a file to the printer with no CPU byte loop.",
+  "Call LOAD/SAVE through $0330/$0332 (not the ROM bodies) so fastload cartridges still work; set $01=$37 first.",
+  "Calling OPEN/CLOSE bodies directly ($F34A/$F291) skips the RAM vectors, used by carts or IRQ code that cannot trust $031A.",
+  "Device-present test: OPEN 15,dev,15 then CLOSE 15 and check ST; nonzero means absent or off, with no error raised.",
+  "CHKIN redirects any CHRIN/GETIN reader, like a shell '<': feed an unmodified program from a file, e.g. a viewer looping over a name list, or BASIC lines as if typed.",
+  "Silence progress letters or KERNAL text by pointing CHROUT $0326/$0327 at an RTS, then restore; unlike $9D=0 it does not change code that branches on $9D.",
+  "Change $031A-$0333 with IRQs off (SEI) or through VECTOR ($FF8D, body $FD1A); chain a hook by saving the old vector and jumping to it.",
+  "Write a PRG without SAVE: OPEN disk with SA 1, CHKOUT, CHROUT load address lo then hi, then the bytes up to the end, CLOSE. CHROUT keeps Y for indexing.",
+  "Directory as a file: OPEN \"$\" SA 0 + CHKIN; per line skip 2 link bytes, read 2-byte block count, name between $22 quotes, then type, line ends $00; 'B' (BLOCKS FREE) ends.",
+  "Tape: $F72C reads the next header into $033C without running anything; edit its start/end bytes, then $F56C loads the body there, defeating autostart."
+ ],
+ "variants": [
+  "Tape (dev 1): OPEN SA low nibble 0 = read (PRESS PLAY, find header), else write data-file header type 4; SA 2 on write adds EOT block (type 5) at CLOSE.",
+  "Tape file types: 1 relocatable program, 3 fixed-address program, 4 data header, 5 end of tape; header lands in buffer $033C, name at $0341.",
+  "RS-232 (dev 2): filename bytes = control ($0293: bits 0-3 baud, 5-6 word length 8/7/6/5, bit 7 two stop bits) and command ($0294: bit 0 x-line, bit 4 half duplex, bits 5-7 parity).",
+  "RS-232 baud codes: 1=50 2=75 3=110 4=134.5 5=150 6=300 7=600 8=1200 9=1800 10=2400; 0 = user rate from bytes 3-4 = clock/rate/2-100.",
+  "RS-232 is NMI-driven on CIA2: timer A transmits (TXD = $DD00 bit 2), FLAG pin catches the start bit, timer B samples; $02A1 shadows the $DD0D enables.",
+  "Keyboard CHRIN is line-based: blinks until RETURN, then hands out the logical line (up to 80 chars) one byte per call ending with CR. GETIN takes one key or 0.",
+  "BASIC wrappers $E10C/$E112/$E118/$E11E/$E124 call CHROUT/CHRIN/CHKOUT/CHKIN/GETIN and jump to $E0F9 on carry; LOAD/SAVE/OPEN/CLOSE parse then call the KERNAL.",
+  "Third-party UARTs (Silver Surfer 16550 at $DExx) bypass the KERNAL RS-232 entirely and are polled through LSR/MSR.",
+  "RSSTAT $0297: b0 parity, b1 framing, b2 rx overrun (byte dropped), b3 rx buffer empty, b4 CTS missing, b6 DSR missing, b7 break. A PEEK does not clear it.",
+  "RS-232 parity (command bits 7-5): xx0 none, 001 odd, 011 even, 101 mark, 111 space. Bit 0 clear (3-line) makes OPEN/CHKIN/CHKOUT skip CTS/DSR/RTS handshakes.",
+  "RS-232 bit time $0299/$029A = clock/baud/2-100 (NTSC 1022730, PAL ~985250 Hz); tables for codes 1-10 at $FEC2 (NTSC) and $E4EC (PAL), picked by $02A6.",
+  "RS-232 buffers: 256-byte rings at ($F7) rx and ($F9) tx; indices $029B rx end, $029C rx start, $029D tx start, $029E tx end. Full tx ring makes CHROUT wait.",
+  "RS-232 internals: tx bit $EEBB, rx bit $EF59, rx byte done $EF97, CHKOUT $EFE1, CHROUT to buffer $F014, CHKIN $F04D, GET $F086, OPEN $F409, port init $F483.",
+  "RS-232 CLOSE ($F2AF) resets CIA2 via $F483 and gives the buffer pages back to MEMTOP; BASIC's $E0F9 wrapper does a CLR when the buffers are created.",
+  "Tape filename: up to 187 chars fit the 192-byte header buffer (5 control bytes); with FNLEN 0 the $BB pointer is ignored.",
+  "BASIC: PRINT# = CMD then CLRCHN; CMD leaves the device listening (CHANNL $13 nonzero) until GET/INPUT/PRINT#/error; GET#/INPUT# do CHKIN, read, CLRCHN.",
+  "Keyboard CHRIN uses CRSW $D0: 0 = fetch a new line from the keyboard, 3 = hand out the current screen line byte by byte.",
+  "A later KERNAL patched BASIC's CHKOUT call ($E4AD) to keep A on success; the first ROM could corrupt CMD and PRINT# output."
+ ],
+ "timing": [
+  "After each byte ISOUR waits ~1 ms (CIA1 timer B) for the listener's DATA ack; no ack sets ST $03 (write timeout).",
+  "ACPTR: if CLOCK stays low past ~256 us (timer B) the talker is signalling EOI: DATA pulsed, ST |= $40; a second timeout without EOI gives ST $02.",
+  "UNLISTEN/UNTALK end with a ~60 us delay before releasing CLOCK/DATA; the 1541 needs that gap.",
+  "SETTMO ($FFA2) only stores A into TIMOUT $0285; the stock C64 serial routines never read it (the 64 ms timeout flag is an IEEE-488 cartridge / PET-era leftover).",
+  "RS-232 is reliable to about 2400 baud; BASIC GET#2 keeps up only at 300 (above that RSSTAT bit 2 overruns)."
+ ],
+ "re_signals": [
+  "JSR $FFBD, $FFBA, $FFC0/$FFD5/$FFD8 in that order: file open, load or save; the X loaded before $FFBA (often from $BA) is the device.",
+  "LDA $BA / BNE / LDA #8 just before SETLFS: loader that respects the boot drive.",
+  "Y=$01 before SETLFS + A=0 before $FFD5: absolute load to file address; Y=0 with X/Y set before LOAD: relocating load.",
+  "LDA #$6F before JSR $FF93/$EDB9 (or $FF96): talking to the drive command channel 15, usually M-W/M-E drive-code upload.",
+  "SA $60/$61/$62 or $F0/$E0 ORs in custom code: hand-rolled LOAD (TALK $60), SAVE ($61), OPEN ($F0) or CLOSE ($E0) on the IEC bus.",
+  "JSR $EE13/$EDDD/$ED09/$ED0C/$EDB9/$EDC7/$EDFE/$EDEF: direct calls to ROM IEC internals (ACPTR/CIOUT/TALK/LISTEN/SECOND/TKSA/UNLSN/UNTLK), typical of crunchers, copiers and viruses.",
+  "LDA #0 / STA $9D before load: message suppression in a loader or menu.",
+  "Writes to $0328/$0329 around a LOAD: border-flash or progress hook; writes to $0330/$0332: fastloader or virus hooking LOAD/SAVE.",
+  "BIT $90 followed by BVS/BVC: EOF check in a byte loop; AND #$BF on READST: error check ignoring EOF.",
+  "$2C (BIT abs) or $24 bytes in KERNAL-style code skip the next instruction so several entries share one tail (TALK/LISTEN, error codes 1-9).",
+  "Calls to $F7D7/$F84F with $01 bit 5 toggling: tape header/file read in a tape-to-disk transfer tool.",
+  "Read of $0324/$0325 saved elsewhere, then new lo/hi written: CHRIN hook chain; the hook calls the original, often JSR $F157 directly.",
+  "Copies of $90-$C2 or $01 swaps around KERNAL file calls: game load/save code sharing KERNAL zero page.",
+  "JSR $FCD1 (C=1 once $AC/$AD reaches $AE/$AF) and $FCDB (bump $AC/$AD): KERNAL save-loop helpers reused for a memory dump.",
+  "BASIC SYS 57812\"name\",8 ($E1D4 parses name/device), POKE 780,0, SYS 65493: a BASIC stub doing a KERNAL LOAD.",
+  "$0330 hook that keeps the old vector and falls back to it for VERIFY, '$' or names starting ':': fastloader LOAD wedge.",
+  "JSR $F72C / $F56C or edits of $033C-$0340: tape header grab and relocated body load (crack or transfer tool)."
+ ],
+ "addresses": [
+  {
+   "addr": "$FFBA",
+   "role": "SETLFS (A lfn, X dev, Y sa)"
+  },
+  {
+   "addr": "$FFBD",
+   "role": "SETNAM (A len, X/Y ptr)"
+  },
+  {
+   "addr": "$FFC0",
+   "role": "OPEN via $031A"
+  },
+  {
+   "addr": "$FFC3",
+   "role": "CLOSE via $031C (A lfn)"
+  },
+  {
+   "addr": "$FFC6",
+   "role": "CHKIN via $031E (X lfn)"
+  },
+  {
+   "addr": "$FFC9",
+   "role": "CHKOUT via $0320 (X lfn)"
+  },
+  {
+   "addr": "$FFCC",
+   "role": "CLRCHN via $0322"
+  },
+  {
+   "addr": "$FFCF",
+   "role": "CHRIN/BASIN via $0324"
+  },
+  {
+   "addr": "$FFD2",
+   "role": "CHROUT/BSOUT via $0326"
+  },
+  {
+   "addr": "$FFE4",
+   "role": "GETIN via $032A"
+  },
+  {
+   "addr": "$FFE7",
+   "role": "CLALL via $032C"
+  },
+  {
+   "addr": "$FFE1",
+   "role": "STOP via $0328, polled during LOAD/SAVE"
+  },
+  {
+   "addr": "$FFD5",
+   "role": "LOAD via $0330 (A 0 load/1 verify, X/Y addr)"
+  },
+  {
+   "addr": "$FFD8",
+   "role": "SAVE via $0332 (A zp ptr, X/Y end)"
+  },
+  {
+   "addr": "$FFB7",
+   "role": "READST (ST $90; RS-232 reads and clears $0297)"
+  },
+  {
+   "addr": "$FF90",
+   "role": "SETMSG -> $9D"
+  },
+  {
+   "addr": "$FFA2",
+   "role": "SETTMO -> $0285 (unused by stock C64 serial code)"
+  },
+  {
+   "addr": "$FFB1",
+   "role": "LISTEN"
+  },
+  {
+   "addr": "$FF93",
+   "role": "SECOND (after LISTEN)"
+  },
+  {
+   "addr": "$FFA8",
+   "role": "CIOUT"
+  },
+  {
+   "addr": "$FFAE",
+   "role": "UNLISTEN"
+  },
+  {
+   "addr": "$FFB4",
+   "role": "TALK"
+  },
+  {
+   "addr": "$FF96",
+   "role": "TKSA (after TALK)"
+  },
+  {
+   "addr": "$FFA5",
+   "role": "ACPTR"
+  },
+  {
+   "addr": "$FFAB",
+   "role": "UNTALK"
+  },
+  {
+   "addr": "$0090",
+   "role": "ST: serial b0 write timeout, b1 read timeout, b4 verify error, b6 EOI, b7 device not present; tape b2-b5 block errors"
+  },
+  {
+   "addr": "$0098",
+   "role": "LDTND open-file count (max 10)"
+  },
+  {
+   "addr": "$0099",
+   "role": "DFLTN input device"
+  },
+  {
+   "addr": "$009A",
+   "role": "DFLTO output device"
+  },
+  {
+   "addr": "$009D",
+   "role": "MSGFLG: b7 control messages, b6 error messages"
+  },
+  {
+   "addr": "$00B7",
+   "role": "FNLEN"
+  },
+  {
+   "addr": "$00B8",
+   "role": "LA"
+  },
+  {
+   "addr": "$00B9",
+   "role": "SA (stored |$60)"
+  },
+  {
+   "addr": "$00BA",
+   "role": "FA, last used device"
+  },
+  {
+   "addr": "$00BB",
+   "role": "FNADR filename pointer"
+  },
+  {
+   "addr": "$0093",
+   "role": "VERCK load/verify flag"
+  },
+  {
+   "addr": "$00AE",
+   "role": "EAL/EAH load/save end pointer"
+  },
+  {
+   "addr": "$00C1",
+   "role": "STAL save start"
+  },
+  {
+   "addr": "$00C3",
+   "role": "MEMUSS relocating-load target"
+  },
+  {
+   "addr": "$0259",
+   "role": "LAT logical file table"
+  },
+  {
+   "addr": "$0263",
+   "role": "FAT device table"
+  },
+  {
+   "addr": "$026D",
+   "role": "SAT secondary address table"
+  },
+  {
+   "addr": "$031A",
+   "role": "I/O RAM vectors $031A-$032D, LOAD $0330, SAVE $0332"
+  },
+  {
+   "addr": "$0293",
+   "role": "RS-232 control/command/baud work area $0293-$029E, RSSTAT $0297"
+  },
+  {
+   "addr": "$02A1",
+   "role": "ENABL RS-232 NMI enable shadow"
+  },
+  {
+   "addr": "$F6FB",
+   "role": "KERNAL error entries 1-9"
+  },
+  {
+   "addr": "$0013",
+   "role": "CHANNL: BASIC current I/O file; nonzero suppresses ? prompt, CMD keeps it set"
+  },
+  {
+   "addr": "$00AC",
+   "role": "SAL working load/save pointer"
+  },
+  {
+   "addr": "$00D0",
+   "role": "CRSW: CHRIN screen (3) or new keyboard line (0)"
+  },
+  {
+   "addr": "$00F7",
+   "role": "RIBUF/ROBUF ($F9) RS-232 ring buffer pointers"
+  },
+  {
+   "addr": "$0297",
+   "role": "RSSTAT RS-232 status, cleared by READST"
+  },
+  {
+   "addr": "$0299",
+   "role": "BAUDOF RS-232 bit time"
+  },
+  {
+   "addr": "$029B",
+   "role": "RS-232 ring indices $029B-$029E"
+  },
+  {
+   "addr": "$F0BD",
+   "role": "KERNAL message table"
+  },
+  {
+   "addr": "$F12B",
+   "role": "print message Y if $9D bit 7"
+  },
+  {
+   "addr": "$F30F",
+   "role": "LOOKUP file in LAT"
+  },
+  {
+   "addr": "$F3D5",
+   "role": "send SA and filename on OPEN"
+  },
+  {
+   "addr": "$F00D",
+   "role": "RS-232 no-DSR: RSSTAT=$40, C=0"
+  }
+ ],
+ "related_topics": [
+  "iec-bus",
+  "1541-dos",
+  "tape",
+  "kernal-api",
+  "irq-handling",
+  "basic-internals",
+  "fastloaders"
+ ],
+ "model_notes": [
+  "LOAD $FFD5 -> JMP $F49E -> JMP ($0330) and SAVE $FFD8 -> $F5DD -> JMP ($0332): both are vectored, just one hop later than OPEN..CLALL.",
+  "BASIC sets $9D via SETMSG: $80 in direct mode, $00 while a program runs, which is why programs see no SEARCHING/LOADING text.",
+  "Close order: CLRCHN before CLOSE is safest for serial output, since CLOSE of a still-listening device sends its own LISTEN/UNLISTEN.",
+  "STOP reads $91 (last keyscan row; $7F = STOP alone) and zeroes $C6, the keyboard queue count.",
+  "The I/O ERROR text is printed via $F12F, past the $F12B bit-7 test, so error text depends only on $9D bit 6.",
+  "The '$' stream begins with a 2-byte load address ($0401) before the first line; a zero link ends it.",
+  "Device 31 exclusion follows from LISTEN/TALK ORing $20/$40 into the device number."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFBA",
+    "$FFBD"
+   ],
+   "access": "any",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFC0",
+    "$FFC3",
+    "$FFC6",
+    "$FFC9",
+    "$FFCC",
+    "$FFD5",
+    "$FFD8"
+   ],
+   "access": "any",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "fastloaders/upload-drive-code-with-memory-write-in-32-byte-chunks"
+  },
+  {
+   "id": "flag-gated-kernal-load-of-the-next-part",
+   "title": "Flag-gated KERNAL LOAD of the next part",
+   "shows": "The main loop spins on a flag byte patched by the IRQ, then performs SETLFS, SETNAM and LOAD to pull in the next part and jumps to it.",
+   "code": "loading\tlda #0\t\t\t;wait for signal-byte set... (during scroller)\n\t\tbeq loading\n\n\t\tjsr $c800\t\t;...then start loading next part\n\t\tldx #8\n\t\tldy #1\n\t\tjsr $ffba\n\t\tlda #2\n\t\tldx #<.fname\n\t\tldy #>.fname\n\t\tjsr $ffbd\n\t\tlda #0\n\t\tjsr $ffd5\n\t\tjmp nextpart",
+   "addresses": [
+    "$FFBA",
+    "$FFBD",
+    "$FFD5"
+   ],
+   "notes": "The wait is a self-modified LDA #imm whose operand is changed by the interrupt code.",
+   "also": [
+    "kernal-api"
+   ]
+  },
+  {
+   "ref": "irq-loaders/autostart-loader-that-lives-on-the-stack-page"
+  },
+  {
+   "ref": "vectors/hijack-the-stop-vector-to-autostart-a-loaded-file"
+  },
+  {
+   "ref": "banking-01/store-loaded-bytes-under-rom-via-01-switching"
+  },
+  {
+   "ref": "iec-bus/poll-the-serial-bus-for-present-drives"
+  },
+  {
+   "id": "flash-border-during-kernal-load-via-the-stop-vector",
+   "title": "Flash border during KERNAL load via the STOP vector",
+   "shows": "Replaces the STOP vector at $0328 with a routine that flickers $D020 and then jumps to the original KERNAL STOP code, so the kernal load loop produces a border effect; sets file name and calls SETLFS/SETNAM/LOAD.",
+   "code": "                ;Accumulate IRQ for flashing border routine\n                lda #<flashload\n                ldx #>flashload\n                sta $0328\n                stx $0329\n                cli\n                lda #$08\n                ldx $ba ;Read from current disk drive present (Always use this instead of ldx #$08)\n                tay\n                jsr $ffba ;Is device present?\n                lda #$06 ;File length\n                ldx #<loadname\n                ldy #>loadname     ;Set the load name\n                jsr $ffbd          ;Disk drive searches/loads the loadname\n                lda #$00\n                jsr $ffd5          \n                ldx #$08\n                jsr $ffc3          \n                jsr $ffcc\n                jsr $ff81\n                jsr $a659 ;BASIC RUN start\n                jmp $a7ae\n\nflashload       inc $d020\n                dec $d020\n                jmp $f6fe",
+   "addresses": [
+    "$0328",
+    "$0329",
+    "$D020",
+    "$BA",
+    "$FFBA",
+    "$FFBD",
+    "$FFD5",
+    "$F6FE"
+   ],
+   "notes": "The KERNAL load polls the STOP vector, which is why it works with non-fast loaders.",
+   "also": [
+    "irq-handling",
+    "vectors"
+   ]
+  },
+  {
+   "id": "send-a-drive-command-string-with-listen-second-ciout-unlsn",
+   "title": "Send a drive command string with LISTEN/SECOND/CIOUT/UNLSN",
+   "shows": "Opens the command channel of device 8 at the KERNAL IEC level and sends a zero-terminated command string byte by byte.",
+   "code": "sendbr\n\n\tlda #$08\n\tjsr listen\n\tlda #$6f\n\tjsr second\n\tldy #$00\nbrloop\tlda blockread,y\n\tbeq brexit\n\tjsr ciout\n\tiny\n\tbne brloop\nbrexit\tjsr unlsn\n\trts",
+   "addresses": [
+    "$FFB1",
+    "$FF93",
+    "$FFA8",
+    "$FFAE"
+   ],
+   "notes": "Secondary address $6F is channel 15 (command) OR'd with $60; the string here is a U1 block-read command.",
+   "also": [
+    "iec-bus",
+    "1541-dos"
+   ]
+  },
+  {
+   "id": "read-a-256-byte-block-with-talk-tksa-acptr-and-check-the-sta",
+   "title": "Read a 256-byte block with TALK/TKSA/ACPTR and check the status byte",
+   "shows": "Pulls bytes from a drive buffer channel with ACPTR, testing the KERNAL status byte at $90 for EOF/errors on every byte before storing through a zero-page pointer.",
+   "code": "loadblock\n\t\n\tlda #$08\n\tjsr talk\n\tlda #$62\n\tjsr tksa\n\tldy #$00\nlbloop\tjsr acptr\n\tpha\n\tlda $90\n\tand #$bf\n\tbeq byteok\n\tpla\n\tpla\n\tpla\n\tjsr eof\n\tjmp loaderror\nbyteok\n\tpla\n\tinc $d020\n\tsta (loadaddr),y\n\tdec $d020\n\tiny\n\tbne lbloop\n\tjsr untlk",
+   "addresses": [
+    "$FFB4",
+    "$FF96",
+    "$FFA5",
+    "$0090",
+    "$D020"
+   ],
+   "notes": "Mask #$BF ignores the EOF bit; any other status bit aborts. The border inc/dec is a visual activity indicator.",
+   "also": [
+    "iec-bus",
+    "1541-dos"
+   ]
+  },
+  {
+   "id": "send-a-drive-command-through-open-close-bypassing-the-jump-t",
+   "title": "Send a drive command through OPEN/CLOSE, bypassing the jump table",
+   "shows": "Stores the file parameters straight into the KERNAL zero-page variables, opens the command channel by jumping to the internal routine and closes it, with $01 saved and restored around it.",
+   "code": "    FormatDisk:\n        lda $01\n        pha                  // Preserve Memory Configuration\n        lda #$36\n        sta $01              // BANK KERNAL+IO+RAM\n        ldx #6\n    !:  lda SetParameters,x\n        sta $b7,x            // Set SETLFS & SETNAM\n        dex\n        bpl !-\n        jsr $f34a            // OPEN (jumps straight to $f34a instead of $ffc0 (indirectly jumps to $f34a))\n        lda #$0f\n        jsr $f291            // CLOSE (Same here, straight instead of $ffc3)\n        pla\n        sta $01\n        rts",
+   "addresses": [
+    "$01",
+    "$B7",
+    "$F34A",
+    "$F291"
+   ],
+   "notes": "Using the internal entry points instead of $FFC0 and $FFC3 skips the indirect vectors. The name length byte in the parameter table does not match the command string shown.",
+   "also": [
+    "1541-dos",
+    "banking-01"
+   ]
+  },
+  {
+   "id": "load-a-file-to-the-address-stored-in-its-header",
+   "title": "LOAD a file to the address stored in its header",
+   "shows": "SETNAM, SETLFS with secondary address 1 and LOAD with A=0; device number comes from $BA with a default of 8, and carry set means error with the code in A.",
+   "code": "        LDA #fname_end-fname\n        LDX #<fname\n        LDY #>fname\n        JSR $FFBD     ; call SETNAM\n        LDA #$01\n        LDX $BA       ; last used device number\n        BNE .skip\n        LDX #$08      ; default to device 8\n.skip   LDY #$01      ; not $01 means: load to address stored in file\n        JSR $FFBA     ; call SETLFS\n\n        LDA #$00      ; $00 means: load to memory (not verify)\n        JSR $FFD5     ; call LOAD\n        BCS .error    ; if carry set, a load error has happened\n        RTS",
+   "addresses": [
+    "$FFBD",
+    "$FFBA",
+    "$FFD5",
+    "$BA"
+   ],
+   "notes": "Secondary address nonzero means use the file's own load address.",
+   "also": [
+    "kernal-api"
+   ]
+  },
+  {
+   "id": "load-a-file-to-a-caller-chosen-address",
+   "title": "LOAD a file to a caller-chosen address",
+   "shows": "Same SETNAM/SETLFS/LOAD sequence but with secondary address 0 and the target address passed in X/Y to LOAD.",
+   "code": "        LDA #fname_end-fname\n        LDX #<fname\n        LDY #>fname\n        JSR $FFBD     ; call SETNAM\n        LDA #$01\n        LDX $BA       ; last used device number\n        BNE .skip\n        LDX #$08      ; default to device 8\n.skip   LDY #$00      ; $00 means: load to new address\n        JSR $FFBA     ; call SETLFS\n\n        LDX #<load_address\n        LDY #>load_address\n        LDA #$00      ; $00 means: load to memory (not verify)\n        JSR $FFD5     ; call LOAD\n        BCS .error    ; if carry set, a load error has happened\n        RTS",
+   "addresses": [
+    "$FFBD",
+    "$FFBA",
+    "$FFD5",
+    "$BA"
+   ],
+   "notes": "Secondary address 0 relocates the load to X/Y.",
+   "also": [
+    "kernal-api"
+   ]
+  },
+  {
+   "id": "save-a-ram-block-to-disk-byte-by-byte",
+   "title": "Save a RAM block to disk byte by byte",
+   "shows": "Opens the output channel, sends the start address, then loops reading bytes from under ROM via $01 toggling and sending each with the KERNAL output routine until the end address.",
+   "code": "         ldy #$00      ;save the file\nsaveb    sei\n         inc $01\n         lda ($ac),y\n         dec $01\n         jsr $ffa8\n         inc $d020\n         dec $d020\n\n         inc $ac\n         bne b1\n         inc $ad\nb1       lda $ad\n         cmp $af\n         bne saveb\n         lda $ac\n         cmp $ae\n         bne saveb\n\n         lda #$01\n         jmp $ffc3     ;close the file",
+   "addresses": [
+    "$01",
+    "$AC",
+    "$AD",
+    "$AE",
+    "$AF",
+    "$FFA8",
+    "$FFC3",
+    "$D020"
+   ],
+   "notes": "Flashes the border each byte as progress feedback.",
+   "also": [
+    "ram-under-rom"
+   ]
+  },
+  {
+   "id": "read-a-file-byte-by-byte-with-kernal-calls",
+   "title": "Read a file byte by byte with KERNAL calls",
+   "shows": "SETNAM, SETLFS, OPEN, CHKIN, then a loop that tests READST, reads with CHRIN and stores through a zero-page pointer; the end-of-file bit is checked in the status.",
+   "code": "        LDA #fname_end-fname\n        LDX #<fname\n        LDY #>fname\n        JSR $FFBD     ; call SETNAM\n\n        LDA #$02      ; file number 2\n        LDX $BA       ; last used device number\n        BNE .skip\n        LDX #$08      ; default to device 8\n.skip   LDY #$02      ; secondary address 2\n        JSR $FFBA     ; call SETLFS\n\n        JSR $FFC0     ; call OPEN\n        BCS .error    ; if carry set, the file could not be opened\n\n        ; check drive error channel here to test for\n        ; FILE NOT FOUND error etc.\n\n        LDX #$02      ; filenumber 2\n        JSR $FFC6     ; call CHKIN (file 2 now used as input)\n\n        LDA #<load_address\n        STA $AE\n        LDA #>load_address\n        STA $AF\n\n        LDY #$00\n.loop   JSR $FFB7     ; call READST (read status byte)\n        BNE .eof      ; either EOF or read error\n        JSR $FFCF     ; call CHRIN (get a byte from file)\n        STA ($AE),Y   ; write byte to memory\n        INC $AE\n        BNE .skip2\n        INC $AF\n.skip2  JMP .loop     ; next byte",
+   "addresses": [
+    "$FFBD",
+    "$FFBA",
+    "$FFC0",
+    "$FFC6",
+    "$FFB7",
+    "$FFCF",
+    "$BA",
+    "$AE",
+    "$AF"
+   ],
+   "notes": "The device number is taken from $BA and falls back to 8; the loop ends on any non-zero status and then tests bit 6 for EOF versus error.",
+   "also": [
+    "kernal-api"
+   ]
+  },
+  {
+   "id": "read-a-raw-disk-sector-through-a-buffer-channel",
+   "title": "Read a raw disk sector through a buffer channel",
+   "shows": "Opens a direct-access channel named with a hash, opens the command channel with a U1 block-read command for track 18 sector 0, then reads 256 bytes from the data channel.",
+   "code": "        LDA #cname_end-cname\n        LDX #<cname\n        LDY #>cname\n        JSR $FFBD     ; call SETNAM\n\n        LDA #$02      ; file number 2\n        LDX $BA       ; last used device number\n        BNE .skip\n        LDX #$08      ; default to device 8\n.skip   LDY #$02      ; secondary address 2\n        JSR $FFBA     ; call SETLFS\n\n        JSR $FFC0     ; call OPEN\n        BCS .error    ; if carry set, the file could not be opened\n    ...\n        LDA #uname_end-uname\n        LDX #<uname\n        LDY #>uname\n        JSR $FFBD     ; call SETNAM\n        LDA #$0F      ; file number 15\n        LDX $BA       ; last used device number\n        LDY #$0F      ; secondary address 15\n        JSR $FFBA     ; call SETLFS\n\n        JSR $FFC0     ; call OPEN (open command channel and send U1 command)\n        BCS .error    ; if carry set, the file could not be opened\n    ...\n        LDY #$00\n.loop   JSR $FFCF     ; call CHRIN (get a byte from file)\n        STA ($AE),Y   ; write byte to memory\n        INY\n        BNE .loop     ; next byte, end when 256 bytes are read\n    ...\ncname:  .TEXT \"#\"\ncname_end:\n\nuname:  .TEXT \"U1 2 0 18 0\"",
+   "addresses": [
+    "$FFBD",
+    "$FFBA",
+    "$FFC0",
+    "$FFC6",
+    "$FFCF",
+    "$BA",
+    "$AE",
+    "$AF"
+   ],
+   "notes": "The U1 command is sent as the name of the OPEN on channel 15; the buffer channel must be opened first.",
+   "also": [
+    "1541-dos",
+    "disk-format"
+   ]
+  },
+  {
+   "id": "read-a-disk-directory-through-the-kernal",
+   "title": "Read a disk directory through the KERNAL",
+   "shows": "Opens file \"$\" on secondary address 0 and walks the BASIC-style listing with CHRIN, skipping link bytes and printing each line number and text until a zero byte.",
+   "code": "        LDA #dirname_end-dirname\n        LDX #<dirname\n        LDY #>dirname\n        JSR $FFBD      ; call SETNAM\n    ...\n        LDA #$02       ; filenumber 2\n        LDX $BA\n        BNE .skip\n        LDX #$08       ; default to device number 8\n.skip   LDY #$00       ; secondary address 0 (required for dir reading!)\n        JSR $FFBA      ; call SETLFS\n\n        JSR $FFC0      ; call OPEN (open the directory)\n        BCS .error     ; quit if OPEN failed\n\n        LDX #$02       ; filenumber 2\n        JSR $FFC6      ; call CHKIN\n    ...\n.next\n        LDY #$02       ; skip 2 bytes on all other lines\n.skip2  JSR getbyte    ; get a byte from dir and ignore it\n        DEY\n        BNE .skip2\n\n        JSR getbyte    ; get low byte of basic line number\n        TAY\n        JSR getbyte    ; get high byte of basic line number\n        PHA\n        TYA            ; transfer Y to X without changing Akku\n        TAX\n        PLA\n        JSR $BDCD      ; print basic line number\n        LDA #$20       ; print a space first\n.char\n        JSR $FFD2      ; call CHROUT (print character)\n        JSR getbyte\n        BNE .char      ; continue until end of line\n\n        LDA #$0D\n        JSR $FFD2      ; print RETURN\n        JSR $FFE1      ; RUN/STOP pressed?\n        BNE .next      ; no RUN/STOP -> continue",
+   "addresses": [
+    "$FFBD",
+    "$FFBA",
+    "$FFC0",
+    "$FFC6",
+    "$FFCF",
+    "$FFD2",
+    "$FFE1",
+    "$BDCD",
+    "$BA"
+   ],
+   "notes": "Secondary address 0 is required for directory loading; the first line skips 4 bytes, later lines 2.",
+   "also": [
+    "kernal-api"
+   ]
+  },
+  {
+   "id": "read-the-drive-error-channel-with-kernal-calls",
+   "title": "Read the drive error channel with KERNAL calls",
+   "shows": "Opens an empty-named file on secondary address 15 and prints bytes from it with CHRIN until READST goes non-zero.",
+   "code": "        LDA #$00      ; no filename\n        LDX #$00\n        LDY #$00\n        JSR $FFBD     ; call SETNAM\n\n        LDA #$0F      ; file number 15\n        LDX $BA       ; last used device number\n        BNE .skip\n        LDX #$08      ; default to device 8\n.skip   LDY #$0F      ; secondary address 15 (error channel)\n        JSR $FFBA     ; call SETLFS\n\n        JSR $FFC0     ; call OPEN\n        BCS .error    ; if carry set, the file could not be opened\n\n        LDX #$0F      ; filenumber 15\n        JSR $FFC6     ; call CHKIN (file 15 now used as input)\n\n.loop   JSR $FFB7     ; call READST (read status byte)\n        BNE .eof      ; either EOF or read error\n        JSR $FFCF     ; call CHRIN (get a byte from file)\n        JSR $FFD2     ; call CHROUT (print byte to screen)\n        JMP .loop     ; next byte",
+   "addresses": [
+    "$FFBD",
+    "$FFBA",
+    "$FFC0",
+    "$FFC6",
+    "$FFB7",
+    "$FFCF",
+    "$FFD2",
+    "$BA"
+   ],
+   "notes": "Even a failed OPEN must be followed by CLOSE.",
+   "also": [
+    "kernal-api",
+    "1541-dos"
+   ]
+  },
+  {
+   "ref": "tape/control-the-tape-motor-and-load-a-tape-block"
+  },
+  {
+   "id": "save-a-memory-range-with-kernal-save",
+   "title": "Save a memory range with KERNAL SAVE",
+   "shows": "SETNAM and SETLFS, start pointer in zero page $C1/$C2, end in X/Y, then SAVE.",
+   "code": "file_start = $2000    ; example addresses\nfile_end   = $4000\n\n        LDA #fname_end-fname\n        LDX #<fname\n        LDY #>fname\n        JSR $FFBD     ; call SETNAM\n        LDA #$00\n        LDX $BA       ; last used device number\n        BNE .skip\n        LDX #$08      ; default to device 8\n.skip   LDY #$00\n        JSR $FFBA     ; call SETLFS\n\n        LDA #<file_start\n        STA $C1\n        LDA #>file_start\n        STA $C2\n\n        LDX #<file_end\n        LDY #>file_end\n        LDA #$C1      ; start address located in $C1/$C2\n        JSR $FFD8     ; call SAVE\n        BCS .error    ; if carry set, a load error has happened\n        RTS",
+   "addresses": [
+    "$FFBD",
+    "$FFBA",
+    "$FFD8",
+    "$C1",
+    "$C2",
+    "$BA"
+   ],
+   "notes": "End address is exclusive.",
+   "also": [
+    "kernal-api"
+   ]
+  },
+  {
+   "id": "send-a-command-string-to-the-drive-command-channel",
+   "title": "Send a command string to the drive command channel",
+   "shows": "SETNAM with empty name, SETLFS to channel 15, OPEN, CHKOUT, CHROUT loop for the command bytes, then CLOSE and CLRCHN.",
+   "code": "        LDA #$00\n        LDX #$00\n        LDY #$00\n        JSR $FFBD     ; call SETNAM (no filename)\n\n        LDA #$0F      ; file number 15\n        LDX $BA       ; last used device number\n        BNE .skip\n        LDX #$08      ; default to device 8\n.skip   LDY #$0F      ; secondary address 15\n        JSR $FFBA     ; call SETLFS\n\n        JSR $FFC0     ; call OPEN\n        BCS .error    ; if carry set, the file could not be opened\n\n        LDX #$0F      ; filenumber 15\n        JSR $FFC9     ; call CHKOUT (file 15 now used as output)\n\n        LDY #$00\n.loop   LDA cmd,y     ; get byte from command string\n        JSR $FFD2     ; call CHROUT (send byte through command channel)\n        INY\n        CPY #cmd_end-cmd\n        BNE .loop\n.close\n        LDA #$0F      ; filenumber 15\n        JSR $FFC3     ; call CLOSE\n\n        JSR $FFCC     ; call CLRCHN",
+   "addresses": [
+    "$FFBD",
+    "$FFBA",
+    "$FFC0",
+    "$FFC9",
+    "$FFD2",
+    "$FFC3",
+    "$FFCC",
+    "$BA"
+   ],
+   "notes": "The channel must be closed even when OPEN fails.",
+   "also": [
+    "1541-dos",
+    "iec-bus"
+   ]
+  },
+  {
+   "id": "send-a-short-drive-command-via-the-filename",
+   "title": "Send a short drive command via the filename",
+   "shows": "Passes the command as the OPEN filename on secondary address 15, so no CHKOUT or CHROUT is needed.",
+   "code": "        LDA #cmd_end-cmd\n        LDX #<cmd\n        LDY #>cmd\n        JSR $FFBD     ; call SETNAM\n\n        LDA #$0F      ; file number 15\n        LDX $BA       ; last used device number\n        BNE .skip\n        LDX #$08      ; default to device 8\n.skip   LDY #$0F      ; secondary address 15\n        JSR $FFBA     ; call SETLFS\n\n        JSR $FFC0     ; call OPEN\n        BCS .error    ; if carry set, the file could not be opened\n.close\n        LDA #$0F      ; filenumber 15\n        JSR $FFC3     ; call CLOSE\n\n        JSR $FFCC     ; call CLRCHN\n        RTS\n    ...\ncmd:    .TEXT \"I\"     ; command string\ncmd_end:",
+   "addresses": [
+    "$FFBD",
+    "$FFBA",
+    "$FFC0",
+    "$FFC3",
+    "$FFCC",
+    "$BA"
+   ],
+   "also": [
+    "1541-dos"
+   ]
+  },
+  {
+   "ref": "vectors/hooking-load-save-vectors-and-a-cbm80-autostart-header"
+  },
+  {
+   "id": "write-a-sequential-file-byte-by-byte-via-kernal",
+   "title": "Write a sequential file byte by byte via KERNAL",
+   "shows": "SETNAM, SETLFS with a device fallback to 8, OPEN, CHKOUT, then a CHROUT loop that checks READST before each byte and compares a 16 bit pointer to the end address, finally CLOSE.",
+   "code": "        LDA #fname_end-fname\n        LDX #<fname\n        LDY #>fname\n        JSR $FFBD     ; call SETNAM\n\n        LDA #$02      ; file number 2\n        LDX $BA       ; last used device number\n        BNE .skip\n        LDX #$08      ; default to device 8\n.skip   LDY #$02      ; secondary address 2\n        JSR $FFBA     ; call SETLFS\n\n        JSR $FFC0     ; call OPEN\n        BCS .error    ; if carry set, the file could not be opened\n    ...\n        LDX #$02      ; filenumber 2\n        JSR $FFC9     ; call CHKOUT (file 2 now used as output)\n    ...\n        LDA #<file_start\n        STA $AE\n        LDA #>file_start\n        STA $AF\n\n        LDY #$00\n.loop   JSR $FFB7     ; call READST (read status byte)\n        BNE .werror   ; write error\n        LDA ($AE),Y   ; get byte from memory\n        JSR $FFD2     ; call CHROUT (write byte to file)\n        INC $AE\n        BNE .skip\n        INC $AF\n.skip\n        LDA $AE\n        CMP #<file_end\n        LDA $AF\n        SBC #>file_end\n        BCC .loop     ; next byte\n.close\n        LDA #$02      ; filenumber 2\n        JSR $FFC3     ; call CLOSE",
+   "addresses": [
+    "$FFBD",
+    "$FFBA",
+    "$FFC0",
+    "$FFC9",
+    "$FFB7",
+    "$FFD2",
+    "$FFC3",
+    "$BA",
+    "$AE",
+    "$AF"
+   ],
+   "notes": "The ',P,W' suffix on the file name is required for a write channel. The pointer low byte test uses CMP then SBC so the combined compare is a 16 bit less-than.",
+   "also": [
+    "file-formats"
+   ]
+  },
+  {
+   "ref": "1541-dos/write-a-raw-sector-with-buffer-channel-and-u2"
+  },
+  {
+   "ref": "compression-packers/variable-width-code-bit-packer"
+  },
+  {
+   "ref": "basic-internals/kernal-load-then-fake-run-through-the-basic-dispatch-vector"
+  },
+  {
+   "id": "copy-a-stream-between-two-logical-files",
+   "title": "Copy a stream between two logical files",
+   "shows": "Selects input channel, reads a byte, saves the status byte with PHP, switches to the output channel, writes the byte, restores the default channels, and repeats until status is nonzero.",
+   "code": "        LDX #$01\n        JSR $FFC6\n        JSR $FFE4\n        LDX $90\n        PHP\n        PHA\n        JSR $FFCC\n        LDX #$02\n        JSR $FFC9\n        PLA\n        JSR $FFD2\n        JSR $FFCC\n        PLP\n        BEQ $0A00\n        RTS",
+   "addresses": [
+    "$FFC6",
+    "$FFE4",
+    "$90",
+    "$FFCC",
+    "$FFC9",
+    "$FFD2"
+   ],
+   "notes": "The status test is kept across the channel switch with PHP/PLP.",
+   "also": [
+    "kernal-api"
+   ]
+  },
+  {
+   "ref": "iec-bus/iec-serial-bus-byte-output-lsb-first"
+  },
+  {
+   "ref": "fastloaders/hooking-load-and-starting-cia1-serial-burst"
+  },
+  {
+   "id": "read-a-line-with-chrin-and-eoi-tracking",
+   "title": "Read a line with CHRIN and EOI tracking",
+   "shows": "Reads bytes with CHRIN, saves the status after each byte so EOI is noticed on the last one, and terminates the line on carriage return.",
+   "code": "getline = *\n   ldy #0\n-  bit eofstat\n   bvs getlineEof\n   jsr kernelChrin\n   bcs getlineEof\n   sta sortline,y\n   iny\n   ldx $90\n   stx eofstat\n   cpy #242\n   bcs getlineExit\n   cmp #13\n   bne -\n   dey\ngetlineExit = *\n   lda #0\n   sta sortline,y\n   clc\n   rts\ngetlineEof = *\n   lda #$40\n   sta eofstat\n   cpy #0\n   bne getlineExit\n   sec\n   rts",
+   "addresses": [
+    "$90"
+   ],
+   "notes": "Line buffer is limited to 242 bytes.",
+   "also": [
+    "text-output"
+   ]
+  },
+  {
+   "ref": "basic-vectors/loader-stub-at-02ed-that-repairs-the-stop-vector-and-hands-b"
+  },
+  {
+   "id": "kernal-load-then-run-via-basic-dispatch",
+   "title": "KERNAL LOAD then RUN via BASIC dispatch",
+   "shows": "SETLFS, SETNAM, LOAD with screen output suppressed, CLOSE, then sets the BASIC text pointer to a RUN token and enters the dispatcher through ($0308).",
+   "code": "0203 A9 08     LDA #$08    ; our file number: #8\n0205 A8        TAY\n0206 AA        TAX         ; drive 8\n0207 20 BA FF  JSR $FFBA   ; SETLFS\n020A A9 05     LDA #$05    ; len(\"TITLE\")=5\n020C A2 31     LDX #$31    ; lo(@\"TITLE\")\n020E A0 02     LDY #$02    ; hi(@\"TITLE\")\n0210 20 BD FF  JSR $FFBD   ; SETNAM\n0213 A9 00     LDA #$00\n0215 85 9D     STA $9D     ; no Kernal text output to screen during load\n0217 20 D5 FF  JSR $FFD5   ; LOAD\n021C 84 2E     STY $2E\n021E A9 08     LDA #$08\n0220 20 C3 FF  JSR $FFC3   ; CLOSE #8\n0223 A2 FF     LDX #$FF\n0225 9A        TXS         ; reset stack pointer\n0226 A9 02     LDA #$02\n022A A9 36     LDA #$36    ; -> $0236(+1)\n022C 85 7A     STA $7A",
+   "addresses": [
+    "$FFBA",
+    "$FFBD",
+    "$FFD5",
+    "$FFC3",
+    "$9D",
+    "$2D",
+    "$2E",
+    "$7A",
+    "$7B",
+    "$0308"
+   ],
+   "notes": "Loaded at $0100 and started via the stack; resets SP to $FF first.",
+   "also": [
+    "basic-internals"
+   ]
+  },
+  {
+   "ref": "fastloaders/upload-and-execute-drive-code-with-m-e"
+  },
+  {
+   "ref": "1541-dos/start-a-drive-side-routine-with-m-w-parameters-m-e-and-a-bus"
+  },
+  {
+   "id": "read-a-directory-through-talk-tksa-and-acptr",
+   "title": "Read a directory through TALK, TKSA and ACPTR",
+   "shows": "After opening the file \"$\", talks to the drive directly: TALK and TKSA, discards the load address and link pointer, prints the block count with a BASIC ROM routine, then streams the name bytes until the zero terminator.",
+   "code": "        // Direct serial: TALK + secondary address\n        lda deviceNum\n        jsr $FFB4           // TALK\n        lda #$60\n        jsr $FF96           // TKSA\n\n        // X=3: first line reads 3 pairs (load addr, next-ptr, block count)\n        ldx #3\n\nldPairLoop:\n        jsr $FFA5           // ACPTR - lo byte\n        sta $C3\n        jsr $FFA5           // ACPTR - hi byte\n        sta $C4\n        ldy $90             // check status\n        bne ldDone\n        dex\n        bne ldPairLoop      // loop until X=0\n\n        // $C3=block count lo, A=$C4=block count hi\n        ldx $C3\n        tay                 // Y = hi (for $BDCD)\n        jsr $BDCD           // BASIC ROM: print unsigned int A/X\n\n        // Space + character loop\n        lda #$20            // space after block count\nldOutChar:\n        jsr $E716           // screen editor BSOUT\n        ldx $90\n        bne ldDone\n        jsr $FFA5           // ACPTR - next byte\n        bne ldOutChar       // not $00 -> print it",
+   "addresses": [
+    "$FFB4",
+    "$FF96",
+    "$FFA5",
+    "$BDCD",
+    "$E716",
+    "$90",
+    "$C3",
+    "$C4"
+   ],
+   "notes": "Uses ROM entry points at $FFB4/$FF96/$FFA5 directly, and the status byte at $90 to detect errors. The first line has three byte pairs, later lines two.",
+   "also": [
+    "iec-bus",
+    "1541-dos"
+   ]
+  },
+  {
+   "ref": "1541-dos/upload-a-block-to-drive-ram-with-chunked-m-w-commands"
+  },
+  {
+   "ref": "1541-dos/read-the-drive-job-result-byte-with-m-r"
+  },
+  {
+   "ref": "1541-dos/read-drive-ram-with-m-r-over-the-command-channel"
+  },
+  {
+   "ref": "1541-dos/write-a-page-into-drive-ram-with-m-w-in-32-byte-chunks"
+  },
+  {
+   "id": "read-a-file-to-memory-until-eoi-with-getin-and-readst",
+   "title": "Read a file to memory until EOI with GETIN and READST",
+   "shows": "CHKIN on logical file 2, GETIN a byte into ($FB),Y, then READST AND #64 tests the EOI bit to stop; the page byte $FC is bumped every 256 bytes.",
+   "code": "LDX #$02\nJSR $FFC6 ; OPEN2,8,2\n;\nLOAD LDY #$00\nREAD JSR $FFE4 ; IN\nSTA ($FB),Y\nJSR $FFB7 ; READST\nAND #64\nBNE READY\nINY\nBNE READ\nINC $FC\nJMP LOAD\n;\nREADY STY $FB\nJSR $FFCC ; CLOSE2\nRTS",
+   "addresses": [
+    "$FFC6",
+    "$FFE4",
+    "$FFB7",
+    "$FFCC",
+    "$00FB",
+    "$00FC"
+   ],
+   "notes": "Runs on the C64 at $C000. The file must already be open; the end offset is left in $FB for the matching save loop.",
+   "also": [
+    "1541-dos"
+   ],
+   "ocr_fixed": true
+  }
+ ]
+}

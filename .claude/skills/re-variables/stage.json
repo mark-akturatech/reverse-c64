@@ -1,0 +1,65 @@
+[
+ {
+  "schema": 1,
+  "name": "variables",
+  "row": "A4",
+  "title": "name every variable group (/re-variables in batches)",
+  "needs": [
+   "routines"
+  ],
+  "after": [
+   "labels"
+  ],
+  "makes": [
+   "variables"
+  ],
+  "run": {
+   "batch": "variables"
+  },
+  "estimate": {
+   "pass": "variables",
+   "tasks": [
+    "variables",
+    "variables-triage"
+   ],
+   "per_unit": {
+    "calls": 1.2,
+    "output": 700
+   }
+  }
+ },
+ {
+  "schema": 1,
+  "name": "pokes",
+  "row": "A4",
+  "title": "cheat pokes from the game variables, tested on VICE (/re-variables steps 5-6)",
+  "needs": [
+   "variables"
+  ],
+  "after": [],
+  "makes": [
+   "pokes"
+  ],
+  "run": {
+   "session": "/re-variables {ws}\n\nThis is an unattended run (rc64 pipeline, run {run}); nobody will answer questions. Pass --run {run} to every command that takes it. Run every shell command as `uv run rc64 ...` from the repository with the workspace as an argument: other commands, `cd`, shell variables and pipes are denied. The variable groups are done by the batches: do only steps 5 and 6 of the skill (the pokes packet, the cheat-finder on `ask`, record, write, then `rc64 ai pokes test --run {run}`, analyze, build, verify, lint; rc64 runs VICE on a hidden display, never start VICE yourself). On `skip` write the `none` record and stop. If lint reports findings, report them; do not edit the source. If a usage limit stops you, stop at once: the next run resumes from the workspace's state. Never edit facts, sources or settings by hand. End with `rc64 ai pokes show {ws}` and a short report.",
+   "probe": [
+    "ai",
+    "pokes",
+    "packet",
+    "{ws}",
+    "--json"
+   ],
+   "writes": "pokes"
+  },
+  "estimate": {
+   "tasks": [
+    "pokes",
+    "pokes-triage"
+   ],
+   "per_unit": {
+    "calls": 1.5,
+    "output": 5000
+   }
+  }
+ }
+]

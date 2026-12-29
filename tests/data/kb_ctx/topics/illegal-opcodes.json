@@ -1,0 +1,196 @@
+{
+ "id": "illegal-opcodes",
+ "title": "Illegal (undocumented) 6510 opcodes",
+ "group": "cpu",
+ "keywords": [
+  "undocumented opcodes",
+  "unintended opcodes",
+  "illegal opcodes",
+  "SLO",
+  "RLA",
+  "SRE",
+  "RRA",
+  "SAX",
+  "LAX",
+  "DCP",
+  "ISC",
+  "ANC",
+  "ALR",
+  "ARR",
+  "SBX",
+  "ANE",
+  "LXA",
+  "SHA",
+  "SHX",
+  "SHY",
+  "TAS",
+  "LAS",
+  "JAM",
+  "KIL",
+  "DOP",
+  "TOP",
+  "NMOS"
+ ],
+ "summary": "The 105 opcode slots the NMOS 6510 leaves undocumented still decode: most combine two neighbouring instructions (RMW+ALU, STA+STX, LDA+LDX), some are NOPs, 12 jam the CPU, and a few are unstable.",
+ "how_it_works": [
+  "The decode ROM is a PLA-like matrix; an unused opcode fires several decode lines at once, so two sub-operations run together.",
+  "Column cc=11 ($x3/$x7/$xF/$xB) = cc=01 ALU op + cc=10 RMW/X op of the same row, using the cc=01 addressing mode (e.g. SAX $8F = STA $8D + STX $8E).",
+  "When two registers drive the internal bus together the result is wire-ANDed: hence SAX stores A&X, ANE/LXA involve A&X, SH* AND with an address byte.",
+  "No JAM exists in cc=11: if one thread would jam the other still completes. JAMs sit in empty stack/relative slots of the cc=10 column.",
+  "In blocks of legal ops, unused slots become NOPs with the expected addressing mode; $9C/$9E are the non-working STY abs,X / STX abs,Y (SHY/SHX).",
+  "SH* ops misbehave because indexed stores skip the page-cross fix-up and the data value collides with the high-address computation on the bus.",
+  "Applies to 6510/8500 (C64), 8502 (C128) and most NMOS 6502s (incl. the 1541's 6502); not to 65C02/65816, where these slots are new instructions or NOPs."
+ ],
+ "steps": [
+  "RMW combos (all: zp 5, zp,X 6, abs 6, abs,X 7, abs,Y 7, (zp,X) 8, (zp),Y 8 cycles; no page-cross variance): SLO=ASL+ORA $07 $17 $0F $1F $1B $03 $13.",
+  "RLA=ROL+AND $27 $37 $2F $3F $3B $23 $33; SRE=LSR+EOR $47 $57 $4F $5F $5B $43 $53; RRA=ROR+ADC $67 $77 $6F $7F $7B $63 $73.",
+  "DCP=DEC+CMP $C7 $D7 $CF $DF $DB $C3 $D3; ISC=INC+SBC $E7 $F7 $EF $FF $FB $E3 $F3. Flags come from the ALU half (ORA/AND/EOR/ADC/CMP/SBC); C from the shift for SLO/RLA/SRE.",
+  "SAX (A&X to memory, no flags, A/X kept): $87 zp 3, $97 zp,Y 4, $8F abs 4, $83 (zp,X) 6. No abs,Y or (zp),Y form (fake with SHA).",
+  "LAX (load A and X): $A7 zp 3, $B7 zp,Y 4, $AF abs 4, $BF abs,Y 4+, $A3 (zp,X) 6, $B3 (zp),Y 5+. Indexed zp form uses Y, not X.",
+  "Immediate, 2 bytes 2 cycles: ANC $0B/$2B (AND, C=N), ALR/ASR $4B (AND, LSR A), ARR $6B (AND, ROR A, odd flags), SBX $CB (X=(A&X)-imm), USBC $EB (=SBC #imm $E9).",
+  "Unstable immediates: ANE/XAA $8B: A=(A|CONST)&X&imm; LXA/LAX #imm $AB: A=X=(A|CONST)&imm.",
+  "Store-high group: SHA $93 (zp),Y 6 / $9F abs,Y 5 store A&X&(H+1); SHX $9E abs,Y stores X&(H+1); SHY $9C abs,X stores Y&(H+1); all 5-6 cycles, no flags/registers changed.",
+  "TAS/SHS $9B abs,Y 5: SP=A&X, stores A&X&(H+1). LAS/LAE $BB abs,Y 4+: A=X=SP=mem&SP, N/Z set.",
+  "NOPs: implied $1A $3A $5A $7A $DA $FA (2); #imm $80 $82 $89 $C2 $E2 (2); zp $04 $44 $64 (3); zp,X $14 $34 $54 $74 $D4 $F4 (4); abs $0C (4); abs,X $1C $3C $5C $7C $DC $FC (4+).",
+  "JAM/KIL/HLT: $02 $12 $22 $32 $42 $52 $62 $72 $92 $B2 $D2 $F2: CPU halts, buses go to $FF, IRQ/NMI ignored, only reset recovers."
+ ],
+ "gotchas": [
+  "Stable: SLO RLA SRE RRA SAX LAX DCP ISC ANC ALR ARR SBX USBC and the NOPs. Deterministic with care: SHA SHX SHY TAS LAS. Truly unpredictable: ANE $8B and LXA $AB.",
+  "ANE/LXA CONST is chip-, batch- and temperature-dependent ($EE/$EF/$FE/$FF/$00 seen, other values on some C64s); bits 0 and 4 are weak and drop when RDY/DMA hits.",
+  "ANE is safe only with imm=0 (A=0) or A=$FF beforehand (A=X&imm). LXA is safe only with imm=0 (=LDA #0:TAX) or A=$FF beforehand (=LDA #imm:TAX).",
+  "SH*/TAS: if the index crosses a page, the target high byte itself becomes (H+1)&value. E.g. Y=$14, X=1, SHY $0EFF,X writes $0400, not $0F00.",
+  "SH*/TAS: if RDY goes low (badline or sprite DMA) in the second-last cycle, the AND with H+1 drops and the plain register is stored. Never seen with blanked screen or C128 2MHz.",
+  "ARR binary flags: N/Z from result, C = result bit 6 (= bit 7 of the ANDed value), V = bit 6 XOR bit 5 of result. Several sources state these wrongly.",
+  "Decimal flag affects ADC/SBC and the derived ARR, RRA, ISC and $EB only. SBX and DCP ignore D (they use CMP logic), so SBX is safe in IRQs with D possibly set.",
+  "SBX ignores incoming carry, sets C like CMP (no borrow = C set), leaves V and A alone; N/Z from X.",
+  "RMW combos clobber A and flags via the ALU half; they also do the legal RMW double write (old value, then new), which matters on I/O registers.",
+  "Mnemonic clash: AXS means SAX (store A&X) in old Power Assembler/c64doc naming but SBX $CB in others; match on the opcode byte, not the name.",
+  "Other aliases: SLO/ASO, SRE/LSE, DCP/DCM, ISC/ISB/INS, SAX/AAX/AXS, ALR/ASR, ANC/AAC, ARR, SBX/AXS, ANE/XAA, LXA/OAL/ATX, SHA/AHX/AXA, SHX/SXA/XAS, SHY/SYA/SAY, TAS/SHS/XAS, LAS/LAR/LAE, NOP/DOP/SKB/TOP/SKW, JAM/KIL/HLT.",
+  "No immediate form exists for SLO/RLA/SRE/RRA; $0B/$2B (the #imm slots of the SLO and RLA rows) are ANC. MKA/MKX/TSTA/TSTX from Complete Inner Space Anthology do not exist.",
+  "$82/$C2/$E2 are 2-byte NOPs on nearly all machines; reports that they jam are considered wrong, but they are best avoided.",
+  "NOP zp/zp,X/abs/abs,X perform a real read of the address: a NOP on an I/O register has read side effects (e.g. NOP $DC0D acks CIA1).",
+  "Illegal-opcode code fails on 65C02/65816 (SuperCPU: some protections break), 65C02-based 1541 clones and weak emulators; e.g. ANC #$3F in a plasma breaks.",
+  "The standard C64 opcode map marks these slots 'Future Expansion'."
+ ],
+ "tips": [
+  "SAX with a fixed X mask is a flag-free masked store. Sprite pointers: A=$01, X=$FE, SAX/STA pairs write $00/$01, then LDA #$03... sets all 8 pointers; 34 cycles vs 42 for LDX/STX/INX.",
+  "LAX (zp),Y replaces LDA (zp),Y:TAX (no LDX (zp),Y exists); LAX zp,Y stands in for the missing LDA zp,Y at the cost of X; keep a copy in X to restore A later.",
+  "SBX as subtract: TXA:SBX #n = X-n in 4 cycles/3 bytes (vs 8/5); with A=$FF, SBX #n alone (2 cycles). SBX #-n adds n: LAX zp:SBX #$F8 = X=A+8.",
+  "SBX as mask: LDX #mask:SBX #0 gives X=A&mask with A intact (e.g. LDX #$0F for low nibble, #3 for multicolour pixel index).",
+  "16-bit negate: LAX #0:SBX #lo:SBC #hi; SBX leaves carry set up for the SBC; result low in X, high in A.",
+  "Clear lowest set bit: LAX v:DEX:SAX v (v &= v-1); EOR v then isolates that bit.",
+  "8-byte-object lookup: LAX idx,Y:AND #7:STA hi:LDA #$F8:SAX lo (14 cycles, index stored in bit order 43210765).",
+  "DCP as loop counter: LDA target:DCP cnt:BNE loop replaces DEC/LDA/CMP. 16-bit pointer dec: LDA #$FF:DCP lo:BNE *+4:DEC hi (carry always set).",
+  "DCP/ISC (zp),Y, abs,Y, (zp,X) supply the missing INC/DEC in those modes (DCP (zp),Y: 5 bytes and 7 cycles less than legal code, A kept, free compare); ISC clobbers A via SBC.",
+  "ANC #imm with bit 7 clear guarantees C=0: AND then ADC without CLC. ANC #0: A=0, C=0. ANC #$FF copies A bit 7 to C without changing A (like CMP #$80).",
+  "ANC #$FE:ROR = arithmetic shift right with C clear after. ALR #$FE = LSR with carry guaranteed clear (replaces LSR:CLC before ADC).",
+  "ALR #imm masks then shifts: to extract bits 2-3, use ALR #($03<<2) after shifting the mask left by one. ALR #$01 moves bit 0 to C and zeroes A.",
+  "ARR #$00 = LDA #0:ROR A: loads $80 or $00 from carry (CMP:ARR #0:TAY), handy in 16-bit shift chains.",
+  "SLO lo with A=0 beforehand shifts and loads the low byte in one op; SLO/RLA/SRE/RRA give ASL/ROL/LSR/ROR on abs,Y, (zp),Y and (zp,X).",
+  "RLA merges a scrolling layer: LDA bg:RLA gfx = 14 cycles/12 bytes vs 18/16 for ROL/LDA/AND.",
+  "SRE with a shifting mask byte is a 1-of-8 pixel counter that EORs pixels in; carry out signals next column. Chained SRE computes parity into A.",
+  "RRA on a seed byte makes a quick LFSR noise source.",
+  "SHX abs,Y / SHY abs,X are the missing STX abs,Y / STY abs,X (5 cycles vs 7 for TXA:STA abs,Y). Target page $FExx (H+1=$FF) makes the AND a no-op; colour values $00-$0F are safe in pages $xE.",
+  "TAS $FE00,Y acts as SAX abs,Y that also sets SP=A&X; reuse the A&X mask later via TSX.",
+  "LAS mask,Y with a $0F-filled table wraps SP/X in 0-$0F: a power-of-two cycling index, if the main loop can spare the stack pointer.",
+  "Skip tricks: $0C (TOP) skips 2 bytes, $04/$80 (DOP) skip 1, without touching flags (unlike BIT $2C/$24). Toggling bit 6 turns JMP $4C into NOP abs $0C and back.",
+  "Data inside code: .byte $80 followed by a data byte costs 2 cycles and lets a table with holes live in the code path.",
+  "End a 4K intro with LDA #0:STA $D418:JAM ($02): only the CPU stops; VIC, CIA and SID keep running.",
+  "CPU detect: $1A is a NOP on NMOS but INC A on 65C02/65816.",
+  "LAX abs on a port (e.g. drive $1C01) gives two copies of each byte, one for each half of a split-table decode, with no TAX.",
+  "KickAssembler accepts illegal mnemonics by default (.cpu _6502); .cpu _6502NoIllegals rejects them; _65c02 and dtv are the other sets."
+ ],
+ "variants": [
+  "ARR in decimal mode: AND then ROR as usual; N = old C, Z from ROR result, V = bit 6 changed; low nibble +6 if (lo+lo&1)>5; high nibble +$60 and C=1 if (hi+hi&1)>5 else C=0; no carry between nibbles.",
+  "LXA differs by CPU: the 6510 ORs the magic constant in, the 8502 reportedly does not.",
+  "Emulator compromises: ANE CONST=$EF normally, $EE in the RDY cycle; LXA CONST=$EE always (keeps Wizball working, breaks the flaky Blackmail FLI).",
+  "LDA #0:LDX #$FF:ANE #$FF leaves the machine's magic constant in A (experiments only)."
+ ],
+ "timing": [
+  "RMW combos abs,X/abs,Y: 7 cycles, dummy read at the uncorrected address in cycle 4, then read, write old, write new. (zp,X)/(zp),Y: 8 cycles, page-fix cycle always taken.",
+  "SHA (zp),Y 6; SHA/TAS/SHX abs,Y and SHY abs,X 5; LAS abs,Y 4+1; LAX/SAX (zp,X) 6.",
+  "SHX sync loop at an address with (H+1)&$10=$10 and (H+1)&1=0: LDY #0:LDX #$11:SHX cont,Y:BPL loop; a badline in cycles 3-4 of SHX stores $11, BPL becomes ORA, exit at cycle 61.",
+  "Any-address SHX/SHY sync: BPL into the LDX #$B5 operand (LDA $EB,X); H+1 AND stores $01 and loops, DMA stores $B5 and exits at a known cycle. Needs the zp byte < $80.",
+  "Per-frame lock: LDY #1; loop: LDX #243:CPX $D012:BNE *-3:SHY $FFFF,X:LDA $FF,X:BEQ loop ends at line 243 cycle 62, up to 7 frames to lock.",
+  "In FLI speedcode, unintended RMW ops on $D018/$DD02 (SRE, RRA, SLO) change A as a side effect, replacing LDA # when there is no cycle left; their last two write cycles still run after a VIC fetch starts."
+ ],
+ "re_signals": [
+  "Bytes in the $x3/$x7/$xF/$xB columns, $9C/$9E/$9B/$BB, or odd NOPs ($1A, $80, $04, $0C, $1C...) in live code: illegal opcode use, so the target is NMOS-only.",
+  "Disassemblers name these differently or show '???'/.byte; decode by opcode byte, and regenerate with .byte if the assembler lacks the mnemonic.",
+  "SAX/STA pairs to screen+$3F8..$3FF: fast sprite pointer setup (often in multiplexers).",
+  "TXA:SBX #n or LDA #$FF:SBX #n: X -= n stride (sprite rows step 3, voice offsets step 7, screen rows 40).",
+  "LDX #mask:SBX #0: X = A&mask table index with A preserved.",
+  "DCP on a zp counter compared with A in a tight loop: decrement-and-test counter; DCP on pointer high bytes after SBC: pointer stepping.",
+  "SHX/SHY to a $FExx table or $FFFF,X near a $D012 wait: illegal-op stable raster sync, not a store.",
+  "STA/STX/SAX $D011 interleaved with SRE/RRA/SLO/ASL on $D018/$DD02: sprites-over-FLI speedcode (Darwin, Ninja-style).",
+  "Opcode $Ax right after STX $D011 in an FLI routine: Blackmail-FLI trick picking the open-bus colour of the first 3 columns.",
+  "A JAM byte after a SID silence is a deliberate halt; JAMs elsewhere mean crashed code, data, or a protection trap.",
+  "$2C/$0C/$80 bytes just before an LDA #/LDX #: a skip so several entry points share one tail (e.g. Krill-style loader lz_short/lz_far).",
+  "NOP #imm and LAX/ISC/RRA in self-modifying loops: obfuscated decryptors and protection.",
+  "Illegal opcodes also appear in 1541 drive code (SBX, ALR) and turbo loaders (Wildload uses DCP $C7 zp for 16-bit counters).",
+  "1541 code with LAX $1C01, SAX/SBX masks and PHA in a zero-page loop with self-modified operands: on-the-fly GCR decoder."
+ ],
+ "addresses": [
+  {
+   "addr": "$07F8",
+   "role": "default sprite pointers; classic SAX/STA pair target"
+  },
+  {
+   "addr": "$D011",
+   "role": "FLI writes via STA/STX/SAX in illegal-op speedcode"
+  },
+  {
+   "addr": "$D012",
+   "role": "polled before SHX/SHY raster sync loops"
+  },
+  {
+   "addr": "$D018",
+   "role": "RMW-illegal target in sprites-over-FLI"
+  },
+  {
+   "addr": "$DD02",
+   "role": "RMW-illegal target in sprites-over-FLI (bank switch without upsetting loaders)"
+  },
+  {
+   "addr": "$D418",
+   "role": "silenced before a final JAM"
+  },
+  {
+   "addr": "$DC0D",
+   "role": "NOP abs read acks CIA1 IRQ without touching registers"
+  },
+  {
+   "addr": "$FE00",
+   "role": "safe SH*/TAS target page: H+1=$FF makes the AND harmless"
+  }
+ ],
+ "related_topics": [
+  "stable-raster",
+  "fli",
+  "sprite-multiplexing",
+  "self-modifying-code",
+  "copy-protection",
+  "optimisation"
+ ],
+ "model_notes": [
+  "ISC with A=0 and C=0 leaves A = $FF-(M+1) (the complement of the incremented value), not M+1, so it is not a drop-in INC+LDA; only its memory INC side is reliably useful.",
+  "With ARR #$00 the result bit 6 is 0, so C is always cleared afterwards and V=0; N equals the incoming carry."
+ ],
+ "triggers": [
+  {
+   "kind": "opcode",
+   "class": "illegal",
+   "strength": "strong"
+  },
+  {
+   "kind": "opcode",
+   "class": "unstable",
+   "strength": "strong"
+  },
+  {
+   "kind": "opcode",
+   "class": "jam",
+   "strength": "weak"
+  }
+ ]
+}

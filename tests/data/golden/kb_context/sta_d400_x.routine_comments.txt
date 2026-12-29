@@ -1,0 +1,51 @@
+# sta_d400_x / routine_comments
+
+==== r:$080E
+selection: c64:D000 full, c64:D400-D418 card, c64:D800 full, c64:DC01 full, c64:07F8 full
+
+## Registers
+
+[c64:D000 full] SP0X - Sprite 0 X position (low byte)
+Sprite 0 X low byte; sprite N X is $D000+2N, Y is $D001+2N, bit 8 in $D010 bit N (X 0-511). Address also hosts char ROM / RAM under I/O.
+write: X low byte; compared against beam X
+write bits 0-7 S0X (number); X low 8 bits
+gotcha: Beam compare is on X (sprites right of X $164 start next line); Y is compared one line early.
+gotcha: Reused-sprite Y must be written before the raster reaches it, else it is skipped; writing Y last avoids glitches in multiplexers.
+gotcha: Writing X byte alone without updating $D010 leaves wrong MSB; set both together.
+gotcha: Wrap point differs by system: sprites beyond the right edge reappear at 404 (PAL) or 412 (NTSC) on the left.
+timing: Y compare happens in cycles 55-56 of the previous line.
+chip: PAL/NTSC wrap points 404/412: X values past about 300 that wrap to the left edge land 8 px apart on the two systems; adjust such tables by 8.
+more: not for this use: gotchas 2; rc64 kb addr D000 --full
+
+[c64:D400-D418 card] SID registers
+SID register block: three 7-byte voices then filter and volume registers.
+more: rc64 kb addr D400-D418
+
+[c64:D800 full] COLRAM - Colour RAM, first cell (row 0, column 0)
+Start of the 1K x 4-bit colour RAM ($D800-$DBFF); one nybble per screen cell gives its colour; cell n pairs with screen matrix byte n.
+write: Low nybble stored, high nybble ignored. CPU sees it only while I/O is banked in ($01 bits 0-1 not 00, CHAREN=1).
+gotcha: Colour shift/copy must stay out of the beam: do it while the raster is in the score panel/border, or race ahead of it top to bottom.
+gotcha: Shifting colour downward: buffer the row at the split point first or it gets overwritten.
+gotcha: A POKEd screen code is invisible if its colour RAM cell equals $D021; KERNAL clear may leave colour RAM at the background colour.
+gotcha: Multicolor bitmap %11 colours live here, so text-mode PRINT, scroll or clear destroys them, and %11 plotting recolours the text screen.
+timing: IFLI that rewrites colour RAM every frame in the vertical border can need more cycles than NTSC provides.
+chip: High nybble reads random on most C64s, constant or VIC-echo on a few; not reliable.
+more: cut: chip 2; not for this use: gotchas 7, timing 2; rc64 kb addr D800 --full
+
+[c64:DC01 full] CIAPRB - CIA1 data port B (keyboard rows, joystick 1)
+CIA1 port B: reads the 8 keyboard matrix rows for the columns selected in $DC00, and control port 1 joystick on bits 0-4; all active low.
+read: Pin levels: row lines pulled low by pressed keys in selected columns, and by joystick 1 / paddle fire switches regardless of $DC00.
+read bits 0-7: live
+gotcha: Joystick 1 shares the row lines: up/down/left/right/fire read as 1 / ← / CTRL / 2 / SPACE to the KERNAL, and CTRL slows listings. Games prefer port 2.
+gotcha: Joystick 1 cannot be gated off by $DC00; detect it with $DC00=$FF (no columns): any non-$FF $DC01 is the stick. Check before and after a scan.
+gotcha: Joystick-proof key test: after finding the bit low with the column selected, set $DC00=$FF and re-read; if still low it was the stick, not the key.
+gotcha: Ghosting: three keys at corners of a matrix rectangle make a fourth phantom key appear (C+N+M reads X); a held SHIFT adds a key and worsens it. Only 2-key rollover is safe without shadow detection.
+more: cut: gotchas 2; not for this use: gotchas 5, timing 2; rc64 kb addr DC01 --full
+
+## Other addresses
+
+[c64:07F8 full] Sprite pointers (screen at $0400)
+Eight sprite shape pointers in the last 8 bytes of screen RAM; pointer N selects sprite data at N*$40 in the VIC bank.
+gotcha: Pointers $07F8 apply only while the screen is at $0400; moving the screen with $D018/$DD00 moves the pointers too.
+timing: Full 8-pointer write: 42 cycles (STX loop) or 34 cycles with SAX.
+more: not for this use: gotchas 2; rc64 kb addr 07F8 --full

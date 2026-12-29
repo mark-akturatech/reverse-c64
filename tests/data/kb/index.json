@@ -1,0 +1,24 @@
+{
+ "spaces": {
+  "c64": {
+   "files": [
+    {
+     "path": "addresses/c64/io.json"
+    },
+    {
+     "path": "addresses/c64/rom.json"
+    }
+   ]
+  },
+  "c64-ram": {
+   "files": [
+    {
+     "path": "addresses/c64-ram/ram.json"
+    }
+   ]
+  }
+ },
+ "topics": {
+  "path": "topics/<id>.json"
+ }
+}

@@ -1,0 +1,95 @@
+; sub_0829  r:$0829  [derived]  kind subroutine
+;   ranges $0829-$0842
+;   inputs a  outputs a,y  stack min 0
+;   calls -
+;   called from r:$080E
+;   --- entry state, every context (5)
+;     $0000=$2F $0314=$31 $0315=$EA $0316=$66 $0317=$FE $0318=$47
+;     $0319=$FE $D011=$1B $D015=$00 $D016=$C8 $D018=$15 $D01A=$00
+;     $DC0D=$81 $DD00=$97 $DD02=$3F
+;   --- entry state, context [$0810]
+;     regs A=$00  flags N0D0I0Z1
+;     banking $01=$37
+;     $0001=$37
+;   --- entry state, context [$0815]
+;     regs A=$01  flags N0D0I0Z0
+;     banking $01=$37
+;     $0001=$37
+;   --- entry state, context [$081A]
+;     regs A=$02  flags N0D0I0Z0
+;     banking $01=$37
+;     $0001=$37
+;   --- entry state, context [$081F]
+;     regs A=$03  flags N0D0I0Z0
+;     banking $01=$37
+;     $0001=$37
+;   --- entry state, context [$0825]
+;     regs unknown  flags D0I0
+;     banking $01=$37
+;     $0001=$37
+;   --- summary (what a call does)
+;     X preserves
+;     $00FB clobbers  $00FC clobbers  $0400 clobbers  $0401 clobbers
+;     $0402 clobbers  $0403 clobbers  $0404 clobbers  $0405 clobbers
+;     $0406 clobbers  $0407 clobbers  $0408 clobbers  $0409 clobbers
+;     $040A clobbers  $040B clobbers  $040C clobbers  $040D clobbers
+;     $040E clobbers  $040F clobbers
+sub_0829:
+  0829  0A        asl
+  082A  A8        tay
+  082B  B9 42 08  lda dat_word_table_0842,y
+  082E  85 FB     sta ptr_fb
+  0830  B9 43 08  lda dat_word_table_0842+1,y
+  0833  85 FC     sta ptr_fb_hi
+  0835  A0 00     ldy #$00
+lbl_0837:
+  0837  B1 FB     lda (ptr_fb),y
+  0839  F0 06     beq lbl_0841
+  083B  99 00 04  sta $0400,y
+  083E  C8        iny
+  083F  D0 F6     bne lbl_0837
+lbl_0841:
+  0841  60        rts
+;   --- cells
+;     $00FB ptr_fb  w  init  shapes pointer(pointer_lo, 1 site)  unknown stores 1  partner $00FC lo pointer  readers 1 writers 1  web all its readers and writers
+;     $00FC ptr_fb_hi  w  init  shapes -  unknown stores 1  partner $00FB hi pointer  readers 1 writers 1  web all its readers and writers
+;   --- context
+;     reads -
+;     writes $00FB-$00FC
+;     side mainline
+;     phase init
+;   --- seen running  -
+;   --- calls  -
+;   --- called with
+;     $0810 in sub_080e  A=$00  [inferred]
+;       selects $082B aby $0842: $0842; $0830 aby $0843: $0843; $0837 izy $00FB: 256
+;       reaches $084A d:$084A screen_data "PRESS FIRE"
+;     $0815 in sub_080e  A=$01  [inferred]
+;       selects $082B aby $0842: $0844; $0830 aby $0843: $0845; $0837 izy $00FB: 256
+;       reaches $0855 d:$0855 screen_data "GAME OVER"
+;     $081A in sub_080e  A=$02  [inferred]
+;       selects $082B aby $0842: $0846; $0830 aby $0843: $0847; $0837 izy $00FB: 256
+;       reaches $085F d:$085F screen_data "GET READY"
+;     $081F in sub_080e  A=$03  [inferred]
+;       selects $082B aby $0842: $0848; $0830 aby $0843: $0849; $0837 izy $00FB: 256
+;       reaches $0869 d:$0869 screen_data "HIGH SCORE"
+;     $0825 in sub_080e  A=unknown  [derived]
+;       selects $082B aby $0842: 128; $0830 aby $0843: 128; $0837 izy $00FB: many
+;       words unknown 1
+;   --- data neighbours
+;     d:$0842 dat_word_table_0842  word_table  size word_table  (this routine reads)
+;       no other routine
+;     d:$084A screen_data_084a  screen_data  size terminator  (this routine reads)
+;       no other routine
+;     d:$0855 screen_data_0855  screen_data  size terminator  (this routine reads)
+;       no other routine
+;     d:$085F screen_data_085f  screen_data  size terminator  (this routine reads)
+;       no other routine
+;     d:$0869 screen_data_0869  screen_data  size terminator  (this routine reads)
+;       no other routine
+;   --- callers
+;     sub_080e  r:$080E  in - out a  init mainline
+;   --- callees  -
+;   --- same shape  -
+;   --- known algorithms (inferred)  -
+;   --- open questions  -

@@ -1,0 +1,44 @@
+# bank_out_copy / debug
+
+==== r:$080E
+selection: c64:0001 full, c64-ram:E000-FFF9 full, banking:%101 full
+
+## Registers
+
+[c64:0001 full] R6510 - 6510 on-chip I/O port (memory banking and cassette lines)
+6510 port data register: bits 0-2 select BASIC/KERNAL ROM, I/O or char ROM; bits 3-5 drive the Datassette; direction set by $00.
+write: Sets the latch; only bits marked output in $00 drive pins. The bus cycle also stores VIC's last-fetched byte into RAM at $0001.
+write bit 0 LORAM: 0 = BASIC ROM out, 1 = BASIC ROM in
+write bit 1 HIRAM: 0 = KERNAL ROM out, 1 = KERNAL ROM in
+write bit 2 CHAREN: 0 = char ROM visible, 1 = I/O visible
+write bit 3 CASSWRT: 0 = cassette write 0, 1 = cassette write 1
+write bit 4 CASSSENSE (unused); an input: reads 0 while a datasette key is down
+write bit 5 CASSMTR: 0 = cassette motor on, 1 = cassette motor off
+write bits 6-7 - (unused)
+gotcha: With bits 0-1 both 0, CHAREN is ignored and $D000-$DFFF is RAM; $D000 thus has three states: RAM, char ROM or I/O.
+gotcha: Banking out the KERNAL makes IRQ/NMI/BRK use the RAM at $FFFA-$FFFF: set them first or SEI. RESTORE then crashes unless $FFFA points at an RTI.
+more: cut: gotchas 6, timing 2, chip 4; not for this use: gotchas 11, timing 1; rc64 kb addr 0001 --full
+
+## Other addresses
+
+[c64-ram:E000-FFF9 full] RAM under KERNAL ROM (inferred)
+8 KB of RAM behind KERNAL ROM; the CPU reads it when $01 HIRAM is 0, writes always land in it.
+write: Always RAM (no cartridge), even with KERNAL visible.
+gotcha: With HIRAM=0 every KERNAL call ($FFD2, $FFE4, $FFBA ...) and the KERNAL IRQ/NMI handlers are whatever RAM holds; calling them crashes unless copied.
+gotcha: IRQ/BRK and NMI vectors then come from RAM $FFFE/$FFFA; set them first (writes reach RAM even with ROM in) and SEI around the switch.
+more: not for this use: gotchas 3; rc64 kb addr c64-ram:E000-FFF9 --full
+
+## Banking configurations
+
+[banking:%101] $01 bits %101
+$1000 ram, $8000 ram, $A000 ram, $C000 ram, $D000 io, $E000 ram
+more: rc64 kb addr 0001
+
+==== r:$E000
+selection: banking:%101 full
+
+## Banking configurations
+
+[banking:%101] $01 bits %101
+$1000 ram, $8000 ram, $A000 ram, $C000 ram, $D000 io, $E000 ram
+more: rc64 kb addr 0001

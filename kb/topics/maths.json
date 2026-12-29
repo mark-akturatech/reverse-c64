@@ -1,0 +1,785 @@
+{
+ "id": "maths",
+ "title": "Integer and fixed-point maths on the 6502",
+ "group": "cpu",
+ "keywords": [
+  "multiply",
+  "divide",
+  "quarter-square",
+  "square table",
+  "shift-and-add",
+  "restoring division",
+  "bcd",
+  "decimal mode",
+  "sed cld",
+  "binary to decimal",
+  "hex to decimal",
+  "double dabble",
+  "sqrt",
+  "atan2",
+  "cordic",
+  "log table",
+  "sine table",
+  "fixed point 8.8",
+  "two's complement",
+  "negate",
+  "arithmetic shift right",
+  "16-bit compare",
+  "sign extend",
+  "divide by constant",
+  "sort",
+  "bresenham",
+  "excess-128",
+  "newton iteration",
+  "counting sort",
+  "strength reduction",
+  "perspective table",
+  "rotation table",
+  "leading zero suppression",
+  "adc",
+  "sbc",
+  "carry",
+  "borrow",
+  "multi-byte",
+  "16-bit add",
+  "shift",
+  "asl",
+  "lsr",
+  "rol",
+  "ror"
+ ],
+ "summary": "The 6502 only adds, subtracts and shifts: everything else is shift-add/shift-subtract loops or lookup tables (square, log, sine, reciprocal), often with self-modified table pointers.",
+ "how_it_works": [
+  "Multi-byte add/sub: CLC (ADC) or SEC (SBC) once, then bytes LSB to MSB; carry links them. Carry out of the top byte = overflow. Same code works for signed.",
+  "SBC computes A + ~M + C: carry clear means borrow. V = signed overflow (same-sign operands, opposite-sign result): $40+$40=$80 sets N and V.",
+  "Negate: EOR #$FF / CLC / ADC #1, or SEC / LDA #0 / SBC v (extends to 16+ bits byte by byte). -128 ($80) negates to itself; 0 to 0.",
+  "Arithmetic shift right: CMP #$80 / ROR (copies bit 7 to C). 16-bit: CMP #$80/ROR hi then ROR lo. Rounds toward -inf; LSR breaks negatives.",
+  "Shift-add multiply: LSR multiplier into C, if set add multiplicand to high half of product, ROR product; n iterations for n-bit multiplier. Multiplier destroyed.",
+  "Quarter-square multiply: a*b = f(a+b) - f(a-b), f(n)=floor(n^2/4); exact since a+b, a-b share parity. 8x8 needs f for 0..510: 511-entry lo/hi tables.",
+  "Halving variant: square (a+b)/2 and (a-b)/2 with 256-entry tables (512 bytes), using the ROR carry of a+b to pick an odd/even correction (+y).",
+  "JackAsser/Repose form: second table g(x)=(x-255)^2/4 indexed by ~b (EOR #$FF) gives f(a-b) without abs or a branch; 4 page-aligned 512-byte tables = 2 KB.",
+  "Restoring division: ASL dividend / ROL remainder, trial SBC divisor, keep if no borrow and set quotient bit; quotient reuses dividend bytes. Continue the loop for fraction bits.",
+  "Signed multiply/divide: take abs of operands, count or EOR signs, run unsigned routine, negate if signs differ.",
+  "Signed product from unsigned: if a<0 subtract b from the high part, if b<0 subtract a (high byte for 8x8, high word for 16x16).",
+  "16x16->32 = four 8x8 partial products (lo*lo, lo*hi, hi*lo, hi*hi) summed with carry into bytes 0-3.",
+  "Binary to BCD: SED, shift bits out of the source MSB first, BCD = BCD+BCD+bit via ADC chain. 8-bit ~311 cy, 16-bit ~915 cy (unrolled ~470-615).",
+  "Binary to BCD (table): SED, for each set input bit ADC its BCD weight (1,2,4..128 / ..32768) into the result.",
+  "Double dabble (no decimal mode): shift input into output, before each shift add 3 to any BCD nybble >= 5.",
+  "BCD to binary: tens*10 = tens*8+tens*2 from high nybble (AND #$F0 / LSR = *8, LSR LSR = *2), add low nybble. No loop.",
+  "Binary to decimal without BCD: repeated divide by 10 (shift-subtract, A = remainder), one digit per pass; or subtract 100s then 10s counting.",
+  "Integer sqrt: bitwise D=128..1, test D*(2R+D) <= M, subtract and set bit; or subtract odd numbers 1,3,5.. (count = root, slow O(root)).",
+  "Fixed point 8.8: hi byte = integer, lo = fraction/256; only an interpretation. Product of two fixed values has the sum of the fraction bits.",
+  "Log/antilog multiply: u*v = exp(log u + log v); log2 table scaled ~31.9 to fit 0..255, 511-entry pow table; 16 cy (15 in ZP), 8-bit and inaccurate.",
+  "Sine tables: 256 entries, signed sin*128 or unsigned centred $80; cos = sin+64 (extend table by 64 bytes to index sin+64,X without wrap).",
+  "Signed division: floored keeps remainder >= 0; truncating gives it the dividend's sign. Both a wrapper on unsigned divide, dividend = divisor*q + r.",
+  "Decimal string to binary: per digit total = total*10 + digit, with *10 = (x<<1)+(x<<3): shifts, a temp and one add.",
+  "Shift-add with high half in A: LSR multiplier, if C then CLC/ADC multiplicand, ROR A / ROR result; 16x16 = 32 loop bits, ROR A,res+2,+1,+0, LDX #16.",
+  "Divide widths: quotient is as wide as the dividend, remainder as wide as the divisor; 16/16 restoring divide keeps the trial low byte in Y.",
+  "Quarter-square via indexing: CPU adds A+Y in (zp),Y; f(x)=x^2/4 for 0..510 and f(x-256) for the difference; result X=lo, A=hi.",
+  "Excess-128 signed bytes (value+128, EOR #$80 to convert): one 512-byte table f(x)=(x-256)^2/4 covers -255..255; the add carry acts as the 256.",
+  "Log division: a/b = exp(log a - log b), three lookups and a SBC; tables need more precision than operands and a remainder costs a multiply.",
+  "ADC: A = A + M + C, so CLC first; SBC: A = A - M - (1-C), so SEC first."
+ ],
+ "variants": [
+  "White Flame 8/8 divide: 19 bytes, quotient in num, remainder in A, 154-170 cy (146-162 immediate divisor, unrolled 98-127).",
+  "Table divide: normalise divisor by leading-zero count, reciprocal table plus two (zp),Y square lookups, shift; ~90-150 cy.",
+  "Omegamatrix divide by constant: A in/out, constant cycles, no X/Y: /3 18B 30cy, /5 18B 30cy, /7 15B 27cy, /9 17B 30cy, /15 14B 24cy.",
+  "Divide by constant via STA t / LSR / ADC t / ROR chains approximating 1/n (carry is 9th bit); /6,/10,/12 = LSR then /3,/5.",
+  "Divide 10-bit by 40 (screen offset to row/col): >>5, x*0.8 table, remainder = in - y*40 (y*8+y*32), fix if >= 40; 47-50 cy.",
+  "Exact split of n into k parts (zoom scroller line heights): one table with each value repeated k times read at table+offset,X, offsets 0..k-1.",
+  "White Flame 8x8=8: 15 bytes, early exit when multiplier is 0, preserves X/Y, A preload accumulates; low byte is sign-independent.",
+  "djmips unrolled 8x8=16, no tables: decrement multiplier first so preset carry absorbs +1; 65 bytes, 97-113 cy.",
+  "Damon Slye 8x8: A=multiplier, X=multiplicand, result hi A lo X, self-modified ADC operand, 7/144/149 cy best/avg/worst.",
+  "Repose 16x16->32 unsigned: four quarter-square products via zp pointers; ~187-199 cy, 112 bytes code, 14 ZP bytes, 2044 bytes tables.",
+  "Multiply by constant: split into powers of two (x10 = 2x+8x: ASL, STA t, ASL, ASL, ADC t; valid A<=25, no CLC) or a table of multiples.",
+  "Integer power by squaring (recursive): even E = (B^(E/2))^2, odd E = B*B^(E-1); 16-bit B, E<=31, 32-bit result, wraps silently.",
+  "atan2 (doynax): log2(dx)-log2(dy) indexes an atan table, octant bits (ROL'd into ZP) select an EOR mask; 256-step circle, needs C set on entry.",
+  "CORDIC atan2: 16-bit x/y, 8 iterations x+=y>>i, y-=x>>i, angle from atan(2^-i) table (65536 = 2pi); hi byte = angle. >8 iterations gain nothing at 8 bits.",
+  "Approx distance: max(|dx|,|dy|) + min/2; overestimates up to ~12%; fits 8 bits for true distance <= 228, 9th bit in C.",
+  "Log table generator: log2(x)*32 in 3:5 fixed point, 8-bit, page aligned; generate at startup (compresses poorly).",
+  "Parabola sine: value += delta; delta += const for a 64-step quarter wave, mirror the rest; 16-bit accumulator, ~6% error.",
+  "BASIC ROM sine table in 28 bytes: enter SIN at $E277 (after /2pi), add a $99-exponent bias float ($BEFA etc.) to get the int in $65 after $B867.",
+  "Fast FAC*ARG: replace BASIC mantissa multiply with 16 quarter-square byte products into $26-$2C, then JMP $BB8F to normalise.",
+  "Woz/Rankin float (1976): 4 bytes, exponent bias 128 then 24-bit two's complement mantissa; not CBM format. Seen in apps shipping their own FP.",
+  "Sorts: bubble SORT8/SORT16 (pointer $30/$31, count in first byte, flag at $32); shell sort gaps h=3h+1; comb sort gap *0.75.",
+  "Shell vs insertion sort, 10000 words at 1 MHz: random 30.5 s vs 2464 s; already sorted 14.7 s vs 1.9 s.",
+  "Multiplexer sorts: lft radix sort 32 actors in 1970 cy, jitter-free; flagged bucket sort with lowest-set-bit table (x&(x-1)).",
+  "Circle: 8-way symmetric integer loop (y++, a-=y, if a<0 then x--, a+=x, until y>x); Bresenham line keeps an error byte vs the other delta.",
+  "Linear interpolation done with a Bresenham line routine filling a table; step direction self-modified as INX/DEX/NOP.",
+  "Sentinel 8x8 multiply: preload $80 in RESULT, loop on the ROR RESULT carry (BCC) instead of DEX; saves 14 cy in ZP and keeps X free.",
+  "9-pass 8x8 loop: LDA #0 / LDY #9 / LSR / ROR mult / BCC / CLC / ADC aux; result hi in A, lo in the multiplier byte; signed by abs + sign fix.",
+  "6502-style 8x8 quarter-square: A to two sum pointer lo bytes, EOR #$FF to two diff pointers (table offset by one), (ptr),Y with SEC/SBC; A=hi X=lo, 38 cy worst.",
+  "Signed A*Y/64 (3D): table g(x)=x*x/256, ZP1 lo = A, ZP2 lo = -A, LDA (ZP1),Y / SEC / SBC (ZP2),Y; 64 = 1.0, operands -64..64; ~24-26 cy.",
+  "Bounded signed quarter-square: x in -96..95 and y in -64..64 make every x+y and x-y a unique byte, so one 512-byte table needs no sign fixup.",
+  "9/8 divide (polygon slopes): log/exp estimate (always low), check with a table multiply, add back while rem >= divisor; 52 cy best case.",
+  "Log table scaled 222/ln(128)*ln(x/2), so f(255)~222; log-space ratio needs the log difference under ~127 (signed index); coarse accuracy.",
+  "Newton reciprocal x=x*(2-b*x) doubles correct bits per step: seed 8 bits from exp(-log b), then 16- and 32-bit multiplies; a/b = a*(1/b).",
+  "Newton sqrt x=(x+a/x)/2, or division-free x=x*(3-a*x*x)/2, which converges to 1/sqrt(a) (sqrt = a*x); seed from a squares table (or binary-search it); a C64 routine seeds from 16 bytes then ROM FP.",
+  "Signed fractional divide for line slopes: 16-bit magnitudes in, 32-bit fraction at $64-$67, sign passed in A; major axis steps 1, minor by the fraction.",
+  "Edge stepping: x+=N, rem+=R, if rem>=dy then x++, rem-=dy; rem starts dy/2. Using dy+1 keeps dx/dy (dx<=320) and the remainder in a byte.",
+  "Circle with no multiply: x=r,y=0; y++, a-=y, if a<0 {x--, a+=x}; plot 8 points until x<=y; 11-24 cy per step vs ~50 for a trig-table circle.",
+  "Ellipse: full quadrant (no 45-degree symmetry), phase 1 T2+=E, T1+=T2, if T1>=Y then T1-=Y, Y--; E=b^2/a^2 as 8.8 (ADC EL then EH carries).",
+  "Rotation tables: one page per angle holding r*sin(theta) for r=-128..127; LDA (zp),Y with hi = base|angle; build 0..pi/2, mirror, negate the rest.",
+  "Polar vector shapes: each vertex is radius + angle byte (256-step circle); rotate by adding to every angle, x=r*cos, y=r*sin via quarter-square.",
+  "128-step circle sine: cos(S)=sin(S+32), copy the first 32 bytes past the end; 120-step angles also seen, wrap by CMP #120 / SBC or ADC #120 on borrow.",
+  "Linked-list insertion sort: 8-bit link array where each link is the next index into parallel lo/hi data; $80+ ends; two stores per insert, no copying.",
+  "Counting sort: count keys, prefix sums, walk input backwards to --count[key]; O(n), stable (multi-key: secondary first), needs output buffer.",
+  "ML quicksort of a BASIC string array: ~8.3 s for 1000 strings vs 29.6 s for an ML shell sort.",
+  "Starfield: x += (x-xc)*v, y += (y-yc)*v so speed grows with distance; respawn at edge or centre; negative v backwards, shift x/y to move sideways."
+ ],
+ "tips": [
+  "Add signed 8-bit delta to 16-bit: LDX #0, if delta<0 DEX ($FF), CLC, ADC lo, TXA, ADC hi (sign extension).",
+  "number - A: EOR #$FF / SEC / ADC number. CLC/ADC #k and SEC/ADC #k-1 give the same A and, for k=1..255, the same C (identical 9-bit sum); C differs only for k=0 (SEC/ADC #$FF always sets C) and V only for k=$80.",
+  "Full 16-bit CMP flags: CMP lo, PHP, LDA hi / SBC hi, PHP, then combine: first P ORA #$FD, AND second P, PLP, so Z = Z(lo) AND Z(hi) and N/C/V come from the high-byte SBC.",
+  "Compare |a| vs |b| 16-bit: if signs differ add and test sign vs a, else subtract and test.",
+  "Quarter-square with (zp),Y: pointer lo = multiplier, ~multiplier for the negative table; carry stays set across SBCs because the result is positive.",
+  "Fast table multiply: entry with C clear reuses the previous multiplier's self-modified pointers, skipping setup.",
+  "Store partial products straight into later ADC #imm operands (self-mod), propagate top carry with INY.",
+  "Build n^2/4 tables at init by summing odd numbers (no multiply), then shift right 2; 36-byte generator exists; derive (x-255)^2/4 by offset copy.",
+  "Generator trick: .byte $C9 (CMP #) before a label hides the next 1-byte opcode, so entry mid-loop skips it.",
+  "Shift-add speed depends on set bits of the shifted-out operand: put the one with fewer 1s there.",
+  "Bitwise divide speedup: pre-halve divisor until its hi byte is 0, skip as many main-loop passes.",
+  "Signed /2 rounding toward zero: CMP #$80 / ROR then BPL +/ADC #0 (~7.5 cy), or a 256-byte table. Signed *2 is ASL (safe for -64..63).",
+  "Illegal opcodes: ANC #$FE/ROR = ASR; ALR #$F0 = AND #$F0/LSR; SBX (AXS) does X=(A&X)-imm, replacing SEC/SBC/TAX.",
+  "Negate 16-bit: LAX #0 / SBX #lo / SBC #hi; SBX sets carry for the SBC, result in A (hi) / X (lo).",
+  "Digit to char: ORA #$30 (or ADC #48); hex nybble: +48 if <10 else +55 (carry clear). BCD byte: LSR x4 for hi digit, AND #$0F for lo.",
+  "Scores as screen-code digits (one per byte), add digit-wise with carry and subtract 10 on overflow; no conversion for display.",
+  "Fractional speed: 16-bit 8.8 accumulator += step each frame, hi byte indexes frame ($0080 half speed, $00C0 every 1.33 frames).",
+  "Duplicate tables (e.g. 512 bytes holding 256 twice) so base offset + X never wraps.",
+  "Keep hot multi-byte vars (remainder, accumulator) in zero page; ZP is scarce so the rest can live in code.",
+  "For >8-bit precision use 16-bit sine tables split into lo/hi 256-byte tables.",
+  "Rounding sqrt needs a 9-bit result ($FF01-$FFFF round to 256); 32-bit sqrt gives 16-bit result in up to ~1700 cy.",
+  "Multiply by constant follows its 1 bits: 3x = 2x+x, 10x = 2*(4x+x) with ASL/ROL and adds of the saved original.",
+  "Strength reduction: replace I*23 in a loop with a running J+=23 add; common in compiled or optimised loops.",
+  "DEC the multiplicand once to drop CLC from a shift-add loop (C is set when ADC runs); 2 cy per 1 bit, worth it with 3+ set bits.",
+  "f(x-256) upper half equals f(x) lower half, so the tables overlap by a page: 768 bytes instead of 1024 per byte table, e.g. f(x-256) at $C000-$C1FF, f(x) at $C100-$C2FF.",
+  "Quarter-square pointers stay set after a multiply, so more products by the same factor skip setup: ~24 cy for a 16-bit result.",
+  "Matrix*vector by columns: set up pointers once per vector element, multiply by its 3 column entries; 9 multiplies, 3 setups (SMULT then QMULTs).",
+  "Signed fixup worked: $E1*$D7 unsigned = $BCF7; minus $D700, minus $E100 = $04F7 = 1271. No fixup if the result is known to fit the low byte.",
+  "Signed 16x8 (centre rotation): unsigned product, subtract 256*C if the element is negative and 65536*M if C is; /64 = ASL twice, keep upper bytes.",
+  "Replace divide x*d/z with an 8-bit d/z table: shift z (and x,y) right until z fits a byte; x*(N+R/256) = 256*xh*N + xh*R + xl*N + xl*R/256.",
+  "Perspective table: d/(z+z0) indexed by z (often z+128), multiplied into rotated X/Y; entries of 0 or 1 special-cased; zoom $40 = 1.0, skip then.",
+  "Fixed-point scale by 64 so the final divide is shifts; fold the /64 into the square table (f(x)=x^2/256); store sin/cos as value*64/2 to avoid overflow.",
+  "Rotation matrix from sum/difference angle identities (t1=sy-sz, t2=sy+sz...): sin/cos lookups of combined angles, halved, no multiplies.",
+  "Signed /2: CLC / BPL + / SEC / + ROR (flags from the load), same as CMP #$80 / ROR; some code negates, shifts and negates back.",
+  "Back-face: sign of (x2-x1)*(y3-y2) - (x3-x2)*(y2-y1) from 3 projected points (CCW = visible); convex solids can test K - nz < 0 with K constant.",
+  "Table spanning $6000-$7FFF gives a free loop end: INC pointer hi / BPL stops at $80.",
+  "Leading-zero suppression: keep a flag with the last printed char; skip a 0 digit while it still matches, except the final digit.",
+  "SED + ADC buf,X self-doubling turns a binary array of any length into BCD; 2^64-1 converts in well under a second, ~500 digits feasible.",
+  "Keep sine in two's complement and cosine in excess-128 so rotation sums need no conversion; floor fractions (-1.5 = -2 + 0.5) keep remainders positive.",
+  "KickAssembler tables: .fill 256, round(127.5+127.5*sin(toRadians(i*360/256))); .lohifill n,expr gives split label.lo,x / label.hi,x tables.",
+  "Rotation matrix orientation vector is its third column (inverse = transpose); tip depth like (1,-1,-1) is LDA/SBC/SBC of MATRIX+6..+8.",
+  "Shift by n multiplies or divides by 2^n: ASL/ROL chains across bytes for left, LSR/ROR chains for right."
+ ],
+ "gotchas": [
+  "Decimal mode survives interrupts on NMOS: an IRQ (e.g. multiplexer) running while D is set computes wrongly. CLD in handlers or SEI around SED..CLD.",
+  "D affects only ADC/SBC, not INC/DEC/CMP. N is unreliable and V meaningless in decimal; SED SEC LDA #0 SBC #1 = $99 with C clear.",
+  "CMP hi/CMP lo style 16-bit compare gives correct C/Z but wrong N (e.g. $0080 vs $0000 sets N); BMI/BPL after it is unreliable.",
+  "Abs of -128 stays $80; 8-bit a+b loses carry, so signed square-table multiply is limited-range unless tables cover 9-bit sums.",
+  "LDY #n / DEY / BPL loops run n+1 times; seen in published div10 (33 passes) and multiply (9 passes) listings.",
+  "DEY does not touch C: a 'DEY / BCS loop' depends on stale carry; BPL was intended (hex-to-decimal listing).",
+  "Bitwise sqrt with 16-bit M is valid only to $41FF unless carry is kept as bit 16.",
+  "Shift-subtract 8/8 fraction loop overflows A for divisors > $80; branch straight to SBC and force carry set.",
+  "Divide by zero in restoring division returns all bits set, no error; divisor < 1 (fixed point) can exceed the dividend.",
+  "Log multiply: log(0) undefined so 0 needs special-casing; precision poor ($70*$80/256 gives $37, not $38).",
+  "Hex-digit parsers often handle one letter case only (SBC #$30, SBC #7 assumes A-F); invalid chars pass undetected.",
+  "Data-dependent loop counts (per-digit repeated +10/+100) make conversions variable-time; matters inside raster code.",
+  "BCD carry out of a score byte is the digit rollover; games test it to award extra lives.",
+  "Published int16-to-string example stores A as '-' after _UtoA and relies on A=bcd+2 left over; fragile.",
+  "Quarter-square with -A (CLC/ADC #1) pointer fails for A=0 (256 wraps to 0, reads f(-256)): callers test for zero. EOR #$FF tables avoid it.",
+  "Square tables must be page-aligned (only pointer lo varies); 256-entry tables must be duplicated to 512 since 255+255 overflows the index.",
+  "Signed square-table sums above 127 wrap negative: tables patch 127..~145 back to positive squares, valid only for bounded operands.",
+  "Odd a+b loses its low bit when halved: test via ROR carry, or compute (a-1)*b + b.",
+  "(a+b)/2 overflows signed 8-bit for 64+64; compute a/2+b/2 or pre-halve tables. Matrix terms (a+b-c-d)/4 cause rotation wobble: use (a+b)/4-(c+d)/4.",
+  "Small repeated rotations of byte coordinates lose precision (cos 2pi/128 ~0.9988): keep int+fraction bytes (14-bit); drift breaks det=1 and distorts.",
+  "Unchecked projected coordinates let a line routine write through tables into VIC/SID/CIA (even $D418: audible ticks); clamp or reset to origin.",
+  "BASIC FP + - * / are correct but built for size; SQR is exp(0.5*log(a)), slow and imprecise. Speed-critical code brings its own routines."
+ ],
+ "timing": [
+  "8x8 multiply: add-in-loop avg ~1629 cy (worst 4186); shift-add ~100-150; quarter-square 56-79 cy; log 16 cy (approx).",
+  "Log multiply high precision: 16-bit logs (to ~$07FF), $0FFF-byte pow table, 30 cy (28 in ZP); align pow table to $0200 to drop a hi table.",
+  "24-bit signed multiply of -981*1340: 812 cy. 3D vertex with square-table dot products: ~131 cy.",
+  "Looped shift-add 8x8, best variant (ZP, no page crosses): ~151 cy best case; only tables go faster.",
+  "3D projection: table multiply cut a 150-180 cy shift-add multiply to ~36-40 cy for both X and Y."
+ ],
+ "steps": [
+  "Generate tables at init (squares/4, log, sine) on page boundaries.",
+  "Self-modify table base operands with the multiplier and its EOR #$FF.",
+  "SEC, then LDA sqr_lo+a+b style lookups: lo = f(a+b)lo - g(~b)lo, hi = f(a+b)hi - g(~b)hi with SBC.",
+  "Fix sign afterwards if signed operands were used.",
+  "Multi-byte add: CLC once, ADC low byte to high byte; subtract: SEC once, SBC low to high; the pattern extends to 24 bits and beyond."
+ ],
+ "re_signals": [
+  "Four page-aligned 512-byte tables of n^2/4 (lo/hi, and (x-255)^2/4) plus STA into LDA/SBC operands and EOR #$FF = quarter-square multiply.",
+  "Loop of LSR / BCC / CLC / ADC / ROR / ROR x8 or x16 = shift-add multiply; ASL / ROL rem / SEC / SBC / BCC with INC quotient = restoring divide.",
+  "CMP #$80 / ROR = signed shift right (fixed point, velocities). ANC #$FE / ROR is the illegal-opcode form.",
+  "SED ... ADC ... CLD around score bytes, then LSR x4 / AND #$0F / ORA #$30 = BCD score display.",
+  "SED with ADC bcd,bcd chain fed by ASL/ROL of a binary value = binary-to-BCD (number printing).",
+  "CMP lo / PHP / SBC hi / PHP / flag-merge = full 16-bit compare.",
+  "BCS *+4 / EOR #$FF = conditional ones' complement (abs of a difference, atan2 octants).",
+  "Tables with LDA sin,X and LDA sin+64,X = sine/cosine (rotation, sprite paths, plasma).",
+  "Calls to $B86A/$B853/$BA2B/$BB12/$BF7B are BASIC FP add/sub/mul/div/power; JSR $FFD2 after ORA #$30 prints digits.",
+  "Byte runs $7E $6F $2D $ED, $80 $5A $02 $7A, $7F $58 $B9 $0C mark the Woz/Rankin float library.",
+  "3D: rotation matrix built once from summed angles, perspective via a z-indexed factor table q=round(280/(5-z/64)), backface by signed area sign (BMI).",
+  "LSR NUM2 / BCC / ADC NUM1 / ROR A / ROR RESULT with DEX/BNE (or sentinel BCC) = unsigned multiply; 1-byte form leaves hi in RESULT+1 or A.",
+  "LDA (p1),Y / SEC / SBC (p2),Y where p2 lo = -A or A EOR #$FF = quarter-square multiply, typical in 3D rotation loops.",
+  "ZP pointer hi = table base OR angle (or X+$60) with lo = 0/32/160 offsets, then LDA (zp),Y = per-angle sin/rotation/projection tables.",
+  "LDX head / LDA list,X / TAX / BPL loop = index-linked list walk (sorted draw order); X also indexes parallel lo/hi tables.",
+  "LDA lo / CLC / ADC #n / STA lo / LDA hi / ADC #0 / STA hi = 16-bit add of a constant, often a score-counter macro.",
+  "CLC / LDA a / ADC b / STA r / LDA a+1 / ADC b+1 / STA r+1 = 16-bit add of two variables."
+ ],
+ "addresses": [
+  {
+   "addr": "$61",
+   "role": "FAC1 area borrowed as 3-byte BCD result ($61-$63), input at $64-$65 by an int16-to-string routine"
+  },
+  {
+   "addr": "$65",
+   "role": "Integer result after FP bias-add trick ($B867)"
+  },
+  {
+   "addr": "$E277",
+   "role": "SIN entry after /2pi; sine-table generators call it"
+  },
+  {
+   "addr": "$BEFA",
+   "role": "ROM float with exponent $99 used as float-to-int bias (also $BF04, $BF09, $FD53, $FD56, $FF38)"
+  },
+  {
+   "addr": "$B867",
+   "role": "FADD from memory; used with the bias float to truncate"
+  },
+  {
+   "addr": "$BA2B",
+   "role": "BASIC FP multiply (FMULT core); * operator"
+  },
+  {
+   "addr": "$BB12",
+   "role": "BASIC FP divide; / operator"
+  },
+  {
+   "addr": "$BB8F",
+   "role": "copy result to FAC and normalise; exit of custom fast FP multiply"
+  },
+  {
+   "addr": "$A8FC",
+   "role": "adds A to TXTPTR $7A/$7B (16-bit add via ROM)"
+  },
+  {
+   "addr": "$AB1E",
+   "role": "STROUT, prints converted decimal string"
+  },
+  {
+   "addr": "$FFD2",
+   "role": "CHROUT for printing digits"
+  }
+ ],
+ "related_topics": [
+  "6502-instructions",
+  "floating-point",
+  "illegal-opcodes",
+  "self-modifying-code",
+  "optimisation",
+  "random-numbers",
+  "sprite-multiplexing",
+  "demo-effects",
+  "bitmap-graphics",
+  "text-output",
+  "sorting",
+  "kickassembler"
+ ],
+ "model_notes": [
+  "NMOS 6502 decimal ADC sets Z from the binary sum, not the BCD result ($99+$01 gives $00, C=1, Z=0); test C or the stored byte, not Z.",
+  "65C02 clears D on interrupt and has valid decimal N/Z; the C64's 6510 does neither.",
+  "BASIC FP entry pairs: $B867 FADD mem / $B86A FADDT, $B850 FSUB mem / $B853 FSUBT, $BA28 FMULT mem / $BA2B, $BB0F FDIV mem / $BB12 FDIVT."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$B867",
+    "$BA2B",
+    "$BB12",
+    "$BB8F",
+    "$BEFA"
+   ],
+   "access": "any",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$0061-$0066"
+   ],
+   "access": "any",
+   "strength": "weak"
+  },
+  {
+   "kind": "record",
+   "type": "table_cand",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "32-bit-binary-to-decimal-by-repeated-division-by-10",
+   "title": "32-bit binary to decimal by repeated division by 10",
+   "shows": "A 32-bit shift-and-subtract divide by 10 yields one decimal digit per call as the remainder; calling it ten times fills a digit buffer least significant first.",
+   "code": "        ; converts 10 digits (32 bit values have max. 10 decimal digits)\nhex2dec\n        ldx #0\nl3      jsr div10\n        sta result,x\n        inx\n        cpx #10\n        bne l3\n        rts\n\n        ; divides a 32 bit value by 10\n        ; remainder is returned in akku\ndiv10\n        ldy #32         ; 32 bits\n        lda #0\n        clc\nl4      rol\n        cmp #10\n        bcc skip\n        sbc #10\nskip    rol value\n        rol value+1\n        rol value+2\n        rol value+3\n        dey\n        bpl l4\n        rts",
+   "notes": "The dividend is consumed in place, with the quotient rotating into the value bytes. Digits are stored low to high so printing walks the buffer backwards.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "id": "arithmetic-shift-right-macro-with-illegal-opcode-variant",
+   "title": "Arithmetic shift right macro with illegal-opcode variant",
+   "shows": "Signed shift right of A by one: either ANC #$FE then ROR (the AND copies bit 7 into carry), or CMP #$80 then ROR then CLC on a legal-only build.",
+   "code": ";arithmetic shift right\n!macro asr {\n!ifdef USE_ILLEGALS {\n         anc #$fe\n         ror\n} else {\n         ;copy bit 7 to carry\n         cmp #$80\n         ;rotate right -> if negative, bit 7 is set again, else it is cleared -> arithmetic shift right\n         ror\n         clc\n}\n}",
+   "notes": "ANC #imm sets carry from bit 7 of the result, which is what makes the two-instruction form work. The legal variant needs the extra CLC afterwards.",
+   "also": [
+    "illegal-opcodes",
+    "optimisation"
+   ]
+  },
+  {
+   "id": "modular-angle-add-and-subtract-for-a-180-step-circle",
+   "title": "Modular angle add and subtract for a 180-step circle",
+   "shows": "Angles are kept in 0..179; adding wraps by subtracting 180 when the sum reaches 180 or overflows 8 bits, and subtracting wraps by adding 180 on borrow.",
+   "code": ";adds two angles\n!macro adda .a, .b {\n         adc .a\n         ;>255 -> in any case do a subtract\n         bcs ++\n         cmp #180\n         ;>180 and < 256 -> so subtract\n         bcc +\n++\n         sbc #180\n         clc\n+\n         sta .b\n}\n\u00a0\n;subtracts two angles\n!macro suba .a, .b {\n         sbc .a\n         bcs +\n         adc #180\n+\n         sta .b\n}",
+   "notes": "Carry must be in the right state on entry (clear before add, set before subtract).",
+   "also": [
+    "3d-graphics"
+   ]
+  },
+  {
+   "ref": "3d-graphics/vertex-rotation-and-projection-with-square-table-multiplies"
+  },
+  {
+   "id": "8-bit-atan2-using-a-log-table-and-an-octant-adjust-table",
+   "title": "8-bit atan2 using a log table and an octant adjust table",
+   "shows": "Takes absolute differences in X and Y while collecting sign bits into an octant code, divides via a log2 subtraction, looks up the angle in an atan table, and XORs an octant correction to produce a 256-step angle.",
+   "code": "octant\t\t= $fb\t\t\t;; temporary zeropage variable\n\natan2\t\tlda x1\n\t\tsbc x2\n\t\tbcs *+4\n\t\teor #$ff\n\t\ttax\n\t\trol octant\n\n\t\tlda y1\n\t\tsbc y2\n\t\tbcs *+4\n\t\teor #$ff\n\t\ttay\n\t\trol octant\n\n\t\tlda log2_tab,x\n\t\tsbc log2_tab,y\n\t\tbcc *+4\n\t\teor #$ff\n\t\ttax\n\n\t\tlda octant\n\t\trol\n\t\tand #%111\n\t\ttay\n\n\t\tlda atan_tab,x\n\t\teor octant_adjust,y\n\t\trts\n\noctant_adjust\t.byte %00111111\t\t;; x+,y+,|x|>|y|\n\t\t.byte %00000000\t\t;; x+,y+,|x|<|y|\n\t\t.byte %11000000\t\t;; x+,y-,|x|>|y|\n\t\t.byte %11111111\t\t;; x+,y-,|x|<|y|\n\t\t.byte %01000000\t\t;; x-,y+,|x|>|y|\n\t\t.byte %01111111\t\t;; x-,y+,|x|<|y|\n\t\t.byte %10111111\t\t;; x-,y-,|x|>|y|\n\t\t.byte %10000000\t\t;; x-,y-,|x|<|y|",
+   "addresses": [
+    "$FB"
+   ],
+   "notes": "Needs the log2 and atan tables; carry is assumed set on entry. Result is a 0-255 angle.",
+   "also": [
+    "3d-graphics",
+    "optimisation"
+   ]
+  },
+  {
+   "id": "divide-by-a-constant-using-shifts-and-adc-ror",
+   "title": "Divide by a constant using shifts and ADC/ROR",
+   "shows": "Dividing A by 3 or 7 without a loop: a run of LSR, ADC temp and ROR approximates multiplication by the reciprocal in fixed point, then shifts down.",
+   "code": ";Divide by 3\n;18 bytes, 30 cycles\n  sta  temp\n  lsr\n  adc  #21\n  lsr\n  adc  temp\n  ror\n  lsr\n  adc  temp\n  ror\n  lsr\n  adc  temp\n  ror\n  lsr\n    ...\n;Divide by 7 (From December '84 Apple Assembly Line)\n;15 bytes, 27 cycles\n  sta  temp\n  lsr\n  lsr\n  lsr\n  adc  temp\n  ror\n  lsr\n  lsr\n  adc  temp\n  ror\n  lsr",
+   "notes": "Constant-cycle, X and Y untouched, one temp byte. A pattern of repeated adc temp / ror is the signature of a divide-by-constant.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "id": "shift-and-add-8x8-to-16-bit-multiply",
+   "title": "Shift-and-add 8x8 to 16-bit multiply",
+   "shows": "Multiplier bits are shifted out with LSR; for each set bit the 16-bit multiplicand is added into a result kept in A and Y, then the multiplicand doubles.",
+   "code": " lda #$00\n tay\n sty num1Hi  ; remove this line for 16*8=16bit multiply\n beq enterLoop\n\ndoAdd:\n clc\n adc num1\n tax\n\n tya\n adc num1Hi\n tay\n txa\n\nloop:\n asl num1\n rol num1Hi\nenterLoop:  ; accumulating multiply entry point (enter with .A=lo, .Y=hi)\n lsr num2\n bcs doAdd\n bne loop",
+   "notes": "Exits early when the multiplier reaches zero; A/Y hold the product, X is clobbered. The entry label allows an accumulating multiply.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "id": "unrolled-8x8-multiply-without-tables",
+   "title": "Unrolled 8x8 multiply without tables",
+   "shows": "Eight unrolled ROR/BCC/ADC steps with the carry kept set by decrementing the multiplier first, so each step costs a conditional add; product ends in A and the low byte in the shifted multiplicand.",
+   "code": "MUL:\n     cpx #$00\n     beq zro\n     dex          ; decrement mul2 because we will be adding with carry set for speed (an extra one)\n     stx mul2\t\n     ror mul1\n     bcc b1\n     adc mul2\nb1:  ror\n     ror mul1\n     bcc b2\n     adc mul2\nb2:  ror\n     ror mul1\n     bcc b3\n     adc mul2\nb3:  ror\n     ror mul1\n     bcc b4\n     adc mul2\nb4:  ror\n    ...\n     ror mul1\n     bcc b8\n     adc mul2\nb8:  ror\n     ror mul1\n     inx          ; Optional - this preserves X across the call - could also do inc mul2 or leave out\n     rts\n     \nzro: stx mul1\n     txa\n     rts     ",
+   "notes": "The listing elides the middle unrolled steps (b5 to b8 repeat the same pattern). Zero multiplier is special-cased.",
+   "also": [
+    "optimisation",
+    "speedcode"
+   ]
+  },
+  {
+   "ref": "optimisation/subtract-via-eor-ff-and-adc-with-carry-state-assumed"
+  },
+  {
+   "ref": "optimisation/step-a-bitmap-pointer-and-screen-pointer-together"
+  },
+  {
+   "ref": "random-numbers/16-bit-shift-register-pseudo-random-step"
+  },
+  {
+   "id": "16-bit-binary-to-five-ascii-digits-by-table-addition",
+   "title": "16-bit binary to five ASCII digits by table addition",
+   "shows": "Each set bit of the 16-bit value adds its precomputed five-digit decimal weight to an ASCII result buffer with carry correction.",
+   "code": "\t\tlda #$30\t// clear the result buffer\n\t\tldy #$04\n\tclear:\n\t\tsta result,y\n\t\tdey\n\t\tbcs clear\n\t\tldx #$4f\nloop1:\n\t\tclc\n\t\trol lobyte\n\t\trol hibyte\n\t\tbcs calculate\t// when bit drops off, decimal value must be added\n\t\t\t\t// if not, go to the next bit\n\t\ttxa\n\t\taxs #$05\t// ILLEGAL OPCODE, alternatively use lines below\n\t\t\t\t// sec\n\t\t\t\t// sbc #$05\n\t\t\t\t// tax\n\t\tbpl loop1\nEND:\n\t\trts\n\ncalculate:\n\t\tclc\n\t\tldy #$04\nloop2:\n\t\tlda table,x\t// get decimal equivalent of bit in ASCII numbers\n\t\tadc #$00        // add carry, is set if the former addition \u226510\n                beq zero\t// skip (speed up) when there's nothing to add\n\t\tadc result,y\t// add to whatever result we already have\n\t\tcmp #$3a\t// \u226510 with the addition?\n\t\tbcc notten      // if not, skip the subtraction\n\t\tsbc #$0a\t// subtract 10 \nnotten:\n\t\tsta result,y\nzero:\n\t\tdex\n\t\tdey\n\t\tbpl loop2\t// loop until all 5 digits have been\n\t\tjmp loop1",
+   "notes": "AXS #5 stands in for SEC/SBC/TAX; the 80-entry weight table follows the code.",
+   "also": [
+    "illegal-opcodes"
+   ]
+  },
+  {
+   "id": "approximate-distance-from-absolute-differences",
+   "title": "Approximate distance from absolute differences",
+   "shows": "Takes the absolute x and y differences and returns the larger plus half the smaller as a cheap distance estimate.",
+   "code": "Dist:\n lda x1\n sec\n sbc x2\n sta xd\n bcs posxdiff\n eor #$FF\n adc #1\nposxdiff:\n sta xd\n lda y1\n sec\n sbc y2\n bcs posydiff\n eor #$FF\n adc #1\nposydiff:\n cmp xd\n bcs ygreater\n lsr\n clc\n adc xd\n rts\nygreater:\n lsr xd\n clc\n adc xd\n rts",
+   "notes": "Overestimates by at most about 1/8 plus one bit; result may need the carry as a ninth bit.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "petscii-screencodes/hex-ascii-character-to-nibble"
+  },
+  {
+   "ref": "3d-graphics/backface-test-using-a-patched-square-table-cross-product"
+  },
+  {
+   "id": "16-bit-addition-with-carry",
+   "title": "16-bit addition with carry",
+   "shows": "CLC, then add low bytes, store, then add high bytes with the carry flowing through.",
+   "code": "\t\tclc\t\t\t; carryflag = 0\n\t\tlda summand1\t\t; accu = lowbyte of summand1\n\t\tadc summand2\t\t; accu = accu + lowbyte if summand2 + carryflag\n\t\tsta result\t\t; store lowbyte of result, \n\t\t\t\t\t; carryflag is now set if an overflow occured and cleared otherwise\n\t\tlda summand1+1\t\t; accu = highbyte of summand1\n\t\tadc summand2+1\t\t; accu = accu + highbyte of summand2 + carryflag\n\t\tsta result+1\t\t; store highbyte of result\n\t\t\t\t\t; again the carryflag is now set if an overflow occured and cleared otherwise\n\t\trts",
+   "also": [
+    "6502-instructions"
+   ]
+  },
+  {
+   "id": "packed-bcd-byte-to-binary",
+   "title": "Packed BCD byte to binary",
+   "shows": "Converts a two-digit BCD byte to binary by splitting off the tens nibble, forming tens*10 as (t*8 + t*2) with shifts and an add, then adding the ones.",
+   "code": "BCDBIN8\n          tay\n          and            #%11110000 \n          lsr\n          ;alr            #%11110000  ;  =(And #$f0)+(Lsr), to replace the two previous instructions\n          sta            pzTmp     \n          lsr\n          lsr\n          adc            pzTmp       \n          sta            pzTmp      \n          tya\n          and            #%1111     \n          adc            pzTmp      \n          rts",
+   "notes": "Relies on carry being clear after the shifts and on decimal mode being off. The tens shift left as x8 then x2 trick avoids a multiply loop.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "id": "signed-8x8-shift-and-add-multiply-with-sign-fixup",
+   "title": "Signed 8x8 shift-and-add multiply with sign fixup",
+   "shows": "Takes the absolute value of the multiplicand, does a ROR/ADC shift-add loop for 8 bits, then negates the high-byte result if a precomputed sign flag is negative.",
+   "code": "PROCKA\n         BPL LP1\n         EOR #$FF\n         CLC\n         ADC #$01\n\nLP1      STA MNOZNA\n         STY MNOZNIK\n\n         LDA #$00\n         LDX #$08\nLP1A\n         ROR MNOZNIK\n         BCC LP2\n         CLC\n         ADC MNOZNA\nLP2      ROR A\n         DEX\n         BNE LP1A\n\n\n         BIT SIGN\n         BPL LP3\n\n         EOR #$FF\n         CLC\n         ADC #$01\nLP3\n         RTS",
+   "notes": "Returns the high byte of the product (fixed-point); sign is supplied separately in a zero-page byte by the caller.",
+   "also": [
+    "3d-graphics"
+   ]
+  },
+  {
+   "ref": "3d-graphics/sine-and-cosine-from-one-half-period-table"
+  },
+  {
+   "id": "32-bit-shift-and-add-multiply",
+   "title": "32-bit shift-and-add multiply",
+   "shows": "Multiplies two 32-bit values with 32 iterations of shifting the product left and the multiplier left, adding the multiplicand when carry is set, using an X offset trick to loop the 4-byte add.",
+   "code": "Mult32          ; 32=32*32\n        lda #0\n        sta P\n        sta P+1\n        sta P+2\n        sta P+3\n        ldy #$20\n_loop   asl p\n        rol p+1\n        rol p+2\n        rol p+3\n        asl N\n        rol N+1\n        rol N+2\n        rol N+3\n        bcc _skip\n        clc\n        ldx #$fc\n_add    lda <p-252,x\n        adc <m-252,x\n        sta <p-252,x\n        inx\n        bne _add\n_skip   dey \n        bne _loop\n        rts",
+   "notes": "Uses X from $FC up to 0 with operands addressed as base-252 so indexing wraps into zero page.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "random-numbers/16-bit-galois-lfsr-pseudo-random-generator"
+  },
+  {
+   "ref": "random-numbers/8-bit-galois-lfsr-pseudo-random-generator"
+  },
+  {
+   "ref": "floating-point/integer-to-float-and-mantissa-normalise-loop"
+  },
+  {
+   "ref": "floating-point/software-float-add-with-exponent-alignment"
+  },
+  {
+   "id": "sine-table-from-accumulated-parabola",
+   "title": "Sine table from accumulated parabola",
+   "shows": "Builds a 256-entry sine table by adding a growing delta (second-order accumulation) into a 16-bit value and writing each result to four mirrored positions, using EOR #$FF for the negated half.",
+   "code": "initSineTable:\n\u00a0\n ldy #$3f\n ldx #$00\n\u00a0\n; Accumulate the delta (normal 16-bit addition)\n: lda value\n  clc\n  adc delta\n  sta value\n  lda value+1\n  adc delta+1\n  sta value+1\n\u00a0\n; Reflect the value around for a sine wave\n  sta sine+$c0,x\n  sta sine+$80,y\n  eor #$ff\n  sta sine+$40,x\n  sta sine+$00,y\n\u00a0\n; Increase the delta, which creates the \"acceleration\" for a parabola\n  lda delta\n  adc #$10   ; this value adds up to the proper amplitude\n  sta delta\n  bcc :+\n   inc delta+1\n:\n\u00a0\n; Loop\n  inx\n  dey\n bpl :--\n\u00a0\n rts",
+   "notes": "Approximation of a sine, not exact. The $10 added to the delta sets the amplitude. Written in ca65 syntax with anonymous labels.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "floating-point/sine-table-via-basic-rom-floating-point-routines"
+  },
+  {
+   "id": "hex-string-to-binary-bytes",
+   "title": "Hex string to binary bytes",
+   "shows": "Finds the end of a null-terminated string, then walks backwards pairing digits into bytes: low nibble, then high nibble shifted up four with ASL and merged by ORA; digit conversion subtracts $30 and a further 7 for letters.",
+   "code": "\tldy #0\t\t\t; strlen\nl0\tlda (str),y\n\tbeq l1\n\tiny\n\tbpl l0\nl1\tdey\t\t\t; set Y to point to the last character of\n\tbmi l4\t\t\t; the string (least significant digit)\n\tldx #0\nl2\tlda (str),y\t\t; read digit for low nybble of this byte\n\tjsr hex\n\tdey\n\tbmi l3\n\tsta tmp\t\t\t; store it temporarily\n\tlda (str),y\n\tjsr hex\t\t\t; convert the high nybble of this byte and\n\tasl\t\t\t; slide it to occupy the corresponding bits\n\tasl\n\tasl\n\tasl\n\tora tmp\t\t\t; add the low nybble stored earlier\nl3\tsta out,x\t\t; write the resulting byte out\n\tinx\n\tdey\n\tbpl l2\t\t\t; loop until there is no more input\nl4\trts\n\nhex\tsec\t\t\t; subroutine that converts a single hex digit\n\tsbc #$30\t\t; in Akku to the corresponding numeric value\n\tcmp #$a\n\tbcc h0\n\tsec\n\tsbc #7\nh0\trts",
+   "notes": "No error checking. Output bytes are stored least significant first.",
+   "also": [
+    "text-output"
+   ]
+  },
+  {
+   "id": "binary-to-decimal-with-sed-and-a-table-of-bcd-weights",
+   "title": "Binary to decimal with SED and a table of BCD weights",
+   "shows": "For each set bit of a byte, adds the BCD value of that bit weight from a table into a 16-bit result with SED active, so the sum is already decimal.",
+   "code": "HTD:    SED             ; Output gets added up in decimal.\n        STZ HTD_OUT     ; Inititalize output word as 0.\n        STZ HTD_OUT+1   ; (NMOS 6502 will need LDA#0, STA ...)\n\n        LDX #0EH        ; $E is 14 for 2x7 bits.  (0-7 is 8 positions.)\n loop:  ASL HTD_IN      ; Look at next high bit.  If it's 0,\n        BCC htd1$       ; don't add anything to the output for this bit.\n        LDA HTD_OUT     ; Otherwise get the running output sum\n        CLC\n        ADC TABLE,X     ; and add the appropriate value for this bit\n        STA HTD_OUT     ; from the table, and store the new sum.\n        LDA HTD_OUT+1   ; After low byte, do high byte.\n        ADC TABLE+1,X\n        STA HTD_OUT+1\n\n htd1$: DEX             ; Go down to next bit value to loop again.\n        DEX\n        BPL loop        ; If still not done, go back for another loop.\n\n        CLD\n        RTS",
+   "notes": "Uses STZ which is 65C02; on a 6510 replace with LDA #0, STA. Must CLD afterwards.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "game-design/multi-byte-score-compare-with-sbc"
+  },
+  {
+   "ref": "floating-point/newton-square-root-on-fac-with-table-seeded-guess"
+  },
+  {
+   "ref": "kickassembler/16-bit-decrement-idiom"
+  },
+  {
+   "id": "decimal-digit-array-counter",
+   "title": "Decimal digit-array counter",
+   "shows": "Increments a counter stored one digit per byte, wrapping 9 to 0 and carrying to the previous digit.",
+   "code": "teller\n      ldx #numdigits      ; go from back to front in the table\n-\n      lda tellertabel,x   \n      cmp #9         ; is the current digit 9?\n      beq +         ; yes, jump to the + branch   \n      inc tellertabel,x   ; no, keep on counting\n      rts         ; back to the mainroutine\n+\n      lda #0         ; put current digit to 0\n      sta tellertabel,x   ; in the countertable\n      dex         ; go 1 back in the table\n      bne -         ; and do the rest of the remaining digits\n      rts         ; back to the main routine",
+   "notes": "Digits are stored as 0-9 and converted to screen code by adding $30 when displayed.",
+   "also": [
+    "text-output"
+   ]
+  },
+  {
+   "id": "16-bit-arithmetic-shift-right",
+   "title": "16-bit arithmetic shift right",
+   "shows": "CMP #$80 copies the sign bit into carry, then ROR high and low bytes preserve the sign.",
+   "code": "\tLDA number1hi\n\tCMP #$80\n\tROR\n\tSTA number2hi\n\tLDA number1lo\n\tROR\n\tSTA number2lo",
+   "notes": "The cmp #$80 trick sets carry for negative values.",
+   "also": [
+    "6502-instructions"
+   ]
+  },
+  {
+   "id": "multiplication-by-logarithm-tables",
+   "title": "Multiplication by logarithm tables",
+   "shows": "Adds-by-lookup: the log of one factor is stored into the operand of the final load, and the other log indexes the power table.",
+   "code": "           LDA log2tab,x\n           STA getresult+1\n           LDX log2tab,y\ngetresult  LDA pow2tab,x",
+   "notes": "The LDA operand is patched in place.",
+   "also": [
+    "self-modifying-code",
+    "optimisation"
+   ]
+  },
+  {
+   "id": "8-bit-shift-and-subtract-division",
+   "title": "8-bit shift-and-subtract division",
+   "shows": "Halves a 16-bit scaled divisor each pass, trial-subtracts it from the dividend and rolls the outcome into the result.",
+   "code": "     STX dividend   ; store arguments\n     STY divisorhi\n     LDA #$00       ; divisor*128 is 16 bits large\n     STA divisorlo\n     STA result\n     LDX #$08       ; 8 bits for the result\nloop LSR divisorhi  ; halve the divisor\n     ROR divisorlo\n     SEC\n     LDA dividend   ; comparison\n     SBC divisorlo\n     TAY\n     LDA #$00\n     SBC divisorhi\n     BCC null\n     STY dividend   ; store newdividend\nnull ROL result     ;set bits in the result\n     DEX\n     BNE loop\n     LDA result",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "id": "8-bit-binary-to-bcd-by-doubling-in-decimal-mode",
+   "title": "8-bit binary to BCD by doubling in decimal mode",
+   "shows": "Shifts one source bit at a time out into carry and adds it into a BCD accumulator doubled with ADC in decimal mode; eight iterations give the decimal digits.",
+   "code": "BINBCD8:\tSED\t\t; Switch to decimal mode\n\t\tLDA #0\t\t; Ensure the result is clear\n\t\tSTA BCD+0\n\t\tSTA BCD+1\n\t\tLDX #8\t\t; The number of source bits\n\t\t\nCNVBIT:\t\tASL BIN\t\t; Shift out one bit\n\t\tLDA BCD+0\t; And add into result\n\t\tADC BCD+0\n\t\tSTA BCD+0\n\t\tLDA BCD+1\t; propagating any carry\n\t\tADC BCD+1\n\t\tSTA BCD+1\n\t\tDEX\t\t; And repeat for next bit\n\t\tBNE CNVBIT\n\t\tCLD\t\t; Back to binary",
+   "notes": "Relies on SED so ADC adjusts the result; CLD must follow. 311 cycles.",
+   "also": [
+    "6502-instructions"
+   ]
+  },
+  {
+   "id": "multiply-by-repeated-addition-with-patched-operand",
+   "title": "Multiply by repeated addition with patched operand",
+   "shows": "Patches the operand of an ADC immediate with the multiplicand and adds it multiplier times; the low byte stays in A and carry increments Y.",
+   "code": "\t\tlda a\n\t\tsta mod+1\t\t; modify code, this way we can use an immediate adc-command\n\t\tlda #$00\n\t\ttay\t\t\t; initialisation of result: accu is lowbyte, and y-register is highbyte\n\t\tldx b\n\t\tinx\n\nloop1\t\tclc\nloop2\t\tdex\n\t\tbeq end\nmod\t\tadc #$00\t\t; becomes modified -> adc a\n\t\tbcc loop2\n\t\tiny\n\t\tbne loop1\nend\t\tsta result\n\t\tsty result+1\n\t\trts",
+   "notes": "Slow for large multipliers.",
+   "also": [
+    "self-modifying-code"
+   ]
+  },
+  {
+   "id": "8x8-shift-and-add-multiply-16-bit-product",
+   "title": "8x8 shift-and-add multiply, 16-bit product",
+   "shows": "Classic shift-add loop using a patched ADC operand (multiplicand minus one, relying on set carry) and ROR through A and a zero-page byte; returns high byte in A and low in X.",
+   "code": "multiply\tcpx #$00\n\t\tbeq end\n\t\tdex\n\t\tstx mod+1\n\t\tlsr\n\t\tsta multiplier\n\t\tlda #$00\n\t\tldx #$08\nloop\t\tbcc skip\nmod\t\tadc #$00\nskip\t\tror\n\t\tror multiplier\n\t\tdex\n\t\tbne loop\n\t\tldx multiplier\n\t\trts\nend\t\ttxa\n\t\trts",
+   "notes": "Zero multiplicand handled by an early exit.",
+   "also": [
+    "self-modifying-code"
+   ]
+  },
+  {
+   "id": "multiply-a-by-10-using-shifts",
+   "title": "Multiply A by 10 using shifts",
+   "shows": "Doubles A, saves it, doubles twice more to get times 8, then adds the saved times 2.",
+   "code": "    asl      // Multiply A with 2\n    sta $2   // Store A * 2 for later\n    asl      // Multiply A with 4\n    asl      // Multiply A with 8\n    adc $2   // Add A * 8 + A * 2",
+   "notes": "Valid only while the result stays within 8 bits; the ADC assumes carry clear.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "id": "split-a-screen-offset-into-row-and-column",
+   "title": "Split a screen offset into row and column",
+   "shows": "Divides a 10-bit offset by 40 using a shift by 32, a small table scaled by 1/1.25, and a correction step, returning the quotient and remainder, with SBX used for the fix-up.",
+   "code": ".proc splitOffset\n         sta sm2+1\n         lsr HI\n         ror\n         lsr HI\n         ror\n         lsr HI\n         ror\n         lsr HI\n         ror\n         lsr HI\n         ror\n         tax           ;x=in/32\n         ldy divtab,x  ;y=x/1.25 = in/40 + rounding errors\n         tya\n         asl\n         asl\n         asl           ;a=y*8\n         sta sm1+1\n         asl\n         asl           ;a=<(y*32)\n         clc\nsm1:     adc #$00      ;<(y*8+y*32) = <(y*40)\n         sec\nsm2:     sbc #$00      ;<(y*40-in)\n         eor #$ff      ;<(in-y*40-1)\n         tax           ;x=<(in-y*40-1)\n         inx           ;x=<(in-y*40) = in%40 + rounding errors\n         cpx #40       ;due to x/40 != int(x/32)/1.25 we might get a rounding error that we fix here\n         bcc :+\n            txa\n            .byte $cb,40 ;axs/sbx #40\n            iny\n         :\n         rts",
+   "notes": "The $CB opcode is the undocumented SBX/AXS.",
+   "also": [
+    "optimisation",
+    "illegal-opcodes"
+   ]
+  },
+  {
+   "id": "score-addition-in-decimal-mode",
+   "title": "Score addition in decimal mode",
+   "shows": "SED then multi-byte ADC with carry propagating across BCD score bytes, then CLD.",
+   "code": "sed\t\t//set decimal mode\nclc\nlda #$50\t//50 points scored\nadc score1\t//ones and tens\nsta score1\nlda score2\t//hundreds and thousands\nadc #00\nsta score2\nlda score3\t//ten-thousands and hundred-thousands\nadc #00\nsta score3\ncld\t\t//clear decimal mode",
+   "notes": "Remember CLD afterwards; IRQ handlers that do binary maths will break if decimal mode is left set.",
+   "also": [
+    "6502-instructions",
+    "game-design"
+   ]
+  },
+  {
+   "id": "add-two-ascii-digit-strings-with-carry-table",
+   "title": "Add two ASCII digit strings with carry table",
+   "shows": "Adds two 6-digit numbers stored as screen digits, digit by digit from the right, correcting values of ten or more and ORing $30 back in.",
+   "code": "\t\tldx #$05\n\t\tlda #$00\n!:\t\tsta carry,x\t\t//clear carry table\n\t\tdex\n\t\tbpl !-\n\n\t\tldx #$05\t\t//6 digits\n!:\t\tlda figure1,x           //current score, usually located in screen memory\n\t\tclc\n\t\tadc figure2,x           //add points\n\t\tadc carry,x\n\t\tand #$0f\t\t//check bits0-3\n\t\tcmp #$0a\t\t//if >=10\n\t\tbcc nocarry\n\t\tinc carry-1,x\t\t//then set carry for next digit...\n\t\tsec\n\t\tsbc #$0a\t\t//... -10 for correct ascii\nnocarry:\tora #$30\t\t//-->ascii\n\t\tsta sum,x\n\t\tdex\n\t\tbpl !-\n\t\trts",
+   "also": [
+    "text-output"
+   ]
+  },
+  {
+   "id": "quarter-square-8-bit-multiplication",
+   "title": "Quarter-square 8-bit multiplication",
+   "shows": "Computes a*b as the difference of two table lookups (square of sum minus square of difference), patching the table index operands into the code once and reusing them.",
+   "code": ".proc multiply_8bit_unsigned                                              \n                bcc :+                                                    \n                    lda T1                                                \n                    sta sm1+1                                             \n                    sta sm3+1                                             \n                    eor #$ff                                              \n                    sta sm2+1                                             \n                    sta sm4+1                                             \n                :                                                         \n\n                ldx T2\n                sec   \nsm1:            lda square1_lo,x\nsm2:            sbc square2_lo,x\n                sta PRODUCT+0   \nsm3:            lda square1_hi,x\nsm4:            sbc square2_hi,x\n                sta PRODUCT+1   \n\n                rts\n.endproc           ",
+   "notes": "Needs four page-aligned 512-byte square tables; carry flag selects whether the first operand is re-patched.",
+   "also": [
+    "self-modifying-code",
+    "optimisation"
+   ]
+  },
+  {
+   "id": "sign-extension-of-a-byte-into-y",
+   "title": "Sign extension of a byte into Y",
+   "shows": "Loads Y with 0 and decrements it to $FF when the value is negative, giving the high byte.",
+   "code": " ldy #$00\n lda value\n bpl :+\n  dey\n:",
+   "also": [
+    "6502-instructions"
+   ]
+  },
+  {
+   "id": "add-signed-8-bit-delta-to-16-bit-value",
+   "title": "Add signed 8-bit delta to 16-bit value",
+   "shows": "Precomputes the sign-extension high byte in X, then does a normal 16-bit ADC.",
+   "code": " ; Precalculate the sign-extended high byte in .X\n ldx #$00\n lda delta\n bpl :+\n  dex        ; decrement high byte to $ff for a negative delta\n:\n\u00a0\n ; Normal 16-bit addition\n clc\n adc value   ; .A still holds delta\n sta value\n txa         ; .X is the high byte\n adc value+1\n sta value+1",
+   "also": [
+    "sprites"
+   ]
+  },
+  {
+   "ref": "random-numbers/16-bit-galois-lfsr-random-generator"
+  },
+  {
+   "ref": "sprites/signed-add-to-sprite-x-with-msb-fix-up"
+  },
+  {
+   "id": "generate-a-square-table-for-fast-8-bit-multiplication",
+   "title": "Generate a square table for fast 8-bit multiplication",
+   "shows": "Builds low and high byte tables of n squared / 4 with a running add, using self-modified table addresses and a CMP opcode byte to skip an instruction.",
+   "code": "      ldx #$00\n      txa\n      .byte $c9   ; CMP #immediate - skip TYA and clear carry flag\nlb1:  tya\n      adc #$00\nml1:  sta multabhi,x\n      tay\n      cmp #$40\n      txa\n      ror\nml9:  adc #$00\n      sta ml9+1\n      inx\nml0:  sta multablo,x\n      bne lb1\n      inc ml0+2\n      inc ml1+2\n      clc\n      iny\n      bne lb1",
+   "notes": "Used for the quarter-square multiply; table base labels are set by the caller.",
+   "also": [
+    "optimisation",
+    "self-modifying-code"
+   ]
+  },
+  {
+   "id": "multi-byte-two-s-complement-negate-by-subtracting-from-zero",
+   "title": "Multi-byte two's complement negate by subtracting from zero",
+   "shows": "Negates a 16-bit value in memory with SEC then SBC from zero per byte, the borrow chaining between bytes.",
+   "code": "\tSEC\n\tLDA #$00\n\tSBC ValueLo\n        STA ValueLo\n\tLDA #$00\n\tSBC ValueHi\n\tSTA ValueHi",
+   "notes": "Extends to more bytes by repeating the last three instructions.",
+   "also": [
+    "6502-instructions"
+   ]
+  },
+  {
+   "ref": "random-numbers/two-combined-16-bit-lfsr-random-generators"
+  },
+  {
+   "ref": "bitmap-graphics/bitmap-pixel-address-from-x-and-y-via-lookup-tables"
+  },
+  {
+   "ref": "compression-packers/hash-of-parent-code-and-character-for-a-dictionary-probe"
+  },
+  {
+   "id": "8x8-unsigned-multiply-with-sentinel-bit-counter",
+   "title": "8x8 unsigned multiply with sentinel bit counter",
+   "shows": "Shifts the multiplier right, adds the multiplicand when carry is set, and uses a preloaded sentinel bit so the loop ends without a counter; a DEC beforehand removes the CLC.",
+   "code": "        LDA #$80     ;Preload sentinel bit into RESULT\n        STA RESULT\n        ASL A        ;Initialize RESULT hi byte to 0\n        DEC NUM1\nL1      LSR NUM2     ;Get low bit of NUM2\n        BCC L2       ;0 or 1?\n        ADC NUM1     ;If 1, add (NUM1-1)+1\nL2      ROR A        ;\"Stairstep\" shift (catching carry from add)\n        ROR RESULT\n        BCC L1       ;When sentinel falls off into carry, we're done\n        STA RESULT+1",
+   "notes": "Result is 16-bit in RESULT and RESULT+1.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "ref": "basic-variables/multiply-a-basic-integer-variable-by-ten"
+  },
+  {
+   "ref": "line-drawing/fixed-point-line-plotting-loop"
+  },
+  {
+   "id": "division-by-log-table-with-multiply-correction",
+   "title": "Division by log table with multiply correction",
+   "shows": "Estimates an integer quotient via log and exp tables, then corrects the remainder using the multiply-by-table trick and a short loop.",
+   "code": "   DIVXY    MAC      ;Macro to compute 2*X/Y\n            LDA LOG1,X  ;This is the division part\n            SEC\n            SBC LOG2,Y\n            BCS CONT\n            LDX #00     ;dx/dy < 1\n            LDA ]1      ;LDA dx, since dx is exactly the remainder\n            BCC L2\n   CONT\n            TAX\n            LDA EXP,X\n            TAX      ;X is now integer estimate\n            STA MULT1\n            EOR #$FF\n            ADC #00     ;Carry is guaranteed set\n            STA MULT2\n            LDA ]1      ;ldxlo or rdxlo (i.e. low byte of dx)\n            ADC (MULT2),Y\n            SEC\n            SBC (MULT1),Y  ;Calculate remainder\n   L2       CMP ]2      ;ldy or rdy (i.e. ]2 = dy)\n            BCC DONE\n   L1       INX      ;Remainder is too large, so up int estimate\n            SBC ]2      ;and subtract dy\n            CMP ]2      ;Repeat until remainder<dy\n            BCS L1\n   DONE     <<<      ;Now X contains integer, A remainder",
+   "notes": "Macro parameters are dx and dy low bytes.",
+   "also": [
+    "optimisation"
+   ]
+  },
+  {
+   "id": "24-bit-binary-to-packed-decimal-by-shifting-through-decimal-",
+   "title": "24-bit binary to packed decimal by shifting through decimal mode",
+   "shows": "Shifts a 24-bit value out bit by bit while doubling a 4-byte BCD accumulator with ADC in SED mode (double-dabble), then prints the eight digits with leading zeros suppressed.",
+   "code": "    sta itoaBin+0\n    sty itoaBin+1\n    stx itoaBin+2\n    ldx #3\n    lda #0\n -  sta itoaBcd,x\n    dex\n    bpl -\n    sta itoaFlag\n    ldy #24\n    sed\n itoaNextBit = *\n    asl itoaBin+0\n    rol itoaBin+1\n    rol itoaBin+2\n    ldx #3\n -  lda itoaBcd,x\n    adc itoaBcd,x\n    sta itoaBcd,x\n    dex\n    bpl -\n    dey\n    bne itoaNextBit\n    cld\n    ldx #0\n    ldy #0\n -  lda itoaBcd,x\n    jsr itoaPutHex\n    inx\n    cpx #4\n    bcc -\n    rts",
+   "notes": "Uses zero page at $60 as work area. The leading-zero suppression is done with a flag byte compared against each digit.",
+   "also": [
+    "text-output",
+    "6502-instructions"
+   ]
+  },
+  {
+   "ref": "bitmap-graphics/integer-circle-octant-loop-with-an-error-accumulator"
+  },
+  {
+   "id": "sin-times-radius-using-a-square-table",
+   "title": "sin times radius using a square table",
+   "shows": "Looks up (sin plus r) and (sin minus r) in a square table and subtracts the two values, so a product is obtained from two table reads and no multiply loop.",
+   "code": "getxy      stx tx0\n           sty ty0\n           ldy gt\n           lda sintab,y    ;f(a-b)\n           sec\n           sbc gr\n           tax\n           lda sqrtab,x\n           sta getxytemp\n           lda sintab,y    ;f(a+b)\n           clc\n           adc gr\n           tax\n           lda sqrtab,x\n           sec\n           sbc getxytemp\n           sta ypos        ;y=sin(@)*r\n           ldx tx0\n           ldy ty0\n           rts",
+   "notes": "This is the quarter-square multiplication identity.",
+   "also": [
+    "3d-graphics",
+    "optimisation"
+   ]
+  },
+  {
+   "id": "convert-a-to-decimal-digits-by-repeated-subtraction",
+   "title": "Convert A to decimal digits by repeated subtraction",
+   "shows": "Counts hundreds and tens by SBC loops, producing ASCII digits in Y, X and A, with a shorter two digit variant.",
+   "code": "  ldy #$2f\n  ldx #$3a\n  sec\n- iny\n  sbc #100\n  bcs -\n- dex\n  adc #10\n  bmi -\n  adc #$2f\n  rts\n  ldx #$3a\n  sec\n  sbc #$64\n- dex\n  adc #$0a\n  bmi -\n  adc #$2f\n  rts",
+   "notes": "The second routine handles values below 100.",
+   "also": [
+    "text-output"
+   ]
+  },
+  {
+   "ref": "cia-tod/read-cia1-time-of-day-clock-as-decimal"
+  },
+  {
+   "id": "bcd-byte-to-binary-without-a-multiply",
+   "title": "BCD byte to binary without a multiply",
+   "shows": "Splits a BCD byte into nibbles and computes tens*10 as (x*8)+(x*2) with shifts and an add.",
+   "code": "        tax\n        and     #%00001111\n        sta     tmp1\n        txa\n        and     #%11110000      ; *16\n        lsr                     ; *8\n        sta     tmp2\n        lsr\n        lsr                     ; *2\n        adc     tmp2            ; = *10\n        adc     tmp1\n        rts",
+   "notes": "Useful for recognising the shift-and-add times-ten idiom.",
+   "also": [
+    "cia-tod"
+   ]
+  }
+ ]
+}

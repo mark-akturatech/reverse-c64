@@ -1,0 +1,188 @@
+{
+ "id": "flash-rom-programming",
+ "title": "Flash ROM programming (29F010, Retro Replay)",
+ "group": "cartridge",
+ "keywords": [
+  "29F010",
+  "flash",
+  "Retro Replay",
+  "autoselect",
+  "sector erase",
+  "$9555",
+  "$8AAA",
+  "$DE01",
+  "DQ7"
+ ],
+ "summary": "Programming the AMD 29F010 flash on Retro Replay from C64 code: unlock cycles via bank-switched writes, program/erase/autoselect commands.",
+ "how_it_works": [
+  "Unlock: $AA to chip $5555, $55 to chip $2AAA, then command byte to $5555.",
+  "Commands: $A0 program byte, $80 erase prefix (repeat unlock, then $30 at the sector), $90 autoselect, $F0 read/reset.",
+  "Autoselect: $8000 reads manufacturer ($01 AMD), $8001 device ($20), $8002 bit 0 sector protect; $F0 leaves the mode.",
+  "Sector erase: after $30, leave the chip alone 80 us, then poll $8000 (DQ7 data poll)."
+ ],
+ "steps": [
+  "Write $10 to $DE01 (bank), $AA to $9555 (= chip $5555).",
+  "Write $08 to $DE01, $55 to $8AAA (= chip $2AAA).",
+  "Write $10 to $DE01, $A0 to $9555.",
+  "Select the target bank in $DE01 and write the data byte to the target address.",
+  "Poll for completion, end with $F0."
+ ],
+ "gotchas": [
+  "BASIC POKE cannot make the sequences because POKE also reads the target; use machine code.",
+  "Programming only clears bits 1 to 0; setting 0 to 1 needs erase. Erase pre-programs $00, so it is slow (up to 30 s per 16K; use about 60 s timeout).",
+  "Flash command code must run from C64 RAM, not the flash.",
+  "29F010B: end every command with $F0 and poll status, not fixed timeouts; the older 29F010 tolerated sequence violations that B does not.",
+  "Autoselect persists until $F0 or power-off; a reset in that state makes the cart look empty. Power cycle fixes it.",
+  "Flashmode jumper boots with $DE00=$02, no cart starts (BASIC shows 38911 bytes free); write bits 0-1 of $DE00 to map flash at $8000.",
+  "Flashmode disables the Freeze button; unset bank-select jumper limits access to the upper 64K."
+ ],
+ "re_signals": [
+  "Alternating STA $DE01 and STA $9555/$8AAA with $AA/$55 values: flash unlock sequence."
+ ],
+ "addresses": [
+  {
+   "addr": "$9555",
+   "role": "chip $5555 with bank $10"
+  },
+  {
+   "addr": "$8AAA",
+   "role": "chip $2AAA with bank $08"
+  },
+  {
+   "addr": "$DE01",
+   "role": "bank register in flash sequences"
+  },
+  {
+   "addr": "$DE00",
+   "role": "mode register; flashmode boots $02"
+  },
+  {
+   "addr": "$8000",
+   "role": "autoselect ids and erase polling"
+  }
+ ],
+ "related_topics": [
+  "retro-replay"
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$9555",
+    "$8AAA"
+   ],
+   "access": "write",
+   "strength": "strong"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DE01"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "id": "flash-chip-autoselect-command-via-bank-register",
+   "title": "Flash chip autoselect command via bank register",
+   "shows": "The unlock sequence $AA to $5555 and $55 to $2AAA is built by switching banks through $DE01 and writing into the $8000 window, then the ID bytes are read back",
+   "code": "Autoselect command:\nLDA #$10\nSTA $de01  ;set bank\nLDA #$aa\nSTA $9555  ;this is a write to $5555 of the chip\nLDA #$08\nSTA $de01  ;set bank\nLDA #$55\nSTA $8aaa  ;this is a write to $2aaa of the chip\nLDA #$10\nSTA $de01  ;set bank\nLDA #$90\nSTA $9555  ;write $90 to $5555\nLDA #$xx\nSTA $de01  ;set bank you wish to read status from (one of eigt)\nLDA $8000  ;read manufacturer code ($01 for AMD)\n;do something with the value just read\nLDA $8001  ;read device code ($20 for 29F010)\n;do something with the value just read\nLDA $8002  ;read sector protect information in bit 0. 1=sector protected\n;do something with the value just read",
+   "addresses": [
+    "$DE01",
+    "$9555",
+    "$8AAA",
+    "$8000",
+    "$8001",
+    "$8002"
+   ],
+   "notes": "Chip addresses $5555 and $2AAA appear as $9555 and $8AAA because of the bank bits; placeholders in the original must be replaced with real bank numbers.",
+   "also": [
+    "retro-replay",
+    "cartridge-exrom-game"
+   ]
+  },
+  {
+   "id": "flash-byte-program-command",
+   "title": "Flash byte program command",
+   "shows": "Two unlock writes, a $A0 command, then a single byte write to the chosen bank and address",
+   "code": "LDA #$10\nSTA $de01  ;set bank\nLDA #$aa\nSTA $9555  ;this is a write to $5555 of the chip\nLDA #$08\nSTA $de01  ;set bank\nLDA #$55\nSTA $8aaa  ;this is a write to $2aaa of the chip\nLDA #$10\nSTA $de01  ;set bank\nLDA #$a0\nSTA $9555  ;write $a0 to $5555\nLDA #$xx\nSTA $de01  ;set bank you desire\nLDA #$xx   ;content you wish to write\nSTA $xxxx  ;write to address you wish to write",
+   "addresses": [
+    "$DE01",
+    "$9555",
+    "$8AAA"
+   ],
+   "notes": "Placeholders xx stand for bank, data and address.",
+   "also": [
+    "retro-replay"
+   ]
+  },
+  {
+   "id": "flash-sector-erase-sequence",
+   "title": "Flash sector erase sequence",
+   "shows": "Six-write unlock and $80 setup, then the sector number in the bank register and $30 written to $8000 to erase, with optional repeat for more sectors",
+   "code": "LDA #$10\nSTA $de01  ;set bank\nLDA #$aa\nSTA $9555  ;this is a write to $5555 of the chip\nLDA #$08\nSTA $de01  ;set bank\nLDA #$55\nSTA $8aaa  ;this is a write to $2aaa of the chip\nLDA #$10\nSTA $de01  ;set bank\nLDA #$80\nSTA $9555  ;write $80 to $5555\nLDA #$10\nSTA $de01  ;set bank\nLDA #$aa\nSTA $9555  ;this is a write to $5555 of the chip\nLDA #$08\nSTA $de01  ;set bank\nLDA #$55\nSTA $8aaa  ;this is a write to $2aaa of the chip\nLDA #$xx\nSTA $de01  ;set sector you wish to erase\nLDA #$30\nSTA $8000  ;erase the sector\n;the following sequence is optional, called \"multiple sector erase\".\nLDA #$xx\nSTA $de01  ;set another sector you wish to erase at the same time\nLDA #$30\nSTA $8000  ;erase the sector",
+   "addresses": [
+    "$DE01",
+    "$9555",
+    "$8AAA",
+    "$8000"
+   ],
+   "notes": "Placeholders xx stand for the sector number.",
+   "also": [
+    "retro-replay"
+   ]
+  },
+  {
+   "id": "retro-replay-flashrom-command-sequence-and-autoselect",
+   "title": "Retro Replay FlashROM command sequence and autoselect",
+   "shows": "A three-write unlock sequence (AA at 555, 55 at 2AA, command at 555) with bank switching via $DE00, used to read the manufacturer and chip IDs.",
+   "code": "\tlda #66\n\tsta $de01\n\tldy #$f0\t\t; 3rd: F0 - Read/Reset (as a precaution)\n\tjsr RRCmd\n\tldy #$90\t\t; 3rd: 90 - Auto Select command\n\tjsr RRCmd\n\tlda $8000\n\tsta manuf\n\tlda $8001\n\tsta chip\n    ...\nRRCmd\tsei\n\tlda #$13\n\tsta $de00\n\tlda #$aa\n\tsta $9555\t\t; 1st: 555 - AA\n\tldx #$b\n\tstx $de00\n\tlsr\n\tsta $8aaa\t\t; 2nd: 2AA - 55\n\tlda #$13\n\tsta $de00\n\tsty $9555\t\t; 3rd: 555 - input reg Y\n\tlda #3\n\tsta $de00\n\trts",
+   "addresses": [
+    "$DE00",
+    "$DE01",
+    "$9555",
+    "$8AAA",
+    "$8000",
+    "$8001"
+   ],
+   "notes": "The chip must be reset with F0 afterwards.",
+   "also": [
+    "retro-replay",
+    "cartridge-exrom-game"
+   ]
+  },
+  {
+   "id": "program-one-flash-byte-and-poll-for-completion",
+   "title": "Program one flash byte and poll for completion",
+   "shows": "Sends the A0 program command, writes the byte, then polls bit 7 for the data-polling toggle and bit 5 for error.",
+   "code": "Proga\tldy #$a0\t\t; 3rd: 555 - A0\n\tjsr RRCmd\n\tlda tempa\n\tsta $de01\n\tldy #0\n\tlda (buflo),y\n\tsta (dstlo),y\t\t; 4th: PA - PD\n\tand #$80\n\tsta tempb\t\t; store bit 7 for comparison\nProgb\tlda (dstlo),y\n\ttax\n\tand #$80\t\t; see if memory reads bit 7\n\tcmp tempb\n\tbeq Progc\t\t; Program operation finished\n\ttxa\n\tand #$20\t\t; check error bit\n\tbeq Progb\n\tlda #0\n\tsta $de00\n\tcli\n\tlda #<errstr\n\tsta dst\n\tlda #>errstr\n\tbne Progd\t\t; unconditional - error msg",
+   "addresses": [
+    "$DE00",
+    "$DE01"
+   ],
+   "notes": "Interrupts stay disabled until the operation ends.",
+   "also": [
+    "retro-replay"
+   ]
+  },
+  {
+   "id": "flash-block-erase-with-status-polling",
+   "title": "Flash block erase with status polling",
+   "shows": "Issues the six-cycle erase sequence, switching banks between writes, then waits on $8000 until the erase completes.",
+   "code": "BErase\tldy #$80\t\t; 3rd: 555 - 80\n\tjsr RRCmd\n\tldx #SECCFG+BANK2\n\tstx $de01\n\tlda #$aa\n\tsta $9555\t\t; 4th: 555 - AA\n\tldy #SECCFG+BANK1\n\tsty $de01\n\tlsr\n\tsta $8aaa\t\t; 5th: 2AA - 55\n\tlda secsel\n;\tasl\t\t\t; see note above\n\ttax\n\tlda bank,x\t\t; set bank corresponding with\n\tsta $de01\t\t; currently selected ROM window\n\tlda #$30\n\tsta $8000\t\t; 6th: BA - 30\nBErasea\tldx #80\nBErased\tdex\t\t\t; wait for a little while\n\tbpl BErased\nBEraseb\tlda $8000\t\t; wait for Erase to finish\n\tand #$a0\n\tbeq BEraseb\n\tbmi Done\nBErasec\tinc $d020\t\t; chip failure\n\tjmp BErasec",
+   "addresses": [
+    "$DE01",
+    "$9555",
+    "$8AAA",
+    "$8000",
+    "$D020"
+   ],
+   "notes": "Bank value table gives $DE01 settings.",
+   "also": [
+    "retro-replay"
+   ]
+  }
+ ]
+}

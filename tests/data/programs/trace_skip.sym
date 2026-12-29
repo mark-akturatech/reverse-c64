@@ -1,0 +1,6 @@
+.label noret=$826
+.label start=$80e
+.label junk=$81f
+.label skip=$816
+.label real=$820
+.label two=$817

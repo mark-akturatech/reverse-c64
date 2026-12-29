@@ -1,0 +1,328 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "semantics.json v2: names, purposes, comments and proposals by models and humans. Records are keyed by object id; keys starting with _ are reserved sections",
+ "type": "object",
+ "properties": {
+  "_version": {
+   "const": 2
+  },
+  "_proposals": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "command"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^p:[0-9a-f]{12}$"
+     },
+     "command": {
+      "enum": [
+       "code",
+       "target",
+       "cell",
+       "data",
+       "kind",
+       "extent",
+       "split",
+       "merge",
+       "no-return",
+       "inline-args",
+       "format",
+       "retract"
+      ]
+     },
+     "addr": {
+      "type": "string",
+      "pattern": "^\\$[0-9A-F]{4}$"
+     },
+     "site": {
+      "type": "string",
+      "pattern": "^\\$[0-9A-F]{4}$"
+     },
+     "target": {
+      "type": "string",
+      "pattern": "^\\$[0-9A-F]{4}$"
+     },
+     "cell": {
+      "type": "string",
+      "pattern": "^\\$[0-9A-F]{4}$"
+     },
+     "start": {
+      "type": "string",
+      "pattern": "^\\$[0-9A-F]{4}$"
+     },
+     "end": {
+      "type": "string",
+      "pattern": "^\\$[0-9A-F]{4}$"
+     },
+     "other": {
+      "type": "string",
+      "pattern": "^\\$[0-9A-F]{4}$"
+     },
+     "routine": {
+      "type": "string",
+      "pattern": "^\\$[0-9A-F]{4}$"
+     },
+     "ref": {
+      "type": "string"
+     },
+     "args": {
+      "type": "object"
+     },
+     "evidence": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reasoning": {
+      "type": "string"
+     },
+     "author": {
+      "type": "string"
+     },
+     "date": {
+      "type": "string"
+     },
+     "checked": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  },
+  "_formats": {
+   "type": "object"
+  },
+  "_groups": {
+   "type": "object"
+  },
+  "_modules": {
+   "type": "object"
+  },
+  "_program": {
+   "type": "object"
+  },
+  "_constants": {
+   "type": "object"
+  },
+  "_docs": {
+   "type": "object"
+  }
+ },
+ "additionalProperties": {
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+   "label": {
+    "type": "string",
+    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+   },
+   "purpose": {
+    "type": "string"
+   },
+   "header": {
+    "type": "string"
+   },
+   "comments": {
+    "type": "object",
+    "additionalProperties": {
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "blocks": {
+    "type": "object",
+    "additionalProperties": {
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "group": {
+    "type": "string"
+   },
+   "module": {
+    "type": "string"
+   },
+   "status": {
+    "enum": [
+     "proposed",
+     "verified",
+     "reviewed",
+     "draft",
+     "final"
+    ]
+   },
+   "class": {
+    "type": "string"
+   },
+   "summary": {
+    "type": "string"
+   },
+   "requires": {
+    "type": [
+     "object",
+     "array"
+    ]
+   },
+   "sets": {
+    "type": [
+     "object",
+     "array"
+    ]
+   },
+   "evidence": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "open_questions": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "layout": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "bytes"
+     ],
+     "properties": {
+      "bytes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "repeat": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "label": {
+       "type": "string",
+       "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+      },
+      "kind": {
+       "type": "string"
+      },
+      "encoding": {
+       "type": "string"
+      },
+      "comment": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "asset": {
+    "type": [
+     "object",
+     "string"
+    ]
+   },
+   "encoding": {
+    "type": "string"
+   },
+   "scope": {
+    "type": "string"
+   },
+   "web": {
+    "type": [
+     "object",
+     "array",
+     "string"
+    ]
+   },
+   "name_history": {
+    "type": "array"
+   },
+   "section_header": {
+    "type": "string"
+   },
+   "written_for": {
+    "type": "object"
+   },
+   "produced_by": {
+    "type": [
+     "object",
+     "string"
+    ]
+   },
+   "ai": {
+    "type": "object"
+   },
+   "review": {
+    "description": "review items: what the AI considered but could not settle; rendered as the header's last section, `Review:`, and REJECTED comments above their instruction",
+    "type": "array",
+    "items": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind",
+      "text"
+     ],
+     "properties": {
+      "kind": {
+       "enum": [
+        "CANDIDATES",
+        "REJECTED",
+        "UNCERTAIN"
+       ]
+      },
+      "text": {
+       "type": "string"
+      },
+      "where": {
+       "enum": [
+        "header",
+        "comment",
+        "block",
+        "name",
+        "purpose"
+       ]
+      },
+      "at": {
+       "type": "string",
+       "pattern": "^\\$[0-9A-F]{4}$"
+      },
+      "reason": {
+       "type": "string"
+      },
+      "evidence": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "source": {
+       "type": "object"
+      },
+      "id": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "review_resolved": {
+    "description": "review items resolved, with the resolution (never re-derived)",
+    "type": "array",
+    "items": {
+     "type": "object"
+    }
+   }
+  }
+ }
+}

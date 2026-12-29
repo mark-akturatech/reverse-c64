@@ -1,0 +1,137 @@
+# table_dispatch_six / scan_data
+
+==== r:$080E
+selection: c64:D000-DFFF card, topic:dispatch-tables card, topic:state-machines card
+
+## Registers
+
+[c64:D000-DFFF card] I/O, character ROM and RAM under I/O
+4K window with three states: I/O, character ROM or RAM, selected by $01 (CHAREN, HIRAM, LORAM).
+more: rc64 kb addr D000-DFFF
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines summary] State machines in C64 code
+Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.
+more: rc64 kb topic state-machines
+
+==== r:$0830
+selection: c64:D020 card, topic:dispatch-tables card, topic:state-machines card
+
+## Registers
+
+[c64:D020 card] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+more: rc64 kb addr D020
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines summary] State machines in C64 code
+Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.
+more: rc64 kb topic state-machines
+
+==== r:$0837
+selection: c64:D020 card, topic:dispatch-tables card, topic:state-machines card
+
+## Registers
+
+[c64:D020 card] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+more: rc64 kb addr D020
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines summary] State machines in C64 code
+Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.
+more: rc64 kb topic state-machines
+
+==== r:$083B
+selection: c64:D020 card, topic:dispatch-tables card, topic:state-machines card
+
+## Registers
+
+[c64:D020 card] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+more: rc64 kb addr D020
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines summary] State machines in C64 code
+Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.
+more: rc64 kb topic state-machines
+
+==== r:$083F
+selection: c64:D021 card, topic:dispatch-tables card, topic:state-machines card
+
+## Registers
+
+[c64:D021 card] BGCOL0 - Background colour 0
+VIC-II background colour 0: the screen colour behind text, %00 pixel colour in multicolour modes, ECM background for codes $00-$3F.
+more: rc64 kb addr D021
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines summary] State machines in C64 code
+Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.
+more: rc64 kb topic state-machines
+
+==== r:$0845
+selection: c64:D021 card, topic:dispatch-tables card, topic:state-machines card
+
+## Registers
+
+[c64:D021 card] BGCOL0 - Background colour 0
+VIC-II background colour 0: the screen colour behind text, %00 pixel colour in multicolour modes, ECM background for codes $00-$3F.
+more: rc64 kb addr D021
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines summary] State machines in C64 code
+Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.
+more: rc64 kb topic state-machines
+
+==== r:$084B
+selection: topic:dispatch-tables card, topic:state-machines card
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables
+
+[topic:state-machines summary] State machines in C64 code
+Common idioms: self-modified branch/jump operands select the next handler per IRQ; shared state bytes handshake between IRQ and main code.
+more: rc64 kb topic state-machines
+
+==== r:$085D
+selection: topic:dispatch-tables card
+
+## Topics
+
+[topic:dispatch-tables summary] Dispatch tables and jump-on-byte
+Ways to jump to one of many handlers selected by a byte: word or split lo/hi tables used via JMP (ind), push-and-RTS, or self-modified JMP/JSR/branch operands.
+more: rc64 kb topic dispatch-tables

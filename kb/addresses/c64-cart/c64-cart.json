@@ -1,0 +1,433 @@
+{
+ "space": "c64-cart",
+ "region": "c64-cart",
+ "records": [
+  {
+   "key": "8000-8008",
+   "space": "c64-cart",
+   "addr": "$8000",
+   "end": "$8008",
+   "name": "Cartridge header: cold/warm start vectors and CBM80",
+   "group": "cartridge",
+   "subgroup": "header",
+   "keywords": [
+    "cbm80",
+    "autostart",
+    "cold start",
+    "warm start",
+    "cartridge header",
+    "roml",
+    "$8000",
+    "32768",
+    "reset vector",
+    "restore"
+   ],
+   "summary": "First 9 bytes of ROML: .word cold_start, .word warm_start, then 'CBM80' ($C3 $C2 $CD $38 $30) that makes the KERNAL autostart the cart.",
+   "access": {
+    "read": "Cart ROML when it is mapped (8K/16K mode with LORAM=HIRAM=1, or Ultimax); otherwise RAM.",
+    "write": "8K/16K: writes land in the RAM underneath. Ultimax: not internal RAM."
+   },
+   "values": [
+    {
+     "value": "$8000-$8001",
+     "meaning": "cold start address, low/high; taken by JMP ($8000) at $FCEC on reset"
+    },
+    {
+     "value": "$8002-$8003",
+     "meaning": "warm start address; taken by JMP ($8002) at $FE5B on RESTORE NMI"
+    },
+    {
+     "value": "$8004-$8008",
+     "meaning": "$C3 $C2 $CD $38 $30: 'CBM' with bit 7 set, then ASCII '80'; compared against $FD10-$FD14"
+    }
+   ],
+   "visible_when": "/EXROM low (8K or 16K mode) with $01 LORAM=HIRAM=1; at reset the $00 DDR is 0, so the port floats high and ROML is mapped.",
+   "usage": [
+    "Reset ($FCE2): LDX #$FF / SEI / TXS / CLD / JSR $FD02; on a match JMP ($8000) before IOINIT, RAMTAS, RESTOR or CINT have run.",
+    "$FD02 loops X=5..1: LDA $FD0F,X / CMP $8003,X, so it checks $8004-$8008. Returns Z=1 on match, with X=0 and A=$C3.",
+    "Cold start is entered with SP=$FF, I set, D clear, X=0, A=$C3, $00/$01 untouched (DDR 0 after a hardware reset); CIAs and SID are cleared by /RESET, but the VIC-II has no reset input, so its registers are not initialised.",
+    "NMI ($FE47 via $0318): pushes A/X/Y, reads $DD0D; if no CIA2 source (RESTORE key), JSR $FD02 and on match JMP ($8002).",
+    "The warm start runs with the RTI frame plus A, X, Y on the stack and I set: end with PLA/TAY/PLA/TAX/PLA/RTI to resume, or reset the stack.",
+    "Many carts point both words at the same routine, or the warm word at $FEBC (KERNAL NMI exit) so RESTORE does nothing."
+   ],
+   "gotchas": [
+    {
+     "text": "Only $8004 is checked: Ultimax carts autostart through their own $FFFC instead, and a 16K cart still needs the header at $8000.",
+     "when": []
+    },
+    {
+     "text": "CBM80 in plain RAM at $8000 is honoured too: a program can plant it to survive soft reset and RESTORE; grounding /EXROM at reset defeats it.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "The RESTORE path skips the check when CIA2 raised the NMI (RS-232), so ($8002) is not reached for CIA2 NMIs.",
+     "when": []
+    },
+    {
+     "text": "The cold start must do its own init: KERNAL has not set $01, so JSR $FDA3 (IOINIT, writes $01=$E7 and $00=$2F) or set them by hand.",
+     "when": []
+    },
+    {
+     "text": "Calling RAMTAS ($FD50) with ROML visible stops the RAM test at $8000: MEMTOP becomes $8000 and BASIC reports 30719 bytes free.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "Image starting with two words in $80xx/$9Fxx range then C3 C2 CD 38 30: an 8K/16K cartridge dump or a CBM80 RAM resident program.",
+    "Cold entry doing STX $D016, JSR $FDA3, JSR $FD50, JSR $FD15, JSR $FF5B, CLI: copy of the KERNAL reset before the cart's own code.",
+    "Program code writing C3 C2 CD 38 30 to $8004: reset-proofing or a freezer/trainer hook; restoring it to other bytes removes the hook."
+   ],
+   "related": [
+    {
+     "addr": "$8000-$8008",
+     "why": "c64 layer record for the same header"
+    },
+    {
+     "addr": "$8009-$9FFF",
+     "why": "rest of ROML, usually the cold start code"
+    },
+    {
+     "addr": "$FCE2",
+     "why": "KERNAL reset, checks the signature and jumps via $8000"
+    },
+    {
+     "addr": "$FD02",
+     "why": "signature compare routine"
+    },
+    {
+     "addr": "$FE47",
+     "why": "KERNAL NMI handler, jumps via $8002"
+    },
+    {
+     "addr": "$FDA3",
+     "why": "IOINIT, the init a cold start usually calls first"
+    }
+   ],
+   "topics": [
+    "cartridge-exrom-game"
+   ],
+   "model_notes": [
+    "Register/stack state at cold and warm entry read from the KERNAL 901227-03 code at $FCE2-$FCEC and $FE47-$FE5B."
+   ],
+   "authority": "inferred",
+   "basis": "KERNAL disassembly ($FCE2, $FD02, $FE47, $FD50) and model knowledge of the PLA cartridge modes; no source notes",
+   "access_when": {
+    "read": [
+     "read"
+    ],
+    "write": [
+     "write"
+    ]
+   }
+  },
+  {
+   "key": "8009-9FFF",
+   "space": "c64-cart",
+   "addr": "$8009",
+   "end": "$9FFF",
+   "name": "Cartridge ROML body",
+   "group": "cartridge",
+   "subgroup": "roml",
+   "keywords": [
+    "roml",
+    "8k cartridge",
+    "cartridge rom",
+    "$8009",
+    "magic desk",
+    "ocean",
+    "easyflash",
+    "bank switching",
+    "basic extension",
+    "launcher"
+   ],
+   "summary": "The rest of the 8K ROML window after the header: cart code and data, often a bank of a larger bank-switched ROM.",
+   "access": {
+    "read": "ROML when mapped; RAM otherwise.",
+    "write": "8K/16K: always to the RAM underneath (/ROML fires on reads only). Ultimax: /ROML fires on writes too; internal RAM is not written."
+   },
+   "visible_when": "8K mode (/EXROM low, /GAME high) or 16K mode (both low) with $01 LORAM=HIRAM=1 ($37, $33, $3F...); Ultimax (/GAME low, /EXROM high) regardless of $01.",
+   "usage": [
+    "Autostart carts usually put the cold start code at $8009, straight after the header.",
+    "BASIC extensions (8K mode) keep BASIC at $A000 and hook $0300-$030B vectors to new code here.",
+    "Bank-switched carts (Ocean, Magic Desk, EasyFlash, Action Replay) show one 8K bank here, picked by a write to $DE00 (format varies by cart type).",
+    "Game carts copy or depack ROM banks into RAM, then switch the cart off and jump to the RAM program.",
+    "Freezers and utility carts (Action Replay, Final Cartridge III, Retro Replay) run their menus and fast loaders from here."
+   ],
+   "gotchas": [
+    {
+     "text": "Code running in ROML cannot switch its own bank or turn the cart off: the next fetch comes from the new bank. Run the switch from RAM (stack page, $0400, $C000).",
+     "when": []
+    },
+    {
+     "text": "VIC never sees ROML in 8K/16K mode: in VIC bank 2 it sees the RAM below at $8000-$8FFF and the char ROM image at $9000-$9FFF.",
+     "when": []
+    },
+    {
+     "text": "Writes here go to RAM below ROML, so a program can fill that RAM while the cart is visible and use it after the cart is off.",
+     "when": [
+      "write"
+     ]
+    },
+    {
+     "text": "With ROML mapped RAMTAS stops at $8000, so BASIC has 30719 bytes free; a cart that leaves BASIC running must keep this in mind.",
+     "when": []
+    },
+    {
+     "text": "Switching $01 to $36/$35/$34 hides ROML in 8K/16K mode without touching the cart register; Ultimax ignores $01 here.",
+     "when": []
+    },
+    {
+     "text": "The expected bank layout comes from the CRT file's hardware type and CHIP packets, not from the code; check them before mapping bank numbers.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "JSR/JMP into $8009-$9FFF from RAM code: the program relies on a resident cart (BASIC extension, fast loader, Action Replay).",
+    "STA $DE00 (or $DE01/$DF00, by cart type) followed by reads of $8000-$9FFF: bank-switched cart data fetch.",
+    "Loop reading $8000,X and storing to RAM, then a $DE00/$DFxx write and a JMP into RAM: cart launcher handing over to a RAM program."
+   ],
+   "related": [
+    {
+     "addr": "$8000-$8008",
+     "why": "header at the start of ROML"
+    },
+    {
+     "addr": "$A000-$BFFF",
+     "why": "ROMH in 16K mode, the second half of a 16K cart"
+    },
+    {
+     "addr": "$DE00-$DFFF",
+     "why": "I/O1/I/O2 where carts keep bank and control registers"
+    },
+    {
+     "addr": "$0001",
+     "why": "LORAM/HIRAM decide whether ROML is visible in 8K/16K mode"
+    },
+    {
+     "addr": "$9000-$9FFF",
+     "why": "VIC bank 2 sees the char ROM image here, not ROML"
+    }
+   ],
+   "topics": [
+    "cartridge-exrom-game",
+    "memory-map"
+   ],
+   "authority": "inferred",
+   "basis": "KERNAL disassembly ($FCE2, $FD02, $FE47, $FD50) and model knowledge of the PLA cartridge modes; no source notes",
+   "access_when": {
+    "read": [
+     "read"
+    ],
+    "write": [
+     "write"
+    ]
+   }
+  },
+  {
+   "key": "A000-BFFF",
+   "space": "c64-cart",
+   "addr": "$A000",
+   "end": "$BFFF",
+   "name": "Cartridge ROMH in 16K mode",
+   "group": "cartridge",
+   "subgroup": "romh",
+   "keywords": [
+    "romh",
+    "16k cartridge",
+    "$a000",
+    "40960",
+    "replaces basic",
+    "game exrom",
+    "cartridge rom",
+    "simons basic"
+   ],
+   "summary": "Upper 8K of a 16K cartridge, shown at $A000-$BFFF in place of BASIC ROM when /GAME and /EXROM are both low.",
+   "access": {
+    "read": "ROMH when HIRAM=1 (LORAM does not matter); RAM when HIRAM=0.",
+    "write": "Always to the RAM underneath (/ROMH fires on reads only in 16K mode)."
+   },
+   "visible_when": "16K mode (/GAME=0, /EXROM=0) and $01 HIRAM=1: $37/$33 also show ROML at $8000, $36/$32 show RAM at $8000 with ROMH at $A000. HIRAM=0 ($35/$34) gives RAM.",
+   "usage": [
+    "16K game and utility carts: one program spread over ROML $8000-$9FFF and ROMH $A000-$BFFF, continuous $8000-$BFFF.",
+    "Language and BASIC replacement carts put their interpreter here instead of BASIC.",
+    "Bank-switched 16K carts (Ocean type B, some Ocean 512K) page ROMH banks here via $DE00."
+   ],
+   "gotchas": [
+    {
+     "text": "BASIC ROM is gone while ROMH is mapped: calls to $A000-$BFFF BASIC routines (e.g. $BDCD number print) run cart code instead.",
+     "when": []
+    },
+    {
+     "text": "There is no 16K config with KERNAL but without ROMH: HIRAM switches both, so hiding ROMH also hides the KERNAL ($35/$34).",
+     "when": []
+    },
+    {
+     "text": "The cold start is still found through $8000-$8008 in ROML; ROMH has no header of its own.",
+     "when": []
+    },
+    {
+     "text": "VIC never sees ROMH in 16K mode; it sees the RAM below.",
+     "when": []
+    },
+    {
+     "text": "A cart may switch itself between 16K and 8K mode with a register write, bringing BASIC back at $A000 without a reset.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "JSR/JMP into $A000-$BFFF that do not match BASIC ROM entry points: 16K cart code (check the CRT type before assuming BASIC).",
+    "A dump at $8000 of 16K with CBM80 at $8004: 16K cart image, ROML first then ROMH."
+   ],
+   "related": [
+    {
+     "addr": "$8009-$9FFF",
+     "why": "ROML, lower half of a 16K cart"
+    },
+    {
+     "addr": "$A000-$BFFF",
+     "why": "BASIC ROM and RAM views of the same range"
+    },
+    {
+     "addr": "$0001",
+     "why": "HIRAM controls ROMH and KERNAL together"
+    },
+    {
+     "addr": "$DE00-$DFFF",
+     "why": "cart registers for bank and mode switching"
+    }
+   ],
+   "topics": [
+    "cartridge-exrom-game",
+    "memory-map"
+   ],
+   "authority": "inferred",
+   "basis": "KERNAL disassembly ($FCE2, $FD02, $FE47, $FD50) and model knowledge of the PLA cartridge modes; no source notes",
+   "access_when": {
+    "read": [
+     "read"
+    ],
+    "write": [
+     "write"
+    ]
+   }
+  },
+  {
+   "key": "E000-FFFF",
+   "space": "c64-cart",
+   "addr": "$E000",
+   "end": "$FFFF",
+   "name": "Cartridge ROMH in Ultimax mode",
+   "group": "cartridge",
+   "subgroup": "ultimax",
+   "keywords": [
+    "ultimax",
+    "max machine",
+    "romh",
+    "game low",
+    "$e000",
+    "57344",
+    "cartridge vectors",
+    "$fffc",
+    "freezer",
+    "easyflash boot",
+    "action replay"
+   ],
+   "summary": "In Ultimax mode (/GAME low, /EXROM high) ROMH replaces the KERNAL at $E000-$FFFF, so the cart supplies the NMI, RESET and IRQ vectors at $FFFA-$FFFF.",
+   "access": {
+    "read": "ROMH, whatever $01 holds.",
+    "write": "Not to internal RAM: /ROMH fires on writes too, so carts with RAM or registers here can see the write."
+   },
+   "visible_when": "Ultimax mode only. Map: RAM $0000-$0FFF, open bus $1000-$7FFF and $A000-$CFFF, ROML $8000-$9FFF, I/O $D000-$DFFF, ROMH $E000-$FFFF.",
+   "values": [
+    {
+     "value": "$FFFA-$FFFB",
+     "meaning": "NMI vector, from cart ROM"
+    },
+    {
+     "value": "$FFFC-$FFFD",
+     "meaning": "RESET vector: Ultimax carts start here, not through CBM80 at $8004"
+    },
+    {
+     "value": "$FFFE-$FFFF",
+     "meaning": "IRQ/BRK vector, from cart ROM"
+    }
+   ],
+   "usage": [
+    "Max Machine style carts: the whole program lives in ROML/ROMH with only 4K of RAM; some are only 4K at $F000-$FFFF.",
+    "EasyFlash and similar boot in Ultimax: bank 0 ROMH holds reset code and vectors, which then select 8K/16K mode or turn the cart off.",
+    "Freezers (Action Replay, Retro Replay, Final Cartridge III) pull /NMI and assert /GAME so the CPU fetches the cart's $FFFA vector and freezes the machine.",
+    "Ultimax is also used to make cart ROM see writes in the $E000 range (cart RAM, write-detecting registers)."
+   ],
+   "gotchas": [
+    {
+     "text": "No KERNAL: KERNAL jump table calls ($FFD2, $FFE4...) and $0314/$0318 vectors only work if the cart ROM provides them.",
+     "when": []
+    },
+    {
+     "text": "$01 banking bits are ignored; $D000-$DFFF is always I/O, so there is no char ROM for the CPU.",
+     "when": []
+    },
+    {
+     "text": "Code that switches into Ultimax must run in $0000-$0FFF or cart ROM: everything else turns to open bus.",
+     "when": []
+    },
+    {
+     "text": "VIC sees the upper 4K of ROMH ($F000-$FFFF) at $3000-$3FFF, $7000-$7FFF, $B000-$BFFF and $F000-$FFFF of its 16K bank, and no char ROM.",
+     "when": []
+    },
+    {
+     "text": "Internal RAM above $0FFF keeps its contents and is still reached by VIC; it comes back intact when the cart leaves Ultimax.",
+     "when": []
+    },
+    {
+     "text": "An Ultimax image disassembled at $E000 is not the KERNAL: do not label it with KERNAL symbols even if it copies parts of it.",
+     "when": []
+    }
+   ],
+   "re_signals": [
+    "ROM image at $E000 whose $FFFC points into $E000-$FFFF and that writes $DE00/$DE02: Ultimax cart boot code (EasyFlash, freezer).",
+    "Writes of $01-style values to a cart register right after power-on, then JMP ($FFFC) or JMP ($8000): leaving Ultimax for the normal map.",
+    "Program code that only uses $0000-$0FFF for RAM: likely written for Ultimax."
+   ],
+   "related": [
+    {
+     "addr": "$E000-$FFFF",
+     "why": "KERNAL ROM view that Ultimax replaces"
+    },
+    {
+     "addr": "$8009-$9FFF",
+     "why": "ROML, also visible in Ultimax"
+    },
+    {
+     "addr": "$FFFA-$FFFF",
+     "why": "RAM and KERNAL vector views"
+    },
+    {
+     "addr": "$DE00-$DFFF",
+     "why": "cart registers that enter or leave Ultimax"
+    },
+    {
+     "addr": "$FE43",
+     "why": "stock NMI entry the freezer bypasses"
+    }
+   ],
+   "topics": [
+    "cartridge-exrom-game",
+    "memory-map",
+    "nmi"
+   ],
+   "authority": "inferred",
+   "basis": "KERNAL disassembly ($FCE2, $FD02, $FE47, $FD50) and model knowledge of the PLA cartridge modes; no source notes",
+   "access_when": {
+    "read": [
+     "read"
+    ],
+    "write": [
+     "write"
+    ]
+   }
+  }
+ ]
+}

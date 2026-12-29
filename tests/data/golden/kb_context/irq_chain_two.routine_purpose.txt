@@ -1,0 +1,208 @@
+# irq_chain_two / routine_purpose
+
+==== r:$080E
+selection: c64:EA31 card, c64:0314-0315 card, c64:D011 full, c64:D012 full, c64:D01A full, c64:DC0D full, topic:irq-handling card, topic:raster-irq card
+
+## ROM entry points
+
+[c64:EA31 card] KEY - Default IRQ handler (KERNAL keyboard/cursor IRQ)
+KEY ($EA31): default IRQ handler behind $0314; updates the jiffy clock, blinks the cursor, checks the tape motor, scans the keyboard, acks CIA1, then pulls Y/X/A and RTIs.
+more: rc64 kb addr EA31
+
+## Vectors
+
+[c64:0314-0315 card] CINV - IRQ vector (KERNAL IRQ hook)
+CINV: RAM IRQ vector the ROM IRQ stub jumps through after pushing A/X/Y; default $EA31 runs jiffy clock, cursor and keyscan. The usual hook for raster and music IRQs.
+more: rc64 kb addr 0314-0315
+
+## Registers
+
+[c64:D011 full] SCROLY - VIC control register 1
+VIC-II control 1: YSCROLL, 24/25 rows, display enable, bitmap and ECM mode bits, and bit 8 of the raster counter/compare.
+write: bits 0-6 control; bit 7 = bit 8 of the raster IRQ compare line (with $D012)
+write bits 0-2 YSCROLL (number)
+write bit 3 RSEL: 0 = 24 rows, 1 = 25 rows
+write bit 4 DEN: 0 = screen blanked, 1 = screen on
+write bit 5 BMM: 0 = text mode, 1 = bitmap mode
+write bit 6 ECM: 0 = ECM off, 1 = extended colour on
+write bit 7 RST8 (number); raster compare bit 8
+gotcha: DEN is only sampled in line $30: clear there means no badlines all frame. With YSCROLL=0 a badline begins in line $30 the moment DEN goes on.
+gotcha: Opening top/bottom border leaves the side borders on in that area; switching RSEL 0->1 in lines 52-54 instead keeps the border over the whole screen.
+gotcha: 24-row mode at YSCROLL 3 hides half (4 lines) of the top and bottom rows; at YSCROLL 0 7 of the 8 top-row lines are covered, at 7 the whole bottom row.
+more: cut: gotchas 12, timing 3, chip 3; not for this use: gotchas 8, timing 3; rc64 kb addr D011 --full
+
+[c64:D012 full] RASTER - VIC raster counter / raster compare
+Low 8 bits of the 9-bit raster line; read = current line, write = raster IRQ compare line. Bit 8 is $D011 bit 7.
+write: Compare line bits 0-7 (bit 8 = $D011 bit 7 as written). On match the VIC sets $D019 bit 0 (IRST); IRQ only if $D01A bit 0 set.
+write bits 0-7 RASTER (number); raster compare, low 8 bits
+gotcha: Compare is 9 bits: forgetting $D011 bit 7 shifts the IRQ by 256 lines; on NTSC or past $137 it never fires at all.
+gotcha: Code that assumed $D011 bit 7 = 0 at startup broke on KERNAL rev 3, which leaves compare at $137: line 150 became 406, IRQ never fired.
+gotcha: Writes to $D011 (e.g. $1B for text mode) also rewrite the compare high bit; $1B clears it, $9B sets it.
+chip: Max line: PAL $137 (311), NTSC R8 $106 (262), old NTSC R56A $105 (261); PAL-N (Drean) has 312 lines but 65 cycles/line.
+chip: Compare values above the NTSC max (including $107-$137) never match on NTSC.
+chip: Stable-raster delays differ: PAL 63 vs NTSC 65 cycles per line; demos patch NOPs or opcodes for NTSC.
+more: not for this use: gotchas 12, timing 5; rc64 kb addr D012 --full
+
+[c64:D01A full] IRQMASK - VIC interrupt enable (mask) register
+Enable mask for the four VIC IRQ sources; /IRQ is pulled low while any $D019 latch bit and its enable bit here are both 1.
+write: Bits 0-3 set the enables; bits 4-7 ignored, so $81 and $01 are equivalent.
+write bit 0 ERST: 0 = raster IRQ off, 1 = raster IRQ on
+write bit 1 EMBC: 0 = sprite-bg IRQ off, 1 = sprite-bg IRQ on
+write bit 2 EMMC: 0 = sprite-sprite IRQ off, 1 = sprite-sprite IRQ on
+write bit 3 ELP: 0 = light pen IRQ off, 1 = light pen IRQ on
+write bits 4-7 - (unused)
+gotcha: Enabling the raster bit alone is not enough on KERNAL setups: CIA1 timer IRQ shares the vector, so mask it ($DC0D=$7F) or chain once per frame.
+gotcha: $D019 latches events even when masked here; enabling a source whose latch is already set fires an IRQ at once. Ack $D019 before CLI.
+gotcha: Clearing a mask bit does not clear the $D019 latch; it only stops that latch from driving /IRQ and $D019 bit 7.
+more: not for this use: gotchas 2; rc64 kb addr D01A --full
+
+[c64:DC0D full] CIAICR - CIA1 interrupt control register
+CIA1 interrupt status (read, clears on read) and interrupt enable mask (write); CIA1 drives the CPU /IRQ line.
+write: Enable mask: bit 7 = 1 sets, 0 clears every mask bit written as 1; bits written 0 unchanged.
+write bit 0 TA: 0 = -, 1 = Timer A
+write bit 1 TB: 0 = -, 1 = Timer B
+write bit 2 ALRM: 0 = -, 1 = TOD alarm
+write bit 3 SP: 0 = -, 1 = serial port
+write bit 4 FLAG: 0 = -, 1 = FLAG line
+write bits 5-6 - (unused)
+write bit 7 S/C: 0 = clear, 1 = set
+gotcha: After masking with $7F, read $DC0D: a flag already pending would otherwise fire an IRQ right after CLI.
+gotcha: Killing CIA1 IRQs stops keyscan and jiffy clock; KERNAL LOAD/SAVE and keyboard need timer A IRQ back ($81).
+gotcha: $7F reads like 'enable all' but, with bit 7 clear, disables every source; often misread in player and demo code.
+timing: Cassette inverter: FLAG sees one negative edge per two data-line transitions (one per full pulse).
+more: cut: chip 1; not for this use: gotchas 8, timing 2; rc64 kb addr DC0D --full
+
+## Topics
+
+[topic:irq-handling summary] IRQ handling
+6510 IRQ path on the C64: CIA1, VIC-II and cartridge share one level-sensitive /IRQ line, vectored via $FFFE to the KERNAL stub $FF48 and on through $0314, or straight from RAM $FFFE with ROMs banked out.
+more: rc64 kb topic irq-handling
+
+[topic:raster-irq summary] Raster interrupts
+The VIC-II pulls /IRQ when the beam reaches a 9-bit compare line ($D012 + $D011 bit 7); handlers change VIC registers mid-frame, play music and pace the main loop.
+more: rc64 kb topic raster-irq
+
+==== r:$082F
+selection: c64:EA31 card, c64:EA81 full, c64:0314-0315 card, c64:D012 full, c64:D019 full, c64:D020 card, topic:raster-irq card
+
+## ROM entry points
+
+[c64:EA31 card] KEY - Default IRQ handler (KERNAL keyboard/cursor IRQ)
+KEY ($EA31): default IRQ handler behind $0314; updates the jiffy clock, blinks the cursor, checks the tape motor, scans the keyboard, acks CIA1, then pulls Y/X/A and RTIs.
+more: rc64 kb addr EA31
+
+[c64:EA81 full] IRQ exit: pop Y, X, A and RTI
+Tail of the KERNAL IRQ handler: pulls Y, X, A and RTI, with no keyboard scan or cursor work.
+more: not for this use: gotchas 1; rc64 kb addr EA81 --full
+
+## Vectors
+
+[c64:0314-0315 card] CINV - IRQ vector (KERNAL IRQ hook)
+CINV: RAM IRQ vector the ROM IRQ stub jumps through after pushing A/X/Y; default $EA31 runs jiffy clock, cursor and keyscan. The usual hook for raster and music IRQs.
+more: rc64 kb addr 0314-0315
+
+## Registers
+
+[c64:D012 full] RASTER - VIC raster counter / raster compare
+Low 8 bits of the 9-bit raster line; read = current line, write = raster IRQ compare line. Bit 8 is $D011 bit 7.
+write: Compare line bits 0-7 (bit 8 = $D011 bit 7 as written). On match the VIC sets $D019 bit 0 (IRST); IRQ only if $D01A bit 0 set.
+write bits 0-7 RASTER (number); raster compare, low 8 bits
+timing: IRQ entry jitter up to 7 cycles: the instruction in progress (2-7 cycles, 8 for illegal RMW opcodes) must finish, then the 7-cycle IRQ sequence runs.
+timing: RASTER increments and the compare is tested at cycle 0 of each line; line 0 is special: counter reset and IRQ come one cycle later (cycle 1).
+timing: PAL 312 lines ($000-$137), 63 cycles/line; NTSC 6567R8 263 lines (max $106), 65 cycles; 6567R56A 262 lines (max $105), 64 cycles.
+gotcha: Chained IRQ lines can already be passed when set; check at the end of the handler or the frame's IRQ chain breaks (flicker, missed panel IRQ).
+more: cut: gotchas 4, chip 3; not for this use: gotchas 10, timing 2; rc64 kb addr D012 --full
+
+[c64:D019 full] VICIRQ - VIC interrupt request (latch) register
+Latched VIC IRQ flags (raster, sprite-bg, sprite-sprite, light pen) plus bit 7 'VIC IRQ asserted'; write 1 to a bit to acknowledge it.
+read: Bits 0-3 latched event flags (set even if disabled in $D01A); bit 7 = 1 while any flag AND its $D01A enable are set; bits 4-6 unused, read 1.
+write: Writing 1 to bit 0-3 clears that latch; 0 bits are left alone. Bits 4-7 ignored. $0F/$FF clears all.
+write bit 0 IRST: 0 = -, 1 = ack raster
+write bit 1 IMBC: 0 = -, 1 = ack sprite-background
+write bit 2 IMMC: 0 = -, 1 = ack sprite-sprite
+write bit 3 ILP: 0 = -, 1 = ack light pen
+write bits 4-7 - (unused)
+read bits 0-3: live
+read bits 4-6: fixed1
+read bit 7: live
+timing: RMW sequence is read, write old value, write new value; the first write (one cycle before the end) is what acks.
+timing: /IRQ goes low with phi0 falling at the start of the matching line; 1-based cycle charts call this cycle 1 (same moment as cycle 0 above).
+more: cut: gotchas 6, chip 2; not for this use: gotchas 2, timing 1; rc64 kb addr D019 --full
+
+[c64:D020 card] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+more: rc64 kb addr D020
+
+## Topics
+
+[topic:raster-irq summary] Raster interrupts
+The VIC-II pulls /IRQ when the beam reaches a 9-bit compare line ($D012 + $D011 bit 7); handlers change VIC registers mid-frame, play music and pace the main loop.
+more: rc64 kb topic raster-irq
+
+==== r:$0847
+selection: c64:EA31 full, c64:0314-0315 card, c64:D012 full, c64:D019 full, c64:D020 full, topic:raster-irq card
+
+## ROM entry points
+
+[c64:EA31 full] KEY - Default IRQ handler (KERNAL keyboard/cursor IRQ)
+KEY ($EA31): default IRQ handler behind $0314; updates the jiffy clock, blinks the cursor, checks the tape motor, scans the keyboard, acks CIA1, then pulls Y/X/A and RTIs.
+read: Code at $EA31-$EA86; entered via JMP ($0314) after $FF48 has pushed A, X, Y
+gotcha: Raster/VIC IRQ handlers must ack $D019 themselves (INC $D019 or LDA #$FF STA $D019); $EA31 only reads $DC0D to ack CIA1, so it does not clear VIC flags.
+gotcha: Jumping here runs the keyboard scan and jiffy update at the handler's rate: with multiple raster IRQs per frame these run several times per frame (clock runs fast); end all but one stage with $EA81.
+gotcha: JMP $EA31 expects A, X, Y already pushed on the stack by the KERNAL IRQ entry; a replacement entry that is not the KERNAL's must push/pull them itself.
+timing: Entered 60 times/s from CIA1 timer A (default); each frame runs UDTIM, blink every 20th jiffy, keyboard scan.
+more: not for this use: gotchas 2; rc64 kb addr EA31 --full
+
+## Vectors
+
+[c64:0314-0315 card] CINV - IRQ vector (KERNAL IRQ hook)
+CINV: RAM IRQ vector the ROM IRQ stub jumps through after pushing A/X/Y; default $EA31 runs jiffy clock, cursor and keyscan. The usual hook for raster and music IRQs.
+more: rc64 kb addr 0314-0315
+
+## Registers
+
+[c64:D012 full] RASTER - VIC raster counter / raster compare
+Low 8 bits of the 9-bit raster line; read = current line, write = raster IRQ compare line. Bit 8 is $D011 bit 7.
+write: Compare line bits 0-7 (bit 8 = $D011 bit 7 as written). On match the VIC sets $D019 bit 0 (IRST); IRQ only if $D01A bit 0 set.
+write bits 0-7 RASTER (number); raster compare, low 8 bits
+timing: IRQ entry jitter up to 7 cycles: the instruction in progress (2-7 cycles, 8 for illegal RMW opcodes) must finish, then the 7-cycle IRQ sequence runs.
+timing: RASTER increments and the compare is tested at cycle 0 of each line; line 0 is special: counter reset and IRQ come one cycle later (cycle 1).
+timing: PAL 312 lines ($000-$137), 63 cycles/line; NTSC 6567R8 263 lines (max $106), 65 cycles; 6567R56A 262 lines (max $105), 64 cycles.
+gotcha: Chained IRQ lines can already be passed when set; check at the end of the handler or the frame's IRQ chain breaks (flicker, missed panel IRQ).
+more: cut: gotchas 4, chip 3; not for this use: gotchas 10, timing 2; rc64 kb addr D012 --full
+
+[c64:D019 full] VICIRQ - VIC interrupt request (latch) register
+Latched VIC IRQ flags (raster, sprite-bg, sprite-sprite, light pen) plus bit 7 'VIC IRQ asserted'; write 1 to a bit to acknowledge it.
+read: Bits 0-3 latched event flags (set even if disabled in $D01A); bit 7 = 1 while any flag AND its $D01A enable are set; bits 4-6 unused, read 1.
+write: Writing 1 to bit 0-3 clears that latch; 0 bits are left alone. Bits 4-7 ignored. $0F/$FF clears all.
+write bit 0 IRST: 0 = -, 1 = ack raster
+write bit 1 IMBC: 0 = -, 1 = ack sprite-background
+write bit 2 IMMC: 0 = -, 1 = ack sprite-sprite
+write bit 3 ILP: 0 = -, 1 = ack light pen
+write bits 4-7 - (unused)
+read bits 0-3: live
+read bits 4-6: fixed1
+read bit 7: live
+timing: RMW sequence is read, write old value, write new value; the first write (one cycle before the end) is what acks.
+timing: /IRQ goes low with phi0 falling at the start of the matching line; 1-based cycle charts call this cycle 1 (same moment as cycle 0 above).
+more: cut: gotchas 6, chip 2; not for this use: gotchas 2, timing 1; rc64 kb addr D019 --full
+
+[c64:D020 full] EXTCOL - Border colour register
+VIC-II border (exterior) colour, low nybble 0-15; also fills the whole screen when DEN ($D011 bit 4) is 0.
+read: bits 0-3 colour; bits 4-7 unconnected, read as 1 (value reads $F0|colour)
+write: bits 0-3 colour; upper bits ignored
+write bits 0-3 EC: 0 = black, 1 = white, 10 = light red, 11 = dark grey, 12 = grey, 13 = light green, 14 = light blue, 15 = light grey, 2 = red, 3 = cyan, 4 = purple, 5 = green, 6 = blue, 7 = yellow, 8 = orange, 9 = brown
+write bits 4-7 - (unused)
+read bits 0-3: written
+read bits 4-7: fixed1
+timing: A write takes effect within the current line; for a straight split edge do it while the beam is in the border (after syncing on $D012 or a stable IRQ).
+timing: Forced partial badline ($D011=$1A then $1B) halts the CPU so the next $D020 write is jitter-free (ChristopherJam stable IRQ).
+timing: With DEN=0 there are no badlines (only sprite DMA remains), so border-only bars get every line's full cycle budget.
+chip: PAL bar loops need 63 cycles per line, NTSC 65 (64 on old NTSC 6567R56A).
+more: cut: gotchas 7; not for this use: gotchas 2; rc64 kb addr D020 --full
+
+## Topics
+
+[topic:raster-irq summary] Raster interrupts
+The VIC-II pulls /IRQ when the beam reaches a 9-bit compare line ($D012 + $D011 bit 7); handlers change VIC registers mid-frame, play music and pace the main loop.
+more: rc64 kb topic raster-irq

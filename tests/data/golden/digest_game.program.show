@@ -1,0 +1,47 @@
+input [derived]
+  prg 8193 bytes, load $0801, regions $0801-$27FF, sha256 87961a1c0ffda427 [observed]
+  start state: post_boot
+  BASIC basic_stub $0801-$080C, 1 lines
+  SYS 2062 -> $080E (line 10)
+  entry sub_080e ($080E) program from basic_sys
+  entry irq_0892 ($0892) handler from vector:$0314
+  entry irq_08b1 ($08B1) handler from vector:$0314
+  2 dispatch entries: $0886, $088C
+memory [inferred]
+  $0801-$086E    110 mixed (code 89, basic_stub 12, unknown 7, table 2)  sub_080e, sub_0855, dat_basic_stub_0801
+  $086F-$08CA     92 code  irq_0892, irq_08b1, sub_086f [derived]
+  $08CB-$08DE     20 screen_data  screen_data_08cb [derived]
+  $08DF-$09E4    262 mixed (table 256, variable 4, address_table 2)  dat_table_08e5, dat_variable_08e1, dat_address_table_08e3
+  $09E5-$09FF     27 padding  dat_padding_09e5
+  $0A00-$0A7F    128 sprites, vic: sprites  sprites_0a00 [derived]
+  $0A80-$0BFF    384 padding  dat_padding_0a80
+  $0C00-$0FE7   1000 screen_data, vic: screen  screen_data_0c00 [derived]
+  $0FE8-$0FF7     16 screen_unused  dat_screen_unused_0fe8 [derived]
+  $0FF8-$1FFF   4104 mixed (padding 4096, sprite_pointers 8)  dat_padding_1000, dat_sprite_pointers_0ff8
+  $2000-$27FF   2048 bitmap, vic: bitmap/charset  bitmap_2000 [derived]
+irq [derived]
+  irq handler irq_0892 ($0892) via $0314, lines 250, 1 routines, acks vic.lightpen, vic.raster, vic.sprite_bg, vic.sprite_sprite, installs $08B1
+  irq handler irq_08b1 ($08B1) via $0314, lines 50, 1 routines, acks vic.lightpen, vic.raster, vic.sprite_bg, vic.sprite_sprite, installs $0892
+  chain $0892 @50 -> $08B1 @250 (cycles)
+  sources cia1.alarm, cia1.flag, cia1.serial, cia1.timer_b: seed off, disables $0811
+  sources cia1.timer_a: seed on, disables $0811
+  sources vic.lightpen, vic.sprite_bg, vic.sprite_sprite: seed off, disables $083E, acks $08AB, $08C5
+  sources vic.raster: seed off, enables $083E, acks $08AB, $08C5
+video [inferred]
+  bank $0000: screen $0C00, charset $2000 in handler:$08B1, mainline, set at $0839, $08B3 [derived]
+  bank $0000: screen $0400, charset ROM [seed] in handler:$08B1, set at $08B3 [derived]
+  bank $0000: screen $0400, bitmap $0000 [weak] in handler:$0892, set at $0894
+  bank $0000: screen $0C00, bitmap $2000 in handler:$0892, set at $0894 [derived]
+  sprite 0: pointer $0FF8 set at $081B, shapes $0A00 [derived]
+  sprite 1: pointer $0FF9 set at $0820, shapes $0A40 [derived]
+  sprites enabled ($D015) = $03 at $0825 [derived]
+input_devices [observed]: none
+system_calls [derived]
+  KEY ($EA31) kernal: 1 sites in irq_08b1
+  $EA81 kernal: 1 sites in irq_0892
+text [derived]
+  $08CB screencode_upper "PRESS FIRE TO START"
+control [inferred]
+  main loop lbl_0842 ($0842) in r:$080E: calls sub_0855, sub_086f; 2 routines steady in it
+  handshake dat_variable_08df ($08DF): handler $0892, $08B1 writes at $0899, main line waits at $084A
+  state machine dat_variable_08e1 ($08E1) (table, table $08E3): 2 states: sub_0886, sub_088c [derived]

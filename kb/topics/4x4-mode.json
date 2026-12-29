@@ -1,0 +1,187 @@
+{
+ "id": "4x4-mode",
+ "title": "4x4 chunky mode",
+ "group": "vic",
+ "keywords": [
+  "4x4",
+  "chunky",
+  "fli chunky",
+  "fire effect",
+  "nybble chars",
+  "80x50",
+  "2x2 block chars",
+  "nmi fli",
+  "cia2 timer nmi",
+  "lookup table fire"
+ ],
+ "summary": "Low-res chunky graphics in 4x4-pixel blocks: each screen byte's two nybbles drive the left and right 4-pixel halves of a cell; the demo form is multicolour-bitmap FLI driven by CIA2 NMIs, forcing a badline every 4 rows.",
+ "how_it_works": [
+  "Cell byte is a nybble pair: high nybble drives the left 4-pixel-wide half, low nybble the right half; 16 values per half, 256 codes cover all pairs. In the FLI form $D011=$3B selects multicolour bitmap, so the byte is a screen-RAM colour byte (hi/lo nybble = colours for bit pairs %01/%10) over a fixed bitmap pattern, not a char code; the static text variant uses real chars.",
+  "Vertical 4-row resolution: CIA2 timer A NMI fires every 8 raster lines ($DD04/05 = $01F7 = 8*63-1) and at a stable cycle writes $D018 then $D011.",
+  "NMI body: $D018=$91, $D011=$3F, $D018=$81, $D011=$3B: switches the screen matrix ($D018 bits 4-7; bitmap stays at bank offset $0000) and YSCROLL so a new badline hits each 4 pixel rows.",
+  "Static 2x2-in-char variant (80x50 text plot): 16 chars, nybble bit3=top-left, bit2=top-right, bit1=bottom-left, bit0=bottom-right; char code = pattern."
+ ],
+ "steps": [
+  "Select VIC bank 1 ($DD00=$02, $4000-$7FFF); place screens and charsets inside it.",
+  "Multicolour on via $D016 bit 4; $D011=$3B (multicolour bitmap with $D016, YSCROLL 3) during the effect; $0B has DEN (bit 4) clear and blanks the screen, e.g. during setup.",
+  "Stabilise raster once (e.g. half-variance loops), then run CIA1 timer at 63-cycle period ($DC04=$3E) for later IRQ jitter removal.",
+  "Top-of-screen raster IRQ: stabilise, page-flip the $D018 operands of the NMI code, start CIA2 timer A ($DD0E=$11, $DD0D=$81), set $D012=$F8 for the stop IRQ.",
+  "Stop IRQ: restore $D018 for first row, $DD0E=$00 to halt NMIs, rearm $D012, play music.",
+  "Cover the FLI-bug bytes at the left edge with sprites (7 sprites, pointers $FE)."
+ ],
+ "gotchas": [
+  "NMI timing differs old vs new CIA: new CIA needs one more cycle. Detect CIA type at startup with a timer-underflow NMI test and patch the handler.",
+  "Each NMI must read $DD0D to ack, else no further NMI from CIA2.",
+  "Fire decay table: SBX cannot decrement both nybbles at once (low nybble borrows into high); use a 256-byte lookup table.",
+  "A widely copied circle/line routine has bugs: 'stx topright' stored twice (second should be bottomright) and y-range check branches to drawl not drawt."
+ ],
+ "tips": [
+  "Fire: 13-step gradient mc1..mc4 uses chars $00..$CC in steps of $11; remaining chars free for a logo at 4x4 granularity.",
+  "Fire propagation: copy each half-char cell up one line through a table decrementing both nybbles; clamp at 0 (fire dies) or wrap (screen refills).",
+  "Fire source: a few bottom-row spots move sideways on a sine table, each with a falling gradient; take the max where they overlap.",
+  "Polish: raster splits or colour RAM changes, fades and a sprite bar over the FLI bug.",
+  "Plot routine: mask %1000, LSR for odd x (right), LSR twice more for odd y (lower), halve coords, ORA into screen via row lo/hi tables. X=row, Y=column like KERNAL PLOT; no clipping."
+ ],
+ "variants": [
+  "FLI chunky (demo fire, 4x4 pixel blocks, full-screen 256-char nybble charset).",
+  "Text-mode 2x2 block plotting: 80x50 resolution with 16 quarter-block chars; used with a published 8-way-symmetric circle (8-way symmetry, self-modified CLC/SEC to skip off-screen octants)."
+ ],
+ "timing": [
+  "NMI period 504 cycles (8 PAL lines); latch $01F7.",
+  "Jitter removal in NMI: LDA $DD04, EOR #$E7, use as BPL offset into a run of $C9 (CMP #imm) bytes, absorbing 0-7 cycles; IRQ side reads $DC04 AND #7.",
+  "Half-variance stabilisation: sync on a $D012 change, then three compare-and-delay passes (delay loops $0A,$09,$0A) each halving the variance."
+ ],
+ "re_signals": [
+  "NMI vector set plus $DD04/$DD05=$F7/$01 and $DD0E=$11: CIA2-timed 8-line effect, likely 4x4 FLI.",
+  "Short NMI writing $D018 and $D011 twice ($3F/$3B) then LDA $DD0D; RTI: 4x4 FLI chunky.",
+  "Self-modified LDA #imm operands for $D018 ($91/$81 vs $B1/$A1): double-buffered screen-matrix page flip.",
+  "LDA $DD04 / EOR #$E7 / STA branch operand / CMP #$C9 run: NMI raster stabiliser.",
+  "Screen data in $00..$CC with $11 steps, table-driven upward copy: 4x4 fire.",
+  "Mask %00001000 shifted by LSR on coordinate odd bits, ORA (zp),Y: 2x2 block plot."
+ ],
+ "addresses": [
+  {
+   "addr": "$DD04",
+   "role": "CIA2 timer A latch lo ($F7); read in NMI for jitter"
+  },
+  {
+   "addr": "$DD05",
+   "role": "CIA2 timer A latch hi ($01)"
+  },
+  {
+   "addr": "$DD0D",
+   "role": "CIA2 ICR: $81 enables timer A NMI; read to ack"
+  },
+  {
+   "addr": "$DD0E",
+   "role": "CIA2 CRA: $11 force-load and start, $00 stop"
+  },
+  {
+   "addr": "$D018",
+   "role": "screen-matrix switch per 4-row band ($91/$81, $B1/$A1 = screens at bank+$2400/$2000, $2C00/$2800)"
+  },
+  {
+   "addr": "$D011",
+   "role": "$3B/$3F: multicolour bitmap, YSCROLL 3/7 toggled to force badlines"
+  },
+  {
+   "addr": "$D016",
+   "role": "multicolour enable"
+  },
+  {
+   "addr": "$DD00",
+   "role": "VIC bank select ($02 = bank 1)"
+  },
+  {
+   "addr": "$DC04",
+   "role": "CIA1 timer A, 63-cycle run used for IRQ stabilisation"
+  },
+  {
+   "addr": "$D012",
+   "role": "raster IRQ start/stop lines ($F8 stop)"
+  },
+  {
+   "addr": "$D019",
+   "role": "IRQ ack via ASL"
+  },
+  {
+   "addr": "$D800",
+   "role": "colour RAM changes for fire colouring"
+  }
+ ],
+ "related_topics": [
+  "fli",
+  "nmi",
+  "stable-raster",
+  "charsets",
+  "demo-effects",
+  "chip-revisions",
+  "vic-banks",
+  "screen-modes"
+ ],
+ "model_notes": [
+  "Exit 'PLP; PLA; ASL $D019; RTI' works: RTI restores P from the interrupt frame, so the PLP and carry clobber are harmless, just wasted cycles."
+ ],
+ "triggers": [
+  {
+   "kind": "address",
+   "addresses": [
+    "$DD04-$DD05"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$DD0E"
+   ],
+   "access": "write",
+   "strength": "weak"
+  },
+  {
+   "kind": "address",
+   "addresses": [
+    "$FFFA-$FFFB",
+    "$0318-$0319"
+   ],
+   "access": "write",
+   "strength": "weak"
+  }
+ ],
+ "snippets": [
+  {
+   "ref": "stable-raster/half-variance-raster-polling-to-lock-onto-a-line-start"
+  },
+  {
+   "ref": "fli/nmi-handler-that-forces-an-fli-badline-with-timed-d018-d011-"
+  },
+  {
+   "id": "plot-a-4x4-pixel-into-a-character-cell-bitmask",
+   "title": "Plot a 4x4 pixel into a character-cell bitmask",
+   "shows": "Halves the Y and X coordinates and uses the discarded remainder bits to pick one of four quarter-cell bit masks, then ORs that mask into the screen byte found via row address tables.",
+   "code": "PLOT \tlda #%00001000\n\tsta pnt\n\ttya\n\tlsr \n\tbcc +\t\t\n\tlsr pnt\t\t;Point shifts right\n+\ttay\t\t;if division has a\n\ttxa\t\t;remainder\n\tlsr\n\tbcc +\t\t\n\tlsr pnt\t\t;Point moves down\n\tlsr pnt\t\t;on remainder\n+\ttax\t\t\n\n;x and y registers now hold 0-24,0-39\n;so long as valid numbers went in.\n;'pnt' contains the mask for the char.\n\t\t\t\n\tlda lotable,x  \t;Table holds the\n\tsta zp1\t\t;leftmost screen\n\tlda hitable,x\t;address of row.\n\tsta zp2\n\tlda (zp1),y\t;Get screen graphic\n\tora pnt\t\t;mask in point.\n\tsta (zp1),y\n\trts",
+   "notes": "Each screen character is drawn from a charset where the 4 low bits select the 2x2 sub-blocks; coordinates are 0-79 by 0-49.",
+   "also": [
+    "charsets",
+    "bitmap-graphics"
+   ]
+  },
+  {
+   "id": "jitter-compensated-nmi-routine-that-flips-d011-d018",
+   "title": "Jitter-compensated NMI routine that flips D011/D018",
+   "shows": "A macro generating eight NMI entry points at page-offset addresses so the late-entry jitter is absorbed by padding; each swaps D018 and D011 on an exact cycle.",
+   "code": "!macro flinmi jitter, offset {\n\t* = offset + $0100*(8-jitter)\n\t!if (jitter & 1) = 0 {\n\t\tsta zpreg\t\t;3\n\t} else {\n\t\tsta .thisreg\t\t;4\n\t}\n\t!if jitter < 5 {\n\t\tbit $dd0d\t\t;4\n\t    !if (jitter = 0) {\n\t\tnop\t\t\t;2\n\t\tnop\t\t\t;2\n\t    }\n\t}\n\t!if ((jitter & 3) = 1) OR ((jitter & 3) = 2) {\n\t\tnop\t\t\t;2\n\t}\n\t;Der eigentliche FLI-IRQ\n\t\tlda #d018wert2\t;damit muss dieser Befehl mit Zyklus 1 starten\n\t\tsta $d018\n\t\tlda #d011wert2\n\t\tsta $d011\t;letzter Zyklus muss Zyklus 14 der RL sein!\n\t\tlda #d011wert1\n\t\tsta $d011\n\t\tlda #d018wert1\n\t\tsta $d018\n\t\t\n\t!if jitter >= 5 {\n\t\tbit $dd0d\n\t}\n\t!if (jitter & 1) = 0 {\n\t\tlda zpreg\n\t} else {\n\t.thisreg = *+1\n\t\tlda #0\n\t}\n\t\trti",
+   "addresses": [
+    "$D011",
+    "$D018",
+    "$DD0D"
+   ],
+   "notes": "The entry page encodes the jitter; the final store must land on cycle 14 of the line.",
+   "also": [
+    "fli",
+    "stable-raster"
+   ]
+  }
+ ]
+}

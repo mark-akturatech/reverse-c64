@@ -1,0 +1,12 @@
+{
+  "signatures": [
+    {
+      "id": "test.reloc",
+      "family": "packer",
+      "name": "TestReloc",
+      "pattern": "A2 ?? BD ?? ?? 9D 00 01 CA 10 F7 4C 00 01",
+      "entries": {},
+      "exit_stage": 2
+    }
+  ]
+}
