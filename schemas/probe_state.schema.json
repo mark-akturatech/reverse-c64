@@ -13,7 +13,7 @@
    "required": ["kind"],
    "additionalProperties": false,
    "properties": {
-    "kind": {"enum": ["snapshot", "checkpoint", "input", "post_boot"]},
+    "kind": {"enum": ["snapshot", "checkpoint", "input", "post_boot", "cartridge"]},
     "path": {"type": "string", "description": "snapshot: the .vsf file, relative to the state file"},
     "name": {"type": "string", "description": "checkpoint: NAME or SESSION/NAME"},
     "variant": {"type": "integer", "minimum": 0, "description": "checkpoint: which variant (default 0)"},

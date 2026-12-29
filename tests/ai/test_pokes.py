@@ -18,6 +18,7 @@ from programs import Ran, run
 from rc64.ai import answers, poke_candidates, poke_tests, pokes, pokes_write, var_write
 from rc64.cli import main
 from rc64.facts import Facts
+from rc64.semantics.lock import write as write_semantics
 from rc64.store.workspace import Workspace
 
 pytestmark = needs_kickass
@@ -196,7 +197,12 @@ def test_write_test_and_replay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     tests = cli_pokes.test_all(ws, store, rec, say=lambda _s: None)
     assert tests["lives_nine"]["verdict"] == "confirmed"
     assert tests["lives_infinite"]["verdict"] == "confirmed"
+    sem = ws.semantics()  # (the answers to the open questions keep the record as it was)
+    sem["_program"]["answers"] = {"before": {"pokes": copy.deepcopy(sem["_program"]["pokes"])}}
+    write_semantics(ws, sem)
     pokes_write.set_tests(ws, tests)
+    kept = ws.semantics()["_program"]["answers"]["before"]["pokes"]
+    assert {p["test"]["verdict"] for p in kept["pokes"]} == {"confirmed"}
     md = (ws.root / "docs" / "POKES.md").read_text()
     assert "## Confirmed" in md and "POKE 2063,9" in md.replace(str(r.sym("start") + 1), "2063")
 

@@ -174,13 +174,19 @@ def _layout(
     return versions[(major, minor)], body
 
 
-def parse(data: bytes) -> Snapshot:
+def has_cart(mods: dict[str, tuple[int, int, bytes]]) -> bool:
+    got = mods.get("C64CART")
+    return got is not None and got[2][:1] not in (b"", b"\x00")
+
+
+def parse(data: bytes, cart: bool = False) -> Snapshot:
+    """`cart`: the reader takes a snapshot with a cartridge attached (a probe, which gives it
+    back to VICE whole); nothing else knows what such a cartridge shows the CPU."""
     machine, mods = _modules(data)
     if not machine.startswith("C64"):
         raise SnapshotError(f"snapshot is for {machine}, not a C64")
     snap = Snapshot(machine, mods)
-    cart = mods.get("C64CART")
-    if cart is not None and cart[2][:1] not in (b"", b"\x00"):
+    if not cart and has_cart(mods):
         raise SnapshotError(
             "the snapshot has a cartridge attached: snapshots with cartridges are not supported"
         )

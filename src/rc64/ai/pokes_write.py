@@ -17,6 +17,7 @@ from rc64.ai.answers import now
 from rc64.ai.overview import Finding
 from rc64.analyze.util import hx, parse_hex
 from rc64.facts import Facts
+from rc64.semantics import layers
 from rc64.semantics.lock import locked
 from rc64.semantics.lock import write as write_semantics
 from rc64.store.workspace import Workspace
@@ -141,7 +142,25 @@ def set_tests(ws: Workspace, tests: dict[str, dict[str, Any]]) -> dict[str, Any]
             p["test"] = {**p["test"], **tests[p["id"]]}
     body["baselines"] = tests.get("_baselines", {}).get("runs", body.get("baselines", []))
     body["tested"] = now()
-    return _store(ws, body, new_version=False)
+    rec = _store(ws, body, new_version=False)
+    _beneath(ws, rec)
+    return rec
+
+
+def _beneath(ws: Workspace, rec: dict[str, Any]) -> None:
+    """The same verdicts in the copy the answers to the open questions keep of the record: they are
+    taken off and put on again from it."""
+    with locked(ws):
+        sem = ws.semantics()
+        kept = ((sem.get("_program") or {}).get(layers.ANSWERS) or {}).get("before") or {}
+        old = kept.get("pokes")
+        if not isinstance(old, dict) or old.get("answer_key") != rec.get("answer_key"):
+            return
+        tests = {p["id"]: p["test"] for p in rec["pokes"]}
+        for p in old.get("pokes", []):
+            p["test"] = tests.get(p["id"], p["test"])
+        old |= {k: rec[k] for k in ("baselines", "tested")}
+        write_semantics(ws, sem)
 
 
 def pokes_md(rec: dict[str, Any]) -> str:

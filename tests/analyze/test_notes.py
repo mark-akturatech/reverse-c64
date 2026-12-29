@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -13,6 +15,7 @@ from conftest import needs_kickass
 from programs import Ran, run
 from rc64 import pipeline
 from rc64.analyze import passes
+from rc64.analyze.finish import notes_consts
 from rc64.analyze.finish.notes import loop_text
 from rc64.analyze.finish.notes_consts import colour_names, inputs, kernal_mapped
 from rc64.analyze.util import hx
@@ -215,3 +218,14 @@ def test_only_a_loop_that_steps_the_index_fills_a_table() -> None:
     assert facts.of("fill"), "the facts still say which bytes the stores reach"
     said = [str(n.data["text"]) for n in facts.of("note") if n.data["class"] == "fill"]
     assert said == ["fills 10 bytes at $0500 with $01"]
+
+
+def test_no_character_at_a_cell_used_as_a_variable() -> None:
+    def rec(**data: object) -> SimpleNamespace:
+        return SimpleNamespace(id="x", data=data)
+
+    c = object.__new__(notes_consts.Constants)
+    c.xref = {n: {"base": a, "mode": "abs"} for n, a in enumerate(("$0044", "$0701", "$0547"))}
+    c.profiles = {0x0701: rec(steps={"inc": 1}), 0x0547: rec(compares={"$20": 1})}
+    with patch.object(notes_consts, "is_cell", lambda x: True):
+        assert [c._variable(n) for n in (0, 1, 2, None)] == [True, True, False, False]

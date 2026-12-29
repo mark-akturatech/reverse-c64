@@ -143,3 +143,14 @@ def test_style_source_command(capsys: pytest.CaptureFixture[str]) -> None:
     assert main([*args, "--rule", "double_jump"]) == 0
     out = capsys.readouterr().out
     assert "findings 1: double_jump 1" in out and "sample.asm:32" in out
+
+
+def test_a_question_keeps_the_words_it_was_asked_in() -> None:
+    from rc64.style.report import _without_questions  # noqa: PLC0415
+
+    row = {"question": "Does lbl_83c0 reach it?", "answer": "No."}
+    prog = {"answers": {"questions": {"question:1": row}, "key": "k"}, "overview": {"a": 1}}
+    got = _without_questions(prog)
+    assert got["answers"]["questions"] == {"question:1": {"answer": "No."}}
+    assert row["question"] and got["overview"] == {"a": 1}
+    assert _without_questions({"answers": None}) == {"answers": None}

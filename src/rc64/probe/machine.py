@@ -31,6 +31,14 @@ IO_PARTS = (
 COLOUR = (0xD800, 0x400)
 LATCH = 12  # a CIA module's timer latches: 12 bytes after its timer registers
 TIMED = "RC64TIMED"
+CART, CART_ROM = "C64CART", "CARTGENERIC"  # VICE's modules of an attached cartridge
+# a plain cartridge's type in the first (VICE counts them below zero) -> (the GAME and EXROM
+# lines, where its two 8 KB ROM halves stand)
+CART_TYPES: dict[int, tuple[tuple[int, int], tuple[int, int | None]]] = {
+    -2: ((0, 0), (0x8000, 0xA000)),
+    -3: ((1, 0), (0x8000, None)),
+    -6: ((0, 1), (0x8000, 0xE000)),
+}
 _HEADER = len(vsf.MAGIC) + 2 + 16
 
 
@@ -93,12 +101,42 @@ class Machine:
             self.timed,
         )
 
+    # ---- the cartridge ------------------------------------------------------------------------
+
+    def cart(self) -> tuple[tuple[int, int], tuple[int, int | None]] | None:
+        """The lines and ROM places of the plain cartridge attached, None without one."""
+        if self.template is None:
+            return None
+        mods = {name: body for name, _a, _b, body in split(self.template)[1]}
+        if CART_ROM not in mods or len(mods.get(CART, b"")) < 5:
+            return None
+        return CART_TYPES.get(struct.unpack("<i", mods[CART][1:5])[0])
+
+    def cart_set(self, addr: int, value: int) -> bool:
+        """Change a byte of the cartridge's ROM; False when `addr` is none of its."""
+        got = self.cart()
+        half = next((n for n, at in enumerate(got[1] if got else ())
+                     if at is not None and at <= addr < at + 0x2000), None)  # fmt: skip
+        if got is None or half is None:
+            return False
+        assert self.template is not None
+        head, mods = split(self.template)
+        out = bytearray(head)
+        for name, major, minor, body in mods:
+            if name == CART_ROM:
+                b = bytearray(body)
+                b[half * 0x2000 + (addr & 0x1FFF)] = value & 0xFF
+                body = bytes(b)
+            out += vsf.module(name, major, minor, body)
+        self.template = bytes(out)
+        return True
+
     # ---- snapshots ---------------------------------------------------------------------------
 
     @staticmethod
     def from_snapshot(data: bytes) -> Machine:
         try:
-            snap = vsf.parse(data)
+            snap = vsf.parse(data, cart=True)
         except vsf.SnapshotError as exc:
             raise MachineError(str(exc)) from exc
         m = Machine(template=vsf.complete(bytes(data)))  # (an older rc64 snapshot: completed)

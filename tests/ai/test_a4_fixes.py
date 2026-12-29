@@ -78,6 +78,14 @@ def test_an_avoid_of_the_patched_call_cannot_fail() -> None:
     assert v == "confirmed"
 
 
+def test_the_last_byte_of_an_executed_range_ran() -> None:
+    # (probe.ran writes the end of a range as its last byte: an rts that ends one ran)
+    step = {"variants": [{"executed": [{"start": "$9291", "end": "$92A8"}]}]}
+    run = poke_tests.Run("s", step, None, "live")
+    assert poke_tests.executed(run, "$9291") and poke_tests.executed(run, "$92A8")
+    assert not poke_tests.executed(run, "$92A9") and not poke_tests.executed(run, "$9290")
+
+
 def test_prose_takes_the_current_names() -> None:
     names = {"zp_10": "data__checksum", "sub_8d16": "draw_board"}
     text = "Adds A to zp_10 and calls sub_8d16; zp_100 and dat_zp_10 stay."

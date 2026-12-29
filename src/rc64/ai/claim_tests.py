@@ -41,6 +41,7 @@ KINDS = ("value", "changes", "steady", "reach", "avoid", "write", "at", "jam")
 CELL_KINDS = ("value", "changes", "steady", "write", "at")
 ADDR_KINDS = ("reach", "avoid", "at")
 NOT_EXERCISED = poke_tests.NOT_EXERCISED
+NOT_RUN = poke_tests.NOT_RUN
 MAX_FRAMES = 20000
 CHANGES = 100  # changes of one watch told one by one
 
@@ -284,7 +285,7 @@ def _verdict(test: dict[str, Any], run: poke_tests.Run) -> tuple[str, str]:  # n
     the reason of a test with overrides."""
     how = " (forced: the overrides put the machine in the claimed state)" if forced(test) else ""
     if run.error:
-        return "unconfirmed", f"the test could not run: {run.error}"
+        return "unconfirmed", f"{NOT_RUN}: {run.error}"
     ex = test["expect"]
     k, frames = ex["kind"], test["frames"]
     within = f"within {frames} frames of the `{test['script']}` input"

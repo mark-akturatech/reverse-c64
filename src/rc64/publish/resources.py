@@ -284,6 +284,21 @@ def built(b: Book, drawn: list[Sheet]) -> list[Sheet]:
             for n, s in enumerate(got)]  # fmt: skip
 
 
+def running(b: Book, drawn: list[Sheet]) -> list[Sheet]:
+    """One table of the sprites as they lie in the running program's memory, when it holds more
+    shapes than the pictures `drawn` from its file."""
+    from rc64.publish import shown_sprites  # noqa: PLC0415
+
+    homes = [(parse_hex(o.data["start"]), parse_hex(o.data["end"]) or 0x10000)
+             for o in b.facts.of("object")
+             if settled.kind(b.facts.semantics, o.id, o.data.get("kind")) == "sprites"]  # fmt: skip
+    got = shown_sprites.sprites(b.ws, homes)
+    if len(got) <= sum(max(1, sum(n for _name, _first, n in s.frames)) for s in drawn):
+        return []
+    return [Sheet("shown:sprites", "", "sprites", SHEETS["sprites"], shown_sprites.draw(got),
+                  shown_sprites.CAPTION, 0, [], [])]  # fmt: skip
+
+
 def sound(b: Book) -> dict[str, bytes]:
     """The `.sid` and its song lengths under the release's name."""
     rec = b.program.get("sound")

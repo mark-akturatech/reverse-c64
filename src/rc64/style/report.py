@@ -132,8 +132,19 @@ def stale_findings(facts: Facts) -> list[Finding]:
                 walk(x, where)
 
     for key, rec in sorted(facts.semantics.items()):
-        walk(rec, key)
+        walk(_without_questions(rec) if key == "_program" else rec, key)
     return out
+
+
+def _without_questions(program: dict[str, Any]) -> dict[str, Any]:
+    """The program's record without the words of answered questions: a question keeps the words it
+    was asked in, so a name that has changed since is no fault of its answer."""
+    given = program.get("answers")
+    if not isinstance(given, dict) or not isinstance(given.get("questions"), dict):
+        return program
+    rows = {k: {f: v for f, v in q.items() if f != "question"}
+            for k, q in given["questions"].items()}  # fmt: skip
+    return {**program, "answers": {**given, "questions": rows}}
 
 
 def counts(found: list[Finding]) -> Counter[str]:

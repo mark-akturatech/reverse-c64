@@ -5,7 +5,8 @@ between), else the single value the `state` record at the site gives. It gets a 
 where its use supports it:
 - `colour`: stored to colour RAM, or to a cell whose profile is `copied_to` a colour register;
 - `chip`: stored to a cell copied to any other chip register (the register's KB decode);
-- `char`: compared after a load from screen memory, or stored there (screen codes);
+- `char`: compared after a load from screen memory, or stored there (screen codes); not at a cell
+  used as a variable (`_variable`), which a screen address set for a moment may cover;
 - `bound`: 40, 39, 25 or 24 compared with a register or cell that indexes screen memory;
 - `kernal`: a `JSR` or `JMP` to a KB KERNAL routine, with the registers known at the site.
 Direct chip register writes are `annotate`'s `reg_write`, not notes. No names or purposes.
@@ -33,6 +34,8 @@ COLOUR_RAM = "colour_ram"
 BOUNDS = {40: "columns", 39: "columns", 25: "rows", 24: "rows"}
 SCREEN_CODES = "screencode_upper"
 PETSCII = "petscii_upper"
+LOWEST_SCREEN = 0x0200  # nobody shows the zero page and the stack as text
+VARIABLE_USES = ("steps", "tests", "indexes")  # of a cell's profile
 COMPARES = {"cmp": "a", "cpx": "x", "cpy": "y"}
 STORES = {"sta": "a", "stx": "x", "sty": "y"}
 
@@ -177,6 +180,18 @@ class Constants:
     def _role(self, site: int, access: tuple[str, ...]) -> Any:
         return next((r for r in self.roles.get(site, ()) if r.data["access"] in access), None)
 
+    def _variable(self, site: int | None) -> bool:
+        """`site` uses no place on a screen: the zero page or the stack, or one cell that is
+        counted, tested or used as an index somewhere."""
+        x = self.xref.get(site) if site is not None else None
+        if x is None or not x.get("base"):
+            return False
+        cell = parse_hex(x["base"])
+        prof = self.profiles.get(cell) if is_cell(x) else None
+        # (a pointer in the zero page may well lead to the screen)
+        low = cell < LOWEST_SCREEN and not str(x.get("mode") or "").startswith("ind")
+        return low or (prof is not None and any(prof.data.get(k) for k in VARIABLE_USES))
+
     def _value(self, site: int, r: str, regs: Regs) -> tuple[int | None, list[str]]:
         """A single constant in register `r` at `site`, and the records it comes from."""
         v = regs[r].val
@@ -213,7 +228,7 @@ class Constants:
             if name:
                 self._add(site, "colour", {"value": v, "colour": v & 0x0F}, name, [role.id, *cited])
             return
-        if role is not None and role.data["role"] == SCREEN:
+        if role is not None and role.data["role"] == SCREEN and not self._variable(site):
             ch = char_text(v, SCREEN_CODES)
             if ch:
                 vals = {"value": v, "encoding": SCREEN_CODES}
@@ -245,7 +260,7 @@ class Constants:
     def _compare(self, site: int, n: int, r: str, regs: Regs, block: int) -> None:
         reg = regs[r]
         load = self._role(reg.load, ("read", "modify")) if reg.load is not None else None
-        if load is not None and load.data["role"] == SCREEN:
+        if load is not None and load.data["role"] == SCREEN and not self._variable(reg.load):
             ch = char_text(n, SCREEN_CODES)
             if ch:
                 vals = {"value": n, "encoding": SCREEN_CODES, "load": reg.load}

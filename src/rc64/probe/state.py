@@ -156,6 +156,7 @@ class Sources:
     entries: Callable[[], list[int]] | None = None  # the workspace's entries
     checkpoint: Callable[[str, int], tuple[bytes, str]] | None = None  # -> (snapshot, its name)
     facts: Callable[[], sandbox.Records] | None = None
+    power_on: Callable[[], bytes] | None = None  # the machine as the cartridge input starts it
 
     def file(self, name: str) -> bytes:
         p = Path(name)
@@ -226,6 +227,13 @@ def base_machine(base: dict[str, Any], src: Sources) -> tuple[Machine, Origins]:
                 f"base: the workspace's input is a {fmt}, not a snapshot (use post_boot)"
             )
         m, name = _read(data, "base"), "the workspace's snapshot input"
+    elif kind == "cartridge":
+        fmt, _data = _input(src)
+        if fmt != "crt" or src.power_on is None:
+            raise StateError(f"base: the workspace's input is a {fmt}, not a cartridge image")
+        m, name = _read(src.power_on(), "base"), "the machine switched on with the cartridge"
+        if m.cart() is None:
+            raise StateError("base: the probe runs plain 8 KB, 16 KB and Ultimax cartridges only")
     else:
         return _post_boot(base, src)
     org.fill("base", name)
@@ -315,7 +323,8 @@ def _set(m: Machine, org: Origins, target: tuple[str, Any], v: int, origin: str,
         m.colour[key - COLOUR[0]] = v & 0x0F
         org.mark("colour", key, origin, src)
     else:
-        m.ram[key] = v & 0xFF
+        if not m.cart_set(key, v):  # (a cartridge's byte: the RAM below it is not what runs)
+            m.ram[key] = v & 0xFF
         org.mark("ram", key, origin, src)
 
 

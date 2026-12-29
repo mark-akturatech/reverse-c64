@@ -176,7 +176,15 @@ def sources(ws: Workspace, base_dir: Path) -> state.Sources:
             raise state.StateError(f"routine: {why}")
         return Facts.load(ws)
 
-    return state.Sources(base_dir, input_bytes, entries, checkpoint, facts)
+    def power_on() -> bytes:
+        from rc64.probe import vice_backend  # noqa: PLC0415
+
+        try:
+            return vice_backend.power_on(ws.program_path)
+        except backends.BackendError as exc:
+            raise state.StateError(f"base: {exc}") from None
+
+    return state.Sources(base_dir, input_bytes, entries, checkpoint, facts, power_on)
 
 
 def _make(

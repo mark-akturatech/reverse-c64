@@ -249,6 +249,8 @@ class MachineBackend:
         frames = request.frames
         if frames is None and not until and request.max_steps is None:
             frames = DEFAULT_FRAMES
+        if machine.cart() is not None:
+            raise BackendError("a cartridge runs on the vice backend only")
         t = _Machine(roms.locate().images, inputs.Player(script))
         t.load(machine)
         end = (t.steps // FRAME + frames) * FRAME if frames is not None else None

@@ -278,3 +278,37 @@ def test_a_timer_register_sets_its_latch() -> None:
     m.cia2[4:8] = b"\x01\x02\x03\x04"
     m.timers_latched()
     assert m.cia2[16:20] == b"\x01\x02\x03\x04"
+
+
+# ---- a cartridge --------------------------------------------------------------------------------
+
+
+def with_cart(kind: int) -> bytes:
+    rom = bytes([0x80]) * 0x2000 + bytes([0xA0]) * 0x2000
+    return snap(extra=vsf.module("C64CART", 0, 1, b"\x01" + kind.to_bytes(4, "little", signed=True))
+                + vsf.module("CARTGENERIC", 0, 0, rom))  # fmt: skip
+
+
+def test_a_byte_of_a_cartridge_is_changed_in_its_rom(tmp_path: Path) -> None:
+    obj = {"base": {"kind": "cartridge"}, "overrides": [
+        {"cell": "$8001", "value": "$EA"}, {"cell": "$BFFF", "value": "$EB"},
+        {"cell": "$C000", "value": "$EC"}]}  # fmt: skip
+    got = state.build(obj, state.Sources(tmp_path, lambda: ("crt", b""),
+                                         power_on=lambda: with_cart(-2)))[0].machine  # fmt: skip
+    mods = {n: body for n, _a, _b, body in split(got.to_snapshot())[1]}
+    rom = mods["CARTGENERIC"]
+    assert (rom[0], rom[1], rom[0x3FFF]) == (0x80, 0xEA, 0xEB)
+    assert (got.ram[0x8001], got.ram[0xC000]) == (0x11, 0xEC)  # (the RAM below is as it was)
+    assert Machine.from_snapshot(got.to_snapshot()).cart() == ((0, 0), (0x8000, 0xA000))
+    small = Machine.from_snapshot(with_cart(-3))
+    assert not small.cart_set(0xA000, 1) and small.cart_set(0x9FFF, 1)
+
+
+def test_only_a_plain_cartridge_starts_the_probe(tmp_path: Path) -> None:
+    obj = {"base": {"kind": "cartridge"}}
+    for fmt, data in (("prg", with_cart(-2)), ("crt", with_cart(5)), ("crt", snap())):
+        with pytest.raises(state.StateError):
+            state.build(obj, state.Sources(tmp_path, lambda f=fmt: (f, b""),  # type: ignore[misc]
+                                           power_on=lambda d=data: d))  # type: ignore[misc]  # fmt: skip
+    with pytest.raises(vsf.SnapshotError, match="cartridge"):
+        vsf.parse(with_cart(-2))

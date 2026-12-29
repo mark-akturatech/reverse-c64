@@ -26,6 +26,7 @@ TASK = "poke-test"
 PROMPT_VERSION = "poke-test/1"
 BACKEND = "vice"
 NOT_EXERCISED = "not exercised by the test input"
+NOT_RUN = "the test could not run"  # (a verdict's reason starts with it: no run, or one cut short)
 
 
 class TestMiss(RuntimeError):
@@ -54,6 +55,8 @@ def base(ws: Workspace) -> dict[str, Any] | None:
         return {"kind": "post_boot"}
     if fmt == "vsf":
         return {"kind": "input"}
+    if fmt == "crt":
+        return {"kind": "cartridge"}
     return None
 
 
@@ -180,7 +183,7 @@ def run(
             {},
             None,
             "live",
-            f"the probe starts PRG and snapshot inputs, not {ws.program_format}",
+            f"the probe starts PRG, snapshot and cartridge inputs, not {ws.program_format}",
         )
     states = ws.dir / "ai" / "pokes" / "states"
     states.mkdir(parents=True, exist_ok=True)
@@ -320,9 +323,10 @@ def _first_frame(run: Run, cell: str) -> int | None:
 
 
 def executed(run: Run, addr: str) -> bool:
+    """The address ran (a range's end is its last byte, `probe.ran`)."""
     a = parse_hex(addr)
     return any(
-        parse_hex(r["start"]) <= a < parse_hex(r["end"]) for r in run.variant.get("executed", [])
+        parse_hex(r["start"]) <= a <= parse_hex(r["end"]) for r in run.variant.get("executed", [])
     )
 
 
@@ -332,7 +336,7 @@ def verdict(
     """(confirmed | refuted | unconfirmed, the reason) by the D9 table. `removed`: what the poke
     takes out by construction (`pokes.removed`); an `avoid` of one of them cannot fail."""
     if baseline.error or poked.error:
-        return "unconfirmed", f"the test could not run: {poked.error or baseline.error}"
+        return "unconfirmed", f"{NOT_RUN}: {poked.error or baseline.error}"
     k = expect["kind"]
     if k == "avoid" and parse_hex(expect["addr"]) in (removed or set()):
         return "unconfirmed", (

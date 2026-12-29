@@ -11,6 +11,7 @@ was never on the screen.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 from rc64.render import png
@@ -112,20 +113,32 @@ def draw(s: Set) -> bytes:
 
 
 def watch(data: bytes, fmt: str, rom: dict[str, bytes], entry: int | None,
-          frames: int = FRAMES) -> list[Set]:  # fmt: skip
-    """The sets the program shows under the profile's scripts together."""
-    looks: dict[int, dict[int, Counter[Look]]] = {}
+          sampler: Callable[[], display.Display], frames: int = FRAMES
+          ) -> Iterator[profile.Profiler]:  # fmt: skip
+    """The program at the end of a run under each of the profile's scripts, its display sampled."""
     for name in profile.SCRIPTS:
         m = recorder.start(profile.Profiler, data, fmt, rom, profile.script(name, frames), entry)
-        m.display = shown = Shown()
+        m.display = sampler()
         m.base = m.allowed = frames
         if name == "keys":  # (as `profile.run`: it may go on while new code runs)
             m.keys_at, m.reach = inputs.KEYS_EVERY, frames * profile.REACH
         m.run_frames(max(frames, m.reach))
-        for base, codes in shown.looks.items():
-            for code, seen in codes.items():
-                looks.setdefault(base, {}).setdefault(code, Counter()).update(seen)
-    return settled(looks, rom.get("chargen", b""))
+        yield m
+
+
+def runs(ws: Workspace, sampler: Callable[[], display.Display]) -> list[profile.Profiler]:
+    """`watch` of the workspace's program; none when it cannot run here."""
+    from rc64.load import roms  # noqa: PLC0415
+
+    if ws.program_format == "sid":
+        return []
+    entries = ws.directives().get("entries") or []
+    entry = int(entries[0].lstrip("$"), 16) if entries else None
+    try:
+        return list(watch(ws.program_path.read_bytes(), ws.program_format, roms.locate().images,
+                          entry, sampler))  # fmt: skip
+    except ValueError:  # (`RecordError` among them)
+        return []
 
 
 def builds(ws: Workspace) -> bool:
@@ -143,14 +156,16 @@ def sets(ws: Workspace, data: list[bytes]) -> list[Set]:
     draw from the file) does not hold them already; none when it cannot run here."""
     from rc64.load import roms  # noqa: PLC0415
 
-    if ws.program_format == "sid" or not builds(ws):
+    if not builds(ws):
         return []
-    entries = ws.directives().get("entries") or []
-    entry = int(entries[0].lstrip("$"), 16) if entries else None
-    try:
-        got = watch(ws.program_path.read_bytes(), ws.program_format, roms.locate().images, entry)
-    except ValueError:  # (`RecordError` among them)
-        return []
+    looks: dict[int, dict[int, Counter[Look]]] = {}
+    for m in runs(ws, Shown):
+        shown = m.display
+        assert isinstance(shown, Shown)
+        for base, codes in shown.looks.items():
+            for code, seen in codes.items():
+                looks.setdefault(base, {}).setdefault(code, Counter()).update(seen)
+    got = settled(looks, roms.locate().images.get("chargen", b""))
     return [] if all(stored(s, data) for s in got) else got
 
 

@@ -348,6 +348,8 @@ def _resources(rel: Release, b: Book) -> list[str]:
         by["charset"] = plain
     if built := resources.built(b, by.get("charset") or []):
         by["charset"] = built
+    if moved := resources.running(b, by.get("sprites") or []):
+        by["sprites"] = moved
     for kind, sheets in sorted(by.items(), reverse=True):
         path = resources.SHEETS[kind]
         _put(rel.root, path, resources.together([s.png for s in sheets]))

@@ -260,7 +260,12 @@ def test_write_fix_round_and_still_open(tmp_path: Path, monkeypatch: pytest.Monk
     assert docs_write.path_of(ws, "workings").read_text() == first  # (same store, same file)
     assert "All addresses are the original program's." in first and "## Still open" in first
     cid = rec["sections"][0]["claims"][0]["id"]
-    refuted = {cid: {"verdict": "refuted", "reason": "never held $03", "forced": False,
+    not_run = {cid: {"verdict": "unconfirmed", "reason": "the test could not run: no VICE",
+                     "forced": False, "run": None}}  # fmt: skip
+    docs_write.apply_results(ws, Facts.load(ws), "workings", not_run)
+    note = docs_write.path_of(ws, "workings").read_text().split("[^1]: ")[1].splitlines()[0]
+    assert "Not tested: no run on VICE could be finished" in note and "Tested on VICE" not in note
+    refuted ={cid: {"verdict": "refuted", "reason": "never held $03", "forced": False,
                      "run": "stopped: frames"}}  # fmt: skip
     rec = docs_write.apply_results(ws, Facts.load(ws), "workings", refuted)
     assert rec["fix"]["base_key"] == KEY and rec["fix"]["refuted"][0]["verdict"] == (
@@ -376,6 +381,13 @@ def test_static_docs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert "## Tried and did not work" in cheats and "`$0820` = `EA EA`, `$0830` = `EA`" in cheats
     assert "| not confirmed (not exercised: never ran $0811) |" in cheats
     assert "`cnt__lives`" in cheats and "(lives)" in cheats
+    # a test that could not run is no test: neither the row nor the page's head claims one
+    for p in sem["_program"]["pokes"]["pokes"]:
+        p["test"] = {"verdict": "unconfirmed", "reason": "the test could not run: no VICE"}
+    write_semantics(ws, sem)
+    untried = docs_static.write(ws, Facts.load(ws))[0].read_text()
+    assert "| not tested |" in untried and "Each cheat was tested" not in untried
+    assert "none has been tested on VICE" in untried and "could not run" not in untried
     assert "Modules are not assigned yet" in guide and "## Reading order" in guide
     # the readme, written before these pages, lists them once they exist
     readme = docs_write.path_of(ws, "readme").read_text()

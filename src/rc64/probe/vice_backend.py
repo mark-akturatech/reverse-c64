@@ -24,11 +24,14 @@ empty: this is the real machine.
 
 from __future__ import annotations
 
+import hashlib
+import os
 import tempfile
 import time
 from pathlib import Path
 from typing import Any
 
+from rc64.analyze.state import banking
 from rc64.load import vsf
 from rc64.probe import picture, ran, watch
 from rc64.probe.backends import BackendError, StepOutcome, StepRequest
@@ -169,6 +172,8 @@ def run(
     started = time.monotonic()
     plain = machine.copy()
     plain.timed = None  # (VICE gets no module it does not know)
+    cart = machine.cart()
+    banking.set_lines(*(cart[0] if cart else (1, 1)))
     src, out_path = work / "in.vsf", work / "out.vsf"
     src.write_bytes(vsf.released(vsf.without(plain.to_snapshot(), vsf.ORIGIN)))
     try:
@@ -303,6 +308,36 @@ def _note(got: ran.Ran, cur: Item, nxt: Item) -> None:
     if after is not None and nxt[5] == (sp + after) & 0xFF:  # (S-3: an interrupt came first)
         cell = b1 | (raw[2] if len(raw) > 2 else 0) << 8
         got.went(pc, op, cell, nxt[1])
+
+
+def power_on(crt: Path) -> bytes:
+    """The machine as it is switched on with the cartridge image `crt` in it, before its first
+    instruction: VICE's own snapshot, which holds the cartridge. Kept per image and emulator."""
+    from rc64.trace import profile_store  # noqa: PLC0415
+
+    exe = capture.find()
+    st = Path(exe).stat()
+    key = hashlib.sha256(crt.read_bytes() + f"{exe} {st.st_size} {st.st_mtime_ns}".encode())
+    kept = profile_store.cache_root() / f"cartridge-{key.hexdigest()[:24]}.vsf"
+    if kept.is_file():
+        return kept.read_bytes()
+    with tempfile.TemporaryDirectory(prefix="rc64-probe-") as tmp:
+        out = Path(tmp) / "on.vsf"
+        try:
+            with display.Display(watch.DEFAULT_TIME_LIMIT) as d:
+                d.start()
+                port = capture.free_port()
+                mon = d.start_vice(capture.command_line(exe, port, crt.resolve()), port)
+                mon.reset(power_cycle=True)
+                mon.dump(str(out))
+            data = out.read_bytes()
+        except (display.DisplayError, capture.CaptureError, MonitorError, OSError) as exc:
+            raise BackendError(f"the cartridge could not be started: {exc}") from None
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    part = kept.with_suffix(f".{os.getpid()}.tmp")
+    part.write_bytes(data)
+    part.replace(kept)
+    return data
 
 
 def hung(machine: Machine) -> StepOutcome:

@@ -53,7 +53,9 @@ def request(ws: Workspace, script: dict[str, Any], at: list[int], watch: list[st
         raise LookError(f"a cell is forced at a frame before the last look ({last}), not {late[0]}")
     base = poke_tests.base(ws)
     if base is None:
-        raise LookError(f"the probe starts PRG and snapshot inputs, not {ws.program_format}")
+        raise LookError(
+            f"the probe starts PRG, snapshot and cartridge inputs, not {ws.program_format}"
+        )
     try:
         names = sorted({claim_tests.watch_text(w) for w in watch or []})
         forced = sorted([f, hx(parse_hex(c)), f"${parse_hex(v):02X}"] for f, c, v in force or [])

@@ -20,7 +20,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from rc64.ai import docs_packet, findings, questions
+from rc64.ai import docs_packet, findings, poke_tests, questions
 from rc64.ai.docs_write import ORIGINAL, Shown, _title, render
 from rc64.analyze.util import parse_hex
 from rc64.facts import Facts
@@ -78,6 +78,19 @@ def _still(ws: Workspace, sh: Shown, subjects: set[str]) -> list[str]:
 # ---- CHEATS.md ---------------------------------------------------------------------------------
 
 
+USE = ("To use a cheat, load the program, open the VICE monitor (`ALT+H`), enter "
+       "`> address value` (several values fill the bytes from the address on) and `x` to "
+       "go back. For a program file the BASIC `POKE` line does the same before `RUN`.")  # fmt: skip
+USE_CART = ("The program is a cartridge: its bytes are in ROM, where a `POKE` changes nothing. To "
+            "use a cheat, change the bytes in the source and build it again.")  # fmt: skip
+
+
+def _not_run(p: dict[str, Any]) -> bool:
+    """No run of the poke's test gave a result: the page must not say it was tested."""
+    t = p.get("test") or {}
+    return not t.get("verdict") or str(t.get("reason") or "").startswith(poke_tests.NOT_RUN)
+
+
 def cheats(ws: Workspace, facts: Facts, sh: Shown) -> str:
     prog = docs_packet.program(facts.semantics)
     pk = prog.get("pokes")
@@ -86,13 +99,18 @@ def cheats(ws: Workspace, facts: Facts, sh: Shown) -> str:
     mods, _assigned = modules(facts)
     mod_of = {r: name for name, _p, rs in mods for r in rs}
     title = _title(facts.semantics)
-    out = [f"# {title[:1].upper() + title[1:]}: cheats", "",
-           f"{ORIGINAL} Each cheat was tested on VICE from the program's own start, unless its "
-           "row says otherwise.", "",
-           "To use a cheat, load the program, open the VICE monitor (`ALT+H`), enter "
-           "`> address value` (several values fill the bytes from the address on) and `x` to "
-           "go back. For a program file the BASIC `POKE` line does the same before "
-           "`RUN`."]  # fmt: skip
+    tried = [p for p in pokes if not _not_run(p)]
+    how = ("Each cheat was tested on VICE from the program's own start, unless its row says "
+           "otherwise." if tried or not pokes else
+           "The cheats are worked out from the code; none has been tested on VICE.")  # fmt: skip
+    cart = ws.program_format in ("crt", "cartrom")
+    out = [
+        f"# {title[:1].upper() + title[1:]}: cheats",
+        "",
+        f"{ORIGINAL} {how}",
+        "",
+        USE_CART if cart else USE,
+    ]
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
     failed = []
     for p in pokes:
@@ -104,22 +122,25 @@ def cheats(ws: Workspace, facts: Facts, sh: Shown) -> str:
         if rid is None:
             rid = next((c for c in p.get("cites") or [] if c.startswith("r:")), None)
         groups[mod_of.get(rid or "", "data")].append(p)
+    poke = ("", "") if cart else (" POKE |", " --- |")
     for name in [m[0] for m in mods] + ["data"]:
         mine = groups.get(name)
         if not mine:
             continue
         head = "Tables and start values" if name == "data" else name.replace("_", " ").capitalize()
         out += ["", f"## {head}", "",
-                "| Cheat | Address | Change to | Original | POKE | Tested on VICE |",
-                "| --- | --- | --- | --- | --- | --- |"]  # fmt: skip
+                f"| Cheat | Address | Change to | Original |{poke[0]} Tested on VICE |",
+                f"| --- | --- | --- | --- |{poke[1]} --- |"]  # fmt: skip
         for p in mine:
             t = p.get("test") or {}
             why = sh.text(str(t.get("reason") or "not run"))
-            tested = "yes" if t.get("verdict") == "confirmed" else f"not confirmed ({why})"
+            tested = ("not tested" if _not_run(p) else "yes" if t.get("verdict") == "confirmed"
+                      else f"not confirmed ({why})")  # fmt: skip
             for i, (addr, new, old) in enumerate(runs(p.get("bytes") or [])):
                 what = sh.text(str(p.get("effect") or p.get("id"))) if i == 0 else "(and)"
                 basic = f"`{p.get('basic')}`" if i == 0 and p.get("basic") else ""
-                out.append(f"| {what} | `{addr}` | `{new}` | `{old}` | {basic} | "
+                out.append(f"| {what} | `{addr}` | `{new}` | `{old}` |"
+                           f"{'' if cart else f' {basic} |'} "
                            f"{tested if i == 0 else ''} |")  # fmt: skip
     if failed:
         out += ["", "## Tried and did not work", ""]

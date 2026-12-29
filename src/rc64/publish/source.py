@@ -27,7 +27,10 @@ ITEM = re.compile(r"^\s*// ?- ")
 SECTION = re.compile(r"^\s*// [A-Z][A-Za-z ]*:\s*$")
 BLANK = re.compile(r"^\s*//\s*$")
 # what rc64 itself writes behind an instruction: a loop's summary, a copy's, a register's bits
-WRITTEN = re.compile(r"^// (?:[XY] from \$|copies \d|fills \d|writes \d|VA14|selects )")
+WRITTEN = re.compile(
+    r"^// (?:[XY] from \$|copies \d|fills \d|writes \d|VA14|selects |[^;]*\bVA14-15 \$)"
+)
+UNBOUND = re.compile(r", bound unknown\b")  # (what the analysis could not tell is no remark)
 PLACE = r"\s+(?:at|to|from)\s+\${}\b"
 # the kinds of data a file under src/data/ can hold, as its name says it in `assets/`
 KINDS = {"charset": "charset", "sprites": "sprites", "bitmap": "bitmap", "screen_data": "screen",
@@ -166,6 +169,7 @@ def placeless(line: str) -> str:
     said = line[at:].removeprefix("//").strip()
     if said.startswith("selects ") and comments.raw_address_matches(said):
         return line[:at].rstrip()  # (what a call is given, by its address: half a list says less)
+    said = UNBOUND.sub("", said)
     for m in comments.raw_address_matches(said):
         said = re.sub(PLACE.format(m.group(1)), "", said)
     said = "; ".join(

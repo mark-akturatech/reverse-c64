@@ -26,7 +26,7 @@ INDEX = (  # (file under docs/ or the workspace root, what it holds)
     ("WORKINGS.md", "how the program works, system by system"),
     ("INTERESTING.md", "tricks, tunable tables and unused features"),
     ("BUGS.md", "bugs in the original program and how each was tested"),
-    ("CHEATS.md", "memory changes that change the game, each tested on VICE"),
+    ("CHEATS.md", "memory changes that change the game, and which were tested on VICE"),
     ("TERMINOLOGY.md", "the words the source and the docs use"),
     ("SOURCE_GUIDE.md", "the source files, a reading order and how the modules depend"),
     ("PATTERNS.md", "recurring techniques and idioms, per subsystem"),

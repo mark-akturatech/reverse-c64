@@ -291,7 +291,9 @@ def evidence(c: dict[str, Any], sh: Shown) -> str:
     parts = [f"**{lab}**."]
     if c.get("test") is not None:
         t = _test_words(c["test"])
-        if res:
+        if str(res.get("reason") or "").startswith(claim_tests.NOT_RUN):
+            parts.append(f"Not tested: no run on VICE could be finished ({t}).")
+        elif res:
             parts.append(f"Tested on VICE with {t}: {res.get('verdict')} "
                          f"({sh.text(str(res.get('reason')))}).")  # fmt: skip
         else:

@@ -335,6 +335,12 @@ def test_rc64s_own_remarks_name_no_address_in_a_release() -> None:
     assert placeless("    sta $47E2,x  // copies 2 bytes from txt__r to $47E2").endswith("txt__r")
     assert placeless("    sta CI2PRA  // VA14-15 $4000, DATA released").endswith("// DATA released")
     assert placeless("    jsr move  // selects $00BD, $00BE") == "    jsr move"
+    assert placeless("    sta CI2PRA  // RS-232 TXD 1, VA14-15 $0000, ATN released").endswith(
+        "// RS-232 TXD 1, ATN released"
+    )
+    assert placeless("    dex  // X from $00, step -1, bound unknown; Y down to $01").endswith(
+        "step -1; Y down to $01"
+    )
     assert placeless('    jsr show  // selects "FAST"').endswith('selects "FAST"')
     kept = "    lda #1  // the player's own words about $4400"  # an answer's: the check reports it
     assert placeless(kept) == kept
