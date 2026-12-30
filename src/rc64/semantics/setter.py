@@ -16,7 +16,7 @@ from typing import Any
 from rc64.analyze.finish.migration import blocks_digest
 from rc64.analyze.util import hx, parse_hex
 from rc64.facts import Facts
-from rc64.semantics import lint, name_against, naming, rewritten
+from rc64.semantics import areas, lint, name_against, naming, rewritten
 from rc64.semantics.lock import locked, write
 from rc64.semantics.naming import Refused
 from rc64.store.records import Record
@@ -64,8 +64,8 @@ def code_label_at(facts: Facts, a: int) -> str | None:
 
 
 def subject(facts: Facts, key: str) -> Record | None:
-    """The fact a semantics key names: an object, a routine, a variable's cell class, or (an
-    `l:` key) the instruction record a code label names."""
+    """The fact a semantics key names: an object, a routine, a variable's cell class, a memory area
+    outside the program, or (an `l:` key) the instruction record a code label names."""
     by = facts.by_id()
     r = by.get(key)
     if r is not None and r.type in ("object", "routine"):
@@ -84,7 +84,10 @@ def subject(facts: Facts, key: str) -> Record | None:
             a = parse_hex(key[2:])
         except ValueError:
             return None
-        return by.get(f"cell_class:{hx(a)}") or by.get(f"label:{hx(a)}")
+        got = by.get(f"cell_class:{hx(a)}") or by.get(f"label:{hx(a)}")
+        if got is None and areas.at(facts, a) is not None:  # (memory outside the program)
+            return Record(f"area:{hx(a)}", "area", "derived", {"cell": hx(a)})
+        return got
     return None
 
 

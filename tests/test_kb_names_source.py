@@ -34,7 +34,7 @@ def test_register_writes_are_prose() -> None:
     assert "// timer A latch high byte set to $00\n" in text + "\n"
     assert "// timer A latch low byte set to $FE\n" in text + "\n"
     # (the `lda #$00` above says it, also for the next store; not where a branch comes in)
-    assert text.count("// set to $00") == 1 and "// yellow\n" in text + "\n"
+    assert text.count("// set to $00") == 1 and "lda #YELLOW\n" in text + "\n"
     assert "to latch (" not in text and "EXTCOL = $07" not in text
 
 

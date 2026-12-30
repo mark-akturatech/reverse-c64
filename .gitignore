@@ -42,27 +42,5 @@ CLAUDE.local.md
 .idea/
 .DS_Store
 
-# Local development material, not part of rc64
-/fixtures/
-/planning/
-/openspec/
+# Optional development material, a repository of its own
 /dev/
-/kb/sources.json
-/justfile
-/.pre-commit-config.yaml
-/.claude/commands/opsx/
-/.claude/skills/openspec-*/
-/.claude/agents/name-judge.md
-/tests/test_ai_bench.py
-/tests/test_ai_bench_current.py
-/tests/test_ai_eval.py
-/tests/test_heavy.py
-/tests/test_kb_technique_table.py
-/tests/test_make_snaps.py
-/tests/test_perf_snapshot.py
-/tests/test_recall_triage.py
-/tests/test_splitter_tables.py
-/tests/test_trace_check.py
-/tests/data/programs/recall_triage.asm
-/tests/data/perf/
-/tests/data/recall_triage/

@@ -15,7 +15,7 @@ from typing import Any
 
 from rc64.analyze.util import hx, parse_hex
 from rc64.facts import Facts
-from rc64.semantics import system_cells
+from rc64.semantics import areas, system_cells
 from rc64.store.records import Record
 
 
@@ -43,8 +43,8 @@ def profiles(facts: Facts) -> dict[int, Record]:
     """Cell -> its profile; a zero-page table the code only indexes has none of its own, so it
     gets its users and nothing else (run-hardening 5a.4): it has a name to be given too."""
     if "var_profiles" not in facts.memo:
-        facts.memo["var_profiles"] = _arrays(facts) | {
-            parse_hex(p.data["cell"]): p for p in facts.of("cell_profile")}  # fmt: skip
+        cells = {parse_hex(p.data["cell"]): p for p in facts.of("cell_profile")}
+        facts.memo["var_profiles"] = _areas(facts, set(cells)) | _arrays(facts) | cells
     got: dict[int, Record] = facts.memo["var_profiles"]
     return got
 
@@ -76,6 +76,30 @@ def _arrays(facts: Facts) -> dict[int, Record]:
             **{k: sorted(v) for k, v in what.items()}})
         for a, what in use.items()
     }  # fmt: skip
+
+
+def _areas(facts: Facts, cells: set[int]) -> dict[int, Record]:
+    """A record of the users of each memory area outside the program (`semantics.areas`) whose
+    first byte is no cell with a profile of its own."""
+    from rc64.ai.data_groups import _owners  # noqa: PLC0415
+
+    owners, kinds = _owners(facts), {x.data["site"]: x.data["kind"] for x in facts.of("xref")}
+    objects = {parse_hex(o.data["start"]) for o in facts.of("object")}
+    out: dict[int, Record] = {}
+    for a in areas.read(facts):
+        if a.start in cells or a.start in objects:
+            continue
+        use: dict[str, set[str]] = {"readers": set(), "writers": set()}
+        for s in a.sites:
+            kind = kinds.get(hx(s), "write") if facts.ins()[s]["mode"] != "imm" else "write"
+            if kind != "write":
+                use["readers"] |= owners.get(s, set())
+            if kind != "read":
+                use["writers"] |= owners.get(s, set())
+        out[a.start] = Record(f"area:{hx(a.start)}", "cell_profile", "inferred", {
+            "cell": hx(a.start), "write_class": "memory area", "webs": [], "area": True,
+            **{k: sorted(v) for k, v in use.items()}})  # fmt: skip
+    return out
 
 
 def webs_of(d: dict[str, Any]) -> list[dict[str, Any]]:
@@ -124,7 +148,7 @@ def _groups(facts: Facts) -> list[Group]:
         if part:
             join(c, parse_hex(part))
         users = accessors(d)
-        if users:
+        if users and not d.get("area"):  # (an area is named by itself)
             if users in by_users:
                 join(by_users[users], c)
             else:

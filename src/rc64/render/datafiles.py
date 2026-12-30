@@ -30,7 +30,7 @@ def hex_units(read: Read, s: int, e: int, comment: str = "", width: int = ROW) -
         yield a, b, f".byte {vals}", comment
 
 
-def _picture(vals: list[int], multi: bool) -> str:
+def picture(vals: list[int], multi: bool) -> str:
     if multi:
         return "".join(".123"[(v >> (6 - 2 * i)) & 3] for v in vals for i in range(4))
     return "".join("#" if v & (0x80 >> i) else "." for v in vals for i in range(8))
@@ -43,7 +43,7 @@ def sprite_frame(read: Read, s: int, e: int, index: int, base: int, mode: str) -
     for y in range(lines):
         a = s + 3 * y
         vals = [read(a + i) for i in range(3)]
-        note = _picture(vals, multi)
+        note = picture(vals, multi)
         if y == 0:
             note += f"   frame {index} (+{s - base})"
         yield a, a + 3, ".byte " + ",".join(f"%{v:08b}" for v in vals), note
@@ -141,9 +141,14 @@ def in_words(r: Any, oid: str) -> bool:
 
 
 def formula(r: Any, out: Any, file: str, o: Any) -> bool:
-    """Write `o` as the formula the `table_formulas` pass fitted (`render/fills.py`); False, with
-    nothing written, when it has none or it is a table of addresses whose entries are labels
-    (one label per entry says more than a stride)."""
+    """Write `o` with the lines an answer gave for it (`rc64.values.written`), or as the formula
+    the `table_formulas` pass fitted (`render/fills.py`); False, with nothing written, when it has
+    neither or it is a table of addresses whose entries are labels (one label per entry says more
+    than a stride)."""
+    from rc64.values import written  # noqa: PLC0415
+
+    if written.write(r, out, file, o):
+        return True
     s = int(str(o.data["start"])[1:], 16)
     if addresses.within(r.f, s, int(str(o.data["end"])[1:], 16)) and not r.packet:
         return False

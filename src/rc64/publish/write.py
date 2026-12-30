@@ -186,6 +186,23 @@ def stuck(ws: Workspace) -> list[str]:
             for u in clean.get("stuck") or []]  # fmt: skip
 
 
+LEFT_OUT = " (This source leaves it out: nothing uses it.)"
+PLACE = re.compile(r"\$([0-9A-F]{4})\b")
+
+
+def left_out(text: str, clean: dict[str, Any]) -> str:
+    """A page whose paragraphs about something the clean source no longer holds say so."""
+    from rc64.clean import view  # noqa: PLC0415
+
+    gone = view.cells(clean.get("gone") or [])
+    out = []
+    for ln in text.split("\n"):
+        about = any(int(m[1], 16) in gone for m in PLACE.finditer(ln))
+        prose = ln.strip() and not ln.lstrip().startswith(("|", "#", "```", "<!--"))
+        out.append(ln + LEFT_OUT if gone and about and prose else ln)
+    return "\n".join(out)
+
+
 def gives(removed: set[str]) -> str:
     if not removed:
         return "Assembles to the original program byte for byte."
@@ -247,7 +264,8 @@ def make(b: Book, root: Path, lacks: list[str], seen: bool) -> Release:
     )
     to = moved(clean)
     for path, body in pg.files.items():
-        _put(root, path, merge.follow(body.decode("utf-8"), to, got).encode())
+        text = left_out(body.decode("utf-8"), clean)
+        _put(root, path, merge.follow(text, to, got).encode())
     rel.stays = pg.stays
     rel.open = pages.count_open(pg.stays.get("OPEN-QUESTIONS.md", b"").decode("utf-8"))
     _put(root, ".gitignore", standard.ignore(runs).encode())

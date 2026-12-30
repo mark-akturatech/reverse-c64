@@ -142,6 +142,10 @@ def comments(rows: list[Row]) -> tuple[list[str], list[str], list[str]]:
     return heads, blocks, tools
 
 
+# (what one copy moves or clears, by its own addresses: the loop's statement says it for all)
+MOVED = re.compile(r"(?:copies|fills) \d+ bytes ")
+
+
 def gather(rep: Any, lp: Any) -> list[Said]:
     f, rows = lp.fit, rep.base[lp.file]
     out = [Said() for _ in range(f.size)]
@@ -150,9 +154,11 @@ def gather(rep: Any, lp: Any) -> list[Said]:
             u = f.unit(k, i)
             heads, blocks, tools = comments(rows[u.pre : u.row])
             out[i].heads += [(k, t) for t in heads]
-            out[i].blocks += [(k, t) for t in blocks]
+            out[i].blocks += [(k, t) for t in blocks if not MOVED.match(t)]
             out[i].notes += [(k, t) for t in tools]
             said = rows[u.row].said
+            if said and MOVED.search(said):
+                said = "; ".join(p for p in said.split("; ") if not MOVED.match(p))
             if said:
                 (out[i].lines if u.at in rep.r.prose.inline else out[i].notes).append((k, said))
     return out

@@ -13,9 +13,12 @@ label's, so bytes never change. A name that collides with another label is not u
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from rc64.analyze.state.banking import layer
+from rc64.analyze.state.windows import maybe_values, port_values
 from rc64.analyze.util import hx, parse_hex
 from rc64.facts import Facts
 
@@ -53,6 +56,7 @@ def read(facts: Facts, labels: dict[int, str]) -> Aliases:
             webs.append((parse_hex(key[2:]), ws))
         except ValueError:
             continue
+    _machine(facts, out)
     if not webs:
         return out
     routines = {r.id: r.data for r in facts.of("routine")}
@@ -93,12 +97,50 @@ def read(facts: Facts, labels: dict[int, str]) -> Aliases:
     return out
 
 
+CHARACTER_ROM, ZERO_PAGE = "CHARGEN", "ZERO_PAGE"
+INDEXED = ("abs", "abx", "aby", "zpx", "zpy", "izx")
+
+
+def _machine(facts: Facts, out: Aliases) -> None:
+    """Uses of an address that has a chip's name, where that name would say the wrong thing:
+    - reads of the character ROM, which lies at the addresses of the chips;
+    - the zero page addressed by an index alone (`adc $00,x`), where the CPU port lies first."""
+
+    def use(d: dict[str, Any], start: int, name: str) -> None:
+        at = parse_hex(d["base"])
+        out.defs[name] = start
+        said = name + (f"+{at - start}" if at > start else "")
+        out.at.setdefault(parse_hex(d["site"]), {})[at] = said
+
+    for x in facts.of("xref"):
+        d = x.data
+        if not d.get("base") or d["mode"] not in INDEXED:
+            continue
+        at = parse_hex(d["base"])
+        if at < 2 and d["mode"] != "abs":
+            use(d, 0, ZERO_PAGE)
+        if d.get("io") != "no" or d["kind"] != "read" or not 0xD000 <= at < 0xE000:
+            continue
+        port = str(d.get("port") or "?")  # (no chip: of the bankings a printed value leaves open)
+        seen = {layer(p, at) for p in port_values(port) or maybe_values(port)} - {"io"}
+        if seen == {"charrom"}:
+            use(d, 0xD000, CHARACTER_ROM)
+
+
+def said(r: Any, ins: int, text: str) -> str:
+    """The comment of an instruction whose operand has another name here than its address has."""
+    for cell, name in r.aliases.at.get(ins, {}).items() if text else ():
+        if name.startswith((CHARACTER_ROM, ZERO_PAGE)) and cell in r.labels:
+            text = re.sub(rf"\b{re.escape(r.labels[cell])}\b", name, text)
+    return text
+
+
 def definitions(
     al: Aliases, labels: dict[int, str], internal: set[int], qualify: Any = None
 ) -> list[str]:
     """The `.label` lines of every used alias (src/variables.asm); `qualify` writes the label of
     a cell inside the program as a global file names it (`<module>.<cell>`)."""
-    used = {n for per in al.at.values() for n in per.values()}
+    used = {n.split("+")[0] for per in al.at.values() for n in per.values()}
     out = []
     for name, cell in sorted(al.defs.items(), key=lambda kv: (kv[1], kv[0])):
         if name not in used:

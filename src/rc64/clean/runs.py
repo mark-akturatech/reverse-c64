@@ -25,6 +25,8 @@ FRAMES = 1500
 VIDEO = -1  # who shows a cell, where others are read by an instruction
 PLAY = 200  # the frame from which the play script moves the stick, its start keys pressed
 Scripts = list[tuple[str, Script]]
+CARTRIDGE = ("roml", "romh")  # a write there goes to the RAM beneath
+OWN = ("ram", *CARTRIDGE)  # where the program's own bytes answer
 
 
 def play_script(frames: int, seed: int) -> Script:
@@ -73,7 +75,7 @@ class Need(Logged):
 
     def step(self) -> Any:
         pc = self.pc
-        if pc not in self.code and self.pages[pc >> 12] == "ram":
+        if pc not in self.code and self.pages[pc >> 12] in OWN:
             self.code.add(pc)
             for a in range(pc, pc + self.fetch().length):
                 self.use(a & 0xFFFF)
@@ -83,7 +85,7 @@ class Need(Logged):
         a = addr & 0xFFFF
         if 0xD000 <= a < 0xE000 and self.pages[0xD] == "io":
             self.io_first.setdefault(a, "read")
-        elif self.pages[a >> 12] == "ram" and not self.first[a]:
+        elif self.pages[a >> 12] in OWN and not self.first[a]:
             self.first[a] = 1
             self.by[a] = self.pc
         return super().read(addr)
@@ -93,7 +95,7 @@ class Need(Logged):
         if 0xD000 <= a < 0xE000 and self.pages[0xD] == "io":
             self.io_first.setdefault(a, "write")
             self.io_when.setdefault(a, self.frame)
-        elif not self.first[a]:
+        elif not self.first[a] and self.pages[a >> 12] not in CARTRIDGE:
             self.first[a] = 2
         super().write(addr, value)
 

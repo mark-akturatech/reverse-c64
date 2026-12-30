@@ -15,10 +15,11 @@ from rc64.render import png
 MAIN = """// X: a Commodore 64 program
 #import "src/a.asm"
 """
-CODE = """*=$c000
+CODE = """.label EXTCOL = $d020
+*=$c000
 // Waits for the raster line, then colors the border.
 start:
-    inc $d020                           // a stripe: the ROM at $A000-$BFFF is not used
+    inc EXTCOL                          // a stripe: the ROM at $A000-$BFFF is not used
     jmp start
 """
 EXACT = bytes((0x00, 0xC0, 0xEE, 0x20, 0xD0, 0x4C, 0x00, 0xC0))
@@ -129,3 +130,10 @@ def test_a_page_of_the_workspace_has_no_place(page: str) -> None:
 
     bad = standard.differs(["README.md", ".gitignore", "main.asm", f"docs/{page}"], "x")
     assert (f"docs/{page}") in [f for f, _why in bad]
+
+
+def test_an_operand_that_is_a_number(rel: Path) -> None:
+    (rel / "src/a.asm").write_text(CODE.replace("inc EXTCOL", "sta $2000,y"))
+    assert "bare_address" in rules(rel)
+    (rel / "src/a.asm").write_text(CODE.replace("inc EXTCOL", "sta data__shapes+$40,y"))
+    assert "bare_address" not in rules(rel)

@@ -15,7 +15,7 @@ from typing import Any
 
 from rc64.clean.runs import Scripts
 from rc64.clean.view import spans
-from rc64.load import vsf
+from rc64.load import crt, vsf
 from rc64.relocate import step
 from rc64.relocate.evidence import spread
 from rc64.relocate.move import Move
@@ -56,15 +56,22 @@ def fills(data: bytes, fmt: str, cells: set[int]) -> list[Version]:
 def memory(data: bytes, fmt: str) -> bytes:
     if fmt == "vsf":
         return bytes(vsf.parse(data).ram)
+    if fmt == "crt":
+        mem = bytearray(0x10000)
+        for a, body in crt.parse_crt(data)[1]:
+            mem[a : a + len(body)] = body
+        return bytes(mem)
     load = data[0] | data[1] << 8
     return (bytes(load) + data[2:]).ljust(0x10000, b"\0")[:0x10000]
 
 
 def patched(data: bytes, fmt: str, new: dict[int, int]) -> bytes:
-    if fmt == "vsf":
+    if fmt in ("vsf", "crt"):
         ram = bytearray(memory(data, fmt))
         for a, v in new.items():
             ram[a] = v
+        if fmt == "crt":
+            return crt.rebuild(crt.parse_crt(data)[0], data, bytes(ram))
         return with_memory(data, bytes(ram))
     out = bytearray(data)
     load = data[0] | data[1] << 8

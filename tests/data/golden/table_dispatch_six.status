@@ -17,7 +17,7 @@ ledger: 0/17 complete; open: named 16, documented 17, reviewed 17, reproduces 0
 verify: PASS cb5fdc3104f6314131b358430f67471bb3867c1f44a3cdf5e669d198cb68f56f
 quality (behind a passing gate):
   automatic labels left 22 of 23 (95.7%): dat 8, lbl 2, sub 8, u 2, zp 2
-  magic numbers 7 of 7 immediates (bare numbers other than 0, 1, 255)
+  magic numbers 5 of 7 immediates (bare numbers other than 0, 1, 255)
   comment-linter failures 1 of 8 comments: raw_address 1
   comment density 8 of 37 instructions (21.6%); routine headers 0 of 8
   house style: naming 0; terminology 0; headers 0; comments 0

@@ -18,7 +18,7 @@ from typing import Any
 
 from rc64.analyze.state import banking
 from rc64.analyze.util import parse_hex
-from rc64.load import vsf
+from rc64.load import crt, vsf
 from rc64.relocate.move import Move
 from rc64.trace import compare_vice, recorder
 from rc64.trace.compare import CompareError, State, io_key
@@ -66,8 +66,13 @@ def run(
     out = []
     if fmt == "prg":
         a, b, fmt = booted(a, rom), booted(b, rom), "vsf"
-    banking.set_lines(1, 1)
-    images = bytes(vsf.parse(a).ram), bytes(vsf.parse(b).ram)
+    if fmt == "crt":  # (its ROM is no RAM: what the runs left in RAM is compared)
+        cart = crt.parse_crt(a)[0]
+        banking.set_lines(int(cart["game"]), int(cart["exrom"]))
+        images = bytes(0x10000), bytes(0x10000)
+    else:
+        banking.set_lines(1, 1)
+        images = bytes(vsf.parse(a).ram), bytes(vsf.parse(b).ram)
     with tempfile.TemporaryDirectory(prefix="rc64-move-vice-") as tmp:
         for name, script in scripts:
             states: list[State] = []

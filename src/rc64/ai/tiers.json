@@ -144,6 +144,12 @@
     "tables": {"bands": [[1, 0], [30, 1]]}
    }
   },
+  "values": {
+   "agent": "value-namer",
+   "weights": {
+    "base": {"each": 10}
+   }
+  },
   "publish": {
    "agent": "release-editor",
    "weights": {

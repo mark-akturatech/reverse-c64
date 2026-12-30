@@ -10,6 +10,11 @@ from __future__ import annotations
 
 import re
 
+# an instruction whose operand is a number where a reader expects a name
+BARE = re.compile(r"^\s*(?:\w+:\s*)*[a-z]{3}(?:\.\w+)?\s+\(?(\$[0-9A-Fa-f]{2,4})\b", re.ASCII)
+# the CPU port's name where an index picks a cell of the zero page
+WRONG_BASE = re.compile(r"^\s*[a-z]{3}(?:\.\w+)?\s+\(?([DR]6510)\s*,\s*[xy]\b", re.ASCII)
+
 TOOL_WORDS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     (re.compile(p, re.IGNORECASE), why)
     for p, why in (

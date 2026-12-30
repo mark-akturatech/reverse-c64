@@ -10,7 +10,8 @@
   "sound",
   "rewrite",
   "deep",
-  "answers"
+  "answers",
+  "values"
  ],
  "makes": [
   "captions"

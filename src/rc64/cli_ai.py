@@ -340,9 +340,10 @@ def add(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     cli_questions.add(s)
     cli_deep.add(s)
 
-    from rc64 import cli_publish_ai  # noqa: PLC0415
+    from rc64 import cli_publish_ai, cli_values  # noqa: PLC0415
 
     cli_publish_ai.add(s)
+    cli_values.add(s)
     cli_batch.add(s)
     from rc64 import cli_triage  # noqa: PLC0415
 

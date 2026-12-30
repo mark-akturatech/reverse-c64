@@ -51,14 +51,14 @@ def test_a_rendered_source_is_clean(name: str) -> None:
 def test_numbers_the_kb_names(tmp_path: Path) -> None:
     ws = _copy(run("kb_names"), tmp_path)
     _swap(ws, "jsr CLEAR+2", "jsr $A660")
-    _swap(ws, "sta EXTCOL ", "sta $D020 ")
+    _swap(ws, "sta EXTCOL\n", "sta $D020\n")
     assert _found(ws) == {("raw_address", "$A660"), ("raw_address", "$D020"),
                           ("io_not_named", "sta $D020")}  # fmt: skip
 
 
 def test_a_chip_access_named_as_ram(tmp_path: Path) -> None:
     ws = _copy(run("kb_names"), tmp_path)
-    _swap(ws, "sta EXTCOL ", "sta dat_0900+50976 ")
+    _swap(ws, "sta EXTCOL\n", "sta dat_0900+50976\n")
     assert ("io_not_named", "sta dat_0900+50976") in _found(ws)
 
 
@@ -67,7 +67,7 @@ def test_names_an_answer_gave_and_names_nothing_has(tmp_path: Path) -> None:
     ws = _copy(r, tmp_path)
     at = hx(r.sym("count"))
     tool = Facts.load(ws).labels()[r.sym("count")]
-    _swap(ws, "// yellow", "// as old_border_name says")
+    _swap(ws, "sta EXTCOL\n", "sta EXTCOL  // as old_border_name says\n")
     sem = {f"d:{at}": {"label": "cnt__frames"}}
     assert _found(ws, sem) == {("tool_name_answered", tool), ("prose_name", "old_border_name")}
 
@@ -97,7 +97,7 @@ def test_a_field_named_after_one_record(tmp_path: Path, capsys: pytest.CaptureFi
 
 def test_ids_of_the_store_stay_out_of_the_prose(tmp_path: Path) -> None:
     ws = _copy(run("kb_names"), tmp_path)
-    _swap(ws, "// yellow", "// as kb:c64:DD04 and ins:$0811 say")
+    _swap(ws, "sta EXTCOL\n", "sta EXTCOL  // as kb:c64:DD04 and ins:$0811 say\n")
     assert {c for c, _t in _found(ws)} == {"citation"}
     text = "Like a turbo loader (kb:topic:tape), see [ins:$0811] and (a note)."
     sem = {"r:$0810": {"header": text, "comments": {"$0811": text}}}

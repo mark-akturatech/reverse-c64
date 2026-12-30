@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 from rc64.analyze.util import parse_hex
-from rc64.render import byte_rows, layout
+from rc64.render import byte_rows, layout, page_tables
 
 PER_LINE = 4
 
@@ -52,6 +52,9 @@ def half(r: Any, at: int) -> str | None:
 
 def table(r: Any, s: int, e: int, row: int | None) -> Iterator[tuple[int, int, str]]:
     """The rows of a joined table: as its bytes are written, or by name where they are addresses."""
+    if named := [] if r.packet else list(page_tables.rows(r, s, e)):
+        yield from named
+        return
     if not within(r.f, s, e):
         yield from byte_rows.table(r.img.read, s, e, row)
         return
@@ -65,6 +68,9 @@ def split(
     """(start, end, statement) over [s, e): `.word` where both halves of one address lie side by
     side, `.byte` of halves, and `plain` rows for everything else."""
     got = of(r.f)
+    if named := [] if r.packet else list(page_tables.rows(r, s, e)):
+        yield from named
+        return
     if r.packet or not within(r.f, s, e):
         yield from plain(r.img.read, s, e)
         return

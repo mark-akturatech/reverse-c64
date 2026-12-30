@@ -24,7 +24,6 @@ from rc64.cpu import opcodes
 from rc64.cpu.decode import Instruction, decode
 from rc64.facts import Facts
 from rc64.render import (
-    addresses,
     aliases,
     bases,
     basic_stub,
@@ -42,14 +41,17 @@ from rc64.render import (
     local,
     output,
     prose,
+    shapes,
     splits,
+    sprite_records,
     suffixes,
     system_files,
     tree,
 )
 from rc64.render.output import MAP_MARK, Output  # noqa: F401  (MAP_MARK: callers know it here)
-from rc64.semantics import tables
+from rc64.semantics import areas, tables
 from rc64.semantics.shown import shown
+from rc64.values import written
 
 HEADER = "#importonce"
 
@@ -84,7 +86,9 @@ class Renderer:
         self.internal = set(self.named)
         # (a clean source may have lost the table such a place lies in: the place has no name then)
         self.inside = {a: at for a, at in tables.inside(facts).items() if at[0] in self.named}
-        self.places = (facts.meta.get("clean") or {}).get("places")
+        self.places = (facts.meta.get("clean") or {}).get("places") or {}
+        if not packet:  # (in a memory area outside the program: its name and the distance)
+            self.places = {**areas.distances(facts), **self.places}
         self.label_addrs = sorted(self.named)
         ends = {
             parse_hex(o.data["start"]): parse_hex(o.data["end"])
@@ -105,11 +109,11 @@ class Renderer:
         self.layouts = splits.read(facts).layouts
         self.homes = homes.Homes([], self.named, self.ins)  # (set by `render`)
         self.cur: str | None = None  # the module of the file being written
+        self.aliases = aliases.read(facts, self.labels)  # web names
         self.comments = comments.annotation_texts(self, facts)
         comments.add_notes(self, facts.of("note"))
         # headers, blocks, inline (today's names)
         self.prose = prose.read(shown(facts), bases.said(facts), chips=chips.registers(facts))
-        self.aliases = aliases.read(facts, self.labels)  # web names
         evidenced = {o.id for o in self.objects if o.authority != "inferred"} | {
             x["object"] for a in facts.of("call_arg") for x in a.data.get("reaches") or []
         }
@@ -150,7 +154,7 @@ class Renderer:
         if a in self.labels and not (io_view.in_io(a) and self.obj_at(a)):
             self.used_external.add(a)
             return self.labels[a], False
-        if self.places and a in self.places:  # (a cell the clean source only names)
+        if self.places.get(a, (None, 0))[0] in self.labels:  # (or one the clean source only names)
             base, off = self.places[a]
             self.used_external.add(base)
             return f"{self.labels[base]}+{off}", False
@@ -182,7 +186,7 @@ class Renderer:
             return self.ref(t)[0], False
         text, internal = self.ref(op, ins.addr)
         alias = self.aliases.name(ins.addr, op)
-        if alias is not None and text in (self.labels.get(op), op in self.named and self.q(op)):
+        if alias and text in (self.labels.get(op), op in self.named and self.q(op), f"${op:04X}"):
             text = alias
         force = suffixes.forced(ins, op, internal, self.packet)
         suffix = {"zpx": ",x", "zpy": ",y", "abx": ",x", "aby": ",y"}.get(mode, "")
@@ -265,8 +269,8 @@ class Renderer:
         self, out: Output, file: str, s: int, e: int, obj: str, comment: str = ""
     ) -> None:
         for rs, re in constants.pieces(self.constants, s, e):
-            for a, b, text in addresses.split(self, rs, re):
-                self.line(out, file, text, a, b, obj, comment)
+            for a, b, text, note in shapes.split(self, obj, rs, re, comment):
+                self.line(out, file, text, a, b, obj, note)
 
     def data(self, out: Output, file: str, o: Any, s: int, e: int) -> None:
         cuts = self.cuts(s, e)
@@ -284,8 +288,8 @@ class Renderer:
                 return
         if tables.is_joined(self.f, o.id):
             self.label_line(out, file, s)
-            for a, b, text in addresses.table(self, s, e, tables.width(self.f, o.id)):
-                self.line(out, file, text, a, b, o.id)
+            for a, b, text, note in sprite_records.rows(self, o.id, s, e):
+                self.line(out, file, text, a, b, o.id, note)
             return
         words = datafiles.in_words(self, o.id)
         for cs, ce in zip(cuts, cuts[1:], strict=False):
@@ -368,7 +372,7 @@ class Renderer:
                 continue
             txt = comments.argument_label(self, self.text(ins), pos, ins.length, known)
             note = comments.worded(self, self.comments.get(pos, ""))
-            said = self.prose.inline.get(pos, "")  # (an inline comment from semantics)
+            said = aliases.said(self, pos, self.prose.inline.get(pos, ""))  # (from semantics)
             prose.block(out, file, self.prose.blocks.get(pos))
             if txt is None:
                 self.bytes_line(
@@ -419,11 +423,11 @@ class Renderer:
         # (a label a `JSR` names in here is defined where its byte sits)
         self.cut_rows(out, file, self.cuts(s, e), "machine")
 
-    # ---- data files ---------------------------------------------------------------------------
-
     def binary(self, out: Output, it: tree.Item) -> None:
         """A `.bin` in the source tree, imported in place; labels inside it are offsets."""
         c, s, e = it.container, it.start, it.end
+        if it.whole and written.write(self, out, c, it.obj):
+            return
         self.label_line(out, c, s)
         name = it.file.removeprefix("src/")
         out.emit(c, f'    .import binary "{name}"', s, e, it.id)
@@ -437,14 +441,13 @@ class Renderer:
                 out.emit(c, f".label {self.named[a]} = {rel}", label=(a, self.named[a]))
 
     def laid_out(self, out: Output, it: tree.Item, state: dict[str, str]) -> None:
-        """An object written from its layout rows (sprites, text, known-player music). A row
-        that a label falls inside is written as plain bytes cut at the label."""
+        """An object written from its layout rows; one with a label inside is cut at it."""
         f, s, e = it.file, it.start, it.end
-        rows = list(self.layouts[it.id].rows)
+        rows = sprite_records.modes(self, it.id)
         inner = sorted(a for a in self.internal if s <= a < e and a in self.named)
         for directive, (us, ue, text, note) in datafiles.layout_units(self.img.read, s, rows):
             cuts = [a for a in inner if us < a < ue]
-            if cuts or addresses.within(self.f, us, ue):
+            if cuts or shapes.addressed(self, it.id, us, ue):
                 self.cut_rows(out, f, [us, *cuts, ue], it.id, note)
                 continue
             self.label_line(out, f, us)
@@ -462,14 +465,13 @@ class Renderer:
         return out
 
     def render(self, title: str, named: bool = True, flat: bool = False) -> Output:
-        """`named`: write values as named constants (not in a render of the facts alone).
-        `flat`: every copy of repeated code by itself, with its own labels and addresses."""
+        """`named`: values as named constants. `flat`: every copy of repeated code by itself."""
         self.flat, self.functions = flat, {}
         out = Output()
         if flat or self.drop:  # (a packet shows the bytes; a pruned tree may lack the label)
             self.halves = {}
         self.imm_links = {**immediates.halves(self), **self.imm_links}
-        self.bases = {**bases.high_bit(self.f), **self.bases}
+        self.bases = {**bases.before(self.f), **bases.high_bit(self.f), **self.bases}
         items = tree.plan(self.f, dict(self.named), share=not self.drop)
         if not self.drop:
             items = layout.cut(self.f, items, self.named)
@@ -483,8 +485,8 @@ class Renderer:
         )  # the file a `BasicUpstart2` call goes to
         self.homes = homes.of(self, items, stub_file)
         if named:
-            self.constants = constants.build(self.f, self.labels, self.named, self.names())
-            out.constants = self.constants
+            self.constants = constants.of(self, flat)
+            out.constants = comments.trimmed(self)
             languages.constants(self)
         now = prose.renames(self.f)  # (a purpose written before a rename says today's name)
         heads = output.module_heads(

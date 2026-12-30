@@ -46,6 +46,12 @@ class Logged(Watching):
     only = True
     view: list[Span] = []  # noqa: RUF012 (replaced, never changed)
 
+    def load_cart(self, data: bytes) -> None:
+        # (the processor's look at the reset vector is no part of the run)
+        self.note = lambda what: None  # type: ignore[method-assign]
+        super().load_cart(data)
+        del self.note
+
     def note(self, what: int) -> None:
         self.log.append(what)
 

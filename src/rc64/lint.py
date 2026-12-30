@@ -23,6 +23,10 @@ not show is. The codes:
 - `form`: an object written as something else than an answer settled it to be (`render/forms.py`);
 - `removed`: a clean source or its page that names something removed, or speaks of the crack
   (`clean/words.py`);
+- `bare_address`: in a finished program, an operand that is a number and not a name;
+- `code_base`: a load with an index from a label of code: the table lies behind it;
+- `address_table`: a table of addresses written as numbers;
+- `picture_numbers`: the bytes of a sprite written as plain numbers;
 - `unexplained`: in a finished program, a file under `unprocessed/`, or bytes an instruction refers
   to that no answer explains; and code nothing runs with neither name nor header.
 """
@@ -48,17 +52,22 @@ from rc64.style import wording
 
 CODES = ("tool_name_answered", "raw_address", "prose_name", "note_doubled", "entry_name",
          "io_not_named", "citation", "tool_name", "tool_word", "spelling", "review_note",
-         "form", "unexplained", "removed",
-         "name_contradicts")  # fmt: skip
+         "form", "unexplained", "bare_address", "code_base", "address_table", "removed",
+         "picture_numbers", "name_contradicts")  # fmt: skip
 # the pages written as prose (the generated tables may name the tool that made them)
 PAGES = ("WORKINGS.md", "INTERESTING.md", "BUGS.md", "README.md", "CHEATS.md", "PATTERNS.md",
          "SOURCE_GUIDE.md", "TERMINOLOGY.md")  # fmt: skip
+PICTURED = 8  # this many plain numbers in a row under a sprite's name are its bytes
 WORD = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
 SNAKE = re.compile(r"^[a-z][a-z0-9]*(?:_+[a-z0-9]+)+$")  # a name's shape: no word of prose has it
 ADDR = re.compile(r"(?<![#+\w-])\$([0-9A-Fa-f]{4})\b(?!-)")
 # the column the renderer ends a line with: the address, and an instruction's bytes
 COLUMN = re.compile(r"\s*\$[0-9A-F]{4}(?:: (?:[0-9A-F]{2} ?)+)?$")
 LABEL = re.compile(r"^(?:\.label |\.const )?([A-Za-z_]\w*)(?=:| =)")
+# a load from memory with an index, and an instruction's line
+INDEXED = re.compile(r"^\s*(?:lda|ldx|ldy|ora|and|eor|adc|sbc|cmp)\s+(?:\w+\.)?([A-Za-z_]\w*)"
+                     r"(?:[+-][$\w]+)?\s*,\s*[xy]\s*$")  # fmt: skip
+INSTRUCTION = re.compile(r"^\s+[a-z]{3}(?:\.\w+)?(?:\s|$)")
 QUOTED = re.compile(r'"[^"]*"')
 CITATION = re.compile(r"\bkb:[a-z0-9:_.-]+|\b(?:ins|xref|cell|edge|r|d|v|l|c):\$[0-9A-F]{4}\b")
 ARGUMENT = re.compile(r"\b([A-Za-z_]\w*): ")
@@ -204,8 +213,47 @@ class Lint:
         for oid, why in forms.unexplained(self.f):
             self.out.append(Finding("unexplained", "", 0, oid, why))
         for ln in self.lines:
+            if m := wording.WRONG_BASE.match(ln.code):
+                self.say(
+                    "bare_address", ln, m.group(1), "an index over the zero page, not the port"
+                )
+            if m := wording.BARE.match(ln.code):
+                self.say("bare_address", ln, m.group(1), "nothing says what lies there")
             if ln.comment.startswith("Nothing in the program is seen to run"):
                 self.say("unexplained", ln, "unused code", "it has neither name nor header")
+
+        self._tables()
+
+    def _tables(self) -> None:
+        """Tables named by what lies in front of them, and addresses written as numbers."""
+        from rc64.render import page_tables, sprite_records  # noqa: PLC0415
+        from rc64.render.source import Renderer  # noqa: PLC0415
+
+        code: set[str] = set()
+        open_: list[str] = []
+        for ln in self.lines:
+            if m := LABEL.match(ln.code):
+                open_ += [m.group(1)] if ln.code.rstrip().endswith(":") else []
+            elif ln.code.strip():
+                code.update(open_ if INSTRUCTION.match(ln.code) else ())
+                open_ = []
+        for ln in self.lines:
+            if (m := INDEXED.match(ln.code)) and m.group(1) in code:
+                self.say("code_base", ln, m.group(1), "code, not the table that is read")
+        label = ""
+        for ln in self.lines:
+            if m := LABEL.match(ln.code):
+                label = m.group(1) if ln.code.rstrip().endswith(":") else ""
+            elif ln.code.strip():
+                if label and sprite_records.pictures(label) and ln.code.count("$") >= PICTURED:
+                    self.say("picture_numbers", ln, label, "nobody sees the shape")
+                label = ""
+        r = Renderer(self.f)
+        for a in page_tables.unnamed(r):
+            at = next((ln for ln in self.lines if ln.at == a), None)
+            if at is not None:
+                self.say("address_table", at, self.labels.get(a, hx(a)), "nothing says where the "
+                         "entries lead")  # fmt: skip
 
     def _forms(self) -> dict[str, list[tuple[str, str]]]:
         """Written form -> (object, file), from the line map and what the lines are."""

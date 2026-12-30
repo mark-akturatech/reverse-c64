@@ -16,8 +16,10 @@ from typing import Any
 from rc64 import kbdata, kickexpr
 from rc64.analyze.util import hx, parse_hex
 from rc64.facts import Facts
+from rc64.render import chip_index, colours
 from rc64.render.constant_names import CONST, Named, Namer, label_words, made_up, tool_name
 from rc64.render.tree import PlanError
+from rc64.values import record
 
 BUILT_IN = {"DARK_GRAY", "DARK_GREY", "LIGHT_RED", "LIGHT_GREEN", "LIGHT_BLUE", "LIGHT_GRAY",
             "LIGHT_GREY"}  # fmt: skip
@@ -31,6 +33,10 @@ class ConstantError(PlanError):
 class Constants:
     at: dict[int, str] = field(default_factory=dict)  # instruction -> its operand, without `#`
     data: dict[int, str] = field(default_factory=dict)  # data byte -> constant
+    listed: set[int] = field(default_factory=set)  # those in a table: no row of its own for each
+    coloured: set[int] = field(default_factory=set)  # stores of a color its load names
+    unsure: set[int] = field(default_factory=set)  # stores where 8 and up may be no plain color
+    refs: dict[int, set[int]] = field(default_factory=dict)  # instruction -> labels it names
     blocks: list[tuple[str, list[tuple[str, str, int]]]] = field(default_factory=list)
     wanted: list[dict[str, Any]] = field(default_factory=list)
     unused: list[str] = field(default_factory=list)  # overrides the facts do not hold
@@ -78,8 +84,16 @@ class Constants:
 
 def pieces(c: Constants | None, s: int, e: int) -> list[tuple[int, int]]:
     """[s, e) cut where a named command stands: it starts a row of its own."""
+    if c is None:
+        return [(s, e)]
+    cuts = {a for a in range(s + 1, e) if a in c.data and a not in c.listed}
     return list(itertools.pairwise(
-        [s, *(a for a in range(s + 1, e) if c is not None and a in c.data), e]))  # fmt: skip
+        sorted({s, *cuts, *record.rows(c.listed, c.data, s, e)}) + [e]))  # fmt: skip
+
+
+def of(r: Any, flat: bool) -> Constants:
+    """The constants of a program being rendered."""
+    return build(r.f, r.labels, r.named, r.names(), flat, r.aliases.defs)
 
 
 def build(
@@ -87,9 +101,14 @@ def build(
     labels: dict[int, str],
     named: dict[int, str],
     written: dict[int, str] | None = None,
+    flat: bool = False,
+    second: dict[str, int] | None = None,
 ) -> Constants:
-    """`labels`: every name an operand may use; `named`: those at byte positions; `written`: the
-    same as `src/const.asm` writes them (a module's label with its module)."""
+    """`flat`: without what the numbers were called later (`rc64.values`) and the colors.
+
+    `labels`: every name an operand may use; `named`: those at byte positions; `written`: the same
+    as `src/const.asm` writes them (a module's label with its module); `second`: the cells' names
+    for one use of them."""
     written = written or named
     out = Constants(values={n: a for a, n in written.items()})
     given = {k: v for k, v in (facts.semantics.get("_constants") or {}).items()}
@@ -132,6 +151,11 @@ def build(
             out.counts.update({parse_hex(t["base"]): n.count for t in r.data["tables"]})
     _frames(out, facts, named, written, taken)
     out.wanted = _wanted(plans, out, facts)
+    if not flat:
+        colours.apply(out, facts)
+        chip_index.apply(out, facts, {**labels, **written})
+        others = {**(second or {}), **{n: a for a, n in {**labels, **named}.items()}}
+        record.apply(out, facts, {*others, *BUILT_IN, *_kb()}, others, written)
     return out
 
 
@@ -200,6 +224,8 @@ def _frames(
         if a == 0:
             continue
         label = named.get(a)
+        if label and label.endswith("_list"):  # (the list's name says nothing of its first shape)
+            continue
         if label and not tool_name(label) and label not in made_up(facts):
             name = "_".join([*label_words(label), "FRAME"])
             expr = f"({written[a]} & $3FFF) / 64"
@@ -222,10 +248,13 @@ def _stays_blank(facts: Facts, a: int) -> bool:
     """The 63 bytes of the frame at `a` are zeros the program came with, and no store reaches
     them: a frame drawn at run time is zeros in the file too."""
     end = a + 63
+    # (a frame inside a named list of shapes is one of them: drawn when the program runs)
     held = any(
         parse_hex(o.data["start"]) <= a and end <= parse_hex(o.data["end"])
+        and not (parse_hex(o.data["end"]) - parse_hex(o.data["start"]) > 64
+                 and (facts.semantics.get(o.id) or {}).get("label"))
         for o in facts.of("object")
-    )
+    )  # fmt: skip
     if not held or any(facts.image.read(i) for i in range(a, end)):
         return False
     return not any(

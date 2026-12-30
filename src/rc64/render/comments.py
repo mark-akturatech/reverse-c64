@@ -13,6 +13,7 @@ from typing import Any
 
 from rc64.analyze.data import io_view
 from rc64.analyze.util import hx, parse_hex
+from rc64.render import aliases
 from rc64.render.prose import INDENT
 from rc64.semantics import layers
 from rc64.store.records import Record
@@ -22,6 +23,7 @@ from rc64.style.comments import raw_address_matches
 # screen index is the weakest of the inferences (it shows in `rc64 show` only)
 NOTE_CLASSES = ("loop", "copy", "fill", "colour", "chip", "char", "kernal", "selects")
 ADDRESS = re.compile(r"\$([0-9A-F]{4})\b")
+COLOUR = range(0xD800, 0xDC00)  # the color RAM
 
 
 def add_notes(r: Any, notes: Iterable[Record]) -> None:
@@ -38,6 +40,8 @@ def add_notes(r: Any, notes: Iterable[Record]) -> None:
 
 
 def _named(r: Any, text: str, site: int) -> str:
+    if text.startswith("copies ") and aliases.CHARACTER_ROM in r.aliases.defs:
+        text = re.sub(r"from \$D[0-9A-F]{3}\b", f"from {aliases.CHARACTER_ROM}", text)
     return ADDRESS.sub(lambda m: comment_ref(r, int(m.group(1), 16), site), text)
 
 
@@ -196,6 +200,25 @@ def _operand_label(r: Any, a: int) -> bool:
     return a not in r.ins and a - 1 in r.ins
 
 
+HUES = re.compile(r"(?:light |dark )?(?:black|white|red|cyan|purple|green|blue|yellow|orange|brown"
+                  r"|gr[ae]y)")  # fmt: skip
+
+
+LOW_HUES = ("black", "white", "red", "cyan", "purple", "green", "blue", "yellow")
+
+
+def trimmed(r: Any) -> Any:
+    """The constants, once the notes that would say the color again beside its name are gone."""
+    for a in r.constants.coloured | r.constants.unsure:
+        if a in r.comments:
+            left = [p for p in r.comments[a].split("; ") if not HUES.fullmatch(p.strip())
+                    or a not in r.constants.coloured and p.strip() in LOW_HUES]  # fmt: skip
+            r.comments[a] = "; ".join(left)
+            if not left:
+                del r.comments[a]
+    return r.constants
+
+
 PATCHED = re.compile(r"(opcode|operand) patched by (.*)")
 MOVE = re.compile(r"(?:copies|fills) \d+ bytes ")
 PLACE = re.compile(r"([A-Za-z_]\w*)\+\d+$")
@@ -216,17 +239,21 @@ def worded(r: Any, note: str) -> str:
                 out.append(what)
             by.setdefault(what, []).extend(PLACE.sub(r"\1", w) for w in m.group(2).split(", "))
         elif MOVE.match(part):
-            out.append(ADDRESS.sub(lambda m: _zero_page(r, int(m.group(1), 16)), part))
+            out.append(ADDRESS.sub(lambda m: _place(r, int(m.group(1), 16)), part))
         else:
             out.append(part)
     return "; ".join(f"{p} patched by {', '.join(dict.fromkeys(by[p]))}" if p in by else p
                      for p in out)  # fmt: skip
 
 
-def _zero_page(r: Any, a: int) -> str:
-    """A cell's name where an operand names it too (the source defines no name for a comment)."""
+def _place(r: Any, a: int) -> str:
+    """What the source calls the address: a cell's name where an operand names it too (the source
+    defines no name for a comment), a place in an area with its distance."""
     if a > 0xFF:
-        return hx(a)
+        if a in COLOUR and (reg := io_view.register_name(a)) is not None:
+            return io_view.operand_text(r.labels.get(reg[0], reg[1]), reg[2])
+        area = r.places.get(a, (None, 0))[0]
+        return str(r.ref(a)[0]) if a in r.labels or area in r.labels else hx(a)
     if r.zero_page_names is None:
         moved = {at + off: f"{name}{off:+d}" for at, name, off in r.bases.values()}
         used = {int(i["op"]) for at, i in r.ins.items()

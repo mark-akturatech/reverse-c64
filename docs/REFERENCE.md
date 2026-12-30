@@ -28,6 +28,7 @@ one stage by hand, looking at a workspace, or changing rc64.
   - [Every open question answered (/rc64 <input> --deep, /re-answer, rc64 ai questions, rc64 ai look)](#every-open-question-answered-rc64-input---deep-re-answer-rc64-ai-questions-rc64-ai-look)
   - [The deep rewrite (/rc64 <input> --deep, /re-deep, rc64 ai deep)](#the-deep-rewrite-rc64-input---deep-re-deep-rc64-ai-deep)
   - [Clean source (rc64 clean)](#clean-source-rc64-clean)
+  - [Numbers by name (/re-values, rc64 ai values)](#numbers-by-name-re-values-rc64-ai-values)
   - [Release (/re-publish, rc64 publish)](#release-re-publish-rc64-publish)
   - [Known players, packers and library routines](#known-players-packers-and-library-routines)
   - [State machines, command streams and offset tables](#state-machines-command-streams-and-offset-tables)
@@ -1070,9 +1071,44 @@ uv run rc64 clean work/demo --undo     # the exact source at the root again
   program runs in step without it: overwritten twice with other values, then assembled with its pieces
   closed up, on rc64's machine and on VICE (`--no-vice` leaves the last out). What fails stays, with a
   line that says who uses it.
-- Instructions a crack had overwritten hold their own bytes again. Unused features by the program's
-  authors stay.
+- Instructions a crack had overwritten hold their own bytes again. What the program's authors left
+  unused goes too with `--deep`, explained or not; `exact/` keeps it. An explained thing that no answer
+  calls unused stays, listed with the reason.
+- In a cartridge nothing moves: the places of what went are blank, and the cartridge keeps its size.
 - `docs/REMOVED.md` lists what went, the evidence, the tests and what no test ran.
+
+### Numbers by name (`/re-values`, `rc64 ai values`)
+
+`cmp #$0D` becomes `cmp #OBJECT_BATTLESHIP`. One session per program reads the finished source, in which
+every plain number carries its address, and answers groups of names, each with the instructions and table
+bytes that mean it: the same number is something else elsewhere, so nothing is replaced by value. rc64
+checks every use against the byte that is there. `src/const.asm` holds the definitions. Colors, tables of
+addresses, character set bits and an index compared with a chip's register (`cpy #RASTER-SP0X`) are named
+without a model, from what the code does with them.
+
+The same answer writes the tables as what they are, each line checked against the program's bytes:
+
+```
+txt__fast:
+    bottom_row_text("FAST")                        // text in the program's own character codes
+    .byte 32, WHITE                                // a run and its color
+    .word turtle_shape_list + 3*8                  // an address
+    .byte chars_for_set(3, 1)                      // two values in one byte
+    .for (var i = 0; i < OPENING_COUNT; i++) {     // rows that follow a rule
+        .byte <(OPENING_FIRST_X + i*OPENING_SPACING)
+    }
+```
+
+Every number in the code that is no plain step, mask or chip setting, and every table of plain numbers, is
+named or kept for a stated reason: an answer that passes one over is refused.
+
+```
+uv run rc64 ai values packet work/demo --json      # hit, or ask: one value-namer session
+uv run rc64 ai values check work/demo --answer answer.json
+uv run rc64 ai values record work/demo --answer answer.json --agent ID
+uv run rc64 ai values write work/demo              # from the store: _program.values
+uv run rc64 ai values show work/demo               # the groups
+```
 
 ### Release (`/re-publish`, `rc64 publish`)
 

@@ -172,6 +172,10 @@ def source(root: Path) -> list[Problem]:
         for n, ln in enumerate(lines, 1):
             out += [Problem(f, n, "tool_name", f"{m.group(0)} is a tool's name")
                     for m in TOOL_NAME.finditer(ln)]  # fmt: skip
+            if f != "run.asm" and (m := wording.WRONG_BASE.match(ln)):
+                out.append(Problem(f, n, "bare_address", f"{m.group(1)} is the port, not a base"))
+            if f != "run.asm" and (m := wording.BARE.match(ln)):
+                out.append(Problem(f, n, "bare_address", f"{m.group(1)}: name what lies there"))
             at = wording.comment_at(ln)
             if at < 0:
                 continue

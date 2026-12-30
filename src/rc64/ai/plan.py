@@ -43,10 +43,12 @@ MEASURES: dict[str, set[str]] = {
     "rewrite": {"base", "listed"},
     "sound": {"base", "writers", "starts", "tables"},
     "bugs": {"signals", "strongest", "earlier", "instructions"},
+    "values": {"base"},
     "publish": {"base"},
 }  # fmt: skip
 KIND_ORDER = ("overview", "research", "brief", "routine", "cell", "data", "island", "pokes",
-              "architect", "rewrite", "bugs", "docs", "sound", "publish")  # fmt: skip
+              "architect", "rewrite", "bugs", "docs", "sound", "values",
+              "publish")  # fmt: skip
 # data kinds that say little about what the bytes are for (the labeller reads the accessors)
 GENERIC_DATA = {None, "table", "buffer", "copied", "bytes"}
 GUESSED_BASIS = {"fallback", "detector"}
@@ -243,6 +245,12 @@ def publish_measures(ix: Index) -> dict[str, dict[str, int]]:
     return {"program": {"base": 1}} if isinstance(docs, dict) and docs.get("readme") else {}
 
 
+def values_measures(ix: Index) -> dict[str, dict[str, int]]:
+    """The one call that says what a finished program's numbers stand for."""
+    docs = ix.program.get("docs")
+    return {"program": {"base": 1}} if isinstance(docs, dict) and docs.get("readme") else {}
+
+
 def _cells_in(cells: list[int], ranges: list[list[str]]) -> set[int]:
     got: set[int] = set()
     for lo, hi in ranges:
@@ -426,6 +434,7 @@ MEASURE_FNS: dict[str, Callable[[Index], dict[str, dict[str, int]]]] = {
     "sound": sound_measures,
     "bugs": bugs_measures,
     "rewrite": rewrite_measures,
+    "values": values_measures,
     "publish": publish_measures,
 }
 

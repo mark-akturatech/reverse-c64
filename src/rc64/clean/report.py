@@ -13,6 +13,7 @@ KINDS = {"crack": ("What the crack left", "Text, screens and code of the people 
          "unexplained": ("Bytes nothing explains", "Nothing uses them, and nothing says what they "
                          "were."),
          "filler": ("Filler", "Bytes of one value, or left over in memory."),
+         "unused": ("Unused data", "The program's authors left it in, and nothing reads it."),
          "unreachable": ("Code nothing can reach", "No jump, call, table or pointer leads to it."),
          "start value": ("Start values nobody reads", "The program writes these cells before it "
                          "reads them: the cells keep their names, their first value is not in the "

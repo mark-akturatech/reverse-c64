@@ -10,7 +10,9 @@ A unit is a run of bytes that goes or stays as one. Its kind:
 - `unreachable`: code no path leads to and no answer explains;
 - `start value`: cells the program uses but always writes first: the place stays, the byte goes.
 
-What the program's own authors left unused and an answer explained is no unit (`KEEP_CUT`).
+What the program's own authors left unused goes too, explained or not: the exact source keeps it,
+and `docs/REMOVED.md` says what it was. Explained things no answer calls unused stay, with the
+reason in that list: the code that reaches them may be one the analysis does not see.
 A unit is refused here when the code that stays may reach it, whatever the runs say.
 """
 
@@ -27,10 +29,17 @@ from rc64.analyze.util import hx, parse_hex
 from rc64.clean.runs import VIDEO, Use
 from rc64.clean.scrub import CRACK
 from rc64.clean.view import end, spans
+from rc64.cpu.decode import branch_target
 from rc64.facts import Facts
 from rc64.render import settled
 
-KEEP_CUT = True  # an unused thing of the program's own that an answer explained stays
+# what an answer says of a thing nothing uses, in its name or its purpose
+IDLE = re.compile(
+    r"\bunused\b|\bleft ?over\b|\b(?:never|not) (?:used|read|called|run|reached)\b"
+    r"|\bnothing (?:uses|reads|calls|runs|reaches)\b"
+    r"|\bno (?:code|routine|path) (?:uses|reads|calls|runs|reaches|leads)\b",
+    re.I,
+)
 JOIN = 160  # bytes between two pieces of a crack's text that belong to the text
 FILL = 256  # so many bytes of one value end a message
 LETTERS = 8  # a line of a start screen this long is found again in memory
@@ -96,8 +105,9 @@ class Finder:
             if r.data.get("dst") and r.data.get("src"):
                 to.setdefault(parse_hex(r.data["src"]), set()).add(parse_hex(r.data["dst"]))
         for a, i in self.ins.items():  # (an arm the analysis proves is never taken has no edge)
-            if i.get("op") is not None and (i["mode"] == "rel" or i["mn"] in ("jmp", "jsr")) \
-                    and i["mode"] != "ind":  # fmt: skip
+            if i["mode"] == "rel":
+                to.setdefault(a, set()).add(branch_target(a, int(i["op"])))
+            elif i["mn"] in ("jmp", "jsr") and i["mode"] == "abs":
                 to.setdefault(a, set()).add(int(i["op"]))
             if i["mn"] == "jsr":
                 to[a].add(a + 3)
@@ -365,7 +375,9 @@ class Finder:
                 continue
             rec = self.sem.get(o.id) or {}
             kind = settled.kind(self.sem, o.id, None)
-            loose = kind == "unused" or (kind is None and not rec.get("header"))
+            idle = kind == "unused" or self._idle(o.id) \
+                and not cells & (self.use.used | self.use.written | reads | maybe)  # fmt: skip
+            loose = idle or (kind is None and not rec.get("header"))
             blank = self._blank(s, e)
             wrote = (cells & (self.use.written | writes)) - self.use.used
             still = cells & (self.use.used | (reads - self.use.written))
@@ -394,7 +406,7 @@ class Finder:
                     *spans(doubt - seen),
                     *spans(span & seen),
                 ]:
-                    u = Unit(x, y, "filler" if blank or kind == "unused" else "unexplained",
+                    u = Unit(x, y, "filler" if blank else "unused" if idle else "unexplained",
                              self._text(x, y, o, blank), ["no run and no instruction touches it"],
                              self._names(x, y))  # fmt: skip
                     if x in seen:
@@ -402,7 +414,7 @@ class Finder:
                     elif x in doubt:
                         u.refused = (f"May be read by {self.reader(x, y)}, as the end of a table "
                                      "in front of it.")  # fmt: skip
-                    elif tail and kind != "unused" and x == s and y - x < FILL:
+                    elif tail and not idle and x == s and y - x < FILL:
                         u.refused = f"The end of {tail}, which is read through a pointer."
                     elif blank and span & maybe:
                         u.why = ["no run touches it; a pointer may lead there, to zeros that "
@@ -456,8 +468,18 @@ class Finder:
             return
         for a, b in spans(self._dead(s, e) & cells):
             keys = [f"{k}:{hx(x)}" for x in range(a, b) for k in "rcul"]
-            if KEEP_CUT and any((self.sem.get(k) or {}).get("purpose") for k in keys):
-                continue
-            yield Unit(a, b, "unreachable", f"{b - a} bytes of code no path leads to",
-                       ["no run ran it; no jump, call, table or pointer names it"],
-                       self._names(a, b))  # fmt: skip
+            told = [k for k in keys if (self.sem.get(k) or {}).get("purpose")]
+            what = str((self.sem.get(told[0]) or {})["purpose"]) if told else \
+                f"{b - a} bytes of code no path leads to"  # fmt: skip
+            u = Unit(a, b, "unreachable", what,
+                     ["no run ran it; no jump, call, table or pointer names it"],
+                     self._names(a, b))  # fmt: skip
+            if told and not any(self._idle(k) for k in told):
+                u.refused = "An answer says what it is for; no path to it was found."
+            yield u
+
+    def _idle(self, key: str) -> bool:
+        """An answer calls the thing unused."""
+        rec = self.sem.get(key) or {}
+        said = " ".join(str(rec.get(k) or "") for k in ("label", "purpose")).replace("_", " ")
+        return IDLE.search(said) is not None

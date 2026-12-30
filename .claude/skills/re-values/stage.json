@@ -1,0 +1,52 @@
+{
+ "schema": 1,
+ "name": "values",
+ "row": "A8d",
+ "title": "what the program's numbers stand for, as named constants (/re-values)",
+ "needs": [
+  "docs"
+ ],
+ "after": [
+  "sound",
+  "rewrite",
+  "deep",
+  "answers",
+  "bugs"
+ ],
+ "makes": [
+  "values"
+ ],
+ "run": {
+  "session": "/re-values {ws}\n\nThis is an unattended run (rc64 pipeline, run {run}); nobody will answer questions. Pass --run {run} to every command that takes it. Run every shell command as `uv run rc64 ...` from the repository with the workspace as an argument: other commands, `cd`, shell variables and pipes are denied. Do step 1 and, on `ask`, step 2 with at most one retry, then `write`. Leave out step 3: the run's last stage builds. If a usage limit stops you, stop at once: the next run resumes from the workspace's state. Never edit facts, sources or settings by hand. End with `rc64 ai values show {ws}` and a short report.",
+  "probe": [
+   "ai",
+   "values",
+   "packet",
+   "{ws}",
+   "--json"
+  ],
+  "skip": [],
+  "writes": "values",
+  "hit": [
+   {
+    "argv": [
+     "ai",
+     "values",
+     "write",
+     "{ws}",
+     "--run",
+     "{run}"
+    ]
+   }
+  ]
+ },
+ "estimate": {
+  "tasks": [
+   "values"
+  ],
+  "per_unit": {
+   "calls": 1.2,
+   "output": 30000
+  }
+ }
+}

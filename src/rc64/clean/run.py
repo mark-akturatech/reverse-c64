@@ -22,7 +22,7 @@ from rc64.clean import candidates, proof, report, runs, start, view
 from rc64.clean.candidates import Unit
 from rc64.clean.view import NAME, Clean, applied, cells, end, rows, spans
 from rc64.facts import Facts
-from rc64.load import roms, vsf
+from rc64.load import crt, roms, vsf
 from rc64.render import emitters, layout, manifest, registry
 from rc64.semantics import tables
 from rc64.store.workspace import Workspace
@@ -170,6 +170,11 @@ def _whole(data: bytes, fmt: str, prg: bytes, to: dict[int, int], cells: dict[st
     Memory that was never the program's (earlier stages left it) is as it was in both."""
     if fmt == "prg":
         return prg
+    if fmt == "crt":  # (nothing of a cartridge moves: the places of what went are blank)
+        rom = bytearray([fill]) * 0x10000
+        at = prg[0] | prg[1] << 8
+        rom[at : at + len(prg) - 2] = prg[2:]
+        return crt.rebuild(crt.parse_crt(data)[0], data, bytes(rom[:0x10000]))
     snap = vsf.parse(data)
     snap_pc = snap.cpu["pc"]
     ram = bytearray(fill if loaded(a) else snap.ram[a] for a in range(0x10000))
@@ -193,11 +198,11 @@ def _apply_deep(units: list[Unit], deep: bool) -> list[Unit]:
 
 def make(ws: Workspace, deep: bool, frames: int = runs.FRAMES, vice: bool = True,
          again: bool = False, say: Say = lambda _s: None) -> Made:  # fmt: skip
-    if ws.program_format not in ("prg", "vsf"):
+    if ws.program_format not in ("prg", "vsf", "crt"):
         return Made(False, f"a {ws.program_format} input is left as it is")
     exact = Facts.load(ws, moves=True)
     staged = candidates.has_stage(ws.project(), exact)
-    if not deep and not staged and ws.program_format == "prg":
+    if not deep and not staged and ws.program_format != "vsf":
         revert(ws)
         return Made(False, "nothing ran before the program: there is nothing of a crack in it")
     v = ws.build_dir / "verify.json"

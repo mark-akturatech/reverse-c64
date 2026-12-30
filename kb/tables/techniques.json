@@ -1,7 +1,7 @@
 {
  "about": "Technique fingerprints and patterns, built from the KB's snippets (assembled and analysed by rc64) and re_signals; read by `rc64 kb digest` to match a routine's features. Never edited by hand.",
  "version": 1,
- "built_from": "71eff53d7e2abce335e74658b4c9b67a7dc09c95620f88f2f9d2ace492db8fbf",
+ "built_from": "14346e68f6ba570588b7d3db8803bf7426a307ae9031557282da5d7341383021",
  "fingerprinted": 662,
  "snippets": {
   "1541-dos/start-uploaded-drive-code-with-memory-execute": {

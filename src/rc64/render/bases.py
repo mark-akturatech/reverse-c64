@@ -16,6 +16,7 @@ from rc64.facts import Facts
 from rc64.semantics import tables
 
 HIGH_BIT = 0x80
+NEAR = 8  # so far before its table a base in code may lie
 INDEXED = ("abx", "aby", "zpx", "zpy")
 # The instructions that give X or Y another value (a call may give both one).
 SETS_INDEX = {"ldx": "x", "tax": "x", "tsx": "x", "inx": "x", "dex": "x", "ldy": "y", "tay": "y",
@@ -117,6 +118,45 @@ def high_bit(facts: Facts) -> dict[int, Named]:
             out.update({s: (table, names[table], -HIGH_BIT) for s in at})
     tables = {b + HIGH_BIT for b in sites} & sites.keys() & names.keys() & data
     return {**_partners(facts, out, tables), **out} if out else out
+
+
+def before(facts: Facts) -> dict[int, Named]:
+    """The loads whose base lies in code a few bytes before a table: their index starts at 1 (or
+    at the first entry in use), so the operand is `table-1,x`. Nothing else may name the base as
+    data, and what the load reaches first is the table's. For `render()` only, as `high_bit`."""
+    names = facts.labels()
+    code = sorted((parse_hex(o.data["start"]), parse_hex(o.data["end"]))
+                  for o in facts.of("object") if o.data["class"] == "code")  # fmt: skip
+    data = sorted(parse_hex(o.data["start"]) for o in facts.of("object")
+                  if o.data["class"] != "code")  # fmt: skip
+    out: dict[int, Named] = {}
+    plain: set[int] = set()
+    for x in facts.of("xref"):
+        d = x.data
+        if not d.get("base") or d["mn"] in ("jsr", "jmp") or d["mode"] in ("imm", "rel"):
+            continue
+        if d["kind"] == "write" or d["mode"] not in INDEXED:
+            plain.add(parse_hex(d["base"]))
+    for x in facts.of("xref"):
+        d = x.data
+        if d["mode"] not in ("abx", "aby") or d["kind"] != "read" or not d.get("base"):
+            continue
+        base = parse_hex(d["base"])
+        first = min((parse_hex(lo) for lo, _hi in d.get("ranges") or []), default=base)
+        k = bisect.bisect_right(data, first) - 1
+        if d.get("bounded") and first > base and k >= 0 and base < data[k] <= base + NEAR \
+                and data[k] in names:  # fmt: skip
+            # (the index is known never to reach the thing the base lies in)
+            out[parse_hex(d["site"])] = (data[k], names[data[k]], base - data[k])
+            continue
+        i = bisect.bisect_right(code, (base, 0x10000)) - 1
+        j = bisect.bisect_right(data, base)
+        if i < 0 or not code[i][0] <= base < code[i][1] or j == len(data) or base in plain:
+            continue
+        table = data[j]
+        if table - base <= NEAR and table in names:
+            out[parse_hex(d["site"])] = (table, names[table], base - table)
+    return out
 
 
 def _partners(facts: Facts, found: dict[int, Named], tables: set[int]) -> dict[int, Named]:

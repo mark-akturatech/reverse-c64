@@ -19,7 +19,7 @@ from rc64.analyze.util import hx, parse_hex
 from rc64.cpu.decode import decode
 from rc64.facts import Facts
 from rc64.render.source import Renderer
-from rc64.semantics import name_against
+from rc64.semantics import areas, name_against
 from rc64.semantics.shown import WORD, for_packet, in_packet_file
 from rc64.store.workspace import Workspace
 
@@ -81,6 +81,10 @@ def real_code(spans: list[tuple[int, int, str]], a: int) -> bool:
 def sites(facts: Facts, cell: int) -> list[int]:
     """Every instruction that reads or writes the cell: xrefs whose ranges hold it, but for
     sites inside data objects (or inferred code over the I/O registers)."""
+    area = var_groups.profiles(facts).get(cell)
+    if area is not None and area.data.get("area"):
+        here = areas.at(facts, cell)
+        return list(here.sites) if here is not None else []
     spans = _code_spans(facts)
     got: set[int] = set()
     for x in facts.of("xref"):
@@ -153,6 +157,29 @@ def kb_lines(cell: int) -> list[str]:
     return out
 
 
+def area_lines(facts: Facts, cell: int) -> list[str]:
+    """What an area holds, and how its name is used."""
+    a = areas.at(facts, cell)
+    if a is None:
+        return []
+    size = f", {a.end - a.start} bytes ({hx(a.start)}-{hx(a.end - 1)})" if a.end else ""
+    at = ", ".join(hx(p) for p in a.places)
+    out = [f"a memory area outside the program{size}, not one cell: name what the whole area "
+           "holds (a list ends in _list). The source writes every address in it as this name plus "
+           f"a distance. The code names {at}."]  # fmt: skip
+    for c in facts.of("copy"):
+        s, d = parse_hex(c.data["src"]), parse_hex(c.data["dst"])
+        for x, way, y in ((s, "to", d), (d, "from", s)):
+            if x in a.places or a.end and a.start <= x < a.end:
+                name = facts.labels().get(y, hx(y))
+                out.append(f"  {hx(x)}: {c.data['len']} bytes copied {way} {name} [{c.id}]")
+    for v in facts.of("vic_layout_fact"):
+        if any(v.data.get(k) == hx(cell) for k in ("screen", "charset", "bitmap")):
+            what = next(k for k in ("screen", "charset", "bitmap") if v.data.get(k) == hx(cell))
+            out.append(f"  the VIC can show it as its {what} [{v.id}]")
+    return out
+
+
 def cell_lines(
     facts: Facts,
     pk: show_packet.Packet,
@@ -168,7 +195,11 @@ def cell_lines(
         f"## cell {hx(cell)}  tool name {tool.get(cell, '-')}  class "
         f"{cls.get('class', '-')}  write class {d['write_class']}  [{prof.id}]"
     ]
-    out += show_packet.cell_line(pk, prof, "profile")
+    if d.get("area"):
+        out[0] = f"## cell {hx(cell)}"
+        out += area_lines(facts, cell)
+    else:
+        out += show_packet.cell_line(pk, prof, "profile")
     out += kb_lines(cell)
     out += web_lines(d, sem, tool)
     for what in ("readers", "writers"):

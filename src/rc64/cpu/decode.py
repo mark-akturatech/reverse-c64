@@ -8,6 +8,11 @@ from dataclasses import dataclass
 from rc64.cpu.opcodes import OpInfo, info
 
 
+def branch_target(addr: int, operand: int) -> int:
+    """Where the branch at `addr` leads: its operand is a distance from the next instruction."""
+    return (addr + 2 + (operand - 0x100 if operand >= 0x80 else operand)) & 0xFFFF
+
+
 @dataclass(frozen=True, slots=True)
 class Instruction:
     addr: int
@@ -35,8 +40,7 @@ class Instruction:
     def branch_target(self) -> int | None:
         if self.info.mode != "rel" or self.operand is None:
             return None
-        off = self.operand - 0x100 if self.operand >= 0x80 else self.operand
-        return (self.addr + 2 + off) & 0xFFFF
+        return branch_target(self.addr, self.operand)
 
     @property
     def abs_target(self) -> int | None:
