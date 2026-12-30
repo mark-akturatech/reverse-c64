@@ -271,11 +271,19 @@ def make(b: Book, root: Path, lacks: list[str], seen: bool) -> Release:
     _put(root, ".gitignore", standard.ignore(runs).encode())
     facts = readme.Facts(
         how, exact, runs, verify.sha256(got), verify.sha256(_original(ws)), len(_original(ws)),
-        check.files_of(root), rel.pictures, rel.sheets, seen, removed, lacks)  # fmt: skip
+        check.files_of(root), rel.pictures, rel.sheets, seen, removed, lacks,
+        crt=_cartconv(runs, b.facts.image.cart or {}))  # fmt: skip
     from rc64.style import wording  # noqa: PLC0415
 
     _put(root, "README.md", wording.page(readme.build(b, facts)).encode())
     return rel
+
+
+def _cartconv(runs: str, cart: dict[str, Any]) -> str:
+    """What `cartconv` calls the kind of cartridge a `.crt` is ("" for another file)."""
+    if not runs.endswith(".crt"):
+        return ""
+    return "ultimax" if cart.get("exrom") and not cart.get("game") else "normal"
 
 
 def _original(ws: Workspace) -> bytes:

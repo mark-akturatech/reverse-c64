@@ -35,14 +35,14 @@ PLACE = r"\s+(?:at|to|from)\s+\${}\b"
 # the kinds of data a file under src/data/ can hold, as its name says it in `assets/`
 KINDS = {"charset": "charset", "sprites": "sprites", "bitmap": "bitmap", "screen_data": "screen",
          "colours": "colors", "colors": "colors", "text": "text", "screen_text": "text",
-         "music": "music", "sound": "sound"}  # fmt: skip
+         "music": "music", "sound": "sound", "shapes": "shapes"}  # fmt: skip
 # words of a label that its kind already says, or that say how it is stored
 SAID = {"charset": {"charset", "char", "chars", "font"},
         "sprites": {"sprite", "sprites", "bitmap", "shape"},
         "bitmap": {"bitmap"}, "screen": {"screen", "char", "chars"},
         "colors": {"color", "colour", "colors"},
         "text": {"text", "txt", "strings", "string"}, "music": {"music", "sound", "track"},
-        "sound": {"sound"}}  # fmt: skip
+        "sound": {"sound"}, "shapes": {"shape", "shapes", "pattern"}}  # fmt: skip
 STORED = {"list", "data", "table", "tables", "bin", "ptr"}
 
 
@@ -328,7 +328,8 @@ def _guess(file: str) -> str | None:
     if file.startswith("sound_"):
         return "music"
     head = file.split("__")[-1]
-    return next((k for k in ("sprites", "charset", "bitmap", "screen_data", "colours", "text")
+    return next((k for k in ("sprites", "charset", "shapes", "bitmap", "screen_data", "colours",
+                             "text")
                  if head.startswith(k)), "sprites" if "sprite" in head else None)  # fmt: skip
 
 

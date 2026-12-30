@@ -230,6 +230,12 @@ def block(out: Any, file: str, text: str | None) -> None:
         _wrapped(out, file, text, INDENT)
 
 
+def lines(out: Any, file: str, text: str) -> None:
+    """Comment lines above a table's bytes, as they are."""
+    for t in text.split("\n"):
+        out.emit(file, f"{INDENT}{t}")
+
+
 def _wrapped(out: Any, file: str, text: str, indent: str) -> None:
     """The wrapped lines, the first of them carrying the text as it was."""
     lines = wrap(text, indent)

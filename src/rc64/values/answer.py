@@ -15,7 +15,7 @@ from rc64.semantics.lock import locked
 from rc64.semantics.lock import write as write_semantics
 from rc64.store.workspace import Workspace
 from rc64.style import wording
-from rc64.values import record, written
+from rc64.values import pictures, record, strips, written
 from rc64.values.packet import PROMPT_VERSION, Desk
 
 S = "str"
@@ -31,6 +31,9 @@ SCHEMA: dict[str, Any] = {
     "functions": [{"name": S, "params": [S], "gives": S}],
     "letters": [{"name": S, "letters": S, "first": "int"}],
     "tables": [{"at": S, "count": SN, "rows": [S]}],
+    "pictures": [{"at": S, "what": S, "back": "int", "pixels": ("enum?", ("hires", "multicolor")),
+                  "rows": [S]}],
+    "strips": [{"at": S, "what": S, "back": "int", "turned": ("enum?", ("v", "h", "vh"))}],
     "kept": [{"at": [S], "why": S}],
     "left": [{"cell": S, "why": S}],
     "note": SN,
@@ -44,7 +47,12 @@ SAYS_VALUE = re.compile(
 )
 
 
-def check(answer: Any, d: Desk) -> list[Finding]:
+def whole(answer: dict[str, Any]) -> dict[str, Any]:
+    """An answer from before `pictures` and `strips` were asked, in today's form."""
+    return {"pictures": [], "strips": [], **answer}
+
+
+def check(answer: Any, d: Desk, pictured: bool = True) -> list[Finding]:
     """Every finding on an answer (empty: accepted)."""
     out: list[Finding] = []
     schema_findings(answer, SCHEMA, "", out)
@@ -67,6 +75,9 @@ def check(answer: Any, d: Desk) -> list[Finding]:
             out.append(Finding("twice", f"also[{i}]", f"{u['at']} is `{seen[at]}` in a group"))
     out += _tables(answer, d, taken | set(all_names), seen)
     out += _unsaid(answer, d, seen)
+    if pictured:
+        out += pictures.check(answer, d.shapes)
+        out += strips.check(answer, d.strips)
     told = Counter(c for g in answer["groups"] for c in g["cells"])
     told += Counter(x["cell"] for x in answer["left"])
     out += [Finding("not_answered", c, f"{x['name']} takes several numbers: name them, or say in "

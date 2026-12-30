@@ -225,18 +225,23 @@ def test_an_unbuilt_source_is_refused(ws: Workspace, capsys: pytest.CaptureFixtu
 # ---- without the assembler ----------------------------------------------------------------------
 
 
-def _entries(bases: set[int]) -> list[int]:
+def _entries(bases: set[int], last: int | None = None) -> list[int]:
     """The low halves found beside the word at $1008, in one object nobody explained: six words,
     each an address inside it, read where the program's indexed instructions start counting."""
     p = AddressBytes()
     p.img = Image()
     for a in range(0x1000, 0x100C, 2):
         p.img.data[a : a + 2] = (0x1000 + (a & 7)).to_bytes(2, "little")
+    if last is not None:
+        p.img.data[0x100A:0x100C] = last.to_bytes(2, "little")
     p.mask = bytearray(b"\x01" * 0x10000)
     p.ins, p.code, p.bases, p.out = {}, {}, bases, {}
     data = {"class": "unknown", "start": "$1000", "end": "$100C"}
     p.objects = [(0x1000, 0x100C, Record("d:$1000", "object", "inferred", data))]
-    p.owner = dict.fromkeys(range(0x1000, 0x100C), 0)
+    p.objects.append(
+        (0x0300, 0x0400, Record("d:$0300", "object", "inferred", {"class": "unknown"}))
+    )
+    p.owner = dict.fromkeys(range(0x1000, 0x100C), 0) | dict.fromkeys(range(0x0300, 0x0400), 1)
     p._pair(0x1008, 0x1009, p._word(0x1008, 0x1009), "run", [])
     p._table(0x1008, 0x1009, [], 0, (0x10, 0x10))
     return sorted(a for a, d in p.out.items() if d["half"] == "lo")
@@ -248,6 +253,8 @@ def test_a_table_of_addresses_ends_where_another_table_starts() -> None:
     assert _entries({0x1000, 0x1006, 0x1007}) == [0x1006, 0x1008, 0x100A]
     # another table behind it
     assert _entries({0x1006, 0x1007, 0x100A}) == [0x1006, 0x1008]
+    # two small numbers behind it (the head of a sound) are no address
+    assert _entries(set(), 0x030C) == list(range(0x1000, 0x100A, 2))
 
 
 def _loaded(

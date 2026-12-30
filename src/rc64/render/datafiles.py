@@ -18,6 +18,8 @@ from rc64.render import addresses, byte_rows, fills, forms, settled
 Unit = tuple[int, int, str, str]  # start, end, source text, comment
 Read = Callable[[int], int]
 ROW = 16
+INK, DIGITS = ".-o#", ".123"  # a multicolor pixel by its value
+ROOM = 6  # bytes of a line whose pixels fit beside it at two columns each
 WORDS_PER_LINE = 4  # pointer table entries on one `.word` line
 UNSAFE = {'"', "\\"}  # characters a KickAssembler string cannot hold as they are
 STRING_MIN = 4  # a decoded string left as bytes is written above them from this length
@@ -30,20 +32,27 @@ def hex_units(read: Read, s: int, e: int, comment: str = "", width: int = ROW) -
         yield a, b, f".byte {vals}", comment
 
 
-def picture(vals: list[int], multi: bool) -> str:
+def picture(vals: list[int], multi: bool, seen: bool = True) -> str:
+    """The pixels of a line. A multicolor pixel is twice as wide as another, so it takes two
+    columns where the line has room; as its number in a text asked about (not `seen`), so that
+    no earlier question moves."""
     if multi:
-        return "".join(".123"[(v >> (6 - 2 * i)) & 3] for v in vals for i in range(4))
+        ink = INK if seen else DIGITS
+        n = 2 if seen and len(vals) <= ROOM else 1
+        return "".join(ink[(v >> (6 - 2 * i)) & 3] * n for v in vals for i in range(4))
     return "".join("#" if v & (0x80 >> i) else "." for v in vals for i in range(8))
 
 
-def sprite_frame(read: Read, s: int, e: int, index: int, base: int, mode: str) -> Iterator[Unit]:
+def sprite_frame(
+    read: Read, s: int, e: int, index: int, base: int, mode: str, seen: bool = True
+) -> Iterator[Unit]:
     """One frame: 3 bytes per line with the picture, then what is left (the pad byte)."""
     multi = mode == "multicolour"
     lines = min(21, (e - s) // 3)
     for y in range(lines):
         a = s + 3 * y
         vals = [read(a + i) for i in range(3)]
-        note = picture(vals, multi)
+        note = picture(vals, multi, seen)
         if y == 0:
             note += f"   frame {index} (+{s - base})"
         yield a, a + 3, ".byte " + ",".join(f"%{v:08b}" for v in vals), note
@@ -94,7 +103,9 @@ def string_comments(text_values: list[Any], evidenced: set[str]) -> dict[int, st
     return out
 
 
-def layout_units(read: Read, s: int, rows: list[dict[str, Any]]) -> Iterator[tuple[str, Unit]]:
+def layout_units(
+    read: Read, s: int, rows: list[dict[str, Any]], seen: bool = True
+) -> Iterator[tuple[str, Unit]]:
     """The units of an object from its layout rows, each with the directive it needs first
     (`.encoding "..."` before text, else an empty string)."""
     a, frame = s, 0
@@ -110,7 +121,9 @@ def layout_units(read: Read, s: int, rows: list[dict[str, Any]]) -> Iterator[tup
             continue
         for _ in range(int(r["repeat"])):
             if fmt == "sprite":
-                for u in sprite_frame(read, a, a + n, frame, s, str(r.get("mode", "unknown"))):
+                for u in sprite_frame(
+                    read, a, a + n, frame, s, str(r.get("mode", "unknown")), seen
+                ):
                     yield "", u
                 frame += 1
             elif fmt == "text" and r.get("encoding"):

@@ -42,6 +42,10 @@ class GitError(RuntimeError):
     """git could not be asked."""
 
 
+ROM = "main.bin"  # a cartridge's memory, on the way to its `.crt`
+CARTCONV = "cartconv"
+
+
 def ignore(runs: str) -> str:
     """The release's `.gitignore`. `runs`: the file that is opened."""
     out = ["# The program itself: the build lines in README.md make it."]
@@ -49,6 +53,8 @@ def ignore(runs: str) -> str:
     if Path(runs).suffix not in IMAGES:
         out.append(f"/{runs}")
     out += ["", "# What else KickAssembler writes, and KickAssembler.", *WRITTEN, *TOOL]
+    if Path(runs).suffix == ".crt":
+        out.append(f"/{ROM}")
     return "\n".join(out) + "\n"
 
 
@@ -67,7 +73,7 @@ def differs(files: list[str], name: str) -> list[tuple[str, str]]:
 
 def lines_of(readme: str) -> list[str]:
     """The build lines a README gives."""
-    return re.findall(r"^java -jar KickAss\.jar .+$", readme, flags=re.M)
+    return re.findall(r"^(?:java -jar KickAss\.jar|cartconv) .+$", readme, flags=re.M)
 
 
 def is_program(path: str, body: bytes, programs: list[bytes]) -> bool:
@@ -98,7 +104,11 @@ def git(root: Path, tmp: Path, name: str) -> list[tuple[str, str]]:
     _git(copy, "init", "-q")
     out: list[tuple[str, str]] = []
     for line in lines_of((copy / "README.md").read_text(encoding="utf-8")):
-        got = subprocess.run([toolchain.kickass_path(), *shlex.split(line)[3:]], cwd=copy,
+        said = shlex.split(line)
+        if said[0] == CARTCONV and shutil.which(CARTCONV) is None:
+            continue
+        run = said if said[0] == CARTCONV else [toolchain.kickass_path(), *said[3:]]
+        got = subprocess.run(run, cwd=copy,
                              capture_output=True, text=True, timeout=600, check=False)  # fmt: skip
         if got.returncode:
             out.append(("README.md", f"the build line `{line}` fails"))

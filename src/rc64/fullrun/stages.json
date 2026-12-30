@@ -45,7 +45,7 @@
     {"argv": ["graph", "{ws}"], "optional": true},
     {"argv": ["docs", "{ws}"], "optional": true},
     {"argv": ["audit", "{ws}"], "optional": true},
-    {"argv": ["publish", "{ws}"], "ok": [0, 1]}
+    {"argv": ["publish", "{ws}"], "ok": [0, 1], "else": "no release was written: `rc64 publish` says why"}
    ]}
   }
  ]

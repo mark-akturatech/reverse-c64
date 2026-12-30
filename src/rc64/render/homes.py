@@ -29,7 +29,7 @@ def module_of_file(file: str) -> str | None:
 
 def item_home(it: tree.Item) -> str:
     """The file an item's labels are defined in."""
-    return it.file if it.form in ("sprites", "text", "music") else it.container
+    return it.file if it.form in tree.FILED else it.container
 
 
 class Homes:

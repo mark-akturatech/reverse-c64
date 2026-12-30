@@ -1099,6 +1099,21 @@ txt__fast:
     }
 ```
 
+A character is a slice of a picture. The answer says which characters the program puts together, and the
+source shows the picture whole above them, turned pieces and pieces of other tables included; a run of
+empty characters is one `.fill`:
+
+```
+    // a frog that got home:
+    //   ##  ######    ######  ##
+    //   ...
+    .byte %11111111                                // 3333   shape 0: top left
+```
+
+A picture kept as rows of bytes (a mountain drawn line by line) is shown the way the screen shows it, also when
+the program keeps its lowest line first or its bytes from right to left. Sprites, characters and such pictures
+are written to files of their own, which a release has in `assets/`.
+
 Every number in the code that is no plain step, mask or chip setting, and every table of plain numbers, is
 named or kept for a stated reason: an answer that passes one over is refused.
 

@@ -222,8 +222,9 @@ class AddressBytes(Pass):
         too when their address is in the `pages` the used entries point into. The table starts where
         a load of the low halves and one of the high halves start counting, and ends where an
         instruction starts counting that has no such partner: another table. Where no run says how
-        long it is (`loaded`), it also ends at the first thing it points at, and at an address in
-        the memory below $0800, which small numbers look like and which cannot move."""
+        long it is (`loaded`), it also ends at the first thing it points at. It ends at an
+        address below $0800, which small numbers look like and which cannot move, unless the used
+        entry has one."""
         apart = hi - lo
         step = 2 if abs(apart) == 1 else 1
         paired = {b for b in self.bases if b + apart in self.bases}
@@ -245,6 +246,7 @@ class AddressBytes(Pass):
             )
 
         loaded, seen = basis == "loaded", {self._word(lo, hi)}
+        low = not loaded and self._word(lo, hi) < SYSTEM
         for way in (step, -step):
             a, b = lo + way, hi + way
             while (
@@ -254,7 +256,8 @@ class AddressBytes(Pass):
                 and a not in self.out
                 and b not in self.out
                 and entry(a, b)
-                and not (loaded and (seen & {a, b} or self._word(a, b) < SYSTEM))
+                and not (loaded and seen & {a, b})
+                and (self._word(a, b) >= SYSTEM or low)
             ):
                 seen.add(self._word(a, b))
                 self._pair(a, b, self._word(a, b), basis, sites, less)

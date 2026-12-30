@@ -68,8 +68,40 @@ wrote it by hand would have typed. Write its lines (`tables`) whenever that is n
   `{"at": "$8E10", "count": "OPENING_COUNT", "rows": [".byte <(OPENING_FIRST_X + i*OPENING_SPACING), ..."]}`.
   Use it for spacings, ramps, row addresses, curves. A rule with exceptions is no rule: write the lines.
 - **Names in a table**: `bytes` of a group is enough where every byte is such a value and the row stays one.
-- **Pictures, notes and measured data** stay (`kept`, with the reason), but give them rows as long as
+- **Characters that make a picture together** (`pictures`): below.
+- **Other pictures, notes and measured data** stay (`kept`, with the reason), but give them rows as long as
   their records when you know the length.
+
+## Pictures made of several characters
+
+One character at a time nobody sees the frog. The packet draws every character of the program's own
+tables with its number; you say which of them the program puts together, and the source then shows the
+picture whole above its first character:
+
+`{"at": "$8456", "what": "a frog that got home", "back": 0, "pixels": null, "rows": ["0 2 4", "1 3 5"]}`
+
+- `at` is the first address of a table; `rows` the rows of characters on the screen, by their number in that
+  table, `.` where none is. `7v` is character 7 upside down, `7h` mirrored, `$82D6` a character of
+  another table by its address. Give the picture as the screen shows it: when the program makes the lower
+  half as an upside-down copy, the picture has both halves (`["0 1 2", "0v 1v 2v"]`).
+- `back` is the pixel value of what lies behind the thing (0 when nothing does, 1 to 3 when the water or the
+  road is a color of its own): it is left blank. It counts for multicolor characters only.
+- `pixels`: `hires` or `multicolor` when the program shows this picture otherwise than the rest of its table
+  (the color it writes for these cells has bit 3 clear or set), else null.
+- `what`: a few words, as in a caption: "a racing car", "a turtle half under water, first picture".
+- The table's header and the routine that draws them say how they lie. Look at the drawing in the check of
+  your own answer: when the edges of the pieces do not meet, the order is wrong.
+- A picture for each thing, version and step of an animation. When a piece repeats (the middle of a log), show it
+  once or twice, as the shortest whole one on the screen. A table where no two belong together (letters,
+  bricks) goes into `kept` by its first address, with the reason.
+
+**Pictures in rows of bytes** (`strips`): a mountain or a wreck that the program draws line by line. Each on
+the packet's list gets `{"at": "$A300", "what": "the smallest mountain", "back": 0, "turned": "vh"}`: `turned` says
+how it is kept against how the screen shows it, `v` when the lowest line comes first, `h` when the bytes of a line
+go from right to left, `vh` for both, else null. The header or the routine that draws it says so. The check draws it:
+it has to look like the thing. A table that is no picture of a thing (patterns for an edge) goes into `kept`.
+
+When the packet is about the pictures only, the answer file holds the answer so far: change nothing else in it.
 
 ## Names
 
@@ -97,6 +129,8 @@ One JSON object, nothing else in the file:
  "tables": [{"at": "$8D00", "count": null, "rows": ["bottom_row_text(\"FAST\")"]},
             {"at": "$8E10", "count": "OPENING_COUNT",
              "rows": [".byte <(OPENING_FIRST_X + i*OPENING_SPACING), <(OPENING_FIRST_X + i*OPENING_SPACING + OPENING_FIT)"]}],
+ "pictures": [{"at": "$8456", "what": "a frog that got home", "back": 0, "pixels": null, "rows": ["0 2 4", "1 3 5"]}],
+ "strips": [{"at": "$A300", "what": "the smallest mountain", "back": 0, "turned": "vh"}],
  "kept": [{"at": ["$9A00", "$9B20"], "why": "note tables: pitch values of the SID, tuned by ear"}],
  "left": [{"cell": "$0048", "why": "raster positions compared for distance only"}],
  "note": null}
@@ -120,10 +154,12 @@ One JSON object, nothing else in the file:
   stop (what is behind keeps its numbers). They may use labels without the module in front, constants of
   the source and of your groups, your functions, `+ - * / << >> & | ^`, `<`, `>` and parentheses. A label
   inside the table begins a line. Half of an address is written from its label. Not in `bytes` as well.
+- `pictures`, `strips`: as above; empty lists when the packet asks for none.
 - `kept`: addresses of numbers in the code and first addresses of tables that stay plain, by reason.
 - `cells`: the cells and tables of the packet's list that hold these values. Each one on that list is in
   a group's `cells` or in `left` with a reason that says what its numbers are.
 
-Check it yourself until it is clean: `rc64 ai values check <workspace> --answer <answer file>`. Then go
+Check it yourself until it is clean: `rc64 ai values check <workspace> --answer <answer file>`; it also
+draws your pictures. Then go
 through the packet once more from the top for numbers you passed over. End with a short report: the groups,
 and what you were not sure of and left.

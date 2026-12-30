@@ -93,8 +93,8 @@ def _answer(r: Ran) -> dict[str, Any]:
         "names": [{"name": "KIND_SHIP", "value": 13}, {"name": "KIND_PLANE", "value": 8}],
         "uses": [{"at": _site(r, 13), "as": "KIND_SHIP"}],
         "bytes": [{"from": f"${k:04X}", "to": f"${k + 2:04X}"}], "cells": []}],
-        "also": [], "functions": [], "letters": [], "tables": [], "kept": [], "left": [],
-        "note": None}  # fmt: skip
+        "also": [], "functions": [], "letters": [], "tables": [], "pictures": [], "strips": [],
+        "kept": [], "left": [], "note": None}  # fmt: skip
 
 
 def test_an_answer_names_a_number_only_where_it_says() -> None:

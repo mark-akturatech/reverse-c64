@@ -20,6 +20,7 @@ from rc64.style import tool_names
 BINARY = ("charset", "bitmap", "screen_data", "colours")
 TEXT = ("text", "screen_text")
 SPARE_MAX = 16  # more bytes than a line of them: an answer says what they are
+CHARS_MAX = 32 * 8  # bytes of a table of characters that stands in the source
 INLINE_MAX = 40  # a graphics object shorter than one screen row stays in its module as bytes
 # a written form -> the settled kinds it may stand for
 STANDS_FOR = {"sprites": ("sprites",), "binary": BINARY, "text": ("text",),
@@ -56,6 +57,11 @@ def form(o: Any, layouts: dict[str, splits.Layout], sem: dict[str, Any]) -> str:
     size = parse_hex(o.data["end"]) - parse_hex(o.data["start"])
     picture = settled.kind(sem, o.id, None) in ("charset", "bitmap", "screen_data")
     return "binary" if picture and size >= INLINE_MAX else "inline"
+
+
+def few_characters(o: Any, sem: dict[str, Any]) -> bool:
+    size = parse_hex(o.data["end"]) - parse_hex(o.data["start"])
+    return settled.kind(sem, o.id, None) == "charset" and size <= CHARS_MAX
 
 
 def may_hold_addresses(sem: dict[str, Any], oid: str) -> bool:

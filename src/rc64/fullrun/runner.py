@@ -277,11 +277,13 @@ class Run:
         return self.steps(s.run["rc64"])
 
     def steps(self, todo: list[dict[str, Any]], **vals: str) -> dict[str, Any]:
-        notes = []
+        notes, unmade = [], []
         for step in todo:
             argv = stages.fill(step["argv"], {**self.vals(), **vals})
             code = self.rc64(argv)
             if code in step.get("ok", [0]):
+                if code and step.get("else"):
+                    unmade.append(step["else"])
                 continue
             if step.get("optional"):
                 notes.append(f"{argv[0]} exit {code} (optional)")
@@ -289,7 +291,7 @@ class Run:
             gate = " (the byte gate failed)" if step.get("gate") else ""
             return {"event": "failed", "why": f"{argv[0]} exit {code}{gate}", "notes": notes,
                     "gate": "FAIL" if step.get("gate") else None}  # fmt: skip
-        return {"event": "done", "notes": notes}
+        return {"event": "done", "notes": notes, **({"unmade": unmade} if unmade else {})}
 
     def carry(self, s: Stage) -> None:
         """Before a batch stage and after each of its sessions: write every unit whose answer is

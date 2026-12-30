@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from rc64.publish import merge
+from rc64.publish import merge, standard
 from rc64.publish.pages import PAGES
 from rc64.publish.records import Book, guessed
 from rc64.publish.resources import tracks
@@ -43,6 +43,7 @@ class Facts:
     seen: bool  # the program was seen to run
     removed: set[str] = field(default_factory=set)  # what is not in the source: crack, other
     missing: list[str] = field(default_factory=list)  # a draft
+    crt: str = ""  # what `cartconv` calls the kind of cartridge a `.crt` is
 
     @property
     def lead(self) -> tuple[str, str] | None:
@@ -198,7 +199,9 @@ def _change(c: dict[str, Any]) -> str:
 def running(b: Book, f: Facts, notes: Notes) -> list[str]:
     out = ["## Running it", ""]
     if f.plan.kind == "cartridge":
-        out += [f"Attach `{f.runs}` as a cartridge: `x64sc -cartcrt {f.runs}` with "
+        first = f"[Build](#building-it) `{f.runs}`, then attach it" if f.crt else (
+            f"Attach `{f.runs}`")  # fmt: skip
+        out += [f"{first} as a cartridge: `x64sc -cartcrt {f.runs}` with "
                 "[VICE](https://vice-emu.sourceforge.io/).", ""]  # fmt: skip
     else:
         out += [f"Open `{f.runs}` in [VICE](https://vice-emu.sourceforge.io/):", "", "```",
@@ -225,9 +228,15 @@ def building(f: Facts) -> list[str]:
     p = f.plan
     out = ["## Building it", "",
            "You need Java and [KickAssembler](https://theweb.dk/KickAssembler/) "
-           f"(made with version {VERSION}); nothing else. In this "
-           f"directory:", "", "```"]  # fmt: skip
-    out += [f"java -jar KickAss.jar main.asm -o {f.exact}"]
+           f"(made with version {VERSION})"
+           + (", and `cartconv`, which comes with VICE." if f.crt else "; nothing else.")
+           + " In this directory:", "", "```"]  # fmt: skip
+    if f.crt:
+        name = Path(f.runs).stem.replace("-", " ").title()
+        out += [f"java -jar KickAss.jar main.asm -binfile -o {standard.ROM}",
+                f'cartconv -p -t {f.crt} -n "{name}" -i {standard.ROM} -o {f.runs}']  # fmt: skip
+    else:
+        out += [f"java -jar KickAss.jar main.asm -o {f.exact}"]
     if p.two:
         out += [f"java -jar KickAss.jar run.asm -o {f.runs}"]
     out += ["```", ""]
@@ -239,14 +248,19 @@ def building(f: Facts) -> list[str]:
                    "unpacks the same bytes to the same place and starts them."), "",
                 "Change the source, run both lines, and the changed program is in "
                 f"`{f.runs}`.", ""]  # fmt: skip
+    elif f.crt:
+        out += ["The first line gives the cartridge's memory, and the second puts it into an "
+                "emulator's cartridge file.", ""]  # fmt: skip
     elif p.kind == "cartridge":
         out += [f"This gives the cartridge's memory; `{f.runs}` holds the same bytes in an "
                 "emulator's cartridge file.", ""]  # fmt: skip
     else:
         out += [f"This gives `{f.runs}`, {whole}.", ""]
-    out += [f"The program itself is not in the repository: "
-            f"{'the build lines make it' if p.kind != 'cartridge' else 'only its source is'}.", "",
-            f"SHA-256 of `{f.exact}` from the unchanged source: `{f.sha256}`", ""]  # fmt: skip
+    made = "the build lines make it" if f.crt or p.kind != "cartridge" else "only its source is"
+    out += [f"The program itself is not in the repository: {made}.", ""]
+    if f.crt:
+        out += [f"To check your build, run `java -jar KickAss.jar main.asm -o {f.exact}`:", ""]
+    out += [f"SHA-256 of `{f.exact}` from the unchanged source: `{f.sha256}`", ""]  # fmt: skip
     return out
 
 

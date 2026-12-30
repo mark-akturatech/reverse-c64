@@ -180,6 +180,18 @@ def _kinds(ws: Workspace) -> list[tuple[str, str]]:
     ]
 
 
+def test_a_release_that_was_not_written_is_said_at_the_end(tmp_path: Path) -> None:
+    ws = _ws(tmp_path)
+    step = {"argv": ["publish", "{ws}"], "ok": [0, 1], "else": "no release was written"}
+    core = [*CORE[:2], _st("finish", "Z", needs=["facts"], after=["*"], run={"rc64": [step]})]
+    repo, cp = _repo(tmp_path, core, {})
+    said: list[str] = []
+    o = runner.Options(ws=ws.root, repo=repo, core=cp, claude="fake-claude", second_try=False)
+    runner.run(o, say=said.append, runner=Fake(codes={"publish": 1}), sleep=lambda s: None)
+    assert "- no release was written" in said
+    assert not any("nothing is missing" in line for line in said)
+
+
 def test_a_whole_run_then_nothing_twice(tmp_path: Path) -> None:
     ws = _ws(tmp_path)
     repo, cp = _repo(tmp_path, CORE, SKILLS)

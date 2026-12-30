@@ -35,8 +35,9 @@ it. A step that needs somebody to know about it is a fault in the skill.
 │   └── layout.asm          where each piece lies in memory
 │
 ├── assets/                 what the source imports, same kinds together
-│   ├── charset-<what>.bin
+│   ├── charset-<what>.asm  drawn, as sprites are; a whole set is a .bin
 │   ├── sprites-<what>.asm
+│   ├── shapes-<what>.asm   other pictures the program draws
 │   └── strings.asm
 │
 ├── docs/                   these five and nothing else

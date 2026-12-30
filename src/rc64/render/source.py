@@ -33,6 +33,7 @@ from rc64.render import (
     constants,
     datafiles,
     forms,
+    graphics,
     halves,
     homes,
     immediates,
@@ -48,7 +49,7 @@ from rc64.render import (
     system_files,
     tree,
 )
-from rc64.render.output import MAP_MARK, Output  # noqa: F401  (MAP_MARK: callers know it here)
+from rc64.render.output import MAP_MARK, Output  # noqa: F401  (callers know it here)
 from rc64.semantics import areas, tables
 from rc64.semantics.shown import shown
 from rc64.values import written
@@ -252,7 +253,7 @@ class Renderer:
         i = bisect.bisect_left(self.string_starts, s)
         while i < len(self.string_starts) and self.string_starts[i] < e:
             # (a string left as bytes)
-            out.emit(file, f"{prose.INDENT}{self.strings[self.string_starts[i]]}")
+            prose.lines(out, file, self.strings[self.string_starts[i]])
             i += 1
         where = hx(s if at is None else at)
         if show_bytes:
@@ -445,7 +446,8 @@ class Renderer:
         f, s, e = it.file, it.start, it.end
         rows = sprite_records.modes(self, it.id)
         inner = sorted(a for a in self.internal if s <= a < e and a in self.named)
-        for directive, (us, ue, text, note) in datafiles.layout_units(self.img.read, s, rows):
+        units = datafiles.layout_units(self.img.read, s, rows, not (self.flat or self.packet))
+        for directive, (us, ue, text, note) in units:
             cuts = [a for a in inner if us < a < ue]
             if cuts or shapes.addressed(self, it.id, us, ue):
                 self.cut_rows(out, f, [us, *cuts, ue], it.id, note)
@@ -466,13 +468,12 @@ class Renderer:
 
     def render(self, title: str, named: bool = True, flat: bool = False) -> Output:
         """`named`: values as named constants. `flat`: every copy of repeated code by itself."""
-        self.flat, self.functions = flat, {}
-        out = Output()
+        self.flat, self.functions, out = flat, {}, Output()
         if flat or self.drop:  # (a packet shows the bytes; a pruned tree may lack the label)
             self.halves = {}
         self.imm_links = {**immediates.halves(self), **self.imm_links}
         self.bases = {**bases.before(self.f), **bases.high_bit(self.f), **self.bases}
-        items = tree.plan(self.f, dict(self.named), share=not self.drop)
+        items = tree.plan(self.f, dict(self.named), not self.drop, not (flat or self.packet))
         if not self.drop:
             items = layout.cut(self.f, items, self.named)
         tree.check(self.f, items)
@@ -529,11 +530,7 @@ class Renderer:
                 s, e = it.start, it.end
                 after = tree.after(items, it)
                 dropped = bool(self.drop) and all(a in self.drop for a in range(s, e))
-                if (
-                    dropped
-                    or it.form not in ("sprites", "text", "music")
-                    or (it.file not in imported)
-                ):
+                if dropped or it.form not in tree.FILED or (it.file not in imported):
                     out.audit(c, f'.errorif * != {hx(s)}, "drift at {it.id} ({hx(s)})"')
                 if dropped:
                     self.dropped(out, c, s, e, it.id)
@@ -548,15 +545,17 @@ class Renderer:
                     self.code_run(out, c, it.obj, s, e, 0)
                 elif it.cls == "unknown":
                     self.unknown(out, c, it.obj, s, e)
-                elif it.form in ("sprites", "text", "music"):
-                    start(it.file, f"{title}: {it.form}")
+                elif it.form in tree.FILED:
+                    start(it.file, f"{title}: {graphics.title(it)}")
                     if it.file not in imported:
                         imported.add(it.file)
                         out.emit(c, f'#import "{it.file.removeprefix("src/")}"')
                     out.emit(it.file, "")
                     out.audit(it.file, f'.errorif * != {hx(s)}, "drift at {it.id} ({hx(s)})"')
                     self.cur = None
-                    if not datafiles.formula(self, out, it.file, it.obj):
+                    if it.form == "drawn":
+                        self.data(out, it.file, it.obj, s, e)
+                    elif not datafiles.formula(self, out, it.file, it.obj):
                         self.laid_out(out, it, state)
                     self.cur = homes.module_of_file(c)
                 elif it.cls == "code":

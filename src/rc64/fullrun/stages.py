@@ -5,7 +5,8 @@ must have been made: a failed or missing producer skips the stage), `after` (ord
 after every other stage, and with a product beside it after that one's maker too), `makes`, an
 optional `flag` (the stage runs only when the run was given that option: `--deep`), `run` (`load`,
 `rc64` steps, a `batch` pass, a `session` prompt, or `planned` for a stage not built yet) and an
-optional `estimate`. Beside a batch or a
+optional `estimate`. An `rc64` step may name exit codes that do not fail the stage (`ok`), with
+what is then missing at the end (`else`). Beside a batch or a
 session, `hit` holds the steps that write a stored answer with no session (`{unit}`, `{name}`:
 the unit, and it without its kind), `then` the steps a settled batch still owes (tests, pages
 without a model; they may open new units), and `skip` the probe's answers that mean

@@ -23,7 +23,7 @@ from typing import Any
 
 from rc64.analyze.util import hx, parse_hex
 from rc64.facts import Facts
-from rc64.render import forms, language_names, settled, splits
+from rc64.render import forms, graphics, language_names, settled, splits
 from rc64.render.forms import INLINE_MAX
 
 DEFAULT_MODULE = "program"
@@ -32,6 +32,7 @@ RESERVED = ("io", "const", "variables", "resources", "main")
 RESOURCES = "src/resources.asm"
 UNKNOWN = "unprocessed/unknown.asm"
 RAM = "unprocessed/ram.asm"  # snapshot RAM no object covers
+FILED = ("sprites", "drawn", "text", "music")  # the forms that have a file of source
 _IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
 
 
@@ -49,7 +50,7 @@ class Item:
     cls: str  # code | data | unknown | ram
     file: str  # the file that holds its bytes or source
     container: str  # the file whose `*=` run it belongs to
-    form: str = "inline"  # inline | binary | sprites | text | music | own
+    form: str = "inline"  # inline | binary | sprites | drawn | text | music | own
     obj: Any = None
     pin: str | None = None  # pin | page: it keeps its address, or begins a page (`layout.cut`)
     why: str = ""
@@ -228,11 +229,12 @@ def _explained(told: list[tuple[int, int, str]], s: int, e: int) -> list[tuple[i
     return out
 
 
-def plan(facts: Facts, names: dict[int, str], share: bool = True) -> list[Item]:
+def plan(facts: Facts, names: dict[int, str], share: bool = True, seen: bool = True) -> list[Item]:
     """Items in address order. `names` gives the label at an address (file names come from the
     label of an object's first byte). With `share` adjacent text objects are one strings file
     and adjacent music objects one sound file (a pruned build, which drops objects one by one,
-    keeps a file per object)."""
+    keeps a file per object). `seen`: pictures have files of their own
+    (`graphics`; a text asked about shows them where the module has them)."""
     layouts = splits.read(facts).layouts
     objects = sorted(facts.of("object"), key=lambda r: parse_hex(r.data["start"]))
     fall = fallback(facts)
@@ -286,6 +288,8 @@ def plan(facts: Facts, names: dict[int, str], share: bool = True) -> list[Item]:
         items.sort(key=lambda it: it.start)
     _place_leftovers(items, forms.finished(facts))
     _place_settled(facts, items, fall)
+    if seen:
+        graphics.own_files(facts, items, names, RESOURCES)
     # adjacent text objects share a strings file, adjacent music objects a sound file
     for prev, it in zip(items, items[1:] if share else [], strict=False):
         if it.form in ("text", "music") and prev.form == it.form and prev.end == it.start:

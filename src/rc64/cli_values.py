@@ -38,14 +38,32 @@ def _context(args: argparse.Namespace) -> dict[str, Any]:
 
     ws = _ws(args.workspace)
     desk = _desk(ws)
-    text = desk.packet()
+    store = answers.Store(answers.store_path(ws.root, None))
+    old = _carried(store, desk)
+    text = desk.rest() if old is not None else desk.packet()
     key = answers.key(packet.TASK, text, packet.PROMPT_VERSION)
     cfg = plan.load_tiers(None)
     rows = plan.build(ws, cfg, [packet.TASK], desk.facts, {(packet.TASK, packet.SUBJECT): key})
     if not rows:
         raise WorkspaceError("no values task: write the docs first (/re-docs)")
     return {"ws": ws, "desk": desk, "packet": text, "key": key, "cfg": cfg, "task": rows[0],
-            "store": answers.Store(answers.store_path(ws.root, None))}  # fmt: skip
+            "store": store, "carried": old}  # fmt: skip
+
+
+def _carried(store: Any, desk: Any) -> dict[str, Any] | None:
+    """The last accepted answer when only the pictures are missing in it."""
+    from rc64.ai import answers  # noqa: PLC0415
+    from rc64.values import answer, packet  # noqa: PLC0415
+
+    if answers.mode() == "refresh":
+        return None
+    for old in reversed(store.records()):
+        if old["task"] == packet.TASK and old["outcome"] == "accepted":
+            if not isinstance(old["answer"].get("kept"), list):
+                return None
+            got = answer.whole(old["answer"])
+            return got if not answer.check(got, desk, pictured=False) else None
+    return None
 
 
 def _stored(c: dict[str, Any]) -> dict[str, Any] | None:
@@ -61,7 +79,8 @@ def _stored(c: dict[str, Any]) -> dict[str, Any] | None:
         return rec
     for old in reversed(c["store"].records()):
         if old["task"] == packet.TASK and old["outcome"] == "accepted" \
-                and old["prompt_version"] == packet.PROMPT_VERSION:  # fmt: skip
+                and isinstance(old["answer"].get("kept"), list):  # fmt: skip
+            old = {**old, "answer": answer.whole(old["answer"])}
             return old if not answer.check(old["answer"], c["desk"]) else None
     return None
 
@@ -88,10 +107,14 @@ def cmd_packet(args: argparse.Namespace) -> int:
     out = c["ws"].dir / "ai" / "values" / "packet.txt"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(c["packet"], encoding="utf-8")
+    if c["carried"] is not None and not hit:
+        text = json.dumps(c["carried"], indent=1, ensure_ascii=False) + "\n"
+        out.with_name("answer.json").write_text(text, encoding="utf-8")
     t, d = c["task"], c["desk"]
     info = {
         "packet": str(out), "answer_file": str(out.with_name("answer.json")),
         "numbers": len(d.immediates), "asked": len(d.asked), "chars": len(c["packet"]),
+        "only_pictures": c["carried"] is not None and not hit,
         "key": c["key"], "prompt_version": packet.PROMPT_VERSION,
         "answer": "hit" if hit else "ask", "mode": answers.mode(),
         **{k: t[k] for k in ("tier", "model", "agent_model", "effort", "agent", "attempts_left",
@@ -114,14 +137,36 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     try:
         answer, found = _read(args.answer)
-        found = found or values.check(answer, _desk(_ws(args.workspace)))
+        desk = _desk(_ws(args.workspace))
+        found = found or values.check(answer, desk)
     except (WorkspaceError, OSError) as exc:
         print(f"rc64 ai values check: {exc}", file=sys.stderr)
         return 2
     for f in found:
         print(f.text())
+    if not found:
+        _draw(desk, answer)
     print("ok: every check passes" if not found else f"refused: {len(found)} finding(s)")
     return REFUSED if found else 0
+
+
+def _draw(desk: Any, answer: dict[str, Any]) -> None:
+    from rc64.analyze.util import parse_hex  # noqa: PLC0415
+    from rc64.render import shapes  # noqa: PLC0415
+    from rc64.values import pictures, strips  # noqa: PLC0415
+
+    ids = {parse_hex(o.data["start"]): o.id for o in desk.facts.of("object")}
+    for p in answer["pictures"]:
+        multi = shapes.mode(desk.facts, ids[parse_hex(p["at"])]) == shapes.MULTI
+        print(f"{p['at']} {p['what']}:")
+        for text in pictures.draw(desk.facts.image.read, p, multi):
+            print(f"  |{text}")
+    for p in answer["strips"]:
+        s = parse_hex(p["at"])
+        e, _name, wide, multi = desk.strips[s]
+        print(f"{p['at']} {p['what']}:")
+        for text in strips.draw(desk.facts.image.read, s, e, wide, multi, p):
+            print(f"  |{text}")
 
 
 def cmd_record(args: argparse.Namespace) -> int:

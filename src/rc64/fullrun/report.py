@@ -20,6 +20,8 @@ def missing(evs: list[dict[str, Any]], cat: Catalog) -> list[str]:
         if v["state"] not in ("done", "off"):
             why = f": {last['why']}" if last.get("why") else ""
             out.append(f"{name} {SAID.get(v['state'], v['state'])}{why}")
+        elif v["state"] == "done":
+            out += last.get("unmade") or []
         units = sorted(state.failed_units(evs, name))
         if units:
             out.append(f"{name} left out {' '.join(units)} (no answer passed the checks)")

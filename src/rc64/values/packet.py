@@ -12,13 +12,15 @@ from typing import Any
 from rc64.ai.deep_packet import FRAME
 from rc64.analyze.util import hx, parse_hex
 from rc64.facts import Facts
-from rc64.render import settled, shapes, sprite_records
+from rc64.render import forms, settled, shapes, sprite_records
 from rc64.render.source import Renderer
+from rc64.semantics import tables
 from rc64.store.workspace import Workspace
+from rc64.values import pictures, strips
 
 TASK = "values"
 SUBJECT = "program"
-PROMPT_VERSION = "values/3"
+PROMPT_VERSION = "values/5"
 FILES = ("main.asm", "src/io.asm", "src/const.asm", "src/layout.asm")
 PLAIN = {0x00, 0x01, 0xFF}  # clears, steps and minus one say what they are
 MASKS = {0x0F, 0xF0, 0x7F, 0x80}  # halves and the top bit of a byte
@@ -40,6 +42,8 @@ class Desk:
     immediates: dict[int, int] = field(default_factory=dict)  # instruction -> its plain number
     data: dict[int, int] = field(default_factory=dict)  # byte written as a plain number
     tables: dict[int, tuple[int, str]] = field(default_factory=dict)  # plain data: end, name
+    shapes: dict[int, tuple[int, str]] = field(default_factory=dict)  # characters: end, name
+    strips: dict[int, strips.Table] = field(default_factory=dict)  # pictures in rows of bytes
     must: set[int] = field(default_factory=set)  # numbers in the code an answer accounts for
     asked: dict[str, dict[str, Any]] = field(default_factory=dict)  # cell -> its numbers
     lines: list[str] = field(default_factory=list)
@@ -74,6 +78,8 @@ class Desk:
                 if text or d.lines[-1]:
                     d.lines.append(text)
         d.asked = dict(_asked(facts, d))
+        d.shapes = dict(_shapes(facts, out.items, d.labels))
+        d.strips = dict(_strips(facts, d.labels))
         at, data = _named(facts, ws.input_path.name)
         d.must = {a for a in d.immediates if a not in at and _open(code, a)}
         d.tables = {s: x for s, x in d.tables.items()
@@ -96,6 +102,43 @@ class Desk:
         else:
             return text
         return f"{hx(s)} {text.strip()}"
+
+    def characters(self) -> list[str]:
+        """The tables of characters, every one drawn with its number."""
+        if not self.shapes:
+            return []
+        out = [
+            "",
+            f"## Tables of characters ({len(self.shapes)}): say in `pictures` which of them make a "
+            "picture together, or in `kept` why none do",
+            "",
+            "A character is drawn eight columns wide: a multicolor pixel as two columns, blank for "
+            "0, `--` for 1, `oo` for 2, `##` for 3.",
+        ]
+        by_start = {parse_hex(o.data["start"]): o.id for o in self.facts.of("object")}
+        for s, (e, name) in sorted(self.shapes.items()):
+            multi = shapes.mode(self.facts, by_start[s]) == shapes.MULTI
+            out += ["", f"{hx(s)} {name}: characters 0 to {(e - s) // pictures.HIGH - 1}",
+                    *pictures.sheet(self.facts.image.read, s, e, multi)]  # fmt: skip
+        return out
+
+    def rest(self) -> str:
+        """The question when an earlier answer settles everything but the pictures."""
+        out = [
+            f"# Numbers packet ({PROMPT_VERSION}): only the pictures",
+            "",
+            "The answer file holds the accepted answer for this program. Everything in it stays: "
+            "add `pictures` and `strips` (and to `kept` the tables that hold none). The headers "
+            "of the tables, and the routines that draw them, are in the workspace's `src/`.",
+        ]
+        return "\n".join([*out, *self.characters(), *self.rows()]) + "\n"
+
+    def rows(self) -> list[str]:
+        if not self.strips:
+            return []
+        return ["", f"## Pictures in rows of bytes ({len(self.strips)}): say in `strips` what each "
+                "is and how its rows lie, or in `kept` why it is no picture",
+                *strips.question(self.strips, self.facts.image.read)]  # fmt: skip
 
     def packet(self) -> str:
         out = [
@@ -120,6 +163,8 @@ class Desk:
             f"## Numbers in the code to account for ({len(self.must)}): each is in a group's "
             "`uses`, in `also`, or in `kept` with the reason",
             ", ".join(hx(a) for a in sorted(self.must)),
+            *self.characters(),
+            *self.rows(),
         ]
         return "\n".join([*out, *self.lines]) + "\n"
 
@@ -133,13 +178,38 @@ def _named(facts: Facts, title: str) -> tuple[set[int], set[int]]:
     return (set(c.at), set(c.data)) if c is not None else (set(), set())
 
 
+def _strips(facts: Facts, labels: dict[int, str]) -> Iterator[tuple[int, strips.Table]]:
+    for o in facts.of("object"):
+        s, e = parse_hex(o.data["start"]), parse_hex(o.data["end"])
+        multi = shapes.lines(facts, o.id, s, e) if e > s else None
+        if multi is not None and settled.kind(facts.semantics, o.id, None) != "charset":
+            yield s, (e, labels.get(s, hx(s)), tables.width(facts, o.id) or 1, multi)
+
+
+def _shapes(facts: Facts, items: list[Any], labels: dict[int, str]
+            ) -> Iterator[tuple[int, tuple[int, str]]]:  # fmt: skip
+    """The characters the source holds as text: not a file, not space the program fills."""
+    files = {it.id for it in items if it.form == "binary" and not
+             (it.obj is not None and forms.few_characters(it.obj, facts.semantics))}  # fmt: skip
+    for o in facts.of("object"):
+        s, e = parse_hex(o.data["start"]), parse_hex(o.data["end"])
+        if o.id in files or settled.kind(facts.semantics, o.id, None) != "charset":
+            continue
+        if e - s >= 2 * pictures.HIGH and any(facts.image.read(a) for a in range(s, e)):
+            yield s, (e, labels.get(s, hx(s)))
+
+
 def _picture(d: Desk, o: Any) -> bool:
     """The source shows the object's bytes as a picture already."""
-    name = d.labels.get(parse_hex(o.data["start"]), "").rpartition("__")[2]
+    name = d.labels.get(parse_hex(o.data["start"]), "")
     return (
         settled.kind(d.facts.semantics, o.id, None) in ("sprites", "charset", "bitmap")
         or sprite_records.pictures(name)
-        or bool(shapes.PICTURE.search(name) and not shapes.VALUES.search(name))
+        or bool(
+            shapes.PICTURE.search(name)
+            and name.startswith("data__")
+            and not shapes.VALUES.search(name)
+        )
     )
 
 

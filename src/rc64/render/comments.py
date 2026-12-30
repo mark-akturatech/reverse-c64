@@ -216,9 +216,30 @@ def trimmed(r: Any) -> Any:
             r.comments[a] = "; ".join(left)
             if not left:
                 del r.comments[a]
+    if not r.flat:
+        for a, note in list(r.comments.items()):
+            if m := FILLED.search(note):
+                r.comments[a] = note[: m.start()] + _filled(r, a, m)
     return r.constants
 
 
+def _filled(r: Any, at: int, m: re.Match[str]) -> str:
+    """What a loop fills memory with, by the name its load has."""
+    reg = str(r.ins[at]["mn"])[2:] if at in r.ins else ""
+    for a in sorted((x for x in r.ins if at - NEAR <= x < at), reverse=True):
+        i = r.ins[a]
+        if i["mn"] == f"ld{reg}":
+            named = r.constants.at.get(a) if i["mode"] == "imm" else None
+            return (
+                f"with {named}"
+                if named and named[0] not in "<>" and int(i["op"]) == int(m[1], 16)
+                else m[0]
+            )
+    return m[0]
+
+
+FILLED = re.compile(r"with \$([0-9A-F]{2})$")
+NEAR = 24  # bytes back from the store to the load of what it stores
 PATCHED = re.compile(r"(opcode|operand) patched by (.*)")
 MOVE = re.compile(r"(?:copies|fills) \d+ bytes ")
 PLACE = re.compile(r"([A-Za-z_]\w*)\+\d+$")
