@@ -194,7 +194,8 @@ def left_out(text: str, clean: dict[str, Any]) -> str:
     """A page whose paragraphs about something the clean source no longer holds say so."""
     from rc64.clean import view  # noqa: PLC0415
 
-    gone = view.cells(clean.get("gone") or [])
+    # (an address of a chip is the chip's, not that of the memory beneath it)
+    gone = {a for a in view.cells(clean.get("gone") or []) if not 0xD000 <= a < 0xE000}
     out = []
     for ln in text.split("\n"):
         about = any(int(m[1], 16) in gone for m in PLACE.finditer(ln))
@@ -258,7 +259,6 @@ def make(b: Book, root: Path, lacks: list[str], seen: bool) -> Release:
     pg = pages.build(
         b,
         tree,
-        {_hash(root / p): p for p, _c in rel.pictures},
         next((f for f in said if f.endswith(".sid")), None),
         resources.tracks(b),
     )

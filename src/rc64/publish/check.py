@@ -36,12 +36,6 @@ PRIVATE = (
 MADE = re.compile(r"^## How this was made$.*?(?=^## |^\[\^|\Z)", re.M | re.S)
 TOOL_NAME = re.compile(r"\b(?:sub|lbl|dat|zp|snd|irq)(?:_[a-z]+)*_[0-9a-f]{4}\b")
 FLAT = 0.998
-UNSETTLED = re.compile(
-    r"\?\?\?|^#+ .*\b(?:open questions?|still open|unknowns?)\b|\bunknown\b|\bunclear\b"
-    r"|\b(?:not|never|nobody|cannot be|could not be) (?:yet |been |is |was )*"
-    r"(?:known|knows|understood|settled|determined|explained|clear)\b",
-    re.I,
-)
 SUM = re.compile(r"^SHA-256 of `[^`]+` from the unchanged source: `([0-9a-f]{64})`", re.M)
 PAGE = re.compile(r"\b[A-Z][A-Z_-]+\.md\b")
 
@@ -201,9 +195,9 @@ def unsettled(root: Path) -> list[Problem]:
                 at = wording.comment_at(ln)
                 ln = ln[at:].lstrip("/ ") if at >= 0 else ""
             ln = LINK.sub("]", ln)
-            m = UNSETTLED.search(ln)
+            m = wording.UNSETTLED.search(ln)
             if m is None and before and ln:
-                both = UNSETTLED.search(f"{before} {ln}")
+                both = wording.UNSETTLED.search(f"{before} {ln}")
                 m = both if both and both.end() > len(before) + 1 else None
             before = "" if m else ln
             if m:

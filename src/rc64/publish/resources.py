@@ -22,9 +22,12 @@ from rc64.analyze.util import parse_hex
 from rc64.publish.records import Book, first_sentence, slug
 from rc64.publish.source import asset_name
 from rc64.render import png, settled
+from rc64.values import packed
 
 COLORS = ("black", "white", "red", "cyan", "purple", "green", "blue", "yellow", "orange", "brown",
           "light red", "dark grey", "grey", "light green", "light blue", "light grey")  # fmt: skip
+# data that is no sprite wherever it is copied to
+NO_SPRITES = ("charset", "screen_data", "bitmap", "music", "text", "colours", "pointers", "padding")
 KEPT = ("sprites", "charset", "bitmap", "screen_data")
 NOISE = 0.95  # data that does not get shorter than this when packed is no drawing
 ROLES = {"background": "background", "sprite": "sprite", "foreground": "drawing",
@@ -289,10 +292,16 @@ def running(b: Book, drawn: list[Sheet]) -> list[Sheet]:
     shapes than the pictures `drawn` from its file."""
     from rc64.publish import shown_sprites  # noqa: PLC0415
 
-    homes = [(parse_hex(o.data["start"]), parse_hex(o.data["end"]) or 0x10000)
-             for o in b.facts.of("object")
-             if settled.kind(b.facts.semantics, o.id, o.data.get("kind")) == "sprites"]  # fmt: skip
-    got = shown_sprites.sprites(b.ws, homes)
+    held = [(parse_hex(o.data["start"]), parse_hex(o.data["end"]) or 0x10000,
+             settled.kind(b.facts.semantics, o.id, o.data.get("kind")))
+            for o in b.facts.of("object")]  # fmt: skip
+    homes = [(s, e) for s, e, kind in held if kind == "sprites"]
+    others = [(s, e) for s, e, kind in held if kind in NO_SPRITES]
+    read = b.facts.image.read
+    short = {bytes(int(p["empty"])) + bytes(read(x) for x in range(a + 1, packed.end(p)))
+             for a, p in packed.of(b.facts).items() if p["wide"] == 3}  # fmt: skip
+    got = shown_sprites.sprites(b.ws, homes, others,
+                                {x[: shown_sprites.SIZE] for x in short})  # fmt: skip
     if len(got) <= sum(max(1, sum(n for _name, _first, n in s.frames)) for s in drawn):
         return []
     return [Sheet("shown:sprites", "", "sprites", SHEETS["sprites"], shown_sprites.draw(got),

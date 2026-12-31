@@ -19,6 +19,7 @@ from rc64.clean.candidates import Unit
 from rc64.load import roms, vsf
 from rc64.publish import start_state
 from rc64.store.workspace import Workspace
+from rc64.trace import inputs
 
 FRAMES = 20  # (the last byte of `odd` is read in the sixteenth)
 CREW = "CRACKED BY THE TESTING CREW"
@@ -294,3 +295,15 @@ def test_scenes_the_documents_forced_are_run_too() -> None:
     got = runs.forced(ws)  # type: ignore[arg-type]
     assert [(x.name, x.frames) for x in got] == [
         ("joystick with $9434=$00", 900), ("joystick with $A3CF=$01", 200)]  # fmt: skip
+
+
+def test_a_scene_is_proven_only_as_long_as_it_shows_something_new() -> None:
+    def ran(name: str, **at: int) -> dict[str, Any]:
+        return {"script": name, "at": {int(k[1:], 16): f for k, f in at.items()}}
+
+    got = runs._telling([ran("idle", c1000=1)], [
+        ran("a", c1000=5, c2000=40, c2001=900), ran("b", c2000=7), ran("c", c3000=0)])  # fmt: skip
+    assert got == {"a": 901, "b": 0, "c": 1}
+    more = [runs.Forced(n, (), inputs.Script([], n), 6000) for n in "abc"]
+    told = runs.telling(more, runs.Use(scenes=got))
+    assert [(x.name, x.frames) for x in told] == [("a", 901 + runs.AFTER), ("c", 1 + runs.AFTER)]

@@ -15,6 +15,14 @@ BARE = re.compile(r"^\s*(?:\w+:\s*)*[a-z]{3}(?:\.\w+)?\s+\(?(\$[0-9A-Fa-f]{2,4})
 # the CPU port's name where an index picks a cell of the zero page
 WRONG_BASE = re.compile(r"^\s*[a-z]{3}(?:\.\w+)?\s+\(?([DR]6510)\s*,\s*[xy]\b", re.ASCII)
 
+# what a finished page or source does not say: that something is open
+UNSETTLED = re.compile(
+    r"\?\?\?|^#+ .*\b(?:open questions?|still open|unknowns?)\b|\bunknown\b|\bunclear\b"
+    r"|\b(?:not|never|nobody|cannot be|could not be) (?:yet |been |is |was )*"
+    r"(?:known|knows|understood|settled|determined|explained|clear)\b",
+    re.I,
+)
+
 TOOL_WORDS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     (re.compile(p, re.IGNORECASE), why)
     for p, why in (

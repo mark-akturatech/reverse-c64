@@ -106,8 +106,22 @@ class Names:
             if s in n.at:
                 n.objects.append((s, e, n.at[s]))
         n.objects.sort()
+        n._absorbed(facts, sem)
         n.prefixes = frozenset(pre)
         return n
+
+    def _absorbed(self, facts: Any, sem: dict[str, Any]) -> None:
+        """A named object that is part of another by now: prose says the place in that one."""
+        for r in facts.of("semantic_status"):
+            key = str(r.data["key"])
+            old = str((sem.get(key) or {}).get("label") or "")
+            if r.data["status"] != "absorbed" or not old or old in self.current:
+                continue
+            a = int(key[3:7], 16)
+            now = self.at.get(a) or next(
+                (f"{name}+{a - s}" for s, e, name in self.objects if s < a < e), None)  # fmt: skip
+            if now:
+                self.renames.setdefault(old, now)
 
     def _proposed(self, sem: dict[str, Any]) -> None:
         """The names routine answers gave cells that have or got another one: their prose uses

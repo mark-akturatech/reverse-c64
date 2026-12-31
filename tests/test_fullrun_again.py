@@ -145,3 +145,24 @@ def test_one_second_try_for_one_start(tmp_path: Path) -> None:
     assert state.tried_again(state.events(tmp_path))
     state.append(tmp_path, "r", "-", "run", restart=0)
     assert not state.tried_again(state.events(tmp_path))
+
+
+def test_a_run_for_a_release_stops_at_what_fails_twice(tmp_path: Path) -> None:
+    ws = _ws(tmp_path)
+    repo, cp = _repo(tmp_path, CORE[:3], SKILLS)
+    fake = Fake(sessions=["error"] * 2 * runner.ERRORS)
+    assert _go(ws, repo, cp, fake, second_try=True, deep=True) == runner.EXIT_FAILED
+    assert len(fake.prompts) == 2 * runner.ERRORS  # (nothing after it was asked)
+    begun = [e["stage"] for e in state.events(ws.root) if e["event"] == "start"]
+    assert "arch" not in begun and "finish" not in begun
+    # mended: the same command goes on there, to the end
+    assert _go(ws, repo, cp, Fake(), second_try=True, deep=True) == 0
+    done = [e["stage"] for e in state.events(ws.root) if e["event"] == "done"]
+    assert done.count("static") == 1 and done[-1] == "finish"
+
+
+def test_a_run_for_a_release_gets_over_one_bad_moment(tmp_path: Path) -> None:
+    ws = _ws(tmp_path)
+    repo, cp = _repo(tmp_path, CORE[:3], SKILLS)
+    fake = Fake(sessions=["error"] * runner.ERRORS)
+    assert _go(ws, repo, cp, fake, second_try=True, deep=True) == 0

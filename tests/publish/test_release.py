@@ -3,7 +3,6 @@ the editor's answer. No VICE and no model."""
 
 from __future__ import annotations
 
-import hashlib
 import json
 import random
 import shutil
@@ -84,11 +83,10 @@ def test_a_page_for_a_stranger(tmp_path: Path) -> None:
             "| 1 | draft |\n\n## Still open\n\n- Why so fast?\n\n[^1]: Checked "
             "2026-01-02T03:04:05+00:00 "
             "on rc64's machine.\n")  # fmt: skip
-    out = pages.Pages(images={hashlib.sha256(b"1").hexdigest(): "resources/screenshots/x.png"})
-    got = pages.take(text, "WORKINGS.md", tmp_path, out)
+    out = pages.Pages()
+    got = pages.take(text, "WORKINGS.md", out)
     assert "rc64" not in got and "status" not in got and "Why so fast?" not in got
-    assert got.count("![It ticks.](../resources/screenshots/x.png)") == 1
-    assert "b.png" not in got
+    assert ".png" not in got  # (the README shows the screens)
     assert "Checked 2026-01-02 on an emulated C64." in got and "Still open" not in got
     assert out.open == [("WORKINGS.md", "Why so fast?")]
 
@@ -394,3 +392,22 @@ def test_a_page_says_what_the_source_leaves_out() -> None:
     assert got[2].endswith(write.LEFT_OUT) and not got[0].endswith(")")
     assert got[3] == "The table at $A000 is used."
     assert write.left_out(text, {}) == text
+
+
+def test_what_a_reader_cannot_follow_is_left_out() -> None:
+    from rc64.publish import merge  # noqa: PLC0415
+
+    page = """# Bugs
+It is not known here. The earlier docs/SOUND.md lists two. See [it](SOUND.md).
+- Songs 3 and 7 ran. OLD.md lists more.
+- The maker is unknown.
+[^1]: **Conclusion**. No test: the gap is short. The values that hit it are not known. Rests on X.
+[^2]: Unknown."""
+    assert (
+        merge.settled(page, {"BUGS.md"})
+        == """# Bugs
+See [it](SOUND.md).
+- Songs 3 and 7 ran.
+[^1]: **Conclusion**. No test: the gap is short. Rests on X.
+[^2]: """
+    )

@@ -290,14 +290,15 @@ def make(ws: Workspace, deep: bool, frames: int = runs.FRAMES, vice: bool = True
         raise CleanError(f"the clean source changes {len(bad)} bytes that stay, first {hx(bad[0])}")
     state["close"] = True
     closed = tree(ws, state)
+    was = closed if old.get("close", True) else first  # (the one of the two that passed)
     same_program = old.get("key") == key and old.get("program", {}).get("sha256") == \
-        _sha(closed.prg) and not again  # fmt: skip
+        _sha(was.prg) and not again  # fmt: skip
     if same_program:
         state |= {k: old[k] for k in ("tests", "vice", "close", "program", "opened") if k in old}
     else:
         state["tests"], state["vice"] = tests, []
-        _prove(ws, state, first, closed, data, fmt, rom, todo, more, frames, highs, vice, facts,
-               say)  # fmt: skip
+        _prove(ws, state, first, closed, data, fmt, rom, todo, runs.telling(more, use), frames,
+               highs, vice, facts, say)  # fmt: skip
     _write(ws, state, say)
     return Made(True, "", state)
 

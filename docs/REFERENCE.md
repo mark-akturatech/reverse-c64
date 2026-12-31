@@ -462,7 +462,9 @@ run orders stages by those products. It skips a stage whose needed product a fai
 records an estimate (units left, store hits and asks, calls, output tokens, sessions). At a usage
 limit it waits for the reset. When a batch session makes no progress, it runs each of that
 batch's units alone, and leaves out a unit that still makes none. Before the last stage it tries every
-failed stage and left-out unit once more, and it ends with what is still missing. A detached run whose
+failed stage and left-out unit once more, and it ends with what is still missing. With `--deep`, which
+ends in a release, a stage that fails or leaves work out is tried again at once, and the run stops there
+when it fails twice; the same command goes on from that stage. A detached run whose
 process dies is started again, three times at most; `rc64 pipeline stop` ends it for good. Under a run, `profile`,
 `analyze` and `trace` take a machine-wide turn, so two runs never analyse at once. Everything the run decides is
 appended to `.rc64/run/events.jsonl`. Before each batch stage and after each session the run writes

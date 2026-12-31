@@ -2,8 +2,9 @@
 
 A program may unpack its sprites while it runs, or keep them in a form of its own, so that few of
 them can be drawn from its file. Here every shape the VIC showed under the profile's input scripts
-is kept as it looked, and with it the shapes that lie ready in the sprite blocks beside those: a
-short run does not meet every object. Those are drawn in the mode and colors of the nearest shape
+is kept as it looked, and with it the shapes of the program's sprite tables that lie ready in the
+VIC's memory, and those in the sprite blocks beside the shown ones: a short run does not meet every
+object. Those are drawn in the mode and colors of the nearest shape
 that was shown. `draw` makes one table, in the order of the sprite blocks.
 """
 
@@ -50,6 +51,8 @@ class Shown(display.Display):
         self.looks: dict[Place, Counter[tuple[bytes, Mode]]] = {}
         self.near: dict[Place, bytes] = {}
         self.homes: list[tuple[int, int]] = []  # the sprites of the file
+        self.packed: set[bytes] = set()  # the shapes the file has in short
+        self.others: list[tuple[int, int]] = []  # what is known to be something else
 
     def _sprites(self, ram: bytearray, io: bytearray, base: int, band: display.Band) -> None:
         super()._sprites(ram, io, base, band)
@@ -72,6 +75,13 @@ class Shown(display.Display):
         """The shapes that lie ready at the end of the run, outwards from the shown ones to the
         first block that holds none."""
         done = set(self.looks)
+        for base in sorted({base for base, _block in self.looks}):
+            for b in range(256):
+                at = base + b * 64
+                if (base, b) in done or self._rom(base, b * 64) or not self._ours(ram, at):
+                    continue
+                done.add((base, b))
+                self.near[base, b] = bytes(ram[at : at + SIZE])
         for base, block in sorted(self.looks):
             for step in (-1, 1):
                 b = block + step
@@ -84,11 +94,22 @@ class Shown(display.Display):
                     self.near[base, b] = shape
                     b += step
 
+    def _ours(self, ram: bytearray, at: int) -> bool:
+        """One of the file's sprites: a copy of a whole one, or what a packed one gives."""
+        if bytes(ram[at : at + SIZE]) in self.packed:
+            return True
+        o = self.origin[at]
+        return o != at and self.origin[at : at + SIZE] == list(range(o, o + SIZE)) and any(
+            s <= o and o + SIZE <= e and (o - s) % 64 == 0 for s, e in self.homes)  # fmt: skip
+
     def _stored(self, at: int) -> bool:
         """The copy of a shape lies there, or one of the file's sprites (bytes of the file that
         nothing moved are no sprite for lying there)."""
         got = display.run_of(self.origin[at : at + SIZE], display.SPRITE_MIN)
         if got is None or got[0] >= display.ROM:
+            return False
+        first = self.origin[at + got[1]]
+        if any(s <= first < e for s, e in self.others):
             return False
         return got[0] != at + got[1] or any(s <= at < e for s, e in self.homes)
 
@@ -143,14 +164,16 @@ def draw(sprites: list[Sprite]) -> bytes:
     return png.encode(png.scale(px, 2))
 
 
-def sprites(ws: Workspace, homes: list[tuple[int, int]]) -> list[Sprite]:
-    """The sprites the workspace's program shows, `homes` the places of those in its file; none
-    when it cannot run here."""
+def sprites(ws: Workspace, homes: list[tuple[int, int]],
+            others: list[tuple[int, int]], short: set[bytes]) -> list[Sprite]:  # fmt: skip
+    """The sprites the workspace's program shows, `homes` the places of those in its file,
+    `others` of its data that is known to be something else, `short` the shapes it keeps packed;
+    none when it cannot run here."""
     runs: list[Shown] = []
     for m in shown_chars.runs(ws, Shown):
         shown = m.display
         assert isinstance(shown, Shown)
-        shown.homes = homes
+        shown.homes, shown.others, shown.packed = homes, others, short
         shown.finish(m.ram)
         runs.append(shown)
     got = pick(runs)

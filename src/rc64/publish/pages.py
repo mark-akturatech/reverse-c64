@@ -1,14 +1,13 @@
 """The pages under `docs/` of a release.
 
-`take` turns a page of the workspace into one for a stranger: lines about how it was made go, its
-pictures stay when the release shows them, its "Still open" list goes. `build` gives the five
+`take` turns a page of the workspace into one for a stranger: lines about how it was made go, and
+so do the pictures of its tests and its "Still open" list. `build` gives the five
 pages with what belongs into them (`merge`), and the pages that stay in the workspace:
 `OPEN-QUESTIONS.md` and `VARIABLES.md`, written here from the records.
 """
 
 from __future__ import annotations
 
-import hashlib
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,7 +17,7 @@ from rc64.analyze.util import parse_hex
 from rc64.clean.scrub import Scrub
 from rc64.clean.view import Clean
 from rc64.publish import merge
-from rc64.publish.records import Book, first_sentence
+from rc64.publish.records import Book
 from rc64.publish.source import Tree
 
 # (page in the workspace, page in the release, what it holds): the order of the README's table
@@ -48,54 +47,22 @@ NOT_RUN = re.compile(r"^Not run yet:")
 class Pages:
     files: dict[str, bytes] = field(default_factory=dict)  # release path -> contents
     open: list[tuple[str, str]] = field(default_factory=list)  # (page, question)
-    images: dict[str, str] = field(default_factory=dict)  # content hash -> the release's picture
     stays: dict[str, bytes] = field(default_factory=dict)  # pages for the workspace's docs/
 
 
-def take(text: str, page: str, root: Path, out: Pages) -> str:
+def take(text: str, page: str, out: Pages) -> str:
     """The workspace page `text` as the release's `docs/<page>`."""
     lines = tool_lines(text.split("\n"))
     lines, still = _still_open(lines)
     out.open += [(page, q) for q in still]
     lines = _drop_columns(lines)
-    done: list[str] = []
-    shown: set[str] = set()
-    heading, said = "", ""
-    for ln in lines:
-        m = PICTURE.match(ln)
-        if m:
-            pic = _picture(m.group(2), root, page, heading, said, out)
-            at = pic.rpartition("(")[2]
-            if pic and at not in shown:  # (a page shows a picture once)
-                done.append(pic)
-            shown.add(at)
-            continue
-        if ln.startswith("#"):
-            heading = NOTE.sub("", ln.lstrip("# ")).strip()
-        elif ln.strip() and not ln.startswith(("|", "`", "[^", "Where:")):
-            said = NOTE.sub("", ln).strip()
-        done.append(ln)
-    got = "\n".join(done)
+    # (a test's picture proves its statement to nobody: the README shows the screens)
+    got = "\n".join(ln for ln in lines if not PICTURE.match(ln))
     got = got.replace("](../TERMINOLOGY.md)", "](TERMINOLOGY.md)")
     first = got.find("\n[^1]: ")
     if first >= 0:
         got = got[:first] + f"\n## Notes\n\n{NOTES_HEAD}\n" + got[first:]
     return re.sub(r"\n{3,}", "\n\n", got).rstrip("\n") + "\n"
-
-
-def _picture(link: str, root: Path, page: str, heading: str, said: str, out: Pages) -> str:
-    """The picture when it is one of the release's, "" for the others: the text says it all."""
-    p = root / "docs" / link
-    at = out.images.get(hashlib.sha256(p.read_bytes()).hexdigest()) if p.is_file() else None
-    if at is None:
-        return ""
-    alt = (
-        (heading if page == "BUGS.md" else first_sentence(said))
-        .replace("[", "(")
-        .replace("]", ")")
-        .replace("`", "")
-    )
-    return f"![{alt}](../{at})"
 
 
 def tool_lines(lines: list[str]) -> list[str]:
@@ -329,16 +296,14 @@ def _page(b: Book, src: str, name: str, out: Pages) -> str:
     text = p.read_text(encoding="utf-8") if p.is_file() else ""
     if isinstance(b.ws, Clean):  # (the words' page is the workspace's, whatever was removed)
         text = Scrub(b.ws.state).text(text)
-    return take(text, name, b.ws.root, out) if text else ""
+    return take(text, name, out) if text else ""
 
 
-def build(b: Book, tree: Tree, shots: dict[str, str], sid: str | None,
-          tracks: list[dict[str, Any]]) -> Pages:  # fmt: skip
-    """The five pages and those that stay in the workspace. `shots`: content hash -> the release's
-    picture; `sid`: its sound file."""
+def build(b: Book, tree: Tree, sid: str | None, tracks: list[dict[str, Any]]) -> Pages:
+    """The five pages and those that stay in the workspace. `sid`: the release's sound file."""
     from rc64.style import wording  # noqa: PLC0415
 
-    out = Pages(images=shots)
+    out = Pages()
     got = {name: _page(b, src, name, out) for src, name, _what in PAGES}
     sound = merge.sound(_page(b, "docs/SOUND.md", "SOUND.md", out), tracks, sid)
     for name, title, text in (
@@ -352,7 +317,8 @@ def build(b: Book, tree: Tree, shots: dict[str, str], sid: str | None,
     there = {n for n, text in got.items() if text}
     for name, text in got.items():
         if text:
-            out.files[f"docs/{name}"] = wording.page(merge.relink(text, there)).encode()
+            out.files[f"docs/{name}"] = wording.page(
+                merge.relink(merge.settled(text, there), there)).encode()  # fmt: skip
     for name, page_ in (("OPEN-QUESTIONS.md", questions(b, out, tree)),
                         ("VARIABLES.md", variables(b))):  # fmt: skip
         if page_:

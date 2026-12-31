@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 from array import array
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +24,7 @@ from rc64.trace.shown import STAYS, Span
 
 FRAMES = 1500
 VIDEO = -1  # who shows a cell, where others are read by an instruction
+AFTER = 250  # frames a scene goes on after it used something new
 PLAY = 200  # the frame from which the play script moves the stick, its start keys pressed
 Scripts = list[tuple[str, Script]]
 CARTRIDGE = ("roml", "romh")  # a write there goes to the RAM beneath
@@ -99,12 +100,14 @@ class Need(Logged):
         self.io_first: dict[int, str] = {}  # a register or color cell -> read | write
         self.io_when: dict[int, int] = {}  # -> the frame it was first written in
         self.looks: dict[Span, int] = {}
+        self.used_at: dict[int, int] = {}  # a cell whose start value was used -> the frame
         self.code: set[int] = set()
         self.by: dict[int, int] = {}  # a cell -> the instruction that first used what it held
 
     def use(self, a: int) -> None:
         if not self.first[a]:
             self.first[a] = 1
+            self.used_at[a] = self.frame
 
     def step(self) -> Any:
         pc = self.pc
@@ -120,6 +123,7 @@ class Need(Logged):
             self.io_first.setdefault(a, "read")
         elif self.pages[a >> 12] in OWN and not self.first[a]:
             self.first[a] = 1
+            self.used_at[a] = self.frame
             self.by[a] = self.pc
         return super().read(addr)
 
@@ -153,6 +157,7 @@ class Use:
     shown: set[int] = field(default_factory=set)
     runs: list[dict[str, Any]] = field(default_factory=list)
     by: dict[int, int] = field(default_factory=dict)  # a cell -> the instruction, VIDEO
+    scenes: dict[str, int] = field(default_factory=dict)  # a forced run -> the frames that tell
 
 
 def _one(job: tuple[bytes, str, dict[str, bytes], str, Script, int]) -> dict[str, Any]:
@@ -162,7 +167,7 @@ def _one(job: tuple[bytes, str, dict[str, bytes], str, Script, int]) -> dict[str
     why, pc, detail = m.run_frames(frames)
     return {"script": name, "frames": min(m.frame, frames), "stop": why, "detail": detail,
             "pc": pc, "steps": m.steps, "first": bytes(m.first),
-            "ran": m.code, "by": m.by, "io": m.io_first, "when": m.io_when,
+            "ran": m.code, "at": m.used_at, "by": m.by, "io": m.io_first, "when": m.io_when,
             "shown": [s for s, n in m.looks.items() if n >= STAYS]}  # fmt: skip
 
 
@@ -172,9 +177,16 @@ def use(data: bytes, fmt: str, rom: dict[str, bytes], todo: Scripts, frames: int
 
     out = Use()
     jobs = [(data, fmt, rom, n, s, frames) for n, s in todo]
+    by_hand = [{a for a, _v in x.sets} for x in more or []]  # (its own doing, not the program's)
     jobs += [(patched(data, fmt, dict(x.sets)), fmt, rom, x.name, x.script, x.frames)
              for x in more or []]  # fmt: skip
-    for r in spread(_one, jobs):
+    got = spread(_one, jobs)
+    for r, cells in zip(got[len(todo) :], by_hand, strict=True):
+        ran = {a for a in cells if a in r["ran"] or a - 1 in r["ran"] or a - 2 in r["ran"]}
+        r["first"] = bytes(0 if a in cells - ran else v for a, v in enumerate(r["first"]))
+        r["by"] = {a: w for a, w in r["by"].items() if a not in cells - ran}
+    out.scenes = _telling(got[: len(todo)], got[len(todo) :])
+    for r in got:
         out.used |= {a for a, v in enumerate(r["first"]) if v == 1}
         out.written |= {a for a, v in enumerate(r["first"]) if v == 2}
         out.ran |= r["ran"]
@@ -189,23 +201,45 @@ def use(data: bytes, fmt: str, rom: dict[str, bytes], todo: Scripts, frames: int
     return out
 
 
+def _telling(plain: list[dict[str, Any]], more: list[dict[str, Any]]) -> dict[str, int]:
+    """Each forced run -> the frame up to which it uses bytes of the program no run before it did,
+    0 when it uses none: what only repeats the others proves nothing about the clean program."""
+    seen: set[int] = set().union(*(r["at"] for r in plain)) if plain else set()
+    out = {}
+    for r in sorted(more, key=lambda r: (-len(r["at"].keys() - seen), r["script"])):
+        new = r["at"].keys() - seen
+        out[r["script"]] = max((r["at"][a] for a in new), default=-1) + 1
+        seen |= new
+    return out
+
+
+def telling(more: list[Forced], use: Use) -> list[Forced]:
+    """The scenes that use something the others do not, each as long as it does."""
+    return [replace(x, frames=min(x.frames, n + AFTER)) for x in more
+            if (n := use.scenes.get(x.name, x.frames))]  # fmt: skip
+
+
+USE = 2  # the number of what `use` says
+
+
 def kept_use(path: Path, data: bytes, fmt: str, rom: dict[str, bytes], todo: Scripts,
              frames: int, more: list[Forced] | None = None) -> Use:  # fmt: skip
     """`use`, or what the same runs said the last time (`path`)."""
     from rc64.clean.view import cells, rows  # noqa: PLC0415
 
-    said = json.dumps([n for n, _s in todo] + [frames]
+    said = json.dumps([USE] + [n for n, _s in todo] + [frames]
                       + [[x.name, x.frames] for x in more or []]).encode()  # fmt: skip
     key = hashlib.sha256(data + said).hexdigest()
     old = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    if old.get("key") == key and "by" in old:
+    if old.get("key") == key and "scenes" in old:
         return Use(cells(old["used"]), cells(old["written"]), cells(old["ran"]),
                    {int(a): (h, w) for a, (h, w) in old["io"].items()}, cells(old["shown"]),
-                   old["runs"], {int(a): w for a, w in old["by"].items()})  # fmt: skip
+                   old["runs"], {int(a): w for a, w in old["by"].items()},
+                   old["scenes"])  # fmt: skip
     got = use(data, fmt, rom, todo, frames, more)
     save(path, {"key": key, "used": rows(got.used), "written": rows(got.written),
                 "ran": rows(got.ran), "io": got.io, "shown": rows(got.shown),
-                "runs": got.runs, "by": got.by})  # fmt: skip
+                "runs": got.runs, "by": got.by, "scenes": got.scenes})  # fmt: skip
     return got
 
 

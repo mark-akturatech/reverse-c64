@@ -53,3 +53,20 @@ def test_a_flicker_is_no_sprite() -> None:
             c[k] = 1
     assert not shown_sprites.pick([d])
     assert isinstance(d, display.Display)
+
+
+def test_a_sprite_table_is_drawn_whole_and_nothing_else_with_it() -> None:
+    """Character shapes copied to the block after the sprites are none; a shape apart is one."""
+    ram = bytearray(0x10000)
+    d = _run([])
+    d.near.clear()
+    d.homes, d.others = [(STORED, STORED + 128), (0xA000, 0xA040)], [(STORED + 128, STORED + 512)]
+    for n, s in enumerate(SHAPES):
+        ram[0x2000 + 64 * n : 0x2000 + 64 * n + 63] = s
+    ram[0x3000] = 1  # (all but empty)
+    d.origin[0x3000:0x303F] = range(0xA000, 0xA03F)
+    d.origin[0x3040:0x307F] = range(0xA010, 0xA04F)  # (a copy that is no whole shape)
+    ram[0x3080 + 62] = 7
+    d.packed = {bytes(62) + b"\x07"}
+    d.finish(ram)
+    assert sorted(b for _base, b in d.near) == [128, 192, 194]

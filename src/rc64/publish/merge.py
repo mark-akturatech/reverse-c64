@@ -9,6 +9,7 @@ import re
 from typing import Any
 
 from rc64.publish.records import Book
+from rc64.style.wording import UNSETTLED
 
 NOTE = re.compile(r"\[\^(\w+)\]")
 SOUND = "The sound player, its data and every sound"
@@ -18,9 +19,10 @@ WEB = ("These are other people's statements, not checked against the program; th
        "those of the sources in the [README](../README.md#published-sources).")  # fmt: skip
 SECTIONS = {"controls_rules": "Controls and rules", "terms": "Words",
             "design_history": "History", "cut_changed": "Cut or changed features",
-            "bugs": "Known bugs", "pokes": "Cheats", "versions": "Versions"}  # fmt: skip
+            "known_bugs": "Known bugs", "pokes_cheats": "Cheats",
+            "versions": "Versions"}  # fmt: skip
 # the page a kind of published statement goes to; the others are in the README
-PLACE = {"cut_changed": "INTERESTING.md", "bugs": "BUGS.md", "pokes": "CHEATS.md",
+PLACE = {"cut_changed": "INTERESTING.md", "known_bugs": "BUGS.md", "pokes_cheats": "CHEATS.md",
          "terms": "TERMINOLOGY.md"}  # fmt: skip
 # pages that became part of another, and those a reader does not get
 MOVED = {"SOUND.md": f"WORKINGS.md#{SOUND.lower().replace(',', '').replace(' ', '-')}",
@@ -81,8 +83,9 @@ def _numbered(table: str, tracks: list[dict[str, Any]]) -> str:
 def rows(b: Book, section: str) -> list[str]:
     out = []
     for i in b.research.get("items") or []:
-        if i.get("section") != section:
-            continue
+        if i.get("section") != section or UNSETTLED.search(str(i["claim"])) \
+                or CRACKED.search(str(i["claim"])):  # fmt: skip
+            continue  # (what a source does not know, and copies that were tampered with)
         term = f"**{i['term']}**: " if i.get("term") else ""
         row = f"- {term}{str(i['claim']).rstrip()} ({', '.join(i.get('sources') or [])})"
         if i.get("quote"):
@@ -122,6 +125,43 @@ def readme_sources(b: Book) -> list[str]:
     out += [f"- {s['id']}: [{str(s['title']).replace('[', '(').replace(']', ')')}]({s['url']})"
             for s in sources]  # fmt: skip
     return [*out, ""]
+
+
+CRACKED = re.compile(r"\bcrack(?:ed|er|ers|s|tro\w*)\b|\btrained (?:release|version|copy)|"
+                     r"\btrainers?\b", re.I)  # fmt: skip
+PAGE = re.compile(r"\b[A-Z][A-Z_-]+\.md\b")
+END = re.compile(r"(?<=[.!?])\s+(?=[A-Z`\"(])")
+
+
+def settled(text: str, there: set[str]) -> str:
+    """Without the sentences that speak of a page a reader does not get, and those that say what
+    nobody knows (a heading or a table that does is left for the check to refuse)."""
+
+    def idle(s: str) -> bool:
+        linked = {m.group(2) for m in LINK.finditer(s)}
+        away = any(w not in there and w != "README.md" and not (w in MOVED and w in linked)
+                   for w in PAGE.findall(s))  # fmt: skip
+        return away or UNSETTLED.search(s) is not None
+
+    out, fenced = [], False
+    for ln in text.split("\n"):
+        fenced ^= ln.startswith("```")
+        if (
+            fenced
+            or ln.startswith(("#", "|", "```"))
+            or not (UNSETTLED.search(ln) or PAGE.search(ln))
+        ):
+            out.append(ln)
+            continue
+        lead = re.match(r"- |\[\^\w+\]: |", ln)
+        head = lead.group(0) if lead else ""
+        said = END.split(ln[len(head) :])
+        kept = [s for s in said if not idle(s)]
+        if len(kept) == len(said):
+            out.append(ln)
+        elif kept or head.startswith("[^"):  # (a note stays: the text refers to it)
+            out.append(head + " ".join(kept))
+    return "\n".join(out)
 
 
 ADDRESS = re.compile(r"(?<![#\w])\$([0-9A-F]{4})\b")

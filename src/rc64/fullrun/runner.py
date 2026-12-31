@@ -167,8 +167,9 @@ class Run:
                                for s in self.cat.order))  # fmt: skip
         last = [s for s in self.cat.order if stages.ALL in s.after]
         first = [s for s in self.cat.order if s not in last]
-        code = self.through(first)
-        if code is None and self.o.second_try and self.again(first):
+        whole = bool(state.option(state.events(self.root), "deep"))
+        code = self.whole(first) if whole else self.through(first)
+        if code is None and not whole and self.o.second_try and self.again(first):
             code = self.through(first)
         if code is None:
             code = self.through(last)
@@ -182,6 +183,30 @@ class Run:
             code = self.stage(s)
             if code is not None:
                 return code
+        return None
+
+    def whole(self, todo: list[Stage]) -> int | None:
+        """`through` for a run that ends in a release: one stage that fails, or leaves work out,
+        means there is none. It is tried once more at once; when that does not help the run stops
+        there, before the stages after it spend anything."""
+        for s in todo:
+            for turn in range(1 + self.o.second_try):
+                code = self.stage(s)
+                if code is not None:
+                    return code
+                left = sorted(state.failed_units(state.events(self.root), s.name))
+                if self.outcome.get(s.name) != "failed" and not left:
+                    break
+                if turn < self.o.second_try:
+                    self.say(f"== second try: {s.name}")
+                    self.ev("-", "again", stages=[s.name], units={s.name: left} if left else {})
+                    if left:
+                        self.ev(s.name, "reset", units=[], why="second try")
+                    self.carried = None
+            else:
+                self.say(f"== stopped at {s.name}: without it there is no release. The same "
+                         "command goes on from here once the cause is mended")  # fmt: skip
+                return EXIT_FAILED
         return None
 
     def again(self, todo: list[Stage]) -> bool:

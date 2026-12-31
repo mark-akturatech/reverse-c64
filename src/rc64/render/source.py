@@ -492,7 +492,7 @@ class Renderer:
             languages.constants(self)
         now = prose.renames(self.f)  # (a purpose written before a rename says today's name)
         heads = output.module_heads(
-            self.f, lambda t: comments.name_text(self, prose.renamed(t, now))
+            self.f, lambda t: comments.name_text(self, prose.renamed(t, now), True)
         )
         gap = [run for run in runs if stub_file is not None and tree.after_stub(run.items[0])]
         placed = layout.pieces(self, [run for run in runs if run not in gap])

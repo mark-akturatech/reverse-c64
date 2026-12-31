@@ -411,7 +411,7 @@ class Finder:
                              self._names(x, y))  # fmt: skip
                     if x in seen:
                         u.refused = "Part of the memory the video chip shows graphics from."
-                    elif x in doubt:
+                    elif x in doubt and not idle:  # (an answer calls it unused: the tests say)
                         u.refused = (f"May be read by {self.reader(x, y)}, as the end of a table "
                                      "in front of it.")  # fmt: skip
                     elif tail and not idle and x == s and y - x < FILL:

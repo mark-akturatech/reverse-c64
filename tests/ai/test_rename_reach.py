@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -17,7 +18,7 @@ from programs import run
 from rc64.ai import answers, carry, name_memory, routine_packet, settled, triage, triage_drafts
 from rc64.cli import main
 from rc64.facts import Facts
-from rc64.semantics.shown import packet_text
+from rc64.semantics.shown import Names, packet_text
 
 SAID = "Draws the thing on the screen."
 
@@ -175,3 +176,17 @@ def test_a_settled_name_stays_unless_something_new_was_behind_the_re_ask(
     rec = ws.semantics()[draw]
     assert rec["label"] == ("draw_it" if kept else a["label"])
     assert rec["purpose"] == a["purpose"]
+
+
+def test_a_table_that_became_part_of_another_is_said_as_the_place_in_it() -> None:
+    def rec(**data: Any) -> SimpleNamespace:
+        return SimpleNamespace(data=data)
+
+    rows = {
+        "label": [rec(addr="$1000", name="data__whole_list", tier="human")],
+        "object": [rec(**{"class": "data", "start": "$1000", "end": "$1020"})],
+        "semantic_status": [rec(key="d:$1009", status="absorbed")],
+    }
+    sem = {"d:$1000": {"label": "data__whole_list"}, "d:$1009": {"label": "data__step_list"}}
+    facts = SimpleNamespace(of=lambda kind: rows.get(kind, []), semantics=sem)
+    assert Names.of(facts).text("see data__step_list") == "see data__whole_list+9"

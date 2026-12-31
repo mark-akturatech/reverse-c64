@@ -57,7 +57,8 @@ The run, per stage:
 - at a usage limit, waits for the reset and goes on. Stored answers replay with no call;
 - runs each unit of a batch that made no progress on its own, and leaves out a unit that still
   makes none (`unit_failed`). The pass goes on;
-- before the last stage, tries every failed stage and left-out unit once more;
+- before the last stage, tries every failed stage and left-out unit once more; with `--deep`, at
+  once, and stops there when it fails again (there would be no release), so say what failed;
 - is started again by its supervisor when its process died (three times at most), never after
   `rc64 pipeline stop <workspace>`;
 - ends with what is still missing, or "nothing is missing";

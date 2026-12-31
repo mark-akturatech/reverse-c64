@@ -14,6 +14,7 @@ from typing import Any
 from rc64.analyze.data import io_view
 from rc64.analyze.util import hx, parse_hex
 from rc64.render import aliases
+from rc64.render.constant_names import tool_name
 from rc64.render.prose import INDENT
 from rc64.semantics import layers
 from rc64.store.records import Record
@@ -138,13 +139,18 @@ def annotation_texts(r: Any, facts: Any) -> dict[int, str]:
     return out
 
 
-def name_text(r: Any, text: str) -> str:
+def name_text(r: Any, text: str, system: bool = False) -> str:
     """Prose with each address the house style flags written as the label at it, or as
     `label+N` inside a labelled object; the addresses no label names are kept and
-    listed in `r.raw_left`."""
+    listed in `r.raw_left`. `system`: a cell of the machine's own below the screen by its name
+    too (`CINV`)."""
 
     def sub(m: re.Match[str]) -> str:
-        got = comment_ref(r, int(m.group(1), 16))
+        a = int(m.group(1), 16)
+        got = comment_ref(r, a)
+        known = str(r.labels.get(a, "")) if system and a < 0x400 else ""
+        if known and got.startswith("$") and not tool_name(known):
+            got = known
         if got.startswith("$"):
             r.raw_left.append(got)
         return got
