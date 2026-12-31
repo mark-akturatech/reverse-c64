@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -22,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from rc64 import restore
 from rc64.ai import batch, calls
 from rc64.fullrun import estimate, report, session, stages, state
 from rc64.fullrun.stages import Catalog, Stage
@@ -59,6 +61,7 @@ class Options:
     from_stage: str | None = None
     retry_failed: bool = False
     second_try: bool = True  # a failed stage or unit once more, before the stage that comes last
+    restore: Path | None = None  # texts to put back before anything is read (`rc64.restore`)
     deep: bool | None = None  # the stages with that flag; None: as the run was started
     deep_tier: str | None = None  # a tier or MODEL:EFFORT for them; None: tiers.json's
     tier: str = "medium"
@@ -73,6 +76,11 @@ class Options:
 def check_input(o: Options) -> None:
     """A workspace made from another input is refused; no input needs a workspace."""
     ws = Workspace(o.ws)
+    if o.restore:
+        try:
+            restore.read(o.restore)
+        except restore.RestoreError as exc:
+            raise RunError(str(exc)) from None
     if o.input is None:
         if not ws.exists():
             raise RunError(f"{o.ws} is not a workspace and no input was given")
@@ -153,6 +161,8 @@ class Run:
                 restart=int(os.environ.get(state.RESTART) or 0))  # fmt: skip
         if tier := state.option(state.events(self.root), "deep_tier"):
             os.environ[DEEP_TIER] = tier  # (every command and session under the run)
+        if self.o.restore:
+            shutil.copyfile(self.o.restore, self.ws.dir / restore.NAME)
         names = self.cat.by_name()
         if self.o.from_stage:
             if self.o.from_stage not in names:

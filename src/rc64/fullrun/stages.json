@@ -12,6 +12,7 @@
    "title": "static analysis, the source tree and the byte gate (no model)",
    "needs": ["workspace"], "after": ["start"], "makes": ["facts"],
    "run": {"rc64": [
+    {"argv": ["restore", "{ws}"]},
     {"argv": ["profile", "{ws}"], "optional": true},
     {"argv": ["analyze", "{ws}"], "ok": [0, 1]},
     {"argv": ["clean", "{ws}", "--undo"], "optional": true},

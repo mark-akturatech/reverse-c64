@@ -411,3 +411,12 @@ See [it](SOUND.md).
 [^1]: **Conclusion**. No test: the gap is short. Rests on X.
 [^2]: """
     )
+
+
+def test_filler_with_no_name_is_said_to_be_filler() -> None:
+    from rc64.publish import source  # noqa: PLC0415
+
+    text = ".segment A\n    .fill 26, $AA\n\n.segment B\ndata__x:\n    .fill 8, $00\n"
+    got = source.filled(text)
+    assert got.count("// Filler") == 1 and got.index("// Filler") < got.index(".fill 26")
+    assert source.filled(got) == got

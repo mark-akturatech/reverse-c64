@@ -317,7 +317,7 @@ def tree(root: Path, kinds: dict[str, str], title: str, says: str, gives: str, r
             text = main_asm(text, title, says, gives, run)
         if rel == "src/layout.asm":
             text = guarded(text)
-        t.files[rel] = re.sub(r"\n{3,}", "\n\n", text).encode("utf-8")
+        t.files[rel] = filled(re.sub(r"\n{3,}", "\n\n", text)).encode("utf-8")
     strings(t)
     return t
 
@@ -339,6 +339,14 @@ def _import(m: re.Match[str], assets: dict[str, str], fills: dict[str, tuple[int
         n, v = fills[name]
         return f".fill {n}, ${v:02X}"
     return f'{m.group(1)} "../{assets[name]}"'
+
+
+BARE_FILL = re.compile(r"(^\.segment \w+\n)\n?(    \.fill \d+, \$[0-9A-F]{2}\n)", re.M)
+
+
+def filled(text: str) -> str:
+    """Bytes of one value with no name, alone in their place: the source says what they are."""
+    return BARE_FILL.sub(r"\1\n    // Filler: nothing but the room between two pieces.\n\2", text)
 
 
 def write(t: Tree, dest: Path) -> None:

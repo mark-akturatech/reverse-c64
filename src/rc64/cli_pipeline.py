@@ -58,7 +58,9 @@ def _options(args: argparse.Namespace) -> Any:
                           from_stage=getattr(args, "from_stage", None),
                           retry_failed=getattr(args, "retry_failed", False), tier=args.tier,
                           per_batch=args.per_batch, claude=args.claude, settings=args.settings,
-                          poll=args.poll, deep=args.deep, deep_tier=args.deep_tier)  # fmt: skip
+                          poll=args.poll, deep=args.deep, deep_tier=args.deep_tier,
+                          restore=(Path(args.restore).resolve() if args.restore
+                                   else None))  # fmt: skip
 
 
 def _detach(args: argparse.Namespace, ws: Path) -> int:
@@ -291,6 +293,8 @@ def add(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
         p.add_argument("--deep", action=argparse.BooleanOptionalAction, default=None,
                        help="also run the deep rewrite, one session over the whole program (off by "
                        "default; a resumed run keeps what it was started with)")  # fmt: skip
+        p.add_argument("--restore", metavar="FILE", help="texts that somebody changed in this "
+                       "copy, to put back before anything is read (`rc64 restore`)")  # fmt: skip
         p.add_argument("--deep-tier", metavar="TIER", help="its tier, or MODEL:EFFORT, in place "
                        "of the `deep` setting of tiers.json")  # fmt: skip
         p.add_argument("--per-batch", type=int, default=8, help="units per batch session")

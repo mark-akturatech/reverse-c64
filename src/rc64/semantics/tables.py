@@ -236,6 +236,13 @@ def _join(facts: Facts, tabs: list[dict[str, Any]]) -> Facts:
     recs += [Record(f"label:{t['start']}", "label", "derived",
                     {"addr": hx(span(t)[0]), "name": t["label"], "tier": "human", "for": key(t),
                      "internal": True, "tool_name": None}) for t in tabs]  # fmt: skip
+    # (what a table leaves of an object may have had a name of its own)
+    there = {r.data["addr"] for r in recs if r.type == "label"}
+    recs += [Record(f"label:{o.id[2:]}", "label", "derived",
+                    {"addr": o.id[2:], "name": sem[o.id]["label"], "tier": "human", "for": o.id,
+                     "internal": True, "tool_name": None}) for o in objects
+             if o.id not in by and o.id[2:] not in there and facts.by_id().get(o.id) is None
+             and (sem.get(o.id) or {}).get("label")]  # fmt: skip
     out = Facts(recs, facts.meta, facts.image, sem)
     out.memo[MEMO] = {"width": {key(t): t.get("width") for t in tabs}, "inside": inner,
                       "names": said, "from": facts, "keys": {key(t) for t in tabs}}  # fmt: skip

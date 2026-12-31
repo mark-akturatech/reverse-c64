@@ -9,6 +9,7 @@ one stage by hand, looking at a workspace, or changing rc64.
   - [Disk and tape images](#disk-and-tape-images)
   - [From input to the running program (rc64 load)](#from-input-to-the-running-program-rc64-load)
   - [Where the real program starts (rc64 start, /re-start)](#where-the-real-program-starts-rc64-start-re-start)
+  - [Texts that were changed (rc64 restore)](#texts-that-were-changed-rc64-restore)
   - [Names, comments and proposals](#names-comments-and-proposals)
   - [The whole run (/rc64, rc64 pipeline)](#the-whole-run-rc64-rc64-pipeline)
   - [A zip as the input](#a-zip-as-the-input)
@@ -365,6 +366,22 @@ uv run rc64 ai start packet|check|record|write|show work/game   # what /re-start
   (the tools of the boot run); its saved machine differs by some bytes from boot to boot.
 - Exit codes: 0 the search is over, 2 bad input, 5 usage limit, 10 a model's answer is needed,
   11 the same in replay mode, 13 (`rc64 ai start write`) one question is left after the proof.
+
+### Texts that were changed (`rc64 restore`)
+
+A copy of a program may hold other words than its publisher wrote. When another copy has the
+original ones, a file says what belongs where, and `rc64 restore` puts it back before anything reads
+the program:
+
+```
+uv run rc64 pipeline run game.t64 --deep --restore texts.json --detach   # in a whole run
+uv run rc64 restore work/game texts.json                                 # by hand, before `rc64 analyze`
+```
+
+`{"schema": 1, "items": [{"what": "the scrolling messages", "find": "4d 59 ...", "put": "43 4f ...",
+"source": "another copy of the program"}]}`: `find` is what the copy holds now, `put` as many bytes that
+replace it, everywhere it is found. An item found nowhere is refused, and so is a workspace that holds
+names. What was put back stands in the project's provenance and in the release's README.
 
 ### Names, comments and proposals
 

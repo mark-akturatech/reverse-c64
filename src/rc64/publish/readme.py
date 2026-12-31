@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from rc64 import restore
 from rc64.publish import merge, standard
 from rc64.publish.pages import PAGES
 from rc64.publish.records import Book, guessed
@@ -166,12 +167,15 @@ def origin(b: Book, f: Facts) -> list[str]:
             text += (", taken at the first instruction of the program itself"
                      f" (`{prov.get('entry')}`)")  # fmt: skip
         out.append(text + ".")  # (what stood in front stays in the workspace: RELEASE-LAYOUT.md)
+        put = restore.said(prov)
+        if put:
+            out += ["", put]
         changes = (prov.get("changes") or {}).get("pokes") or []
         if changes and "crack" not in f.removed:
             out += ["", "The program was changed before it was packed: "
                     + ", ".join(f"`{c}`" if isinstance(c, str) else _change(c) for c in changes)
                     + ". These changes are part of the source."]  # fmt: skip
-        elif prov.get("route") == "program_start" and not changes:
+        elif prov.get("route") == "program_start" and not changes and not put:
             out += ["", "Changes made to the program before it was packed cannot be seen: there "
                         "is no "
                     "unchanged original to compare with."]  # fmt: skip

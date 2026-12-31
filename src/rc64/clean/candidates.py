@@ -356,6 +356,9 @@ class Finder:
             for a in range(parse_hex(r.data["start"]), end(r.data["end"]))
             if a >> 14 in banks
         }
+        # (between a screen's 1000 characters and the sprite pointers behind it the VIC reads none)
+        seen -= {a for a in seen if a & 0x3FF in range(1000, 1016) and a not in self.use.shown
+                 and {a & ~0x3FF, a | 0x3FF} <= seen}  # fmt: skip
         low: set[int] = set()
         # the object in front: a table read through a pointer may go on behind it
         before: tuple[int, int, Any] | None = None
@@ -377,6 +380,10 @@ class Finder:
             kind = settled.kind(self.sem, o.id, None)
             idle = kind == "unused" or self._idle(o.id) \
                 and not cells & (self.use.used | self.use.written | reads | maybe)  # fmt: skip
+            if not idle and s >= 0xD000 and e <= 0xE000 and rec.get("label") \
+                    and not cells & (self.use.used | self.use.written):  # fmt: skip
+                yield self._unset(cells, "its name is the chips' place, not the memory's beneath")
+                continue
             loose = idle or (kind is None and not rec.get("header"))
             blank = self._blank(s, e)
             wrote = (cells & (self.use.written | writes)) - self.use.used

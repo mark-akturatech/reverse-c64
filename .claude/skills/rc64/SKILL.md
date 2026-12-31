@@ -28,7 +28,8 @@ tape image takes `--boot NAME` for any file other than the first. Both go to `rc
 open question (from the code, by running the program and looking, from sources; a best guess where
 nothing decides), the second rewrites the program from the answers. Nothing stays open in the result.
 Nothing more has to be typed. Pass it to `plan` and `run` only when the user typed it; without it both stages are `off`. A
-resumed run keeps it. `--deep-tier TIER` goes along when the user names a model.
+resumed run keeps it. `--restore FILE` goes along when the user has the original of texts that
+were changed in this copy (`rc64 restore`). `--deep-tier TIER` goes along when the user names a model.
 
 A zip stands for one of its members. `plan` lists every program found in it with the one taken
 marked (a fixed rule: PRG, cartridge, disk, tape, snapshot, tune, dump; then the shallowest

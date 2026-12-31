@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -243,7 +244,32 @@ def _sessions(ws: Workspace, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_restore(args: argparse.Namespace) -> int:
+    from rc64 import restore  # noqa: PLC0415
+    from rc64.store.workspace import Workspace  # noqa: PLC0415
+
+    ws = Workspace(Path(args.workspace))
+    try:
+        if args.file:
+            restore.read(Path(args.file))
+            shutil.copyfile(args.file, ws.dir / restore.NAME)
+        rows = restore.apply(ws)
+    except restore.RestoreError as exc:
+        print(f"rc64 restore: {exc}", file=sys.stderr)
+        return 2
+    for r in rows:
+        print(f"put back: {r['what']}, {r['bytes']} bytes at {', '.join(r['at'])} ({r['source']})")
+    if not rows:
+        print("nothing to put back")
+    return 0
+
+
 def add(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    r = sub.add_parser("restore", help="put back texts that were changed before the program was "
+                       "packed, from a file that says what belongs where")  # fmt: skip
+    r.add_argument("workspace")
+    r.add_argument("file", nargs="?", help="the file (default: the one the workspace was given)")
+    r.set_defaults(func=cmd_restore)
     p = sub.add_parser(
         "start",
         help="find where the real program takes over in a packed or cracked release, and make "

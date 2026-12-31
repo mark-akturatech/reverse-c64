@@ -216,7 +216,7 @@ def text(
         note = f"fixed: {p.why}" if p.fixed else "on a page boundary: " + p.why
         if p.kind == "free":
             note = f"{p.length} free bytes" + (" (not written)" if p.elastic else "")
-        elif p.kind == "spare":
+        elif p.kind == "spare" and not p.holds:
             note = f"{p.length} bytes nothing explains and nothing touched"
         elif p.kind == "move":
             note = "behind a gap" if gap and before is not None else ""
