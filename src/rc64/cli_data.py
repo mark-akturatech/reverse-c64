@@ -278,7 +278,8 @@ def cmd_write(args: argparse.Namespace) -> int:  # noqa: PLR0911
                                      effort=stored["effort"], outcome="accepted",
                                      source="replay" if mode == "replay" else "cache"))  # fmt: skip
         got = data_write.write(ws, answer, c["key"], c["facts"], gid,
-                               carried=(stored or {}).get("carried"))  # fmt: skip
+                               carried=(stored or {}).get("carried"),
+                               stored=stored is not None)  # fmt: skip
         packet_archive.save(ws.root, c["key"], routine_packet.keyed(c["full"]))
     except data_write.DataError as exc:
         _print(exc.findings)

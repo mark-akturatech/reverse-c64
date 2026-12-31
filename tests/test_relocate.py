@@ -257,6 +257,20 @@ def test_a_table_of_addresses_ends_where_another_table_starts() -> None:
     assert _entries(set(), 0x030C) == list(range(0x1000, 0x100A, 2))
 
 
+def test_words_among_other_things_are_no_table() -> None:
+    p = AddressBytes()
+    p.code, p.owner = {}, dict.fromkeys(range(0x1000, 0x1100), 0)
+
+    def mixed(*lows: int) -> set[int]:
+        return p._mixed([(a, a + 1, 0x0478, ["$8000"], 0) for a in lows])
+
+    # `1`, an address, letters: at an odd distance, or never two side by side
+    assert mixed(0x1000, 0x101B) == {0x1000, 0x101B}
+    assert mixed(0x1000, 0x1008, 0x1012) == {0x1000, 0x1008, 0x1012}
+    # entries of a table some of which a run used
+    assert mixed(0x1000, 0x1002, 0x100A) == set() == mixed(0x1000, 0x1008) == mixed(0x1000)
+
+
 def _loaded(
     cells: tuple[int, int],
     also: dict[int, dict[str, Any]],

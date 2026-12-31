@@ -101,7 +101,30 @@ how it is kept against how the screen shows it, `v` when the lowest line comes f
 go from right to left, `vh` for both, else null. The header or the routine that draws it says so. The check draws it:
 it has to look like the thing. A table that is no picture of a thing (patterns for an edge) goes into `kept`.
 
-When the packet is about the pictures only, the answer file holds the answer so far: change nothing else in it.
+**Packed pictures** (`packed`): some programs leave out the empty lines at the top of a sprite and put a byte in front
+that counts them. As hex nobody sees the invader. Say where each begins and the source shows it line by line:
+`{"at": "$B000", "what": "the big invader facing right, first step", "empty": 16, "bytes": 64, "wide": 3, "pixels": null}`.
+`at` is the counting byte; `empty` how many empty bytes it stands for (the routine that unpacks them says whether that is
+the count or one more); `bytes` how long the shape is unpacked (64 for a sprite), `wide` the bytes of a line; `pixels`
+is `multicolor` when the sprite is shown so. One entry for each shape, up to the end of the table. Pictures packed another
+way (runs, columns of characters) are written in `tables`: a line for each column or row of the picture, every
+character and code by its name.
+
+## Places in a table
+
+- **Records** (`records`): where code takes `movement_list+82`, nobody knows that it is the control byte of the brush.
+  Each table on the packet's list "reached by the distance from their start" gets
+  `{"at": "$0245", "what": "an entry of data__sprite_movement_record_list", "size": {"name": "SPRITE_RECORD_SIZE",
+  "value": 16}, "entries": ["", "", "SPRITE_PLAYER"], "fields": [{"at": 2, "name": "MOVE_CONTROL"}]}`. The source then
+  says `movement_list+SPRITE_BRUSH*SPRITE_RECORD_SIZE+MOVE_CONTROL`. `entries` are constants of your groups (or of the
+  source) in order, entry 0 first, `""` where an entry has no name; an empty list when entries have none. `fields`: every
+  field the code reaches, the first one too. Several lists side by side are no records: say so in `kept`.
+- **Tables that lead into tables** (`labels`): `.word animation_list+16` is no better than a number. Each place that
+  an address leads to gets a name for what begins there, `{"at": "$A316", "name": "data__player_animation_list"}`, and a
+  line of its own in `tables` that uses the names. Places of the packet's list that are no beginning of anything go
+  into `kept`.
+
+When the packet says "only what is left", the answer file holds the answer so far: change nothing else in it.
 
 ## Names
 
@@ -131,6 +154,12 @@ One JSON object, nothing else in the file:
              "rows": [".byte <(OPENING_FIRST_X + i*OPENING_SPACING), <(OPENING_FIRST_X + i*OPENING_SPACING + OPENING_FIT)"]}],
  "pictures": [{"at": "$8456", "what": "a frog that got home", "back": 0, "pixels": null, "rows": ["0 2 4", "1 3 5"]}],
  "strips": [{"at": "$A300", "what": "the smallest mountain", "back": 0, "turned": "vh"}],
+ "packed": [{"at": "$B000", "what": "the big invader facing right, first step", "empty": 16, "bytes": 64,
+             "wide": 3, "pixels": null}],
+ "labels": [{"at": "$A316", "name": "data__player_animation_list"}],
+ "records": [{"at": "$0245", "what": "an entry of data__sprite_movement_record_list",
+              "size": {"name": "SPRITE_RECORD_SIZE", "value": 16}, "entries": ["", "", "SPRITE_PLAYER"],
+              "fields": [{"at": 0, "name": "MOVE_ANIMATION"}, {"at": 2, "name": "MOVE_CONTROL"}]}],
  "kept": [{"at": ["$9A00", "$9B20"], "why": "note tables: pitch values of the SID, tuned by ear"}],
  "left": [{"cell": "$0048", "why": "raster positions compared for distance only"}],
  "note": null}
@@ -154,7 +183,7 @@ One JSON object, nothing else in the file:
   stop (what is behind keeps its numbers). They may use labels without the module in front, constants of
   the source and of your groups, your functions, `+ - * / << >> & | ^`, `<`, `>` and parentheses. A label
   inside the table begins a line. Half of an address is written from its label. Not in `bytes` as well.
-- `pictures`, `strips`: as above; empty lists when the packet asks for none.
+- `pictures`, `strips`, `packed`, `labels`, `records`: as above; empty lists when there are none.
 - `kept`: addresses of numbers in the code and first addresses of tables that stay plain, by reason.
 - `cells`: the cells and tables of the packet's list that hold these values. Each one on that list is in
   a group's `cells` or in `left` with a reason that says what its numbers are.

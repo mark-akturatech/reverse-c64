@@ -118,12 +118,13 @@ def test_merged_away_is_absorbed_and_does_not_rename_the_survivor(tmp_path: Path
     assert r.get(f"label:{hx(t + 4)}") is None or _label(r, t + 4)[1] != "human"
 
 
-def test_start_moved_is_stale_and_the_name_follows(tmp_path: Path) -> None:
+def test_start_moved_is_stale_and_the_name_stays_with_its_bytes(tmp_path: Path) -> None:
     base, r, st = _moved("proposal_merge", tmp_path, {"d:{tbl+4}": "data__notes"}, MERGE)
     t = base.sym("tbl")
     s = st[f"d:{hx(t + 4)}"]
     assert (s["status"], s["reason"], s["follows"]) == ("stale", "start_moved", f"d:{hx(t)}")
-    assert _label(r, t) == ("data__notes", "human")
+    assert _label(r, t + 4) == ("data__notes", "human")
+    assert _label(r, t)[1] != "human"
 
 
 def test_now_code_is_orphaned_and_its_name_is_dropped(tmp_path: Path) -> None:

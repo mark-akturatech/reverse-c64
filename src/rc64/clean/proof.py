@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from rc64.clean.runs import Scripts
+from rc64.clean.runs import Forced, Scripts
 from rc64.clean.view import spans
 from rc64.load import crt, vsf
 from rc64.relocate import step
@@ -122,6 +122,18 @@ def held(data: bytes, fmt: str, rom: dict[str, bytes], scripts: Scripts, frames:
          versions: list[Version], highs: set[int]) -> list[Row]:  # fmt: skip
     """Every version against the run of `data`, with every script."""
     jobs: list[Job] = [(data, fmt, rom, n, s, frames, versions, highs) for n, s in scripts]
+    return [r for rows in spread(_held, jobs) for r in rows]
+
+
+def held_forced(data: bytes, other: bytes, fmt: str, rom: dict[str, bytes], more: list[Forced],
+                to: dict[int, int], highs: set[int]) -> list[Row]:  # fmt: skip
+    """The clean program `other` against the original in the scenes no input reaches: the same
+    bytes set in both."""
+    jobs: list[Job] = []
+    for x in more:
+        there = patched(other, fmt, {to.get(a, a): v for a, v in x.sets})
+        jobs.append((patched(data, fmt, dict(x.sets)), fmt, rom, x.name, x.script, x.frames,
+                     [Version("the clean source", there, to)], highs))  # fmt: skip
     return [r for rows in spread(_held, jobs) for r in rows]
 
 

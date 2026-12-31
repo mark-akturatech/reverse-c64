@@ -167,6 +167,8 @@ def write(
         return {"version": ai.get("version"), "unchanged": True}
     again = routine_queue.requeued(sem, routine_queue.read_requeue(ws.root)).get(rid)
     flip = _flip_back(prev, answer, facts)
+    if flip is not None and name_memory.keeps(prev, answer, key, carried):
+        flip = None
     if flip is None and again:
         flip = _meaning_back(prev, answer, facts)
     if flip is not None:

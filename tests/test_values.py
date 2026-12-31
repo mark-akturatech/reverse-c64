@@ -94,6 +94,7 @@ def _answer(r: Ran) -> dict[str, Any]:
         "uses": [{"at": _site(r, 13), "as": "KIND_SHIP"}],
         "bytes": [{"from": f"${k:04X}", "to": f"${k + 2:04X}"}], "cells": []}],
         "also": [], "functions": [], "letters": [], "tables": [], "pictures": [], "strips": [],
+        "packed": [], "labels": [], "records": [],
         "kept": [], "left": [], "note": None}  # fmt: skip
 
 

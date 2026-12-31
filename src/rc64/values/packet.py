@@ -16,11 +16,11 @@ from rc64.render import forms, settled, shapes, sprite_records
 from rc64.render.source import Renderer
 from rc64.semantics import tables
 from rc64.store.workspace import Workspace
-from rc64.values import pictures, strips
+from rc64.values import pictures, places, strips
 
 TASK = "values"
 SUBJECT = "program"
-PROMPT_VERSION = "values/5"
+PROMPT_VERSION = "values/6"
 FILES = ("main.asm", "src/io.asm", "src/const.asm", "src/layout.asm")
 PLAIN = {0x00, 0x01, 0xFF}  # clears, steps and minus one say what they are
 MASKS = {0x0F, 0xF0, 0x7F, 0x80}  # halves and the top bit of a byte
@@ -28,6 +28,7 @@ MASKED = ("and", "ora", "eor", "bit")
 CHIPS = range(0xD000, 0xDE00)
 PORT = range(0x0000, 0x0002)
 LOW = 0x0200  # (what lies below is the program's variables: a run left their values)
+SPRITE = 64  # bytes a shape takes (its last one may be left out)
 TWO = 2  # different numbers a cell is compared with (or three it is set to) before it is asked
 
 
@@ -44,6 +45,8 @@ class Desk:
     tables: dict[int, tuple[int, str]] = field(default_factory=dict)  # plain data: end, name
     shapes: dict[int, tuple[int, str]] = field(default_factory=dict)  # characters: end, name
     strips: dict[int, strips.Table] = field(default_factory=dict)  # pictures in rows of bytes
+    offsets: dict[int, dict[int, list[int]]] = field(default_factory=dict)  # `places.offsets`
+    aims: dict[int, list[int]] = field(default_factory=dict)  # places in tables addresses lead to
     must: set[int] = field(default_factory=set)  # numbers in the code an answer accounts for
     asked: dict[str, dict[str, Any]] = field(default_factory=dict)  # cell -> its numbers
     lines: list[str] = field(default_factory=list)
@@ -62,6 +65,9 @@ class Desk:
         d.values |= dict(r.aliases.defs)
         d.places = {n: a for a, n in r.named.items() if a in r.internal}
         d.values |= {n: a for a, n in {**r.labels, **r.named}.items()}
+        d.shapes = dict(_shapes(facts, out.items, d.labels))
+        d.strips = dict(_strips(facts, d.labels))
+        d.offsets, d.aims = places.offsets(r, code), places.aims(facts, r)
         for file, rows in out.rows.items():
             if file in FILES:
                 continue
@@ -78,8 +84,6 @@ class Desk:
                 if text or d.lines[-1]:
                     d.lines.append(text)
         d.asked = dict(_asked(facts, d))
-        d.shapes = dict(_shapes(facts, out.items, d.labels))
-        d.strips = dict(_strips(facts, d.labels))
         at, data = _named(facts, ws.input_path.name)
         d.must = {a for a in d.immediates if a not in at and _open(code, a)}
         d.tables = {s: x for s, x in d.tables.items()
@@ -122,14 +126,18 @@ class Desk:
                     *pictures.sheet(self.facts.image.read, s, e, multi)]  # fmt: skip
         return out
 
-    def rest(self) -> str:
-        """The question when an earlier answer settles everything but the pictures."""
+    def rest(self, left: list[str]) -> str:
+        """The question when an earlier answer settles everything but `left`, the findings on it."""
         out = [
-            f"# Numbers packet ({PROMPT_VERSION}): only the pictures",
+            f"# Numbers packet ({PROMPT_VERSION}): only what is left",
             "",
             "The answer file holds the accepted answer for this program. Everything in it stays: "
-            "add `pictures` and `strips` (and to `kept` the tables that hold none). The headers "
-            "of the tables, and the routines that draw them, are in the workspace's `src/`.",
+            "add what the lines below ask for. The tables, their headers and the routines that "
+            "use them are in the workspace's `src/`.",
+            "",
+            f"## Not answered yet ({len(left)})",
+            *(f"- {x}" for x in left),
+            *places.question(self),
         ]
         return "\n".join([*out, *self.characters(), *self.rows()]) + "\n"
 
@@ -163,6 +171,7 @@ class Desk:
             f"## Numbers in the code to account for ({len(self.must)}): each is in a group's "
             "`uses`, in `also`, or in `kept` with the reason",
             ", ".join(hx(a) for a in sorted(self.must)),
+            *places.question(self),
             *self.characters(),
             *self.rows(),
         ]
@@ -200,17 +209,15 @@ def _shapes(facts: Facts, items: list[Any], labels: dict[int, str]
 
 
 def _picture(d: Desk, o: Any) -> bool:
-    """The source shows the object's bytes as a picture already."""
-    name = d.labels.get(parse_hex(o.data["start"]), "")
+    """The source shows the object's bytes as a picture already. (Its name alone does not say so:
+    a packed picture is a row of numbers like any other.)"""
+    s, e = parse_hex(o.data["start"]), parse_hex(o.data["end"]) or 0x10000
+    kind = settled.kind(d.facts.semantics, o.id, None)
+    if s in d.strips or s in d.shapes or kind in ("charset", "bitmap"):
+        return True
     return (
-        settled.kind(d.facts.semantics, o.id, None) in ("sprites", "charset", "bitmap")
-        or sprite_records.pictures(name)
-        or bool(
-            shapes.PICTURE.search(name)
-            and name.startswith("data__")
-            and not shapes.VALUES.search(name)
-        )
-    )
+        kind == "sprites" or sprite_records.pictures(d.labels.get(s, ""))
+    ) and (e - s) % SPRITE in (0, SPRITE - 1)  # fmt: skip
 
 
 def _open(code: dict[int, Any], a: int) -> bool:

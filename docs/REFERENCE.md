@@ -1071,6 +1071,8 @@ uv run rc64 clean work/demo --undo     # the exact source at the root again
   program runs in step without it: overwritten twice with other values, then assembled with its pieces
   closed up, on rc64's machine and on VICE (`--no-vice` leaves the last out). What fails stays, with a
   line that says who uses it.
+- Scenes no input reaches (a level's end, a lost life) are run as well: where a confirmed test of the
+  documents set a byte to get there, the same byte is set in the original and in the clean program.
 - Instructions a crack had overwritten hold their own bytes again. What the program's authors left
   unused goes too with `--deep`, explained or not; `exact/` keeps it. An explained thing that no answer
   calls unused stays, listed with the reason.
@@ -1108,6 +1110,15 @@ empty characters is one `.fill`:
     //   ##  ######    ######  ##
     //   ...
     .byte %11111111                                // 3333   shape 0: top left
+```
+
+A sprite the program keeps without its empty lines, behind a byte that counts them, is written line by line
+like a whole one. Code that reaches into a table says which entry and which field, and a table of addresses
+the name of each place it leads to:
+
+```
+    lda data__movement_list+SPRITE_BRUSH*SPRITE_RECORD_SIZE+MOVE_CONTROL       // was data__movement_list+82
+    .word data__player_animation_list                                          // was data__animation_list+16
 ```
 
 A picture kept as rows of bytes (a mountain drawn line by line) is shown the way the screen shows it, also when

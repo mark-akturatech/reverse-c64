@@ -14,6 +14,7 @@
    "run": {"rc64": [
     {"argv": ["profile", "{ws}"], "optional": true},
     {"argv": ["analyze", "{ws}"], "ok": [0, 1]},
+    {"argv": ["clean", "{ws}", "--undo"], "optional": true},
     {"argv": ["build", "{ws}"]},
     {"argv": ["verify", "{ws}"], "gate": true},
     {"argv": ["graph", "{ws}"], "optional": true},

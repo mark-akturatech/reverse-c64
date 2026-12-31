@@ -31,6 +31,7 @@ PLAIN = {
 def kind(facts: Any, o: Any, label: str) -> str | None:
     """`sprites`, `charset` or `shapes` for an object that is written as a picture, else None."""
     from rc64.render import shapes, sprite_records  # noqa: PLC0415
+    from rc64.values import packed  # noqa: PLC0415
 
     s, e = parse_hex(o.data["start"]), parse_hex(o.data["end"]) or 0x10000
     if o.data["class"] == "code" or not any(facts.image.read(a) for a in range(s, e)):
@@ -44,6 +45,9 @@ def kind(facts: Any, o: Any, label: str) -> str | None:
         and sprite_records.pictures(label)
     ):
         return "sprites"
+    if packed.whole(facts, s, e):
+        sizes = {(p["wide"], p["bytes"]) for p in packed.over(facts, s, e)}
+        return "sprites" if sizes == {SPRITE_ROWS} else "shapes"
     # a picture in rows of the program's own (patterns for an edge stay with what draws them)
     drawn = shapes.lines(facts, o.id, s, e) is not None and hx(s) not in _no_picture(facts)
     return "shapes" if drawn else None

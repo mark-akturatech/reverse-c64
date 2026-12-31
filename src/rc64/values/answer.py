@@ -15,7 +15,7 @@ from rc64.semantics.lock import locked
 from rc64.semantics.lock import write as write_semantics
 from rc64.store.workspace import Workspace
 from rc64.style import wording
-from rc64.values import pictures, record, strips, written
+from rc64.values import packed, pictures, places, record, strips, written
 from rc64.values.packet import PROMPT_VERSION, Desk
 
 S = "str"
@@ -34,10 +34,16 @@ SCHEMA: dict[str, Any] = {
     "pictures": [{"at": S, "what": S, "back": "int", "pixels": ("enum?", ("hires", "multicolor")),
                   "rows": [S]}],
     "strips": [{"at": S, "what": S, "back": "int", "turned": ("enum?", ("v", "h", "vh"))}],
+    "packed": [{"at": S, "what": S, "empty": "int", "bytes": "int", "wide": "int",
+                "pixels": ("enum?", ("hires", "multicolor"))}],
+    "labels": [{"at": S, "name": S}],
+    "records": [{"at": S, "what": S, "size": {"name": S, "value": "int"}, "entries": [S],
+                 "fields": [{"at": "int", "name": S}]}],
     "kept": [{"at": [S], "why": S}],
     "left": [{"cell": S, "why": S}],
     "note": SN,
 }  # fmt: skip
+LATER = ("pictures", "strips", "packed", "labels", "records")
 ADDRESS = re.compile(r"\$[0-9A-F]{4}")
 LOWER = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$")
 RESERVED = {written.FINDER, *written.STANDARD, "charset_bits", "sprite_shape"}
@@ -48,11 +54,11 @@ SAYS_VALUE = re.compile(
 
 
 def whole(answer: dict[str, Any]) -> dict[str, Any]:
-    """An answer from before `pictures` and `strips` were asked, in today's form."""
-    return {"pictures": [], "strips": [], **answer}
+    """An answer from before some of its lists were asked, in today's form."""
+    return {**{k: [] for k in LATER}, **answer}
 
 
-def check(answer: Any, d: Desk, pictured: bool = True) -> list[Finding]:
+def check(answer: Any, d: Desk) -> list[Finding]:
     """Every finding on an answer (empty: accepted)."""
     out: list[Finding] = []
     schema_findings(answer, SCHEMA, "", out)
@@ -73,11 +79,12 @@ def check(answer: Any, d: Desk, pictured: bool = True) -> list[Finding]:
                                f"${d.immediates[at]:02X}, {u['as']!r} gives {got}"))  # fmt: skip
         elif seen.setdefault(at, u["as"]) != u["as"]:
             out.append(Finding("twice", f"also[{i}]", f"{u['at']} is `{seen[at]}` in a group"))
+    out += packed.check(answer, d, seen)
     out += _tables(answer, d, taken | set(all_names), seen)
+    out += places.check(answer, d, taken | set(all_names))
     out += _unsaid(answer, d, seen)
-    if pictured:
-        out += pictures.check(answer, d.shapes)
-        out += strips.check(answer, d.strips)
+    out += pictures.check(answer, d.shapes)
+    out += strips.check(answer, d.strips)
     told = Counter(c for g in answer["groups"] for c in g["cells"])
     told += Counter(x["cell"] for x in answer["left"])
     out += [Finding("not_answered", c, f"{x['name']} takes several numbers: name them, or say in "
@@ -106,7 +113,9 @@ def _tables(answer: dict[str, Any], d: Desk, taken: set[str], seen: dict[int, st
                     out.append(Finding("letters", kind, f"{n}: write `~` for a quote or backslash"))
                 if not 0 <= x["first"] <= 0x100 - len(x["letters"]):
                     out.append(Finding("letters", kind, f"{n}: its codes pass $FF"))
-    t = written.terms(answer, d.values)
+    inside = {x["name"]: parse_hex(x["at"]) for x in answer["labels"] if ADDRESS.fullmatch(x["at"])}
+    mine_ = {**d.places, **inside}
+    t = written.terms(answer, {**d.values, **inside})
     for i, x in enumerate(answer["tables"]):
         where = f"tables[{i}]"
         if not ADDRESS.fullmatch(x["at"]):
@@ -131,12 +140,17 @@ def _tables(answer: dict[str, Any], d: Desk, taken: set[str], seen: dict[int, st
             out.append(Finding("no_number", where, f"{x['at']}: {says}"))
             continue
         starts = {got.start} if got.count else {r.start for r in got.rows}
-        names = {v: k for k, v in d.places.items() if got.start < v < got.end and v not in starts}
+        names = {v: k for k, v in mine_.items() if got.start < v < got.end and v not in starts}
         if names:
             a, name = min(names.items())
             out.append(Finding("label_inside", where, f"{name} begins at {hx(a)}: begin a line "
                                "there (and no loop over it)"))  # fmt: skip
-        lost = written.lost(d.facts, t, got, d.places)
+        for r in got.rows:
+            if (m := places.BY_NUMBER.search(r.text)) and m[1] in mine_:
+                out.append(Finding("place_by_number", where, f"{m[0].strip()}: name the place in "
+                                   "`labels`, begin a line there and use the name"))  # fmt: skip
+                break
+        lost = written.lost(d.facts, t, got, mine_)
         if lost is not None:
             out.append(Finding("address_lost", where, f"{hx(lost)} is half of an address: write "
                                "it from the label"))  # fmt: skip

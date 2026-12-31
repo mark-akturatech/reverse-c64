@@ -372,7 +372,8 @@ def cmd_write(args: argparse.Namespace) -> int:  # noqa: PLR0911
             )
         var_write.system_names(ws, c["facts"])
         came = None if args.answer else (stored or {}).get("carried")
-        got = var_write.write(ws, answer, c["key"], c["facts"], gid, carried=came)
+        got = var_write.write(ws, answer, c["key"], c["facts"], gid, carried=came,
+                              stored=not args.answer)  # fmt: skip
         from rc64.ai import packet_archive, routine_packet  # noqa: PLC0415
 
         packet_archive.save(ws.root, c["key"], routine_packet.keyed(c["full"]))

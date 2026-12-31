@@ -58,9 +58,11 @@ def apply(out: Any, facts: Facts, taken: set[str], labels: dict[str, int],
     """Put the groups into `out` (`render.constants.Constants`): a place that has a name from the
     facts keeps it, a name another thing has by now is left out with its uses."""
     code = facts.ins()
+    from rc64.values import places  # noqa: PLC0415
     from rc64.values import written as lines  # noqa: PLC0415
 
     told = lines.said((facts.semantics.get("_program") or {}).get("values") or {})
+    told |= places.words(facts)
     for g in groups(facts):
         names = {n["name"]: int(n["value"]) for n in g["names"] if n["name"] not in taken}
         names = {n: v for n, v in names.items() if out.values.get(n, v) == v}
@@ -82,6 +84,10 @@ def apply(out: Any, facts: Facts, taken: set[str], labels: dict[str, int],
             out.values.update(names)
             said = "${:02X}" if g.get("base") == "hex" else "{}"
             out.blocks.append((g["what"], [(n, said.format(v), v) for n, v in names.items()]))
+    for what, fields in places.constants(facts):
+        fields = {n: v for n, v in fields.items() if n not in taken and out.values.get(n, v) == v}
+        out.values.update(fields)
+        out.blocks.append((what, [(n, str(v), v) for n, v in fields.items()]))
     _also(out, facts, labels, written)
 
 

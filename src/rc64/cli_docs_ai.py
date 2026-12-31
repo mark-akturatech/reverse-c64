@@ -360,7 +360,11 @@ def cmd_claims_test(args: argparse.Namespace) -> int:
         print(f"rc64 ai claims test: {exc}", file=sys.stderr)
         return 2
     counts: dict[str, int] = {}
-    for doc in [args.doc] if args.doc else list(docs_packet.DOCS):
+    docs = [args.doc] if args.doc else list(docs_packet.DOCS)
+    recs = [r for d in docs if (r := docs_write.current(facts.semantics, d)) is not None]
+    claim_tests.ahead(ws, store, [(c["id"], c["test"]) for r in recs for c in docs_write._all(r)
+                                  if c.get("test") is not None])  # fmt: skip
+    for doc in docs:
         rec = docs_write.current(facts.semantics, doc)
         if rec is None:
             continue

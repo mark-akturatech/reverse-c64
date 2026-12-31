@@ -111,3 +111,15 @@ def called(ws_root: Path, facts: Facts, answer: Any) -> dict[str, str]:
         if subject is not None:
             out.setdefault(f"v:{subject}", w)
     return out
+
+
+def keeps(prev: dict[str, Any], part: dict[str, Any], key: str,
+          carried: dict[str, Any] | None, stored: bool = False) -> bool:  # fmt: skip
+    """An answer that is accepted and in the store (carried by the triage, or for a packet that is
+    as it was), and so is not asked again, does not take today's name away: `part`, its routine,
+    cell or object, gets the name `prev` has now. False when the answer is a new one."""
+    hist = (prev.get("ai") or {}).get("history", [])
+    if not prev.get("label") or not (carried or stored) and key not in {h.get("key") for h in hist}:
+        return False
+    part["label"] = prev["label"]
+    return True

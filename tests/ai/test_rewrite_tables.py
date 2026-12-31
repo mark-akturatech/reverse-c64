@@ -4,6 +4,7 @@ table they are, and the free checks on it. No model is called."""
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -111,6 +112,13 @@ def test_a_lost_reference_is_found(
 
     monkeypatch.setattr(Renderer, "ref", raw)
     assert "it names nothing" in "".join(rewrite_tables.lost(f, "x"))
+
+
+def test_a_file_name_is_no_reference() -> None:
+    text = '    .import binary "data/data__char_list.bin"  // the shapes'
+    row = SimpleNamespace(span=(0xB200, 0xB770, 0), orig=text)
+    out: Any = SimpleNamespace(rows={"resources": [row]})
+    assert "data__char_list" not in rewrite_tables._lines(out)[0xB200, 0xB770]
 
 
 def test_rows_of_a_table(tmp_path: Path) -> None:

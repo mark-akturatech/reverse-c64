@@ -335,6 +335,7 @@ def cmd_test(args: argparse.Namespace) -> int:
         facts = Facts.load(ws)
         store = answers.Store(answers.store_path(ws.root, args.store))
         rids = _each(args, facts, ws) if args.routines else list(bugs.records(facts.semantics))
+        bugs.ahead(ws, facts.semantics, store, rids)
         for rid in rids:
             for r in bugs.test(ws, Facts.load(ws), store, rid):
                 calls.append(calls.log_path(ws.root),

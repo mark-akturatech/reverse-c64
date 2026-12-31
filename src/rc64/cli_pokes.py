@@ -345,6 +345,16 @@ def test_all(ws: Any, store: Any, rec: dict[str, Any], say: Any = print) -> dict
         say(f"baseline {script} {frames} frames: {r.source}" + (f" ({r.error})" if r.error else ""))
         return base[(script, frames)]
 
+    def asked(p: dict[str, Any]) -> Any:
+        t, over = p["test"], [{"cell": x["addr"], "value": x["value"]} for x in p["bytes"]]
+        at = (t["script"], int(t["frames"]))
+        return pt.Job(f"poke:{p['id']}", pt.request(ws, over, *at, groups[at]))
+
+    first = [
+        pt.Job(f"baseline:{s}:{n}", pt.request(ws, [], s, n, cells))
+        for (s, n), cells in groups.items()
+    ]
+    pt.ahead(ws, store, first + [asked(p) for p in plist])
     for (script, frames), cells in sorted(groups.items()):
         baseline(script, frames, cells)
     own, bad = pt.script_files(ws)

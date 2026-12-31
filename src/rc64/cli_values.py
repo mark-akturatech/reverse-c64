@@ -40,18 +40,19 @@ def _context(args: argparse.Namespace) -> dict[str, Any]:
     desk = _desk(ws)
     store = answers.Store(answers.store_path(ws.root, None))
     old = _carried(store, desk)
-    text = desk.rest() if old is not None else desk.packet()
+    text = desk.rest(old[1]) if old is not None else desk.packet()
     key = answers.key(packet.TASK, text, packet.PROMPT_VERSION)
     cfg = plan.load_tiers(None)
     rows = plan.build(ws, cfg, [packet.TASK], desk.facts, {(packet.TASK, packet.SUBJECT): key})
     if not rows:
         raise WorkspaceError("no values task: write the docs first (/re-docs)")
     return {"ws": ws, "desk": desk, "packet": text, "key": key, "cfg": cfg, "task": rows[0],
-            "store": store, "carried": old}  # fmt: skip
+            "store": store, "carried": old and old[0]}  # fmt: skip
 
 
-def _carried(store: Any, desk: Any) -> dict[str, Any] | None:
-    """The last accepted answer when only the pictures are missing in it."""
+def _carried(store: Any, desk: Any) -> tuple[dict[str, Any], list[str]] | None:
+    """The last accepted answer when nothing in it is wrong now and something is only missing,
+    and what that is."""
     from rc64.ai import answers  # noqa: PLC0415
     from rc64.values import answer, packet  # noqa: PLC0415
 
@@ -62,7 +63,10 @@ def _carried(store: Any, desk: Any) -> dict[str, Any] | None:
             if not isinstance(old["answer"].get("kept"), list):
                 return None
             got = answer.whole(old["answer"])
-            return got if not answer.check(got, desk, pictured=False) else None
+            found = answer.check(got, desk)
+            if any(x.code != "not_answered" for x in found):
+                return None
+            return got, [x.text() for x in found]
     return None
 
 
@@ -114,7 +118,7 @@ def cmd_packet(args: argparse.Namespace) -> int:
     info = {
         "packet": str(out), "answer_file": str(out.with_name("answer.json")),
         "numbers": len(d.immediates), "asked": len(d.asked), "chars": len(c["packet"]),
-        "only_pictures": c["carried"] is not None and not hit,
+        "only_rest": c["carried"] is not None and not hit,
         "key": c["key"], "prompt_version": packet.PROMPT_VERSION,
         "answer": "hit" if hit else "ask", "mode": answers.mode(),
         **{k: t[k] for k in ("tier", "model", "agent_model", "effort", "agent", "attempts_left",

@@ -18,7 +18,7 @@ from programs import Ran, run
 from rc64.ai import routine_packet, routine_queue, routine_write, routines
 from rc64.cli import main
 from rc64.facts import Facts
-from rc64.semantics import setter
+from rc64.semantics import naming, setter
 from rc64.store.workspace import Workspace
 
 
@@ -219,6 +219,12 @@ def test_versions_noop_flip_back_and_requeue(tmp_path: Path) -> None:
     with pytest.raises(routine_write.RoutineError) as exc:
         routine_write.write(ws, draw_answer(r), k3, _facts(ws), draw)
     assert exc.value.findings[0].code == "flip_back"
+    # what the place was called before it became this routine is no clash; another's name is one
+    f, addr = _facts(ws), draw[2:]
+    was = {f"c:{addr}": {"label": "draw_it_here"}, "r:$1234": {"label": "draw_it_there"}}
+    naming.check("draw_it_here", draw, f, was)
+    with pytest.raises(naming.Refused, match="already the label"):
+        naming.check("draw_it_there", draw, f, was)
     # a change of meaning (a flag output stated) re-queues the caller
     a3 = draw_answer(r)
     a3["label"] = "paint_start_prompt"

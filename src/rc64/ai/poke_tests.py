@@ -224,6 +224,60 @@ def run(
     return _checked(Run(name, step, pic, "live"), req)
 
 
+@dataclass(frozen=True)
+class Job:
+    """One run to make ahead: `run`'s own arguments."""
+
+    subject: str
+    req: dict[str, Any]
+    task: str = TASK
+    pv: str = PROMPT_VERSION
+    prefix: str = "poke"
+
+
+class _Aside(answers.Store):
+    """The store for a run in a process of its own: what it would write is handed back."""
+
+    made: list[tuple[dict[str, Any], str | None]]
+
+    def put(self, rec: dict[str, Any], packet: str | None = None) -> None:
+        self.made.append((rec, packet))
+
+
+def _aside(job: tuple[Workspace, Path, Job]) -> list[tuple[dict[str, Any], str | None]]:
+    ws, path, j = job
+    store = _Aside(path)
+    store.made = []
+    try:
+        run(ws, store, j.subject, j.req, j.task, j.pv, j.prefix)
+    except (ValueError, OSError, RuntimeError):
+        return []  # (it is run again in its turn, which says what is wrong)
+    return store.made
+
+
+def ahead(ws: Workspace, store: answers.Store, jobs: list[Job]) -> int:
+    """Make the runs the store does not hold, a few at a time side by side (each has a machine
+    and a display of its own), and store them: the tests then find them there, in any order."""
+    from rc64.relocate.evidence import spread  # noqa: PLC0415
+
+    if answers.mode() == "replay":
+        return 0
+    have = store.latest()
+    todo: dict[str, Job] = {}
+    for j in jobs:
+        k = req_key(j.req, j.task, j.pv)
+        if k not in have and j.req["base"] is not None:
+            todo.setdefault(k, j)
+    if len(todo) < 2:
+        return 0
+    # (the longest first, so that none is left to run alone at the end)
+    order = sorted(todo.values(), key=lambda j: -int(j.req["frames"]))
+    made = [x for got in spread(_aside, [(ws, store.path, j) for j in order]) for x in got]
+    for rec, packet in made:
+        store.put(rec, packet)
+    return len(made)
+
+
 def time_limit(frames: int) -> float:
     """Seconds a test run may take: a minute, and a tenth of a second per frame (VICE runs a
     frame in a fiftieth at normal speed, on a busy machine slower): a run stops at its frames,

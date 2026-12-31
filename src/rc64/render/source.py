@@ -52,7 +52,7 @@ from rc64.render import (
 from rc64.render.output import MAP_MARK, Output  # noqa: F401  (callers know it here)
 from rc64.semantics import areas, tables
 from rc64.semantics.shown import shown
-from rc64.values import written
+from rc64.values import places, written
 
 HEADER = "#importonce"
 
@@ -149,7 +149,7 @@ class Renderer:
                 self.used_external.add(at)
             else:
                 name = self.q(at)
-            return io_view.operand_text(name, off), at in self.named
+            return places.offset(self, at, name, off), at in self.named
         if a in self.named:
             return self.q(a), True
         if a in self.labels and not (io_view.in_io(a) and self.obj_at(a)):
@@ -166,7 +166,7 @@ class Renderer:
             while i >= 0 and self.label_addrs[i] >= lo:
                 base = self.label_addrs[i]
                 if base in self.internal:
-                    return f"{self.q(base)}+{a - base}", True
+                    return places.offset(self, base, self.q(base), a - base), True
                 i -= 1
         return f"${a:04X}" if a > 0xFF else f"${a:02X}", False
 
@@ -288,8 +288,8 @@ class Renderer:
                     self.line(out, file, text, a, b, o.id)
                 return
         if tables.is_joined(self.f, o.id):
-            self.label_line(out, file, s)
             for a, b, text, note in sprite_records.rows(self, o.id, s, e):
+                self.label_line(out, file, a)
                 self.line(out, file, text, a, b, o.id, note)
             return
         words = datafiles.in_words(self, o.id)
@@ -471,6 +471,7 @@ class Renderer:
         self.flat, self.functions, out = flat, {}, Output()
         if flat or self.drop:  # (a packet shows the bytes; a pruned tree may lack the label)
             self.halves = {}
+        places.name(self)
         self.imm_links = {**immediates.halves(self), **self.imm_links}
         self.bases = {**bases.before(self.f), **bases.high_bit(self.f), **self.bases}
         items = tree.plan(self.f, dict(self.named), not self.drop, not (flat or self.packet))
@@ -554,7 +555,8 @@ class Renderer:
                     out.audit(it.file, f'.errorif * != {hx(s)}, "drift at {it.id} ({hx(s)})"')
                     self.cur = None
                     if it.form == "drawn":
-                        self.data(out, it.file, it.obj, s, e)
+                        if not written.write(self, out, it.file, it.obj):  # (packed pictures)
+                            self.data(out, it.file, it.obj, s, e)
                     elif not datafiles.formula(self, out, it.file, it.obj):
                         self.laid_out(out, it, state)
                     self.cur = homes.module_of_file(c)
@@ -586,8 +588,7 @@ class Renderer:
 
 
 def _decode_comment(ins: Instruction) -> str:
-    op = ins.operand
-    m = ins.mnemonic
+    m, op = ins.mnemonic, ins.operand
     if ins.mode == "imm":
         return f"{m} #${op:02X}"
     if op is None:

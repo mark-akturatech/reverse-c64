@@ -106,8 +106,14 @@ def check(s: Scene, ctx: str, answer: dict[str, Any], sem: dict[str, Any]) -> li
 
 
 def _lines(out: output.Output) -> dict[tuple[int, int], str]:
-    return {(r.span[0], r.span[1]): r.orig.split("//")[0] for rows in out.rows.values()
-            for r in rows if r.span is not None and r.orig}  # fmt: skip
+    """The statements by their bytes, without file names: a picture's file is called after its
+    label, which is no use of it."""
+    return {
+        (r.span[0], r.span[1]): output.QUOTED.sub("", r.orig.split("//")[0])
+        for rows in out.rows.values()
+        for r in rows
+        if r.span is not None and r.orig
+    }
 
 
 def lost(facts: Facts, title: str) -> list[str]:

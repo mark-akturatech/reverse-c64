@@ -19,8 +19,7 @@ section, line by line. Each changed line is classed:
 
 The decision is the strongest class: any `own` or `callee` re-asks, else any `cited` asks the
 cheap question (one Opus-low call: does this change your answer?), else the answer is carried.
-Deterministic and free; nothing here calls a model or writes anything.
-"""
+No model, nothing written."""
 
 from __future__ import annotations
 
@@ -329,12 +328,13 @@ def _dice(x: set[str], y: set[str]) -> float:
 
 
 NAMES = re.compile(r"\b[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]*\b")
+SURE = re.compile(r"\s*\[(?:inferred|derived|observed)\]")
 
 
 def _head(old: list[str], new: list[str], basis: Basis) -> list[Change]:
-    """The routine's head lines; its callees' names there are drafts (the callee section
-    judges them), so lines that differ only in names are not its own facts."""
-    a, b = changed(old, new, lambda x: NAMES.sub("#", x))
+    """The routine's head lines. Its callees' names there are drafts (the callee section judges
+    them): lines that differ only in those, or in how sure rc64 is, are not its own facts."""
+    a, b = changed(old, new, lambda x: SURE.sub("", NAMES.sub("#", x)))
     own_a = [x for x in a if "called from" not in x]
     own_b = [x for x in b if "called from" not in x]
     out = []

@@ -1,4 +1,4 @@
-// banking: a call to $FFD2 under an unknown $01 may reach the KERNAL or RAM: maybe_CHROUT
+// banking: a call to $FFD2 under an unknown $01 is the KERNAL's: no RAM below it holds code
 BasicUpstart2(start)
 start:  lda $dc01
         and #$07

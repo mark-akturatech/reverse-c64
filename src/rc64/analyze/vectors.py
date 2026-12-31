@@ -279,6 +279,10 @@ class VectorTracking(Pass):
                     targets.setdefault(t, set()).add(site)
                 if ws_ and self._crossed(post, c, hi, env):
                     crossed.update(ws_)
+            if both and info["hardware"]:
+                high = {s for s, _ in ws if self._bytes(stores, s) == {hi}}
+                for t, site in vector_pairs.page_words(ws, c, hi, env, high):
+                    targets.setdefault(t, set()).add(site)
             # a word a writer pair stores is real even where both bytes are multi-valued
             pairs = vector_pairs.paired_words(view, c, auth) if crossed else {}
             guessed: set[int] = set()

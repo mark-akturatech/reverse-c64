@@ -16,8 +16,8 @@ rc64 ai values packet <workspace> --json
 
 - `hit`: `rc64 ai values write <workspace> --run $RUN`, then step 3. An earlier answer that still passes
   every check is a hit too: its places are addresses.
-- `only_pictures` true: an earlier answer settles all but the pictures and is in the answer file already; the
-  packet is short, and the namer only adds `pictures` (about 5k tokens of output).
+- `only_rest` true: nothing in an earlier answer is wrong and something is missing; it is in the answer file
+  already, the packet is short and lists what is left, and the namer only adds that (about 5k tokens of output).
 - Under `RC64_AI_MODE=replay` a miss exits 11: stop, never call a model.
 - `ask`: state the estimate (one session that reads the program once, about 40k tokens of output; at
   most one retry), then step 2.

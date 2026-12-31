@@ -282,10 +282,10 @@ def test_contexts_depth_two() -> None:
         assert len(got) == n, k
 
 
-def test_maybe_chrout_under_unknown_banking() -> None:
+def test_chrout_under_unknown_banking_with_nothing_below() -> None:
     r = ok("maybe_chrout")
     labels = {parse_hex(x.data["addr"]): x.data["name"] for x in r.of("label")}
-    assert labels[0xFFD2] == "maybe_CHROUT"
+    assert labels[0xFFD2] == "CHROUT"
 
 
 def test_code_copied_under_the_kernal_is_walked_as_ram() -> None:

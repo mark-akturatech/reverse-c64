@@ -160,9 +160,17 @@ def wait_seconds(limit: dict[str, Any], poll: int, clock: Callable[[], float] = 
 # ---- one session ------------------------------------------------------------------------------
 
 
+# (a session that meets a fault in a check would otherwise mend rc64 in the middle of a run)
+HANDS_OFF = (
+    "\n\nWrite only the workspace's answer files. Never change rc64 itself: its source, tests, "
+    "skills, agents and settings stay as they are. Where a check of rc64 looks wrong, leave the "
+    "item undone and say in the report which check and why."
+)
+
+
 def command(claude: str, tier: tiers.Tier, text: str, settings: str | None,
             dirs: list[str]) -> list[str]:  # fmt: skip
-    cmd = [*shlex.split(claude), "-p", text, "--output-format", "json", "--model",
+    cmd = [*shlex.split(claude), "-p", text + HANDS_OFF, "--output-format", "json", "--model",
            tier.model_id, "--effort", tier.effort, "--permission-mode", "acceptEdits",
            "--allowedTools", *ALLOWED_TOOLS]  # fmt: skip
     for d in dirs:
@@ -300,9 +308,18 @@ def integrate_status(ws: Workspace) -> dict[str, Any]:
     todo = sum(len(rs[k]) for k in ("routines", "variables", "data", "items"))
     left = todo > 0 or rec is None or rec.get("answer_key") != c["key"]
     row = {"subject": "program", "tier": c["task"]["tier"]}
+    owed = [k + r["subject"] for k in ("routines", "variables", "data") for r in rs[k]]
+    owed += [str(it["item"]) for it in rs["items"]]
     return {"left": [row] if left else [], "waiting": [], "given_up": [],
+            "owed": [c["key"] if todo == 0 else "", *sorted(owed)],
             "done": int(not left), "fixpoint": not left, "variables": True,
             "order": ["program"] if left else []}  # fmt: skip
+
+
+def _same(old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """The integrate pass still owes exactly what it owed before the session: whatever that wrote
+    (the overview once more, the same words), it got nowhere."""
+    return bool(new["left"]) and old.get("owed") is not None and old["owed"] == new.get("owed")
 
 
 def left_status(ws: Workspace, cfg: tiers.Tiers, o: Options) -> dict[str, Any]:
@@ -429,7 +446,7 @@ def run(ws: Workspace, o: Options, runner: Callable[..., Any] = subprocess.run,
                 left = {r["subject"] for r in left_status(ws, cfg, o)["left"]}
                 if not left & set(ids):
                     row["stop"], row["limit_mentioned"] = None, row.pop("message", None)
-            if row["stop"] is None and after == before:
+            if row["stop"] is None and (after == before or _same(st, left_status(ws, cfg, o))):
                 row["stop"] = STUCK
             tiers.append_jsonl(log_path(ws.root), row)
             say(describe(row))

@@ -76,10 +76,12 @@ def _flip_back(prev: dict[str, Any], c: dict[str, Any], facts: Facts) -> Finding
 
 
 def write(ws: Workspace, answer: Any, key: str, facts: Facts, gid: str,
-          carried: dict[str, Any] | None = None) -> dict[str, Any]:  # fmt: skip
+          carried: dict[str, Any] | None = None,
+          stored: bool = False) -> dict[str, Any]:  # fmt: skip
     """Check and write; returns versions per cell, whether nothing changed, and the counts of
     game variables, findings and questions logged. `carried`: the answer was carried from an
-    earlier packet by the triage (ai-token-economy), kept in each cell's `ai` block."""
+    earlier packet by the triage (ai-token-economy), kept in each cell's `ai` block.
+    `stored`: it comes from the answer store."""
     given = answer
     answer = merged.cites(answer, facts)
     found = var_check.check(shown.as_today(answer, facts.semantics), facts, ws, gid)
@@ -98,7 +100,13 @@ def write(ws: Workspace, answer: Any, key: str, facts: Facts, gid: str,
         for p in [prevs[c["cell"]]]
     ):
         return {"versions": {}, "unchanged": True, "group": g.gid}
-    flips = [f for c in answer["cells"] if (f := _flip_back(prevs[c["cell"]], c, facts))]
+    digests = {c["cell"]: _digest(c) for c in answer["cells"]}
+    flips = [
+        f
+        for c in answer["cells"]
+        if (f := _flip_back(prevs[c["cell"]], c, facts))
+        and not name_memory.keeps(prevs[c["cell"]], c, key, carried, stored)
+    ]
     if flips:
         raise VariableError("answer refused", flips)
     eds: list[setter.Edit] = shown.standing(facts.semantics, list(var_check.edits(facts, answer)))
@@ -124,7 +132,7 @@ def write(ws: Workspace, answer: Any, key: str, facts: Facts, gid: str,
         blocks[k] = {
             "version": int(ai.get("version", 0)) + 1,
             "key": key,
-            "answer": _digest(c),
+            "answer": digests[c["cell"]],
             "prompt_version": PROMPT_VERSION,
             "group": g.gid,
             "pass": "variables",

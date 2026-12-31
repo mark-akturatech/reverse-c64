@@ -23,6 +23,7 @@ from rc64 import kickexpr
 from rc64.analyze.util import hx, parse_hex
 from rc64.kickexpr import Function
 from rc64.render import addresses, colours, layout
+from rc64.values import packed
 
 COLOURS = {n: i for i, n in enumerate(colours.NAMES)}
 DATA = re.compile(r"^\.(byte|word) (.+)$")
@@ -68,6 +69,7 @@ class Row:
     start: int
     end: int
     text: str
+    note: str = ""
 
 
 @dataclass(frozen=True)
@@ -185,11 +187,15 @@ def _labels(r: Any) -> dict[str, int]:
 def _over(r: Any, s: int, e: int) -> Iterator[Table]:
     """The tables that lie in [s, e) and still give its bytes."""
     rec = (r.f.semantics.get("_program") or {}).get("values") or {}
-    if not rec.get("tables") or r.constants is None:
+    if r.constants is None:
         return
+    for p in packed.over(r.f, s, e):
+        lines = tuple(Row(*x) for x in packed.rows(r.f.image.read, p))
+        if not any(lines[0].start < a < lines[-1].end for a in r.internal):
+            yield Table(lines[0].start, lines[-1].end, lines)
     labels = _labels(r)
     t = terms({**rec, "groups": []}, {**labels, **r.constants.values})
-    for x in sorted(rec["tables"], key=lambda x: parse_hex(x["at"])):
+    for x in sorted(rec.get("tables") or [], key=lambda x: parse_hex(x["at"])):
         if not s <= parse_hex(x["at"]) < e:
             continue
         try:
@@ -208,7 +214,7 @@ def write(r: Any, out: Any, file: str, o: Any) -> bool:
     if r.flat or r.packet or sum(it.obj is o for it in out.items) != 1:
         return False
     s, e = parse_hex(o.data["start"]), parse_hex(o.data["end"]) or MOST
-    tables = list(_over(r, s, e))
+    tables = sorted(_over(r, s, e), key=lambda t: t.start)
     if not tables:
         return False
     at = s
@@ -230,7 +236,7 @@ def write(r: Any, out: Any, file: str, o: Any) -> bool:
             for w in t.rows:
                 if w.start != t.start and w.start in r.internal and w.start in r.named:
                     r.label_line(out, file, w.start)
-                r.line(out, file, _text(r, w.text), w.start, w.end, o.id)
+                r.line(out, file, _text(r, w.text), w.start, w.end, o.id, w.note)
         at = t.end
     if at < e:
         r.cut_rows(out, file, r.cuts(at, e), o.id)

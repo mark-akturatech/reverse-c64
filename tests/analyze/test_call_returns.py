@@ -115,7 +115,7 @@ def test_zeros_an_unbounded_store_may_write_are_written_at_run_time() -> None:
 def test_a_kernal_call_under_a_kernal_port_returns() -> None:
     r = kernal()
     done = r.sym("done")
-    # a site with an unknown port walked RAM at $FFBD (zeros: a BRK that never returns)
+    # a site with an unknown port walked RAM at $FFBD (a BRK that never returns)
     ram = r.get("r:$FFBD")
     assert ram is not None and ram.data["no_return"]
     call = edge(r, done - 3, 0xFFBD, "call")
@@ -130,6 +130,14 @@ def test_the_same_call_under_an_unknown_port_returns_at_inferred() -> None:
     back = edge(r, maybe - 3, maybe, "fallthrough")
     assert back is not None and back["auth"] == "inferred"
     assert auth(r, maybe) == "inferred"
+
+
+def test_a_rom_entry_above_zeros_nothing_writes_is_the_rom_call() -> None:
+    r = kernal()
+    put = r.sym("put")
+    call = edge(r, put - 3, 0xFFD2, "call")
+    assert call is not None and call.get("external") and call["symbol"] == "CHROUT"
+    assert r.get("r:$FFD2") is None
 
 
 def test_a_kernal_port_takes_the_rom_call_alone() -> None:

@@ -65,7 +65,7 @@ def _answer(d: Desk, at: dict[str, int]) -> dict[str, Any]:
             {"at": hx(at["blocks"]), "count": None,
              "rows": [".byte chars_for_set(3, 1), chars_for_set(5, 1)"]},
         ],
-        "pictures": [], "strips": [],
+        "pictures": [], "strips": [], "packed": [], "labels": [], "records": [],
         "kept": [{"at": [*rest, *(hx(s) for s in d.tables if s not in at.values())],
                   "why": "counts"}],
         "left": [{"cell": c, "why": "plain amounts"} for c in d.asked],

@@ -214,8 +214,10 @@ def make(ws: Workspace, deep: bool, frames: int = runs.FRAMES, vice: bool = True
     todo = runs.scripts(ws, frames)
     raw = prepare(ws, data, todo[:6], frames, say)
     facts = tables.load(raw, moves=True)
-    say(f"looking what the program uses: {len(todo)} scripts of {frames} frames")
-    use = runs.kept_use(ws.clean_dir / USE, data, fmt, rom, todo, frames)
+    more = runs.forced(ws)
+    say(f"looking what the program uses: {len(todo)} scripts of {frames} frames"
+        + (f", {len(more)} scenes the documents' tests reach" if more else ""))  # fmt: skip
+    use = runs.kept_use(ws.clean_dir / USE, data, fmt, rom, todo, frames, more)
     find = candidates.Finder(facts, tables.joined(exact), ws.project(), use)
     crack = find.crack_units() if staged else []
     took: set[int] = set().union(*(u.cells for u in crack)) if crack else set()
@@ -229,6 +231,7 @@ def make(ws: Workspace, deep: bool, frames: int = runs.FRAMES, vice: bool = True
     open_ = [u for u in units if not u.refused]
     found = [(u.kind, rows(u.cells), u.refused) for u in units]
     names = [n for n, _s in todo]
+    names += [x.name for x in more]
     key = _sha(json.dumps([FORMAT, _sha(data), deep, frames, names, found]).encode())
     old = Clean(ws).state if applied(ws) else {}
     highs = {parse_hex(x.data["hi"]) for x in facts.of("pointer")}
@@ -293,7 +296,8 @@ def make(ws: Workspace, deep: bool, frames: int = runs.FRAMES, vice: bool = True
         state |= {k: old[k] for k in ("tests", "vice", "close", "program", "opened") if k in old}
     else:
         state["tests"], state["vice"] = tests, []
-        _prove(ws, state, first, closed, data, fmt, rom, todo, frames, highs, vice, facts, say)
+        _prove(ws, state, first, closed, data, fmt, rom, todo, more, frames, highs, vice, facts,
+               say)  # fmt: skip
     _write(ws, state, say)
     return Made(True, "", state)
 
@@ -307,7 +311,8 @@ def _state(ws: Workspace, state: dict[str, Any], key: str, deep: bool, data: byt
     idle = set().union(*(u.cells for u in passed)) if passed else set()
     names = {n for a, n in find.names.items() if a in gone}
     names |= {str(r.data["name"]) for r in find.exact.of("label")
-              if r.data["internal"] and parse_hex(r.data["addr"]) in gone}  # fmt: skip
+              if r.data["internal"] and r.data["tier"] != "kb"  # (a ROM entry's name stays)
+              and parse_hex(r.data["addr"]) in gone}  # fmt: skip
     ins = find.ins
     pc = (find.f.image.seed or {}).get("cpu", {}).get("pc")
     return state | {
@@ -363,12 +368,13 @@ def _started(ws: Workspace, needs: dict[str, Any], refused: list[Unit], idle: se
 
 
 def _prove(ws: Workspace, state: dict[str, Any], first: Tree, closed: Tree, data: bytes, fmt: str,
-           rom: dict[str, bytes], todo: runs.Scripts, frames: int, highs: set[int], vice: bool,
-           facts: Facts, say: Say) -> None:  # fmt: skip
+           rom: dict[str, bytes], todo: runs.Scripts, more: list[runs.Forced], frames: int,
+           highs: set[int], vice: bool, facts: Facts, say: Say) -> None:  # fmt: skip
     """The assembled program: closed up; when that differs, with every piece in its old place."""
     cells = (state.get("start") or {}).get("cells", {})
     gone = {a for k in ("gone", "unset", "idle") for s, e in state[k]
             for a in range(parse_hex(s), end(e))}  # fmt: skip
+    cells_gone = {a for s, e in state["gone"] for a in range(parse_hex(s), end(e))}
     watched = [(n, s) for n, s in todo if n in WATCHED]
     for t, shut in ((closed, True), (first, False)):
         at = layout.order(t.pieces, {}, {})
@@ -377,6 +383,9 @@ def _prove(ws: Workspace, state: dict[str, Any], first: Tree, closed: Tree, data
         other = _whole(data, fmt, t.prg, to, cells, facts.image.loaded, 0x5A)
         name = "the clean source" + (", its pieces closed up" if shut else ", nothing moved")
         got = proof.held(data, fmt, rom, todo, frames, [proof.Version(name, other, to)], highs)
+        if all(r.same for r in got):
+            stay = [x for x in more if not cells_gone & {a for a, _v in x.sets}]
+            got += proof.held_forced(data, other, fmt, rom, stay, to, highs)
         state["tests"] += [dataclasses.asdict(r) for r in got]
         ok = all(r.same for r in got)
         say(f"{name}: " + ("in step" if ok else "; ".join(r.at for r in got if not r.same)))

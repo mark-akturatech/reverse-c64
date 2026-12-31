@@ -233,6 +233,9 @@ class Walk(Pass):
             return ("walk", "") if self.mask[t] else ("reject", "not_loaded")
         if roms and lays <= roms:
             return "external", sorted(roms)[0]
+        if roms and self.syms.get(t) and not any(self.img.read(t + i) for i in range(3)) \
+                and not any(lo <= t < hi for lo, hi in self.written.ranges):  # fmt: skip
+            return "external", sorted(roms)[0]  # (nothing but zeros in the RAM below a ROM entry)
         if "ram" in lays and self.mask[t]:
             return "maybe", "/".join(sorted(lays))
         if lays & {"io", "charrom"} and "ram" not in lays:

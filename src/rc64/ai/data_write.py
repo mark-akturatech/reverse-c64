@@ -76,9 +76,11 @@ def _game_variable(o: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def write(ws: Workspace, answer: Any, key: str, facts: Facts, gid: str,
-          carried: dict[str, Any] | None = None) -> dict[str, Any]:  # fmt: skip
+          carried: dict[str, Any] | None = None,
+          stored: bool = False) -> dict[str, Any]:  # fmt: skip
     """Check and write; returns versions per object, whether nothing changed, and the counts
-    logged. `carried`: the answer was carried from an earlier packet by the triage."""
+    logged. `carried`: the answer was carried from an earlier packet by the triage;
+    `stored`: it comes from the answer store."""
     given = answer
     answer = merged.cites(answer, facts)
     found = data_check.check(shown.as_today(answer, facts.semantics), facts, ws, gid)
@@ -96,7 +98,9 @@ def write(ws: Workspace, answer: Any, key: str, facts: Facts, gid: str,
     if all((p.get("ai") or {}).get("key") == key and (p.get("ai") or {}).get("answer")
            == _digest(o) for o in answer["objects"] for p in [prevs[o["object"]]]):  # fmt: skip
         return {"versions": {}, "unchanged": True, "group": g.gid}
-    flips = [f for o in answer["objects"] if (f := _flip_back(prevs[o["object"]], o, facts))]
+    digests = {o["object"]: _digest(o) for o in answer["objects"]}
+    flips = [f for o in answer["objects"] if (f := _flip_back(prevs[o["object"]], o, facts))
+             and not name_memory.keeps(prevs[o["object"]], o, key, carried, stored)]  # fmt: skip
     if flips:
         raise DataError("answer refused", flips)
     eds: list[setter.Edit] = shown.standing(facts.semantics, list(data_check.edits(answer, facts)))
@@ -114,7 +118,7 @@ def write(ws: Workspace, answer: Any, key: str, facts: Facts, gid: str,
             hist.append({"version": ai.get("version"), "key": ai.get("key"),
                          **{f: prev.get(f) for f in HISTORY_FIELDS}})  # fmt: skip
         blocks[k] = {
-            "version": int(ai.get("version", 0)) + 1, "key": key, "answer": _digest(o),
+            "version": int(ai.get("version", 0)) + 1, "key": key, "answer": digests[o["object"]],
             "prompt_version": asked_under, "group": g.gid, "pass": "data",
             "game_variable": _game_variable(o), "history": hist,
             **({"cell_names": old_names} if old_names else {}),

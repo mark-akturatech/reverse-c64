@@ -160,9 +160,10 @@ def without(facts: Facts, state: dict[str, Any]) -> Facts:
                 continue
         elif r.type in ("label", "label_under_io"):
             a = parse_hex(r.data["addr"])
-            if a in gone and (r.data["internal"] or r.type == "label_under_io"):
+            system = r.data["tier"] == "kb"  # (a ROM entry's name: what lay below the ROM went)
+            if a in gone and (r.data["internal"] and not system or r.type == "label_under_io"):
                 continue  # (a chip register's name stays: only the memory below it went)
-            if a in unset:
+            if a in unset or a in gone and system:
                 r = dataclasses.replace(r, data={**r.data, "internal": False})
         elif _at(r) in (out_ if r.type in CODE else gone):
             continue

@@ -11,7 +11,34 @@ from __future__ import annotations
 
 from rc64.analyze.base import StoreView
 from rc64.analyze.util import hx, parse_hex
+from rc64.cpu.state import AState, Env
 from rc64.store.records import weakest
+
+MAX = 64
+
+
+def page_words(
+    ws: list[tuple[int, AState]], cell: int, hi: int, env: Env, high: set[int]
+) -> list[tuple[int, int]]:
+    """(word, its writer) for the stores of a vector's low half alone (`ldx #<next / stx CINV`,
+    handlers that lie in one page). The state there does not know the high half, but where the
+    stores to it (`high`: the writers of that one cell) all give one page, that is what it
+    holds. A store through a pointer nobody knows does not count, as for a whole word."""
+    pages: set[int] = set()
+    for site, post in ws:
+        m = post.cell(hi, env).members(MAX) if hi in post.mem else None
+        if m is None and site in high:
+            return []
+        pages |= set(m or ())
+    if len(pages) != 1:
+        return []
+    page = pages.pop() << 8
+    return [
+        (page | lo, site)
+        for site, post in ws
+        if cell in post.mem and (hi not in post.mem or post.cell(hi, env).members(MAX) is None)
+        for lo in post.cell(cell, env).members(MAX) or ()
+    ]
 
 
 def paired_words(

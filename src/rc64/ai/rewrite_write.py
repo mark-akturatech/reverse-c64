@@ -207,6 +207,7 @@ def predictions(ws: Workspace, sem: dict[str, Any]) -> list[str]:
         k
         for k in sem
         if k in asked
+        and facts.by_id().get(k) is not None  # (else a routine no more)
         and reworded(sem, k)
         and answers.key(rc.KINDS["predict"], rc.predict_packet(facts, k), rc.CHECKS_VERSION)
         not in keys

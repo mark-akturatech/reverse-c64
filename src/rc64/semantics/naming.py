@@ -269,6 +269,8 @@ def check(name: str, key: str, facts: Facts, semantics: dict[str, Any]) -> None:
         raise Refused("address_suffix", f"{name!r} ends in an address that is not its own ({key})")
     for other, rec in semantics_records(semantics).items():
         if other != key and isinstance(rec, dict) and str(rec.get("label", "")).lower() == low:
+            if addr is not None and other[2:] == f"${addr:04X}" and key[:2] != "v:":
+                continue  # (what the place was called before it became this)
             raise Refused("duplicate_name", f"{name!r} is already the label of {other}")
     for lab in facts.of("label"):
         taken = lab.data["tier"] == "kb" and lab.data["name"].lower() == low

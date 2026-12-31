@@ -235,17 +235,26 @@ class Labels(Pass):
                 continue  # reserved sections (proposals, groups, ...) are not records
             given = rec.get("label") if isinstance(rec, dict) else None
             st = status.get(key)
+            if given and st is not None and st["status"] == "absorbed" and key.startswith("r:"):
+                at = parse_hex(key[2:])  # (a routine that is part of another now: its first line)
+                if at in ins_at and at in want and f"r:{hx(at)}" != st.get("follows"):
+                    offer(at, given, "human", key)
+                continue
             if not given or st is None or st["status"] in ("absorbed", "orphaned"):
                 continue
             target = st.get("follows")
             a = None
             if target in objs:
                 a = parse_hex(objs[target].data["start"])
+                was = parse_hex(key[2:]) if key.startswith(("d:", "u:")) else a
+                if st.get("reason") == "start_moved" \
+                        and a < was < (parse_hex(objs[target].data["end"]) or 0x10000):  # fmt: skip
+                    a = was  # (more bytes in front of the table now: its name stays with it)
             elif target in routs:
                 a = parse_hex(routs[target].data["entry"])
             elif target and target.startswith(("v:", "l:")):
                 a = parse_hex(target[2:])
-            if a is not None:
+            if a is not None and a not in port:  # (the processor's port has its own names)
                 offer(a, given, "human", key)
         # targets of the bytes that hold half of an address: a label of their own, or, inside data
         # that has a name, `name+N` (`Renderer.ref`)

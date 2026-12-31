@@ -5,7 +5,8 @@ comparison with the end of what `target` starts; -1 where a jump through the sta
 `basis`:
 
 - `run`: a run used an address made from this byte (`.rc64/origins.json`, `rc64 relocate find`);
-- `table`: the entry beside such entries, in the same table;
+- `table`: the entry beside such entries, in the same table (not in a list that mixes addresses
+  with other things);
 - `pointer`: an immediate stored where a run saw the same page stored as half of an address;
 - `loaded`: an entry of a table two instructions side by side load into the halves of a known
   pointer, run or not;
@@ -19,6 +20,7 @@ written for its bytes only where it says another target.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from itertools import pairwise
 from typing import Any
 
 from rc64.analyze.base import Pass, RunContext, StoreView
@@ -71,8 +73,9 @@ class AddressBytes(Pass):
         ]  # fmt: skip
         for lo, hi, target, sites, less in pairs:
             self._pair(lo, hi, target, "run", sites, less)
+        mixed = self._mixed(pairs)
         for lo, hi, _target, sites, less in pairs:
-            if lo >= 0 and lo not in self.code and hi not in self.code:
+            if lo >= 0 and lo not in self.code and hi not in self.code and lo not in mixed:
                 pages = [
                     self.img.read(h) for at, h, _t, by, _l in pairs
                     if h - at == hi - lo and set(by) & set(sites)
@@ -135,6 +138,21 @@ class AddressBytes(Pass):
                     }
                 elif old["target"] == hx(target) and basis == "run":
                     old["sites"] = sorted({*old["sites"], *sites})
+
+    def _mixed(self, pairs: list[tuple[int, int, int, list[str], int]]) -> set[int]:
+        """The low halves of words in a list of other things (`1`, an address, letters, colors),
+        read by the same instructions: they lie an odd distance apart, or three or more of them
+        and never two side by side. What is beside such a word is no address."""
+        rows: dict[tuple[int | None, tuple[str, ...]], set[int]] = {}
+        for lo, hi, _target, sites, _less in pairs:
+            if hi - lo == 1 and lo not in self.code and hi not in self.code:
+                rows.setdefault((self.owner.get(lo), tuple(sites)), set()).add(lo)
+        out: set[int] = set()
+        for row in rows.values():
+            apart = [b - a for a, b in pairwise(sorted(row))]
+            if any(d % 2 for d in apart) or len(row) > 2 and min(apart) > 2:
+                out |= row
+        return out
 
     def _shared(self, pairs: list[tuple[int, int, int, list[str], int]]) -> None:
         """A page several low bytes share (`lda #>screen` for every row): it is the page of the

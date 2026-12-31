@@ -165,6 +165,13 @@ def run(ws: Workspace, store: answers.Store, cid: str, test: dict[str, Any]) -> 
                               f"the probe refused the test: {exc}")  # fmt: skip
 
 
+def ahead(ws: Workspace, store: answers.Store, tests: list[tuple[str, dict[str, Any]]]) -> int:
+    """`poke_tests.ahead` for tests by their claim's id."""
+    jobs = [poke_tests.Job(f"{PREFIX}:{cid}", request(ws, t), TASK, PROMPT_VERSION, PREFIX)
+            for cid, t in tests]  # fmt: skip
+    return poke_tests.ahead(ws, store, jobs)
+
+
 def req_key(ws: Workspace, test: dict[str, Any]) -> str:
     return poke_tests.req_key(request(ws, test), TASK, PROMPT_VERSION)
 

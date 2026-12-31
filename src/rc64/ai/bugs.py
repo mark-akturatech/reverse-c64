@@ -224,6 +224,21 @@ def _settle_status(rec: dict[str, Any]) -> None:
             v["bug_status"], v["bug_why"] = status(v)
 
 
+def ahead(ws: Workspace, sem: dict[str, Any], store: answers.Store, rids: list[str]) -> None:
+    """The runs `test` will ask for, made side by side: the natural tests (and the forced ones of
+    the bugs that have no other), then the forced ones of what those did not confirm."""
+    vs = [v for r in rids for v in (current(sem, r) or {}).get("verdicts", [])
+          if v["verdict"] == "bug"]  # fmt: skip
+    first = [(v["id"], t) for v in vs if (t := v.get("test") or v.get("forced")) is not None]
+    claim_tests.ahead(ws, store, first)
+    if answers.mode() == "replay":
+        return
+    claim_tests.ahead(ws, store, [
+        (v["id"], v["forced"]) for v in vs if v.get("test") and v.get("forced")
+        and claim_tests.result(ws, store, v["id"], v["test"], bug=True)["verdict"] != "confirmed"
+    ])  # fmt: skip
+
+
 def test(ws: Workspace, facts: Facts, store: answers.Store, rid: str) -> list[dict[str, Any]]:
     """Run the routine's tests, the natural one first and the forced one when that does not
     confirm; set each bug's status and the fix round. Gives the runs made (or restored)."""

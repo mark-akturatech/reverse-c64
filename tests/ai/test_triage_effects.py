@@ -87,3 +87,11 @@ def test_the_routines_own_change_is_still_a_re_ask() -> None:
     # with its instructions changed too, everything is asked again as before
     t = _decide(_call(more, code="  1007  E8        inx\n"))
     assert t.decision == "reask" and {c.section for c in t.changes} >= {"computed abi"}
+
+
+def test_how_sure_a_head_line_is_changes_no_answer() -> None:
+    old = ["; sub_8bce  r:$8BCE  [inferred]  kind subroutine", "; ranges $8BCE-$8C03"]
+    new = ["; sub_8bce  r:$8BCE  [derived]  kind subroutine", "; ranges $8BCE-$8C03"]
+    basis = triage.Basis.of({})
+    assert triage._head(old, new, basis) == []
+    assert [c.cls for c in triage._head(old, [new[0], "; ranges $8BCE-$8C10"], basis)] == ["own"]

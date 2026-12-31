@@ -257,3 +257,39 @@ def test_a_name_only_a_comment_uses_stays_in_a_clean_source() -> None:
     assert system_files.spoken(r, out) == {0x11, 0x12}
     r.f.meta = {}
     assert system_files.spoken(r, out) == set()
+
+
+def test_code_with_a_header_and_no_purpose_is_explained() -> None:
+    from rc64.clean.candidates import Finder  # noqa: PLC0415
+
+    f = Finder.__new__(Finder)
+    f.called, f.names = set(), {0x8055: "handle_third_row"}
+    f._dead = lambda s, e: set(range(s, e))  # type: ignore[method-assign]
+    span, cells = (0x8055, 0x8064), set(range(0x8055, 0x8064))
+
+    def unit(rec: dict[str, str]) -> Unit:
+        f.sem = {"c:$8055": rec}
+        (u,) = f._code(*span, None, cells)
+        return u
+
+    told = unit({"label": "handle_third_row", "header": "Shows the third row.\nMutates:\n- CINV"})
+    assert told.refused and told.what == "Shows the third row."
+    assert not unit({"label": "unused_copy", "header": "Not used: a second copy."}).refused
+    assert not unit({}).refused
+
+
+def test_scenes_the_documents_forced_are_run_too() -> None:
+    def claim(verdict: str, frames: int, *sets: tuple[str, str]) -> dict[str, Any]:
+        test = {"script": "joystick", "frames": frames,
+                "overrides": [{"addr": a, "value": v} for a, v in sets]}  # fmt: skip
+        return {"test": test, "result": {"verdict": verdict}}
+
+    water = ("$9434", "$00")
+    docs = {"WORKINGS.md": {"sections": [{"claims": [
+        claim("confirmed", 300, water), claim("confirmed", 900, water), claim("confirmed", 500),
+        claim("refuted", 400, ("$81E0", "$F0")), {"text": "no test"}]}]},
+        "BUGS.md": {"bugs": [claim("confirmed", 200, ("$A3CF", "$01"))]}}  # fmt: skip
+    ws = SimpleNamespace(semantics=lambda: {"_program": {"docs": docs}})
+    got = runs.forced(ws)  # type: ignore[arg-type]
+    assert [(x.name, x.frames) for x in got] == [
+        ("joystick with $9434=$00", 900), ("joystick with $A3CF=$01", 200)]  # fmt: skip

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import shutil
 from pathlib import Path
 from typing import Any
@@ -218,6 +219,35 @@ def test_write_test_and_replay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         "lives_nine": "confirmed",
         "lives_infinite": "confirmed",
     }
+
+
+def test_runs_made_ahead_are_found_in_the_store(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Runs side by side, each in a process of its own: all stored once, a failed one left out."""
+    r = _ran()
+    ws = _game(r, tmp_path, monkeypatch)
+    lives, here = f"${r.sym('lives'):04X}", os.getpid()
+    store = answers.Store(tmp_path / "store.jsonl")
+    from rc64.probe import session
+
+    def fake_step(s: Any, req: Any) -> dict[str, Any]:
+        if os.getpid() == here:
+            raise AssertionError("made in this process")
+        if "bad" in s.name:
+            raise session.ProbeError("no")
+        res: dict[str, Any] = _run([3, 2], []).step | {"step": 1, "session": s.name}
+        return res
+
+    monkeypatch.setattr(session, "step", fake_step)
+    jobs = [
+        poke_tests.Job(f"poke:{n}", poke_tests.request(ws, [], "idle", f, [lives]))
+        for n, f in (("one", 100), ("two", 200), ("again", 200), ("bad", 300))
+    ]
+    assert poke_tests.ahead(ws, store, jobs) == 2
+    assert len(store.records()) == 2
+    got = poke_tests.run(ws, store, "poke:one", jobs[0].req)
+    assert got.source == "cache" and got.error is None
 
 
 def test_script_file_reaches_what_the_test_script_never_exercises(

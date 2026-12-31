@@ -8,6 +8,7 @@ import copy
 import json
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -264,6 +265,22 @@ def test_hook_checks_the_answer_and_batch_status(tmp_path: Path) -> None:
     st = batch.integrate_status(ws)
     assert [x["subject"] for x in st["left"]] == ["program"] and not st["fixpoint"]
     assert "/re-integrate" in batch.prompt(ws, ["program"], "run-1", None, None, "integrate")
+
+    # a session that writes the overview once more and settles nothing is no progress (the first
+    # one moves the architect's packet, the next one nothing)
+    path, seen = ws.dir / "semantics.json", []
+
+    def session(*_a: Any, **_k: Any) -> Any:
+        seen.append(1)
+        sem = json.loads(path.read_text())
+        sem.setdefault("_program", {})["overview"] = {"version": len(seen)}
+        path.write_text(json.dumps(sem))
+        return SimpleNamespace(stdout=json.dumps({"result": "done"}), stderr="", returncode=0)
+
+    assert batch.run(ws, batch.Options(pass_="integrate"), session) == (1, batch.STUCK)
+    assert len(seen) == 2
+    owes = {"left": [1], "owed": ["", "routinesr:$8055"]}
+    assert batch._same(owes, dict(owes)) and not batch._same(owes, {**owes, "owed": [""]})
 
 
 def test_sticky_identification_ignores_names_in_picture_lines() -> None:

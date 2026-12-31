@@ -126,6 +126,19 @@ def test_write_versions_and_game_variable(
     with pytest.raises(var_write.VariableError) as e:  # back to an earlier name, no new cite
         var_write.write(ws, lives_answer(r), "sha256:" + "3" * 64, Facts.load(ws), gid)
     assert e.value.findings[0].code == "flip_back"
+    # the same answer carried, or stored for a packet that came back: today's name stays, and the
+    # answer counts as written
+    came = {"from": "sha256:" + "1" * 64, "decision": "carry"}
+    how: list[tuple[str, dict[str, Any]]] = [
+        ("3", {"carried": came}),
+        ("1", {}),
+        ("4", {"stored": True}),
+    ]
+    for n, more in how:
+        k = "sha256:" + n * 64
+        var_write.write(ws, lives_answer(r), k, Facts.load(ws), gid, **more)
+        assert ws.semantics()[key]["label"] == "cnt__lives_left"
+        assert var_write.write(ws, lives_answer(r), k, Facts.load(ws), gid)["unchanged"]
     assert main(["ai", "variables", "show", "--game", str(ws.root)]) == 0
     assert "lives" in capsys.readouterr().out
 

@@ -88,7 +88,7 @@ class Finder:
         self.objects = sorted(((parse_hex(o.data["start"]), end(o.data["end"]), o)
                                for o in facts.of("object")), key=lambda t: t[0])  # fmt: skip
         self.names = {parse_hex(r.data["addr"]): str(r.data["name"]) for r in facts.of("label")
-                      if r.data["internal"]}  # fmt: skip
+                      if r.data["internal"] and r.data["tier"] != "kb"}  # fmt: skip
         self.ins = facts.ins()
         self.crack = has_stage(project, exact)
         self.added = {a for c in exact.of("added_code") for s, e in c.data["ranges"]
@@ -468,9 +468,11 @@ class Finder:
             return
         for a, b in spans(self._dead(s, e) & cells):
             keys = [f"{k}:{hx(x)}" for x in range(a, b) for k in "rcul"]
-            told = [k for k in keys if (self.sem.get(k) or {}).get("purpose")]
-            what = str((self.sem.get(told[0]) or {})["purpose"]) if told else \
-                f"{b - a} bytes of code no path leads to"  # fmt: skip
+            told = [k for k in keys for r in [self.sem.get(k) or {}]
+                    if r.get("purpose") or r.get("header")]  # fmt: skip
+            rec = self.sem.get(told[0]) or {} if told else {}
+            what = str(rec.get("purpose") or str(rec.get("header") or "").split("\n")[0]
+                       or f"{b - a} bytes of code no path leads to")  # fmt: skip
             u = Unit(a, b, "unreachable", what,
                      ["no run ran it; no jump, call, table or pointer names it"],
                      self._names(a, b))  # fmt: skip

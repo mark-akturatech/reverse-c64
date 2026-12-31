@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from rc64.analyze.util import hx, parse_hex
 from rc64.relocate.evidence import spread
 from rc64.relocate.step import Logged
 from rc64.store.workspace import Workspace
@@ -54,6 +55,38 @@ def scripts(ws: Workspace, frames: int) -> Scripts:
         if key not in seen:
             seen.add(key)
             out.append((f"test {hashlib.sha256(key.encode()).hexdigest()[:6]}", s))
+    return out
+
+
+@dataclass(frozen=True)
+class Forced:
+    """A run with bytes of the program set by hand, which brings it to a scene no input reaches."""
+
+    name: str
+    sets: tuple[tuple[int, int], ...]  # address, value
+    script: Script
+    frames: int
+
+
+def forced(ws: Workspace) -> list[Forced]:
+    """The runs the documents' confirmed tests made that way (the end of a level, a caught enemy),
+    one for each set of bytes: the longest."""
+    docs = (ws.semantics().get("_program") or {}).get("docs") or {}
+    told = [c for d in docs.values() if isinstance(d, dict)
+            for c in [*(c for s in d.get("sections") or [] for c in s.get("claims") or []),
+                      *(d.get("bugs") or [])]]  # fmt: skip
+    best: dict[tuple[tuple[int, int], ...], tuple[int, str]] = {}
+    for c in told:
+        t = c.get("test") or {}
+        if (c.get("result") or {}).get("verdict") != "confirmed" or not t.get("overrides") \
+                or t.get("script") not in profile.SCRIPTS:  # fmt: skip
+            continue
+        sets = tuple(sorted((parse_hex(x["addr"]), parse_hex(x["value"])) for x in t["overrides"]))
+        best[sets] = max(best.get(sets, (0, "")), (int(t["frames"]), str(t["script"])))
+    out = []
+    for sets, (n, name) in sorted(best.items()):
+        said = " ".join(f"{hx(a)}=${v:02X}" for a, v in sets)
+        out.append(Forced(f"{name} with {said}", sets, profile.script(name, n), n))
     return out
 
 
@@ -133,9 +166,15 @@ def _one(job: tuple[bytes, str, dict[str, bytes], str, Script, int]) -> dict[str
             "shown": [s for s, n in m.looks.items() if n >= STAYS]}  # fmt: skip
 
 
-def use(data: bytes, fmt: str, rom: dict[str, bytes], todo: Scripts, frames: int) -> Use:
+def use(data: bytes, fmt: str, rom: dict[str, bytes], todo: Scripts, frames: int,
+        more: list[Forced] | None = None) -> Use:  # fmt: skip
+    from rc64.clean.proof import patched  # noqa: PLC0415
+
     out = Use()
-    for r in spread(_one, [(data, fmt, rom, n, s, frames) for n, s in todo]):
+    jobs = [(data, fmt, rom, n, s, frames) for n, s in todo]
+    jobs += [(patched(data, fmt, dict(x.sets)), fmt, rom, x.name, x.script, x.frames)
+             for x in more or []]  # fmt: skip
+    for r in spread(_one, jobs):
         out.used |= {a for a, v in enumerate(r["first"]) if v == 1}
         out.written |= {a for a, v in enumerate(r["first"]) if v == 2}
         out.ran |= r["ran"]
@@ -151,18 +190,19 @@ def use(data: bytes, fmt: str, rom: dict[str, bytes], todo: Scripts, frames: int
 
 
 def kept_use(path: Path, data: bytes, fmt: str, rom: dict[str, bytes], todo: Scripts,
-             frames: int) -> Use:  # fmt: skip
+             frames: int, more: list[Forced] | None = None) -> Use:  # fmt: skip
     """`use`, or what the same runs said the last time (`path`)."""
     from rc64.clean.view import cells, rows  # noqa: PLC0415
 
-    said = json.dumps([n for n, _s in todo] + [frames]).encode()
+    said = json.dumps([n for n, _s in todo] + [frames]
+                      + [[x.name, x.frames] for x in more or []]).encode()  # fmt: skip
     key = hashlib.sha256(data + said).hexdigest()
     old = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     if old.get("key") == key and "by" in old:
         return Use(cells(old["used"]), cells(old["written"]), cells(old["ran"]),
                    {int(a): (h, w) for a, (h, w) in old["io"].items()}, cells(old["shown"]),
                    old["runs"], {int(a): w for a, w in old["by"].items()})  # fmt: skip
-    got = use(data, fmt, rom, todo, frames)
+    got = use(data, fmt, rom, todo, frames, more)
     save(path, {"key": key, "used": rows(got.used), "written": rows(got.written),
                 "ran": rows(got.ran), "io": got.io, "shown": rows(got.shown),
                 "runs": got.runs, "by": got.by})  # fmt: skip
