@@ -23,7 +23,7 @@ from rc64.render.source import Renderer
 from rc64.semantics import tables
 from rc64.store.workspace import Workspace
 from rc64.style import wording
-from rc64.values import answer
+from rc64.values import answer, record
 from rc64.values.packet import Desk
 
 pytestmark = needs_kickass
@@ -106,6 +106,14 @@ def test_an_answer_names_a_number_only_where_it_says() -> None:
     assert "cmp #$0D" in src and "KIND_SHIP,KIND_PLANE,KIND_SHIP" in src
     flat = Renderer(f).render("t", flat=True)  # (no question to a model moves)
     assert "KIND_SHIP" not in _text(flat) and "#WHITE" not in _text(flat)
+
+
+def test_a_name_the_facts_give_too_is_defined_once() -> None:
+    out = constants.Constants(values={"TOOTH_COUNT": 8})
+    record._define(out, "sizes", [("TOOTH_COUNT", "8", 8), ("LIMIT", "3", 3)])
+    record._define(out, "sizes again", [("LIMIT", "3", 3)])
+    assert out.blocks == [("sizes", [("LIMIT", "3", 3)])]
+    assert out.values == {"TOOTH_COUNT": 8, "LIMIT": 3}
 
 
 def test_what_an_answer_is_refused_for() -> None:

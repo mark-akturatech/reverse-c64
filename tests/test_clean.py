@@ -275,6 +275,7 @@ def test_code_with_a_header_and_no_purpose_is_explained() -> None:
     told = unit({"label": "handle_third_row", "header": "Shows the third row.\nMutates:\n- CINV"})
     assert told.refused and told.what == "Shows the third row."
     assert not unit({"label": "unused_copy", "header": "Not used: a second copy."}).refused
+    assert not unit({"header": "Never reached: would copy a row."}).refused
     assert not unit({}).refused
 
 

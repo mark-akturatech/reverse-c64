@@ -16,7 +16,7 @@ from typing import Any
 from rc64.ai import deep, deny, docs, look, research_packet, rewrite
 from rc64.ai.answers import Store
 from rc64.ai.overview import Finding, schema_findings
-from rc64.ai.questions import GUESS, LIKELY, SETTLED, Item, Place, hedged
+from rc64.ai.questions import GUESS, LIKELY, SETTLED, Item, Place, hedged, standard
 from rc64.ai.rewrite_select import Scene
 from rc64.semantics.shown import names_of
 
@@ -276,7 +276,8 @@ def left_open(s: Scene, items: dict[str, Item], given: list[dict[str, Any]]) -> 
         for p in [p for q in a["questions"] if q in items for p in items[q].places]:
             changed, text = _text_of(p, new)
             if p.at == "name":
-                if not changed and (s.records.get(p.subject) or {}).get("label") is None:
+                rec = s.records.get(p.subject) or {}
+                if not changed and not (rec.get("label") or standard(s.facts, p.subject)):
                     out.append(Finding("no_name", p.subject, "a label edit: it has only a tool's "
                                        "name"))  # fmt: skip
                 continue

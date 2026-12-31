@@ -341,6 +341,12 @@ def closed(s: Scene, items: list[Item]) -> dict[str, dict[str, Any]]:
     return out
 
 
+def standard(facts: Any, subject: str) -> str | None:
+    """The name the C64's own documents give the place (`D6510`, `CINV`): no answer has to."""
+    lab = facts.by_id().get(f"label:{subject[2:]}")
+    return str(lab.data["name"]) if lab is not None and lab.data.get("tier") == "kb" else None
+
+
 def _closes(s: Scene, p: Place, hunt: dict[str, Any], pokes: dict[str, Any],
             ids: dict[str, Any]) -> dict[str, Any] | None:  # fmt: skip
     if p.id in hunt:
@@ -350,6 +356,9 @@ def _closes(s: Scene, p: Place, hunt: dict[str, Any], pokes: dict[str, Any],
     rec = s.records.get(p.subject) or {}
     if p.at == "name" and rec.get("label") and rec.get("purpose"):
         return {"answer": f"{rec['label']}: {rec['purpose']}", "cites": [p.subject],
+                "record": p.subject}  # fmt: skip
+    if p.at == "name" and (std := standard(s.facts, p.subject)):
+        return {"answer": f"It keeps its standard name, {std}.", "cites": [p.subject],
                 "record": p.subject}  # fmt: skip
     if p.at.startswith("pokes:"):
         named = [i for i in pokes if re.search(rf"\b{re.escape(i)}\b", p.text)]

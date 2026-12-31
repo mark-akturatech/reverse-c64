@@ -476,7 +476,7 @@ class Finder:
             u = Unit(a, b, "unreachable", what,
                      ["no run ran it; no jump, call, table or pointer names it"],
                      self._names(a, b))  # fmt: skip
-            if told and not any(self._idle(k) for k in told):
+            if told and not any(IDLE.search(self._said(k)) for k in told):
                 u.refused = "An answer says what it is for; no path to it was found."
             yield u
 

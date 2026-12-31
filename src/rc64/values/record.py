@@ -53,6 +53,15 @@ def _also(out: Any, facts: Facts, labels: dict[str, int], written: dict[int, str
             out.refs[at] = {labels[n] for n in used if n in labels}
 
 
+def _define(out: Any, what: str, defs: list[tuple[str, str, int]]) -> None:
+    """A block of definitions, without the names that have one (the facts may give a table's count
+    the name an answer gave it before): the assembler takes each once."""
+    fresh = [d for d in defs if d[0] not in out.values]
+    if fresh:
+        out.values.update({n: v for n, _said, v in fresh})
+        out.blocks.append((what, fresh))
+
+
 def apply(out: Any, facts: Facts, taken: set[str], labels: dict[str, int],
           written: dict[int, str]) -> None:  # fmt: skip
     """Put the groups into `out` (`render.constants.Constants`): a place that has a name from the
@@ -81,13 +90,11 @@ def apply(out: Any, facts: Facts, taken: set[str], labels: dict[str, int],
                     out.data[a], used = name, True
                     out.listed.add(a)
         if used:
-            out.values.update(names)
             said = "${:02X}" if g.get("base") == "hex" else "{}"
-            out.blocks.append((g["what"], [(n, said.format(v), v) for n, v in names.items()]))
+            _define(out, g["what"], [(n, said.format(v), v) for n, v in names.items()])
     for what, fields in places.constants(facts):
         fields = {n: v for n, v in fields.items() if n not in taken and out.values.get(n, v) == v}
-        out.values.update(fields)
-        out.blocks.append((what, [(n, str(v), v) for n, v in fields.items()]))
+        _define(out, what, [(n, str(v), v) for n, v in fields.items()])
     _also(out, facts, labels, written)
 
 

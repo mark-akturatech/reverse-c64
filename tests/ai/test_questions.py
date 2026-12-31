@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -337,3 +338,14 @@ def test_a_program_with_nothing_open_says_so() -> None:
     assert questions.written(sem) and questions.answer_lines(sem) == []
     it = Item("question:1", "Why?", [Place("question:1", "question", "r:$0801", "", "Why?")])
     assert it.on_code and look.PROOF == "vice"
+
+
+def test_a_chips_register_needs_no_name_of_ours() -> None:
+    labels = {
+        "label:$0000": SimpleNamespace(data={"name": "D6510", "tier": "kb"}),
+        "label:$1000": SimpleNamespace(data={"name": "lbl_1000", "tier": "auto"}),
+    }
+    s: Any = SimpleNamespace(records={}, facts=SimpleNamespace(by_id=lambda: labels))
+    ends = [questions._closes(s, Place("q", "question", k, "name", "Which name?", []), {}, {}, {})
+            for k in ("u:$0000", "c:$1000")]  # fmt: skip
+    assert ends[0] is not None and "D6510" in ends[0]["answer"] and ends[1] is None
