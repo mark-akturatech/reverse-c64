@@ -72,6 +72,7 @@ class Beam(Recorder):
                 self.icr[1] |= 0x81 if self.cia1_mask & 1 else 0x01
                 if self.io[0xC0E] & 0x08:
                     self.ticking = False
+        self.timer_b()
         self.drawn.append(self.lit())
 
     def lit(self) -> Lit:

@@ -42,18 +42,15 @@ def code_label_at(facts: Facts, a: int) -> str | None:
     """Why `l:$a` cannot be named, or None: it must be an instruction start inside a code
     object, or the first operand byte of a patched instruction. A routine's entry is
     named by the routine, an object's start by the object, except where a routine only runs
-    through it (a branch target that begins an island of the routine's own code)."""
+    through it (one of the routine's own instructions, with data or an island's edge before it)."""
     if any(parse_hex(r.data["entry"]) == a for r in facts.of("routine")):
         return f"{hx(a)} is a routine entry: name it as r:{hx(a)}"
     code = [o for o in facts.of("object") if o.data["class"] == "code"]
-    if any(parse_hex(o.data["start"]) == a for o in code) and not any(
-        hx(a) in b
-        for b in [
-            *(r.data["blocks"] for r in facts.of("routine")),
-            {t.data["block"] for t in facts.of("shared_tail")},
-        ]
-    ):
-        return f"{hx(a)} starts a code object: name it as c:{hx(a)}"
+    if any(parse_hex(o.data["start"]) == a for o in code):
+        own = {b for r in facts.of("routine") for b in r.data["blocks"]}
+        own |= {t.data["block"] for t in facts.of("shared_tail")}
+        if not any(hx(a) in b.data["ins"] for b in facts.of("block") if b.data["start"] in own):
+            return f"{hx(a)} starts a code object: name it as c:{hx(a)}"
     if naming.patched_operand(facts, a):
         return None
     if a not in facts.ins():

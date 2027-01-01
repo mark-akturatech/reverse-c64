@@ -10,7 +10,7 @@ import pytest
 from conftest import needs_kickass
 from programs import Ran, proposals_from, rerun, run
 from rc64.analyze.base import Pass, RunContext, StoreView
-from rc64.analyze.resolve_claims import candidates, schedule
+from rc64.analyze.resolve_claims import boundaries, candidates, schedule, sinks
 from rc64.analyze.runner import PassError, Runner
 from rc64.analyze.util import hx
 from rc64.cli import main
@@ -209,3 +209,35 @@ def test_status_counts_streams(capsys: pytest.CaptureFixture[str]) -> None:
     size = sum(_span(r, s)[1] - _span(r, s)[0] for s in r.of("stream_object"))
     assert main(["status", str(r.ws.root)]) == 0
     assert f"streams: 4 objects, {size} bytes, 0 conflicts\n" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("dst", "entry", "end"),
+    [
+        ("$D400", "$2019", "$2019"),
+        ("$D500", "$2019", "$2019"),  # (the SID's registers show again every 32 bytes)
+        ("$D400", "$201B", "$201D"),  # nothing starts where the registers end: the whole run
+        ("$C000", "$2019", "$201D"),  # a copy into memory is data to its last byte
+    ],
+)
+def test_a_copy_to_the_sid_ends_where_a_routine_follows_its_registers(
+    dst: str, entry: str, end: str
+) -> None:
+    """29 bytes go to a chip with 25 registers a program can set. What the last four hold does
+    nothing there: a routine that starts with them is whole, and no part of the table."""
+    view = StoreView()
+    span = {"start": "$2000", "end": "$201D"}
+    copy = {"src": "$2000", "src_end": "$201D", "dst": dst, "sites": ["$1002", "$1005"]}
+    table = {**span, "kind": "table", "size_evidence": "counter", "sites": ["$1002"]}
+    sink = {**span, "kind": "sid_data", "evidence": ["copy", "flow"]}
+    for rec in (
+        Record("copy:a", "copy", "derived", copy, ("x",)),
+        Record("acc:a", "accessor", "derived", table, ("x",)),
+        Record("sink:a", "sink", "derived", sink, ("copy:a",)),
+        Record("r:e", "routine", "inferred", {"entry": entry, "blocks": []}, ("x",)),
+    ):
+        view.replace(rec.type, {rec.id: rec})
+    got = {(hx(c.start), hx(c.end)) for c in candidates(view, [])}
+    assert got == {("$2000", end)}
+    assert [hx(b) for b in boundaries(view)] == ["$2000", end]
+    assert [hx(e) for _s, e, _k in sinks(view)] == [end]

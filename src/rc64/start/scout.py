@@ -65,8 +65,8 @@ class Candidate:
 
 class Scout(Beam):
     FIELDS = ("a", "x", "y", "sp", "pc", "steps", "halted", "port", "cia1_mask", "vic_irq",
-              "frame", "since", "answered", "in_irq", "irq_step", "collided", "collided_frame",
-              "epoch", "epoch_frame", "mark")  # fmt: skip
+              "b_due", "frame", "since", "answered", "in_irq", "irq_step", "collided",
+              "collided_frame", "epoch", "epoch_frame", "mark")  # fmt: skip
     BYTES = ("ram", "io", "colour", "loaded", "side", "before", "need", "spent")
     ARRAYS = ("stamp", "first", "last", "seen", "by")
 

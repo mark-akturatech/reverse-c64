@@ -166,6 +166,7 @@ class Recorder(Fold, Timed):
         self.sp, self.p = cpu.get("sp", 0xFF), cpu.get("p", 0x24)
         self.port = (self.ram[1] & self.ram[0] | ~self.ram[0]) & 0xFF
         self._view()
+        self.start_b()
         self.pc = cpu.get("pc", 0)
 
     def load_cart(self, data: bytes) -> None:

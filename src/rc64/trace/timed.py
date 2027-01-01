@@ -13,6 +13,8 @@ to boot and run its init and its main loop:
   (`player`, `rc64.trace.inputs`): then CIA 1's pins carry the held sticks and keys.
   `$DC0D`/`$D019` report the interrupt this machine raised; an instruction that changes
   `$D019` in place acknowledges it, as its first write does. Colour RAM keeps four bits;
+- CIA 1's timer B runs out after its latch (a loop that waits for it in `$DC0D` goes on); it
+  raises no interrupt here;
 - one interrupt every `FRAME` steps while `I` is clear: a raster IRQ when `$D01A` enables it,
   else a CIA1 timer A IRQ when its mask is set (the KERNAL's 60 Hz tick). With both enabled
   the raster IRQ comes first and the CIA 1 one is due behind it in the same frame (`second`):
@@ -32,6 +34,7 @@ from rc64.cpu.core import Core
 from rc64.trace.inputs import Player
 
 FRAME = 6000  # steps per 50 Hz frame (about 20,000 cycles at ~3 cycles a step)
+CYCLES = 19656  # of a frame
 LINES = 312
 ROM_AREAS = {"basic": "basic", "kernal": "kernal", "charrom": "chargen"}  # layer -> image
 
@@ -58,6 +61,7 @@ class Timed(Core):
         self.colour = bytearray(0x400)
         self.cia1_mask = 0
         self.icr = {1: 0, 2: 0}
+        self.b_due = 0  # the step CIA 1's timer B runs out at (0: it stands)
         self.vic_irq = 0
         self.second = -1  # the frame whose CIA 1 interrupt waits behind its raster one
         self.ram[0], self.ram[1] = 0x2F, 0x37
@@ -151,6 +155,7 @@ class Timed(Core):
             if r in (0x00, 0x01):
                 return self.cia1_port(r)
             if r == 0x0D:
+                self.timer_b()
                 v, self.icr[1] = self.icr[1], 0
                 return v
             if r == 0x04:
@@ -165,6 +170,25 @@ class Timed(Core):
                 return self.io[0xD00] | 0xC0  # serial lines idle
             return self.io[0xD00 + r]
         return 0xFF  # nothing on the expansion port
+
+    def start_b(self) -> None:
+        """Timer B from its latch, as `$DC0F` says: started or not, and whether it counts cycles
+        or the times timer A runs out (pulses from outside never come)."""
+        control, latch = self.io[0xC0F], self.io[0xC06] | self.io[0xC07] << 8
+        cycles = latch + 1
+        if control & 0x40:
+            cycles *= (self.io[0xC04] | self.io[0xC05] << 8) + 1
+        runs = control & 1 and control & 0x60 != 0x20
+        self.b_due = self.steps + cycles * FRAME // CYCLES + 1 if runs else 0
+
+    def timer_b(self) -> None:
+        """Note in `$DC0D` that timer B has run out, once it has; it starts again by itself unless
+        it was started for one time."""
+        if self.b_due and self.steps >= self.b_due:
+            self.icr[1] |= 0x82 if self.cia1_mask & 2 else 0x02
+            if self.io[0xC0F] & 8:
+                self.io[0xC0F] &= 0xFE
+            self.start_b()
 
     def _modifies(self) -> bool:
         """The running instruction reads, changes and writes back (`LSR $D019`, `INC $D019`): the
@@ -207,6 +231,8 @@ class Timed(Core):
                     self.cia1_mask | value & 0x7F if value & 0x80 else (self.cia1_mask & ~value)
                 )
             self.io[0xC00 + r] = value
+            if r == 0x0F:
+                self.start_b()
         elif addr < 0xDE00:
             self.io[0xD00 + (off & 0x0F)] = value
         self.mem[addr] = value if layer(self.port, addr) == "io" else self.mem[addr]

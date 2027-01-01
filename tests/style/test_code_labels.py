@@ -107,3 +107,18 @@ def test_a_branch_target_that_begins_a_code_object_is_the_routines_own(tmp_path:
     assert "\nwait_for_key:" in _source(ws)
     assert code_labels.unnamed(Facts.load(ws), rid) == [
         a for a in code_labels.targets(facts, rid) if a != "$0813"]  # fmt: skip
+
+
+def test_an_object_that_begins_inside_a_block_is_still_the_routines_own(tmp_path: Path) -> None:
+    """Data taken over the first bytes of a routine leaves an object that begins in the middle of
+    a block: what the routine asks a name for can be named."""
+    ws, _sym = _ws(tmp_path)
+    facts = Facts.load(ws)
+    at, o = next(
+        (b.data["ins"][1], o)
+        for b in facts.of("block") if len(b.data["ins"]) > 1
+        for o in facts.of("object")
+        if o.data["class"] == "code" and o.data["start"] == b.data["start"]
+    )  # fmt: skip
+    o.data["start"] = at
+    assert setter.code_label_at(facts, int(at[1:], 16)) is None

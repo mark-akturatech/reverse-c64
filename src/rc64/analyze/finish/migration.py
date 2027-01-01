@@ -34,7 +34,9 @@ def blocks_digest(blocks: list[str]) -> str:
 class SemanticsMigration(Pass):
     name = "semantics_migration"
     stage = "finish"
-    needs = frozenset({"object", "routine", "cell_class", "ins", "patched_ins", "shared_tail"})
+    needs = frozenset(
+        {"object", "routine", "block", "cell_class", "ins", "patched_ins", "shared_tail"}
+    )
     produces = frozenset({"semantic_status"})
 
     def run(self, view: StoreView, ctx: RunContext) -> Iterable[Record]:
@@ -140,10 +142,12 @@ class SemanticsMigration(Pass):
         )
         entry = any(parse_hex(r.data["entry"]) == a for r in self.routines.values())
         start = o is not None and parse_hex(o.data["start"]) == a
-        if start:  # a block of a routine that begins before it is the routine's own branch target
-            tails = {t.data["block"] for t in self.view.of("shared_tail")}
-            start = hx(a) not in tails and not any(
-                hx(a) in r.data["blocks"] for r in self.routines.values())  # fmt: skip
+        if start:  # an instruction of a routine that begins before it is the routine's own
+            own = {t.data["block"] for t in self.view.of("shared_tail")}
+            own.update(b for r in self.routines.values() for b in r.data["blocks"])
+            start = not any(
+                hx(a) in b.data["ins"] for b in self.view.of("block") if b.data["start"] in own
+            )
         if not hasattr(self, "ins_at"):
             self.ins_at = {parse_hex(i.data["addr"]) for i in self.view.of("ins")}
         ins = a in self.ins_at

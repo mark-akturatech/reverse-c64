@@ -44,6 +44,7 @@ from rc64.analyze.load.packer import sys_entry
 from rc64.analyze.util import hx
 from rc64.load import vsf
 from rc64.load.image import Image
+from rc64.trace.boot import LOAD_ENDS
 from rc64.trace.machine import Machine, Stop
 
 MIN_PROGRAM = 1024  # bytes: the smallest written run the size rule takes for a program
@@ -198,7 +199,7 @@ def post_boot(prg: bytes, entry: int | None = None) -> tuple[Image, dict[int, in
     if "cra" in cia1:
         seed.setdefault(0xDC0E, int(cia1["cra"][1:], 16) & 0xEF)  # (force-load reads as 0)
     ram[0x2B:0x2D] = b"\x01\x08"  # TXTTAB
-    for z in (0x2D, 0x2F, 0x31):  # VARTAB, ARYTAB, STREND: where LOAD leaves them
+    for z in LOAD_ENDS:
         ram[z], ram[z + 1] = end & 0xFF, end >> 8 & 0xFF
     ret = BASIC_RETURN - 1  # the SYS's return address, as JSR leaves it
     ram[0x0100 + START_SP + 1], ram[0x0100 + START_SP + 2] = ret & 0xFF, ret >> 8

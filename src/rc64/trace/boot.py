@@ -39,6 +39,9 @@ from rc64 import kbdata
 from rc64.trace.timed import FRAME, Timed, TimedError
 
 READY_LOOP = (0xE5CD, 0xE5D4)  # BASIC's wait for a key at READY
+# the cells a LOAD leaves the end of the file in: VARTAB, ARYTAB and STREND, and the KERNAL's own
+# end address, which a packer reads to find the last packed byte
+LOAD_ENDS = (0x2D, 0x2F, 0x31, 0xAE)
 RUN_STEPS = 8_000_000  # BASIC lines before the SYS (a sine table in BASIC takes ~6M)
 # a real LOAD from tape or disk leaves other values there; the machine model (PAL or NTSC)
 IO_TOPICS = frozenset({"kernal-io", "tape", "iec-bus", "fastloaders", "pal-ntsc"})
@@ -197,7 +200,7 @@ def machine(
     body = prg[2:]
     end = load + len(body)
     inject(m, load, body)
-    for z in (0x2D, 0x2F, 0x31):  # VARTAB, ARYTAB, STREND: where LOAD leaves them
+    for z in LOAD_ENDS:
         m.write(z, end & 0xFF)
         m.write(z + 1, end >> 8 & 0xFF)
     line = b"RUN\r" if basic else f"SYS{entry}\r".encode()
@@ -219,7 +222,7 @@ def typed(prg: bytes, rom: dict[str, bytes], line: bytes) -> Timed:
     m = copy.deepcopy(_ready(key, tuple(sorted(rom.items())))[0])
     load, end = prg[0] | prg[1] << 8, (prg[0] | prg[1] << 8) + len(prg) - 2
     inject(m, load, prg[2:])
-    for z in (0x2D, 0x2F, 0x31):  # VARTAB, ARYTAB, STREND: where LOAD leaves them
+    for z in LOAD_ENDS:
         m.write(z, end & 0xFF)
         m.write(z + 1, end >> 8 & 0xFF)
     m.run(FRAME)

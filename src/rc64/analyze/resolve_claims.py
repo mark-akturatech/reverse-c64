@@ -20,6 +20,8 @@ TIER_WEIGHT = {2: 100, 3: 10, 4: 2}
 # an accepted proposal (tier "3p"): above inferred code and islands, since its citations were
 # checked, and below derived evidence. Provisional value; the ordering is what matters.
 PROPOSAL_WEIGHT = 40
+# the SID: its registers show again every 32 bytes, and a program can set the first 25 of them
+SID, SID_END, SID_MIRROR, SID_WRITABLE = 0xD400, 0xD800, 32, 25
 # shapes a profile run showed: above a long guess from a layout that may never hold, below a
 # proposal. Provisional value.
 SHOWN_WEIGHT = 30
@@ -96,6 +98,28 @@ def copy_ends(view: StoreView) -> dict[str, int]:
     }
 
 
+def chip_ends(view: StoreView) -> dict[str, int]:
+    """Where the data of a copy to the SID ends that runs on past the last register a program can
+    set (`$D418`) into a routine: what lands behind it does nothing, so the routine's first bytes
+    are code and no part of the table. The end holds for the copy, its reads and its sink."""
+    entries = {parse_hex(r.data["entry"]) for r in view.of("routine")}
+    ends: dict[str, int] = {}
+    spans: dict[tuple[str, str], tuple[int, set[str]]] = {}
+    for c in view.of("copy"):
+        s, e, d = (parse_hex(c.data[k]) for k in ("src", "src_end", "dst"))
+        cut = s + SID_WRITABLE - d % SID_MIRROR
+        if SID <= d < SID_END and s < cut < e and cut in entries:
+            ends[c.id] = cut
+            spans[c.data["src"], c.data["src_end"]] = cut, set(c.data["sites"])
+    for t in ("accessor", "sink") if spans else ():
+        for r in view.of(t):
+            cut, sites = spans.get((r.data["start"], r.data["end"]), (0, set()))
+            if cut and (set(r.data.get("sites") or []) <= sites if t == "accessor"
+                        else ends.keys() & set(r.supports)):  # fmt: skip
+                ends[r.id] = cut
+    return ends
+
+
 def boundaries(view: StoreView) -> list[int]:
     """Proven starts no merge may cross: entries, accessor bases, copy ranges, table
     targets. A table of words is one object: the reads of its entries do not cut it."""
@@ -106,11 +130,11 @@ def boundaries(view: StoreView) -> list[int]:
             s = parse_hex(r.data["lo"])
             inside.update(range(s + 1, s + 2 * int(r.data["count"])))
     parts = copy_parts(view)
+    ends = copy_ends(view) | chip_ends(view)
     for r in view.of("accessor"):
         if r.authority != "inferred" and r.id not in parts:
             out.add(parse_hex(r.data["start"]))
-            out.add(parse_hex(r.data["end"]))
-    ends = copy_ends(view)
+            out.add(ends.get(r.id, parse_hex(r.data["end"])))
     for r in view.of("copy"):
         out.add(parse_hex(r.data["src"]))
         out.add(ends.get(r.id, parse_hex(r.data["src_end"])))
@@ -156,6 +180,7 @@ def candidates(view: StoreView, inferred_code: list[Record]) -> list[Cand]:
     out: list[Cand] = []
     tables = entry_reads(view)
     parts = copy_parts(view)
+    ends = copy_ends(view) | chip_ends(view)
     for r in view.of("accessor"):
         if r.id in parts:
             continue
@@ -168,8 +193,8 @@ def candidates(view: StoreView, inferred_code: list[Record]) -> list[Cand]:
         tier = 3 if r.authority == "inferred" else 2
         out.append(
             Cand(
-                parse_hex(r.data["start"]),
-                parse_hex(r.data["end"]),
+                a,
+                ends.get(r.id, e),
                 r.data.get("kind") or "table",
                 "data",
                 tier,
@@ -180,7 +205,6 @@ def candidates(view: StoreView, inferred_code: list[Record]) -> list[Cand]:
                 r.data.get("stride"),
             )
         )
-    ends = copy_ends(view)
     for r in view.of("copy"):
         out.append(
             Cand(
@@ -236,7 +260,7 @@ def candidates(view: StoreView, inferred_code: list[Record]) -> list[Cand]:
         # in a register that fixes its kind: an extent as well as a kind. Bytes the program
         # loads into a pointer or jumps through are addresses, whatever window they lie in
         vic = any(str(e).startswith(("vic:", "sprite_pointer")) for e in r.data["evidence"])
-        span = range(parse_hex(r.data["start"]), parse_hex(r.data["end"]))
+        span = range(parse_hex(r.data["start"]), ends.get(r.id, parse_hex(r.data["end"])))
         for s, e in runs(a for a in span if a not in addresses):
             out.append(
                 Cand(
@@ -333,8 +357,9 @@ def candidates(view: StoreView, inferred_code: list[Record]) -> list[Cand]:
 
 def sinks(view: StoreView, with_ids: bool = False) -> list[Any]:
     """(start, end, kind) of every sink that is more than a guess (with its id: `with_ids`)."""
+    ends = chip_ends(view)
     return sorted(
-        (parse_hex(r.data["start"]), parse_hex(r.data["end"]), r.data["kind"])
+        (parse_hex(r.data["start"]), ends.get(r.id, parse_hex(r.data["end"])), r.data["kind"])
         + ((r.id,) if with_ids else ())
         for r in view.of("sink")
         if r.authority != "inferred"  # a guessed sink is a candidate, it names nothing else

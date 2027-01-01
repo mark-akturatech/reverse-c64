@@ -106,3 +106,12 @@ def test_vices_colours_are_written_again_one_an_instruction() -> None:
     assert did[::2] == [("set", a) for a in range(0xD020, 0xD02F)] and set(did[1::2]) == {
         ("run", 1)
     }
+
+
+def test_a_program_finds_where_its_file_ended() -> None:
+    """A packer takes the last packed byte from `$AE/$AF`, where the KERNAL's `LOAD` leaves the end
+    of the file, as `$2D/$2E` has it for BASIC."""
+    prg = R.plain("split_text")
+    m = path.open_machine(prg, "prg", None, None)
+    end = 0x0801 + len(prg) - 2
+    assert [m.ram[a] | m.ram[a + 1] << 8 for a in (0x2D, 0xAE)] == [end, end]
