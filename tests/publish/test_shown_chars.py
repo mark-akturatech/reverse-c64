@@ -44,3 +44,13 @@ def test_sets_that_are_no_picture_of_their_own() -> None:
     (s,) = shown_chars.settled(looks)
     assert shown_chars.stored(s, [b"".join(SHAPES.values())])
     assert not shown_chars.stored(s, [SHAPES[0] + SHAPES[1]])
+
+
+def test_a_character_no_run_showed_is_drawn_like_its_neighbor() -> None:
+    ram = bytearray(0x1000)
+    ram[0x800 + 8 * 5 : 0x800 + 8 * 7] = bytes([0x18]) * 16  # codes 5 and 6 of a table
+    ram[0x800 + 8 * 9 : 0x800 + 8 * 10] = bytes([0x3C]) * 8  # code 9: not in it
+    look = (bytes([0x18]) * 8, "hires", (0, 7))
+    s = shown_chars.Set(0x800, {5: shown_chars.pixels(look)}, {5: look[0]})
+    shown_chars.beside(s, bytes(ram), [(0x800, 0x840)], {5: Counter({look: 9})})
+    assert set(s.chars) == {5, 6} and s.chars[6] == s.chars[5]

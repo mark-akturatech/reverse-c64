@@ -27,7 +27,7 @@ from rc64.render import emitters, layout, manifest, registry
 from rc64.semantics import tables
 from rc64.store.workspace import Workspace
 
-FORMAT = 1
+FORMAT = 4
 USE, SIFTED = "use.json", "sifted.json"  # what the runs and the tests said, kept
 START = "start.json"  # looked at and nothing removed; what a snapshot needs at its start
 WATCHED = ("idle", "play 1")  # the scripts VICE runs too
@@ -267,7 +267,7 @@ def make(ws: Workspace, deep: bool, frames: int = runs.FRAMES, vice: bool = True
     go = _apply_deep(passed, deep)
     if not go and not changed:
         revert(ws)
-        live = {find._stored(a) for a in find.live}  # noqa: SLF001
+        live = find.standing()
         _started(
             ws,
             start.needed(data, rom, use, todo, live, facts.image.loaded) if fmt == "vsf" else {},
@@ -277,9 +277,10 @@ def make(ws: Workspace, deep: bool, frames: int = runs.FRAMES, vice: bool = True
         return Made(False, "nothing was found that can go")
     state = _state(ws, state, key, deep, data, changed, go, passed, refused, find, use, fmt)
     if fmt == "vsf":
-        live = {find._stored(a) for a in find.live}  # noqa: SLF001
+        live = find.standing()
         got_ = start.needed(data, rom, use, todo, live, facts.image.loaded)
         state["start"] = got_
+        state["low"] = rows({a for a in live if a < candidates.LOW})
         if deep:
             low = {a for a in range(candidates.LOW) if facts.image.loaded(a) and a not in live}
             state["unset"] = rows(cells(state["unset"]) | (low - took))
@@ -349,9 +350,14 @@ def _joined(us: list[Unit]) -> list[dict[str, Any]]:
     return out
 
 
-def _span(ps: list[layout.Piece], at: dict[str, int]) -> list[str]:
-    """Where the program itself lies, the cells below it left out."""
-    own = [p for p in ps if p.kind != "free" and p.start >= candidates.LOW]
+def _span(ps: list[layout.Piece], at: dict[str, int], low: set[int]) -> list[str]:
+    """Where the program itself lies, the cells below it left out. `low`: its own code and tables
+    down there."""
+    own = [
+        p
+        for p in ps
+        if p.kind != "free" and (p.start >= candidates.LOW or low & set(range(p.start, p.end)))
+    ]
     return [hx(min(at[p.name] for p in own)), hx(max(at[p.name] + p.length for p in own))]
 
 
@@ -386,7 +392,7 @@ def _prove(ws: Workspace, state: dict[str, Any], first: Tree, closed: Tree, data
         got = proof.held(data, fmt, rom, todo, frames, [proof.Version(name, other, to)], highs)
         if all(r.same for r in got):
             stay = [x for x in more if not cells_gone & {a for a, _v in x.sets}]
-            got += proof.held_forced(data, other, fmt, rom, stay, to, highs)
+            got += proof.held_forced(data, other, fmt, rom, stay, to, highs, facts.ins())
         state["tests"] += [dataclasses.asdict(r) for r in got]
         ok = all(r.same for r in got)
         say(f"{name}: " + ("in step" if ok else "; ".join(r.at for r in got if not r.same)))
@@ -401,7 +407,7 @@ def _prove(ws: Workspace, state: dict[str, Any], first: Tree, closed: Tree, data
             state["program"] = {"sha256": _sha(t.prg), "bytes": sum(p.length for p in t.pieces),
                                 "load": hx(t.prg[0] | t.prg[1] << 8), "file": len(t.prg) - 2,
                                 "was": sum(facts.image.mask), "moved": len(to),
-                                "span": _span(t.pieces, at),
+                                "span": _span(t.pieces, at, view.cells(state.get("low") or [])),
                                 "moves": [[hx(p.start), hx(p.end), hx(at[p.name])]
                                           for p in t.pieces if at[p.name] != p.start],
                                 "entry": hx(to.get(parse_hex(state["entry"] or "0"),

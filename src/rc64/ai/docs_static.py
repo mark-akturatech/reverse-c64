@@ -28,6 +28,7 @@ from rc64.store.workspace import Workspace
 from rc64.style import wording
 
 FILES = {"cheats": "CHEATS.md", "patterns": "PATTERNS.md", "source_guide": "SOURCE_GUIDE.md"}
+PLAIN = {"copy-protection": "Copy protection"}  # (the topic is about cracks as well)
 KB_TOPIC = re.compile(r"kb:topic:([a-z0-9-]+)")
 
 
@@ -78,9 +79,10 @@ def _still(ws: Workspace, sh: Shown, subjects: set[str]) -> list[str]:
 # ---- CHEATS.md ---------------------------------------------------------------------------------
 
 
-USE = ("To use a cheat, load the program, open the VICE monitor (`ALT+H`), enter "
+# (no `POKE` before `RUN`: a file that unpacks or moves itself writes over what it changed)
+USE = ("To use a cheat, start the program, open the VICE monitor (`ALT+H`), enter "
        "`> address value` (several values fill the bytes from the address on) and `x` to "
-       "go back. For a program file the BASIC `POKE` line does the same before `RUN`.")  # fmt: skip
+       "go back.")  # fmt: skip
 USE_CART = ("The program is a cartridge: its bytes are in ROM, where a `POKE` changes nothing. To "
             "use a cheat, change the bytes in the source and build it again.")  # fmt: skip
 
@@ -122,15 +124,14 @@ def cheats(ws: Workspace, facts: Facts, sh: Shown) -> str:
         if rid is None:
             rid = next((c for c in p.get("cites") or [] if c.startswith("r:")), None)
         groups[mod_of.get(rid or "", "data")].append(p)
-    poke = ("", "") if cart else (" POKE |", " --- |")
     for name in [m[0] for m in mods] + ["data"]:
         mine = groups.get(name)
         if not mine:
             continue
         head = "Tables and start values" if name == "data" else name.replace("_", " ").capitalize()
         out += ["", f"## {head}", "",
-                f"| Cheat | Address | Change to | Original |{poke[0]} Tested on VICE |",
-                f"| --- | --- | --- | --- |{poke[1]} --- |"]  # fmt: skip
+                "| Cheat | Address | Change to | Original | Tested on VICE |",
+                "| --- | --- | --- | --- | --- |"]  # fmt: skip
         for p in mine:
             t = p.get("test") or {}
             why = sh.text(str(t.get("reason") or "not run"))
@@ -138,10 +139,8 @@ def cheats(ws: Workspace, facts: Facts, sh: Shown) -> str:
                       else f"not confirmed ({why})")  # fmt: skip
             for i, (addr, new, old) in enumerate(runs(p.get("bytes") or [])):
                 what = sh.text(str(p.get("effect") or p.get("id"))) if i == 0 else "(and)"
-                basic = f"`{p.get('basic')}`" if i == 0 and p.get("basic") else ""
                 out.append(f"| {what} | `{addr}` | `{new}` | `{old}` |"
-                           f"{'' if cart else f' {basic} |'} "
-                           f"{tested if i == 0 else ''} |")  # fmt: skip
+                           f" {tested if i == 0 else ''} |")  # fmt: skip
     if failed:
         out += ["", "## Tried and did not work", ""]
         out += [f"- {sh.text(str(p.get('effect') or p.get('id')))} "
@@ -195,6 +194,8 @@ def cited_topics(ws: Workspace, facts: Facts) -> dict[str, set[str]]:
 
 def topic_title(slug: str) -> str:
     """A KB topic's title (its slug in words when the KB has none)."""
+    if slug in PLAIN:
+        return PLAIN[slug]
     from rc64.ai import data_kb  # noqa: PLC0415
 
     kb = data_kb._kb()
@@ -241,7 +242,10 @@ def patterns(ws: Workspace, facts: Facts, sh: Shown) -> str:
         for t in g["topics"]:
             mine = [r for r in t["routines"] if t["topic"] in cited.get(r, set())]
             if mine:
-                rows.append(f"- **{t['title']}**: " + ", ".join(sh.thing(r) for r in mine))
+                rows.append(
+                    f"- **{PLAIN.get(t['topic'], t['title'])}**: "
+                    + ", ".join(sh.thing(r) for r in mine)
+                )
         rids = [r for n, _p, rs in mods if n == g["name"] for r in rs]
         extra = sorted({t for r in rids for t in cited.get(r, set())}
                        - {t["topic"] for t in g["topics"]})  # fmt: skip

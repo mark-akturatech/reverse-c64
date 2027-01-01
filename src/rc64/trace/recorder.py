@@ -4,7 +4,8 @@ is not a C64 (no cycle timing, sprite-to-sprite collisions only, the frame's one
 so a wrong I/O answer can send the program down a path a real machine never takes, and what
 the passes make of such a trace is only `inferred`. No emulator is started.
 Oscillator 3 (`$D41B`) follows the whole step count (`noise`) and `$D01E` holds the sprites
-that overlap (`rc64.trace.collide`), latched once a frame.
+that overlap (`rc64.trace.collide`), latched once a frame. A CIA timer that was started reads as
+what is left of its count (`_timer`).
 
 Start: a PRG as `LOAD` and `RUN` leave it: booted with the installed ROM images
 (`rc64.trace.boot`), else in the KB's post-boot machine (`unpack.post_boot`: the cells, vectors
@@ -45,10 +46,11 @@ from rc64.load import crt
 from rc64.store import schema
 from rc64.trace import collide, inputs
 from rc64.trace.fold import TRACKED, Fold
-from rc64.trace.timed import FRAME, ROM_AREAS, Timed
+from rc64.trace.timed import CYCLES, FRAME, ROM_AREAS, Timed
 from rc64.trace.tracefile import Trace, hx
 
 __all__ = ["TRACKED", "RecordError", "Recorder", "record", "start"]
+TIMERS = frozenset({*range(0xDC05, 0xDC08), *range(0xDD04, 0xDD08)})  # (`Timed` counts `$DC04`)
 EXECUTABLE = frozenset({"ram", "roml", "romh", *ROM_AREAS})
 
 
@@ -198,12 +200,32 @@ class Recorder(Fold, Timed):
             return self._collisions()
         if 0xD400 <= addr < 0xD800 and addr & 0x1F == 0x1B:
             return noise(self.steps)
+        if addr >= 0xDC00 and addr & 0xFF0F in TIMERS:
+            return self._timer(addr)
         v = super()._io_read(addr)
         if addr < 0xD400:
             rb = kbdata.readback(0xD000 + (addr & 0x3F))
             if rb is not None:
                 v = v & ~(rb.fixed1 | rb.fixed0) & 0xFF | rb.fixed1
         return v
+
+    def _timer(self, addr: int) -> int:
+        """A byte of a timer that runs: how far it is down from its latch. A program that picks a
+        place from it until one is free (`LDA $DC06`) never ends on a timer that stands still."""
+        at = (addr & 0xFF00) - 0xD000
+        io, r = self.io, addr & 0xF
+
+        def latch(lo: int) -> int:
+            return (io[at + lo] | io[at + lo + 1] << 8) + 1
+
+        control = io[at + (0xE if r < 6 else 0xF)]
+        if not control & 1 or control & 0x20 and not (r >= 6 and control & 0x40):
+            return io[at + r]  # (it stands, or counts pulses from outside)
+        gone = self.steps * CYCLES // FRAME
+        if r >= 6 and control & 0x40:
+            gone //= latch(4)
+        n = latch(r & 6)
+        return n - 1 - gone % n >> 8 * (r & 1) & 0xFF
 
     def _collisions(self) -> int:
         """`$D01E`, cleared by the read: the sprites that overlap, latched once a frame (the

@@ -67,7 +67,7 @@ def apply(out: Any, facts: Facts, taken: set[str], labels: dict[str, int],
     """Put the groups into `out` (`render.constants.Constants`): a place that has a name from the
     facts keeps it, a name another thing has by now is left out with its uses."""
     code = facts.ins()
-    from rc64.values import places  # noqa: PLC0415
+    from rc64.values import places, tunes  # noqa: PLC0415
     from rc64.values import written as lines  # noqa: PLC0415
 
     told = lines.said((facts.semantics.get("_program") or {}).get("values") or {})
@@ -92,7 +92,7 @@ def apply(out: Any, facts: Facts, taken: set[str], labels: dict[str, int],
         if used:
             said = "${:02X}" if g.get("base") == "hex" else "{}"
             _define(out, g["what"], [(n, said.format(v), v) for n, v in names.items()])
-    for what, fields in places.constants(facts):
+    for what, fields in [*places.constants(facts), *tunes.constants(facts)]:
         fields = {n: v for n, v in fields.items() if n not in taken and out.values.get(n, v) == v}
         _define(out, what, [(n, str(v), v) for n, v in fields.items()])
     _also(out, facts, labels, written)

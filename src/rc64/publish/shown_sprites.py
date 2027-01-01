@@ -95,9 +95,13 @@ class Shown(display.Display):
                     b += step
 
     def _ours(self, ram: bytearray, at: int) -> bool:
-        """One of the file's sprites: a copy of a whole one, or what a packed one gives."""
-        if bytes(ram[at : at + SIZE]) in self.packed:
+        """One of the file's sprites: one that lies where the VIC shows it, a copy of a whole one,
+        or what a packed one gives."""
+        shape = bytes(ram[at : at + SIZE])
+        if shape in self.packed:
             return True
+        if any(s <= at and at + SIZE <= e and (at - s) % 64 == 0 for s, e in self.homes):
+            return drawn(shape)
         o = self.origin[at]
         return o != at and self.origin[at : at + SIZE] == list(range(o, o + SIZE)) and any(
             s <= o and o + SIZE <= e and (o - s) % 64 == 0 for s, e in self.homes)  # fmt: skip

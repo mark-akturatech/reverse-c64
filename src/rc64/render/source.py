@@ -288,10 +288,7 @@ class Renderer:
                     self.line(out, file, text, a, b, o.id)
                 return
         if tables.is_joined(self.f, o.id):
-            for a, b, text, note in sprite_records.rows(self, o.id, s, e):
-                self.label_line(out, file, a)
-                self.line(out, file, text, a, b, o.id, note)
-            return
+            return sprite_records.write(self, out, file, o.id, s, e)
         words = datafiles.in_words(self, o.id)
         for cs, ce in zip(cuts, cuts[1:], strict=False):
             self.label_line(out, file, cs)
@@ -385,6 +382,8 @@ class Renderer:
             pos += ins.length
 
     def unknown(self, out: Output, file: str, o: Any, s: int, e: int) -> None:
+        if sprite_records.shape(self, o.id, s, e):
+            return sprite_records.write(self, out, file, o.id, s, e)
         big, what = forms.unexplained_says(self, o, s, e, byte_rows.ROW)
         if big:
             out.emit(file, f"    // {big}", orig=f"    // {hx(s)}-{hx(e - 1)}: {big}")

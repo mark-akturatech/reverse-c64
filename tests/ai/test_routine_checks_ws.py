@@ -174,3 +174,18 @@ def test_callee_feedback_requeues_and_reaches_the_packet(
     assert not rows[draw]["done"]
     after = routine_packet.build(ws, Facts.load(ws), draw)
     assert after != before and why in after
+
+
+def test_a_finding_filed_again_about_the_answer_to_it_requeues_nothing() -> None:
+    from rc64.ai.routine_queue import requeued  # noqa: PLC0415
+
+    def row(version: int, text: str) -> dict[str, Any]:
+        return {"subject": "r:$1000", "because": "r:$2000", "version": version,
+                "kind": "callee_draft", "finding": text, "cites": []}  # fmt: skip
+
+    def sem(version: int) -> dict[str, Any]:
+        return {"r:$1000": {"ai": {"version": version}}}
+
+    assert requeued(sem(1), [row(1, "a")]) == {"r:$1000": ["r:$2000"]}
+    assert requeued(sem(2), [row(1, "a"), row(2, "a")]) == {}
+    assert requeued(sem(2), [row(1, "a"), row(2, "b")]) == {"r:$1000": ["r:$2000"]}

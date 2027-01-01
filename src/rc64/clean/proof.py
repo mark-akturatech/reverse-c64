@@ -9,12 +9,13 @@ frame of both is compared (`rc64.relocate.on_vice`). What no script runs is not 
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Any
 
 from rc64.clean.runs import Forced, Scripts
 from rc64.clean.view import spans
+from rc64.cpu import opcodes
 from rc64.load import crt, vsf
 from rc64.relocate import step
 from rc64.relocate.evidence import spread
@@ -25,6 +26,7 @@ from rc64.trace.inputs import Script
 
 JAM = 0x02  # an opcode that stops the processor
 OTHER = 0x5A
+WORD = 3  # bytes of an instruction with an address
 
 
 @dataclass
@@ -125,13 +127,29 @@ def held(data: bytes, fmt: str, rom: dict[str, bytes], scripts: Scripts, frames:
     return [r for rows in spread(_held, jobs) for r in rows]
 
 
+def follow(
+    sets: tuple[tuple[int, int], ...], ram: bytes, to: dict[int, int], ins: Collection[int]
+) -> list[tuple[int, int]]:
+    """The bytes a scene sets, an address among them (both bytes of an instruction's) as it is where
+    the program moved."""
+    new = dict(sets)
+    for a in sorted(new):
+        code = new.get(a - 1, ram[a - 1])  # (a scene may put another instruction there)
+        if a + 1 in new and a - 1 in ins and opcodes.table()[code].length == WORD:
+            at = new[a] | new[a + 1] << 8
+            new[a], new[a + 1] = to.get(at, at) & 0xFF, to.get(at, at) >> 8
+    return sorted(new.items())
+
+
 def held_forced(data: bytes, other: bytes, fmt: str, rom: dict[str, bytes], more: list[Forced],
-                to: dict[int, int], highs: set[int]) -> list[Row]:  # fmt: skip
+                to: dict[int, int], highs: set[int],
+                ins: Collection[int]) -> list[Row]:  # fmt: skip
     """The clean program `other` against the original in the scenes no input reaches: the same
     bytes set in both."""
     jobs: list[Job] = []
+    ram = memory(data, fmt)
     for x in more:
-        there = patched(other, fmt, {to.get(a, a): v for a, v in x.sets})
+        there = patched(other, fmt, {to.get(a, a): v for a, v in follow(x.sets, ram, to, ins)})
         jobs.append((patched(data, fmt, dict(x.sets)), fmt, rom, x.name, x.script, x.frames,
                      [Version("the clean source", there, to)], highs))  # fmt: skip
     return [r for rows in spread(_held, jobs) for r in rows]

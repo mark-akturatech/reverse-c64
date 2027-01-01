@@ -58,12 +58,19 @@ def version_of(sem: dict[str, Any], rid: str) -> int:
 
 def requeued(sem: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, list[str]]:
     """Routines re-queued since their last written version -> the routines whose change of
-    meaning re-queued them (revision rule 4)."""
+    meaning re-queued them (revision rule 4). A caller's finding about an earlier version that is
+    filed again, word for word, re-queues nothing: that version's successor was written with it in
+    its packet, and the packet, which shows it once, has not moved."""
     out: dict[str, list[str]] = {}
+    told: dict[tuple[str, str, str], int] = {}  # a finding -> the version it was first about
     done = {(r["subject"], r["version"]) for r in rows if r.get("resolved")}
     for r in rows:
         if r.get("resolved") or (r["subject"], r["version"]) in done:
             continue
+        if r.get("kind") == CALLEE_DRAFT:
+            same = (str(r["subject"]), str(r["because"]), str(r["finding"]))
+            if told.setdefault(same, r["version"]) < r["version"]:
+                continue
         if version_of(sem, r["subject"]) == r["version"]:
             out.setdefault(r["subject"], []).append(r["because"])
     return out

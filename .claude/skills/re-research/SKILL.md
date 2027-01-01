@@ -74,11 +74,12 @@ rc64 ai cost
 Report: the basis and match, items per section (the terms and pokes by name), the sources,
 anything the sources disagree on, and the calls and tokens from `rc64 ai cost`.
 
-## Scores or music alone
+## Scores, music or the archive's page alone
 
-For a workspace whose research is done but has no `_program.scores` or `_program.music`: start the same
+For a workspace whose research is done but has no `_program.scores`, `_program.music` or `_program.archive`: start the same
 agent with the workspace, the brief (`packet` writes it again) and a file to write, and ask for these
-only (its page's sections "Scores" and "Music"), as `{"scores": [...], "music": {...}}` or one of them.
+only (its page's sections "Scores", "Music" and "The archive's page"), as
+`{"scores": [...], "music": {...}, "archive": {...}}` or some of them.
 Then `rc64 ai research add --answer <file> --agent <agent id>`.
 
 ## Rules

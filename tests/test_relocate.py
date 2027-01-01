@@ -9,6 +9,7 @@ import shutil
 from array import array
 from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -25,7 +26,7 @@ from rc64.cli_relocate import _scripts
 from rc64.facts import Facts
 from rc64.load.image import Image
 from rc64.relocate import evidence, move, on_vice, prove, resolve, step
-from rc64.render import layout, source
+from rc64.render import layout, source, tree
 from rc64.render.layout import Piece
 from rc64.semantics import tables
 from rc64.store.records import Record
@@ -620,3 +621,26 @@ def test_a_script_file_is_called_by_its_name(tmp_path: Path) -> None:
     p.write_text(json.dumps(script("fire", 5).to_json()))
     assert [n for n, _ in _scripts([str(p), "idle"], 5)] == ["play", "idle"]
     assert [n for n, _ in _scripts(None, 5)] == ["idle", "joystick", "fire", "keys"]
+
+
+def test_what_an_answer_named_is_not_cut_at_a_stretch_no_run_reached() -> None:
+    """The rest of a tune no run played: its own bytes, not some that nothing explains."""
+    free = SimpleNamespace(data={"start": "$1040", "end": "$1080", "spare": True})
+    obj = SimpleNamespace(id="d:$1000", data={"kind": "music"})
+    it = tree.Item(0x1000, 0x1100, "d:$1000", "data", "src/sound.asm", "src/sound.asm", obj=obj)
+
+    def parts(sem: dict[str, Any]) -> list[tuple[int, int]]:
+        facts = SimpleNamespace(of=lambda t: [free] if t == "free_space" else [],
+                                semantics=sem, memo={})  # fmt: skip
+        return [(p.start, p.end) for p in layout.cut(facts, [it], {0x1000: "snd__tune"})]
+
+    assert parts({}) == [(0x1000, 0x1040), (0x1040, 0x1080), (0x1080, 0x1100)]
+    assert parts({"d:$1000": {"label": "snd__tune"}}) == [(0x1000, 0x1100)]
+
+
+def test_code_above_the_chips_is_not_closed_up_to_below_them() -> None:
+    ps = _chain(("A", 0xA000, 0xC000, "move"), ("B", 0xE000, 0xE100, "move"),
+                ("C", 0xE200, 0xE300, "move"))  # fmt: skip
+    gone = set(range(0xC000, 0xD800)) | set(range(0xE100, 0xE200))
+    got = layout.close(ps, gone, set(range(0xD800, 0xE000)))
+    assert layout.order(got, {}, {}) == {"A": 0xA000, "B": 0xE000, "C": 0xE100}

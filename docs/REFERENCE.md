@@ -625,7 +625,7 @@ uv run rc64 ai research check work/demo --answer research.json # the free checks
 uv run rc64 ai research record work/demo --answer research.json --agent ID
 uv run rc64 ai research write work/demo           # from the store, or the skipped record
 uv run rc64 ai research show work/demo
-uv run rc64 ai research add work/demo --answer more.json   # only scores or the music, later on
+uv run rc64 ai research add work/demo --answer more.json   # only scores, music or the page, later on
 ```
 
 The research also looks for what reviewers and players gave the program (`_program.scores`). A score
@@ -635,8 +635,11 @@ machine's own magazine (Zzap!64 for the Commodore 64), the players' vote with it
 the month it was read, other magazines, sites, and last a vote of under ten players. Nothing is said when none was found. 
 It also looks for who wrote the music and for known tunes the program borrows (`_program.music`), from
 a page that means this version of the program. The README names them in its table and beside the sound
-file; when nobody is named it says nothing. `research add` adds either to a program whose research is
-done already (`{"scores": [...], "music": {...}}`).
+file; when nobody is named it says nothing. And it looks for the page of an archive that keeps the
+original (`_program.archive`: the Internet Archive, else c64g.com, and only when neither has an original
+a cracked copy on the Internet Archive), never the file itself. The README links an original under Credits
+and says nothing of a cracked copy. `research add` adds any of the three to a program whose
+research is done already (`{"scores": [...], "music": {...}, "archive": {...}}`).
 
 ### Routines (`/re-routines`, `rc64 ai routines`)
 
@@ -1154,6 +1157,15 @@ the name of each place it leads to:
 ```
     lda data__movement_list+SPRITE_BRUSH*SPRITE_RECORD_SIZE+MOVE_CONTROL       // was data__movement_list+82
     .word data__player_animation_list                                          // was data__animation_list+16
+```
+
+Music is written event by event. The answer says which table holds the notes and how the events of a tune read;
+rc64 finds each note by its pitch and writes every event from the bytes that are there. A command, instrument
+or length has a constant, a rest says it is one:
+
+```
+    .word 452, 479, 507, 537, 569, 603, 639, 677, 718, 760, 805, 853                // A0 to G#1
+    .byte PLAY_PULSE_48, NOTE_F2, PLAY_TRIANGLE_48, NOTE_F4, PLAY_REST_24, 0         // was $29,$14,$05,$2C,...
 ```
 
 A picture kept as rows of bytes (a mountain drawn line by line) is shown the way the screen shows it, also when

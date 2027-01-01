@@ -15,7 +15,7 @@ from rc64.semantics.lock import locked
 from rc64.semantics.lock import write as write_semantics
 from rc64.store.workspace import Workspace
 from rc64.style import wording
-from rc64.values import packed, pictures, places, record, strips, written
+from rc64.values import packed, pictures, places, record, strips, tunes, written
 from rc64.values.packet import PROMPT_VERSION, Desk
 
 S = "str"
@@ -39,11 +39,15 @@ SCHEMA: dict[str, Any] = {
     "labels": [{"at": S, "name": S}],
     "records": [{"at": S, "what": S, "size": {"name": S, "value": "int"}, "entries": [S],
                  "fields": [{"at": "int", "name": S}]}],
+    "scales": [{"at": S, "high": SN, "entries": "int", "what": S, "prefix": S, "first": "int",
+                "step": "int"}],
+    "tunes": [{"from": S, "to": S, "scale": SN, "events": [
+        {"first": S, "low": "int?", "high": "int?", "then": [S]}]}],
     "kept": [{"at": [S], "why": S}],
     "left": [{"cell": S, "why": S}],
     "note": SN,
 }  # fmt: skip
-LATER = ("pictures", "strips", "packed", "labels", "records")
+LATER = ("pictures", "strips", "packed", "labels", "records", "scales", "tunes")
 ADDRESS = re.compile(r"\$[0-9A-F]{4}")
 LOWER = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$")
 RESERVED = {written.FINDER, *written.STANDARD, "charset_bits", "sprite_shape"}
@@ -80,6 +84,8 @@ def check(answer: Any, d: Desk) -> list[Finding]:
         elif seen.setdefault(at, u["as"]) != u["as"]:
             out.append(Finding("twice", f"also[{i}]", f"{u['at']} is `{seen[at]}` in a group"))
     out += packed.check(answer, d, seen)
+    mine = {n["name"]: int(n["value"]) for g in answer["groups"] for n in g["names"]}
+    out += tunes.check(answer, d, {**d.values, **mine}, taken | set(all_names), seen)
     out += _tables(answer, d, taken | set(all_names), seen)
     out += places.check(answer, d, taken | set(all_names))
     out += _unsaid(answer, d, seen)

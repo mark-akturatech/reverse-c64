@@ -39,14 +39,18 @@ def name(r: Any) -> None:
     """Give the renderer the labels an answer made, where the bytes have none."""
     if r.flat or r.packet or r.drop:
         return
-    taken, told = {*r.labels.values(), *r.named.values()}, values(r.f).get("tables") or []
+    taken = {*r.labels.values(), *r.named.values()}
+    told = [
+        *(x["at"] for x in values(r.f).get("tables") or []),
+        *(x["from"] for x in values(r.f).get("tunes") or []),
+    ]
     for x in values(r.f).get("labels") or []:
         a, n = parse_hex(x["at"]), x["name"]
         o = r.obj_at(a)
         if a in r.named or n in taken or o is None or o.data["class"] != "data":
             continue
         s, row = parse_hex(o.data["start"]), tables.width(r.f, o.id) or 1
-        if (a - s) % row and not any(s <= parse_hex(t["at"]) <= a for t in told):
+        if (a - s) % row and not any(s <= parse_hex(t) <= a for t in told):
             continue  # (in the middle of a line: nothing would define it)
         r.named[a] = r.labels[a] = n
         r.internal.add(a)

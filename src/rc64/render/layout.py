@@ -18,6 +18,7 @@ from typing import Any
 
 from rc64.analyze.util import hx, parse_hex
 from rc64.render import tree
+from rc64.semantics import tables
 
 FILE = "src/layout.asm"
 PAGE = 0x100
@@ -57,7 +58,8 @@ def cut(facts: Any, items: list[tree.Item], named: dict[int, str]) -> list[tree.
     for it in items:
         parts = [it]
         if it.form in ("inline", "own") and it.cls != "code":
-            parts = list(_parts(it, free))
+            told = it.obj is not None and _told(facts, it.obj.id)
+            parts = list(_parts(it, [f for f in free if not (told and f[2])]))
         for p in parts:
             if p.spare or p.free:
                 out.append(p)
@@ -100,6 +102,12 @@ def _free(facts: Any, named: dict[int, str]) -> list[tuple[int, int, bool]]:
     return sorted(out)
 
 
+def _told(facts: Any, oid: str) -> bool:
+    """An answer says what the object is: a stretch of it that no run came by (the rest of a tune)
+    is part of it, not bytes nothing explains."""
+    return tables.is_joined(facts, oid) or bool((facts.semantics.get(oid) or {}).get("label"))
+
+
 def _parts(it: tree.Item, free: list[tuple[int, int, bool]]) -> Iterable[tree.Item]:
     at = it.start
     for s, e, spare in free:
@@ -140,6 +148,9 @@ def pieces(r: Any, runs: list[tree.Run]) -> list[Piece]:
     return out
 
 
+CHIPS_END = 0xE000
+
+
 def close(ps: list[Piece], gone: set[int], used: AbstractSet[int] = frozenset()) -> list[Piece]:
     """The pieces with those behind removed bytes closed up on the piece before (clean-source), or
     on the last of the `used` cells between them: memory the program fills itself."""
@@ -147,7 +158,9 @@ def close(ps: list[Piece], gone: set[int], used: AbstractSet[int] = frozenset())
     for a, b in zip([None, *ps], ps, strict=False):
         gap = set(range(a.end, b.start)) if a is not None else set()
         mine = gap & used
-        shut = bool(gap) and gap <= gone | mine
+        # (never from above the chips to where they lie: the processor sees them there, not the RAM)
+        over = a is not None and a.end <= CHIPS_END <= b.start
+        shut = bool(gap) and gap <= gone | mine and not over
         out.append(replace(b, joined=shut and not mine,
                            base=max(mine) + 1 if shut and mine else None))  # fmt: skip
     return out

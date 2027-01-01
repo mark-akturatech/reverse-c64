@@ -36,7 +36,10 @@ PAGES = (
 PICTURE = re.compile(r"^!\[([^\]]*)\]\(([^)]+\.png)\)\s*$")
 NOTE = re.compile(r"\[\^\d+\]")
 MADE = re.compile(r"\brc64\b|<!--.*-->|\.rc64/")
-DROPPED_COLUMNS = {"status", "evidence"}
+DROPPED_COLUMNS = {"status", "evidence", "poke"}
+# a page from before: the release's file unpacks itself on RUN, over what a POKE changed
+BASIC_POKE = re.compile(r" For a program file the BASIC `POKE` line does the same before `RUN`\.")
+LOADED = "To use a cheat, load the program,"
 NOTES_HEAD = (
     "The notes say how each statement is known. An input such as `joystick` is a fixed sequence of "
     "stick or key presses, the same in every test; `idle` is none."
@@ -55,6 +58,7 @@ class Pages:
 
 def take(text: str, page: str, out: Pages) -> str:
     """The workspace page `text` as the release's `docs/<page>`."""
+    text = BASIC_POKE.sub("", text).replace(LOADED, LOADED.replace("load", "start"))
     lines = tool_lines(text.split("\n"))
     lines, still = _still_open(lines)
     out.open += [(page, q) for q in still]

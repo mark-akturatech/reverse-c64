@@ -79,13 +79,37 @@ def _fitting(r: Any, rows: Iterator[Piece]) -> Iterator[Piece]:
             yield x, y, ".byte " + ",".join(vals[x - a : y - a])
 
 
+def origin(facts: Any, oid: str) -> int | None:
+    """Where the character set begins that the object goes on with, when it was cut in the middle
+    of a character: the lines of a character are counted from there, and so are its codes."""
+    at = {}
+    for o in facts.of("object"):
+        said = settled.kind(facts.semantics, o.id, None) or o.data.get("kind")
+        if o.data["class"] == "data" and said == "charset":
+            at[parse_hex(o.data["end"])] = parse_hex(o.data["start"]), o.id
+    mine = next((s for s, i in at.values() if i == oid), None)
+    if mine is None or mine % HIGH == 0:
+        return None
+    first = mine
+    while first in at:
+        first = at[first][0]
+    return first if first < mine and first % HIGH == 0 else None
+
+
+def is_characters(facts: Any, oid: str) -> bool:
+    said = settled.kind(facts.semantics, oid, None)
+    return said == "charset" or (said is None and origin(facts, oid) is not None)
+
+
 def _characters(r: Any, oid: str, s: int, e: int) -> list[Row] | None:
-    if settled.kind(r.f.semantics, oid, None) != "charset" or addresses.within(r.f, s, e):
+    if not is_characters(r.f, oid) or addresses.within(r.f, s, e):
         return None
     start = min((parse_hex(o.data["start"]) for o in r.objects if o.id == oid), default=s)
     multi = mode(r.f, oid) == MULTI
     pictures.above(r, start, multi)
     where, modes = pictures.places(r.f), pictures.modes(r.f)
+    if not any(s <= a < e for a in where):
+        start = origin(r.f, oid) or start
     out: list[Row] = []
     a = s
     while a < e:
@@ -101,6 +125,8 @@ def _characters(r: Any, oid: str, s: int, e: int) -> list[Row] | None:
         note = datafiles.picture([v], modes.get(a - line, multi))
         if line == 0:
             note += f"   shape {n}" + (f": {where[a]}" if where.get(a) else "")
+        elif a == s:
+            note += f"   shape {n}, from its line {line + 1}"
         out.append((a, a + 1, f".byte %{v:08b}", note))
         a += 1
     return out

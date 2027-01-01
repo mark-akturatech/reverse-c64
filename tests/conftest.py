@@ -15,6 +15,13 @@ from pathlib import Path
 import pytest
 from hypothesis import HealthCheck, settings
 
+# a commit hook runs with git's own variables set: a test that asks git about a folder of its own
+# would be told about the repository of the commit
+for _name in [n for n in os.environ if n.startswith("GIT_")]:
+    if _name in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "GIT_COMMON_DIR"):
+        del os.environ[_name]
+
+
 settings.register_profile(
     "commit", max_examples=10, deadline=None, suppress_health_check=[HealthCheck.too_slow]
 )

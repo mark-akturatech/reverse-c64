@@ -235,3 +235,20 @@ def test_a_call_into_ram_the_port_always_shows_keeps_the_routine() -> None:
     assert st is not None
     # (the summary of `sub` sees a symbolic port: the port `under` was entered with decides)
     assert st.data["state"].get("A") == "$05"
+
+
+def test_a_call_inside_a_text_is_no_return_address() -> None:
+    """`" BY CAPTAIN"` holds `JSR $5942`; an old pair on the stack may point behind it."""
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from rc64.analyze.code.stack_entries import StackEntries  # noqa: PLC0415
+
+    def call(body: bytes) -> bool:
+        img = SimpleNamespace(read=lambda a: body[a - 0x1000] if 0x1000 <= a < 0x1020 else 0)
+        at = body.index(b"\x20\x42\x59")
+        return StackEntries._is_call(  # noqa: SLF001
+            img,  # type: ignore[arg-type]
+            bytearray(b"\x01" * 0x10000), 0x1000 + at, 0x1003 + at)  # fmt: skip
+
+    assert not call(b"MUSIC PERFORMED BY CAPTAIN KEYBOARD"[6:].ljust(32, b"!"))
+    assert call(bytes.fromhex("A9008D20D0A2052042598D21D0CAD0F7604C0010").ljust(32, b"\xea"))

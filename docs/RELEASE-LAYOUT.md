@@ -62,7 +62,7 @@ empty. Module and asset names follow the program.
 
 What the program is, the scores reviewers and players gave it, most important first (players'
 with the number of votes and the month they were read; nothing when none was found), one screenshot, the controls, how to build and run it with KickAssembler
-alone, the published sources and credits, the original's checksum, that crack code was removed
+alone, the published sources and credits with the page of an archive that keeps the original, the original's checksum, that crack code was removed
 (when it was), and that the PRG is not in the repository because the build lines make it.
 
 ## .gitignore

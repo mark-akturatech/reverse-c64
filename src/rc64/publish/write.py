@@ -186,21 +186,34 @@ def stuck(ws: Workspace) -> list[str]:
             for u in clean.get("stuck") or []]  # fmt: skip
 
 
-LEFT_OUT = " (This source leaves it out: nothing uses it.)"
+LEFT_OUT = " (This source leaves out {}: nothing uses {}.)"
+CELL = re.compile(r"^\.label [\w.]+ = \$([0-9A-F]{4})\b", re.MULTILINE)
+SOUND_FILE = re.compile(r"^Kind: .*\binit \$")  # (addresses of the .sid's own code)
 PLACE = re.compile(r"\$([0-9A-F]{4})\b")
 
 
-def left_out(text: str, clean: dict[str, Any]) -> str:
-    """A page whose paragraphs about something the clean source no longer holds say so."""
+def cells(root: Path) -> set[int]:
+    """The memory the source names without giving it a value: still the program's, also where the
+    bytes somebody left there are gone."""
+    return {int(m[1], 16) for p in sorted((root / "src").glob("*.asm"))
+            for m in CELL.finditer(p.read_text(encoding="utf-8"))}  # fmt: skip
+
+
+def left_out(text: str, clean: dict[str, Any], held: set[int]) -> str:
+    """A page whose paragraphs about something the clean source no longer holds say so. `held`:
+    the cells it does."""
     from rc64.clean import view  # noqa: PLC0415
 
     # (an address of a chip is the chip's, not that of the memory beneath it)
-    gone = {a for a in view.cells(clean.get("gone") or []) if not 0xD000 <= a < 0xE000}
+    gone = {a for a in view.cells(clean.get("gone") or []) if not 0xD000 <= a < 0xE000} - held
     out = []
     for ln in text.split("\n"):
-        about = any(int(m[1], 16) in gone for m in PLACE.finditer(ln))
+        about = list(dict.fromkeys(m[0] for m in PLACE.finditer(ln) if int(m[1], 16) in gone))
         prose = ln.strip() and not ln.lstrip().startswith(("|", "#", "```", "<!--"))
-        out.append(ln + LEFT_OUT if gone and about and prose else ln)
+        if about and prose and not SOUND_FILE.match(ln):
+            what = " and ".join(f"`{a}`" for a in about)
+            ln += LEFT_OUT.format(what, "it" if len(about) == 1 else "them")
+        out.append(ln)
     return "\n".join(out)
 
 
@@ -263,8 +276,9 @@ def make(b: Book, root: Path, lacks: list[str], seen: bool) -> Release:
         resources.tracks(b),
     )
     to = moved(clean)
+    held = cells(root)
     for path, body in pg.files.items():
-        text = left_out(body.decode("utf-8"), clean)
+        text = left_out(body.decode("utf-8"), clean, held)
         _put(root, path, merge.follow(text, to, got).encode())
     rel.stays = pg.stays
     rel.open = pages.count_open(pg.stays.get("OPEN-QUESTIONS.md", b"").decode("utf-8"))

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from conftest import needs_kickass
-from rc64.publish import merge, resources, source, standard
+from rc64.publish import merge, pages, resources, source, standard, write
 from rc64.render import png
 
 PAGE = Path(__file__).parents[2] / "docs" / "RELEASE-LAYOUT.md"
@@ -133,3 +133,27 @@ def test_addresses_follow_what_closed_up() -> None:
     assert "| `$1080` | `EA EA EA` | `CE D0 10` | `POKE 4224,234` |" in got
     assert "See `$10D0`, `$0400` and #$1150." in got and "this source builds" in got
     assert merge.follow(page, {}, data) == page
+
+
+def test_a_page_says_what_the_source_leaves_out(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "variables.asm").write_text(".label data__list = $0200\nlabel:\n")
+    held = write.cells(tmp_path)
+    assert held == {0x0200}
+    clean = {"gone": [["$0200", "$0210"], ["$A000", "$A010"]]}
+    page = ("Copied to `$0200`.\n`$A001` is read by nothing.\n| `$A001` |\n"
+            "Kind: own; init $A000, play $A003.")  # fmt: skip
+    got = write.left_out(page, clean, held).split("\n")
+    assert got[0] == "Copied to `$0200`."
+    assert got[1].endswith("nothing. (This source leaves out `$A001`: nothing uses it.)")
+    assert got[2:] == page.split("\n")[2:]
+    assert write.left_out(page, {}, set()) == page
+
+
+def test_a_cheats_page_promises_no_poke_before_run() -> None:
+    old = ("To use a cheat, load the program, open the monitor and `x` to go back. For a program "
+           "file the BASIC `POKE` line does the same before `RUN`.\n\n"
+           "| Cheat | Address | POKE | Tested |\n| --- | --- | --- | --- |\n"
+           "| Nine lives. | `$1000` | `POKE 4096,9` | yes |\n")  # fmt: skip
+    got = pages.take(old, "CHEATS.md", pages.Pages())
+    assert "POKE" not in got and "start the program" in got and "| Nine lives. |" in got

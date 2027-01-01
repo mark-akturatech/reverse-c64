@@ -22,6 +22,7 @@ from rc64.analyze.util import parse_hex
 from rc64.publish.records import Book, first_sentence, slug
 from rc64.publish.source import asset_name
 from rc64.render import png, settled
+from rc64.semantics import tables as joined
 from rc64.values import packed
 
 COLORS = ("black", "white", "red", "cyan", "purple", "green", "blue", "yellow", "orange", "brown",
@@ -272,6 +273,17 @@ def tables(b: Book, kept: list[Sheet]) -> list[Sheet]:
     return out
 
 
+def _held(b: Book) -> list[tuple[int, int, str]]:
+    """What the memory of the running program holds: start, end, kind. The clean source leaves out
+    the screens the program draws itself; the run has them all the same."""
+    from rc64.clean.view import Clean  # noqa: PLC0415
+
+    f = joined.load(Clean(b.ws.exact, raw=True) if isinstance(b.ws, Clean) else b.ws)
+    return [(parse_hex(o.data["start"]), parse_hex(o.data["end"]) or 0x10000,
+             str(settled.kind(f.semantics, o.id, o.data.get("kind"))))
+            for o in f.of("object")]  # fmt: skip
+
+
 def built(b: Book, drawn: list[Sheet]) -> list[Sheet]:
     """The character sets as the running program shows them, when it builds them itself and the
     tables `drawn` from its file are only the pieces."""
@@ -280,7 +292,7 @@ def built(b: Book, drawn: list[Sheet]) -> list[Sheet]:
     at = {o.id: parse_hex(o.data["start"]) for o in b.facts.of("object")}
     data = [bytes(b.facts.image.read(a) for a in range(at[s.id], at[s.id] + s.size))
             for s in drawn]  # fmt: skip
-    got = shown_chars.sets(b.ws, data)
+    got = shown_chars.sets(b.ws, data, [(s, e) for s, e, kind in _held(b) if kind == "charset"])
     says = shown_chars.caption(len(got))
     return [Sheet(f"shown:{n}", "", "charset", SHEETS["charset"], shown_chars.draw(s),
                   says if n == 0 else "", 0, [], [])
@@ -292,9 +304,7 @@ def running(b: Book, drawn: list[Sheet]) -> list[Sheet]:
     shapes than the pictures `drawn` from its file."""
     from rc64.publish import shown_sprites  # noqa: PLC0415
 
-    held = [(parse_hex(o.data["start"]), parse_hex(o.data["end"]) or 0x10000,
-             settled.kind(b.facts.semantics, o.id, o.data.get("kind")))
-            for o in b.facts.of("object")]  # fmt: skip
+    held = _held(b)
     homes = [(s, e) for s, e, kind in held if kind == "sprites"]
     others = [(s, e) for s, e, kind in held if kind in NO_SPRITES]
     read = b.facts.image.read

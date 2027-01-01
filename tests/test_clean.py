@@ -307,3 +307,90 @@ def test_a_scene_is_proven_only_as_long_as_it_shows_something_new() -> None:
     more = [runs.Forced(n, (), inputs.Script([], n), 6000) for n in "abc"]
     told = runs.telling(more, runs.Use(scenes=got))
     assert [(x.name, x.frames) for x in told] == [("a", 901 + runs.AFTER), ("c", 1 + runs.AFTER)]
+
+
+@needs_kickass
+@pytest.mark.usefixtures("few")
+def test_code_in_low_memory_stays_whole(tmp_path: Path) -> None:
+    """A main loop below `$0400`, a part of it that no run reaches: no byte of an instruction is a
+    value the program starts with."""
+    if not roms.locate().images:
+        pytest.skip("the C64's ROMs are not installed")
+    code = bytes.fromhex(
+        "78"  # $0340 sei
+        "AD01DC"  # lda $DC01
+        "C912"  # cmp #$12 (keys no script presses together)
+        "D0F9"  # bne $0341
+        "200510"  # jsr $1005
+        "4C4003"  # jmp $0340
+    )
+    ram = bytearray(0x10000)
+    ram[0x0340 : 0x0340 + len(code)] = code
+    ram[0x1005:0x1009] = bytes.fromhex("EE20D060")  # $1005 inc $D020, rts
+    vic = bytes(0x11) + b"\x1b" + bytes(6) + b"\x14" + bytes(64 - 0x19)
+    data = vsf.build(bytes(ram), {"pc": 0x0340, "sp": 0xF6}, port=(0x37, 0x2F), vic=vic)
+    (tmp_path / "low.vsf").write_bytes(data)
+    ws = Workspace(tmp_path / "ws")
+    ws.init(tmp_path / "low.vsf", "vsf", None, [])
+    pipeline.analyze(ws)
+    pipeline.build(ws)
+    assert pipeline.verify_workspace(ws).result.status is verify.Status.PASS
+    got = run.make(ws, True, FRAMES, vice=False)
+    assert got.done
+    lost = view.cells(got.state["unset"]) | view.cells(got.state["gone"])
+    assert not lost & set(range(0x0340, 0x0340 + len(code)))
+    assert got.state["program"]["span"][0] == "$0340"  # (the file that is opened brings it)
+    assert not {f"${a:04X}" for a in range(0x0340, 0x034E)} & set(got.state["start"]["cells"])
+
+
+def test_a_named_table_in_low_memory_stays_with_the_entries_no_run_read() -> None:
+    """The level tables below `$0400`: a run reads the first levels' entries only."""
+    from rc64.clean.candidates import Finder  # noqa: PLC0415
+
+    def obj(s: str, e: str, kind: str) -> Any:
+        return SimpleNamespace(id=f"d:{s}", data={"start": s, "end": e, "class": "data",
+                                                  "kind": kind})  # fmt: skip
+
+    objects = [obj("$033A", "$034A", "table"), obj("$034A", "$035A", "buffer"),
+               obj("$035A", "$036A", "table"), obj("$036A", "$037A", "table")]  # fmt: skip
+    f: Any = SimpleNamespace(
+        stored=lambda: {0x394}, reach=lambda: (set(range(0x33A, 0x37A)), set(), set()),
+        objects=[(int(o.data["start"][1:], 16), int(o.data["end"][1:], 16), o) for o in objects],
+        sem={o.id: {"label": "data__x"} for o in objects[:3]}, _idle=lambda _k: False,
+        use=SimpleNamespace(written={0x35B}))  # fmt: skip
+    assert Finder.standing(f) == {0x394, *range(0x33A, 0x34A)}
+
+
+def test_an_address_a_scene_sets_moves_with_the_program() -> None:
+    ram = bytearray(0x10000)
+    ram[0x1000:0x1005] = bytes.fromhex("6D0CDCC91E")  # adc $DC0C, cmp #$1E
+    to = {a: a - 0x100 for a in range(0x1000, 0x1100)}
+    got = proof.follow(
+        ((0x1001, 0x04), (0x1002, 0x10), (0x1004, 0x00)), bytes(ram), to, {0x1000, 0x1003}
+    )
+    assert got == [(0x1001, 0x04), (0x1002, 0x0F), (0x1004, 0x00)]
+    # two bytes that are no address stay as they are
+    assert proof.follow(((0x1004, 0x04), (0x1005, 0x10)), bytes(ram), to, {0x1000, 0x1003})[1] == (
+        0x1005,
+        0x10,
+    )
+    new = ((0x1000, 0xA9), (0x1001, 0x04), (0x1002, 0x10))  # (another instruction)
+    assert proof.follow(new, bytes(ram), to, {0x1000, 0x1003}) == list(new)
+
+
+def test_what_a_program_finds_in_the_shift_register_is_set_at_its_start(tmp_path: Path) -> None:
+    """`LDA $DC0C` in a loop until a loader's value is there: the file that is opened sets it."""
+    from rc64.clean import start  # noqa: PLC0415
+
+    images = roms.locate().images
+    if not images:
+        pytest.skip("the C64's ROMs are not installed")
+    ram = bytearray(0x10000)
+    ram[0x1000:0x1006] = bytes.fromhex("78AD0CDCD0FB")  # sei; lda $DC0C; bne
+    vic = bytes(0x11) + b"\x1b" + bytes(6) + b"\x14" + bytes(64 - 0x19)
+    data = vsf.build(bytes(ram), {"pc": 0x1000, "sp": 0xF6}, port=(0x37, 0x2F), vic=vic,
+                     cia1=b"\x7f\xff\xff\x00" + bytes(8) + b"\x20" + bytes(11))  # fmt: skip
+    todo = [("idle", inputs.Script([], "idle"))]
+    use = runs.use(data, "vsf", images, todo, 3)
+    got = start.needed(data, images, use, todo, set(range(0x1000, 0x1006)), lambda _a: True)
+    assert got["chips"]["$DC0C"] == 0x20

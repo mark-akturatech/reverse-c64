@@ -33,7 +33,7 @@ Row = tuple[int, int, str, str]  # start, end, statement, remark
 
 def rows(r: Any, oid: str, s: int, e: int) -> Iterator[Row]:
     """The rows of the joined table `oid`."""
-    if _whole(r, oid, s, e):
+    if _whole(r, oid, s, e) or shape(r, oid, s, e):
         mode = _mode(r.f, oid, s, e)
         for i, a in enumerate(range(s, e, FRAME)):
             yield from datafiles.sprite_frame(r.img.read, a, min(a + FRAME, e), i, s, mode)
@@ -52,6 +52,12 @@ def rows(r: Any, oid: str, s: int, e: int) -> Iterator[Row]:
         vals = [r.img.read(a) for a in range(whole, e)]
         yield whole, e, ".byte " + ",".join(f"%{v:08b}" for v in vals), \
             datafiles.picture(vals, mode == "multicolour")  # fmt: skip
+
+
+def write(r: Any, out: Any, file: str, oid: str, s: int, e: int) -> None:
+    for a, b, text, note in rows(r, oid, s, e):
+        r.label_line(out, file, a)
+        r.line(out, file, text, a, b, oid, note)
 
 
 def pictures(label: str) -> bool:
@@ -73,6 +79,20 @@ def _whole(r: Any, oid: str, s: int, e: int) -> bool:
     )
 
 
+def shape(r: Any, oid: str, s: int, e: int) -> bool:
+    """One named sprite, kept as the bytes it is: nothing in the program shows it, so the analysis
+    knows no picture there, and only its name says that it is one."""
+    name = str(r.names().get(s) or "").rpartition(".")[2]
+    return (
+        not (r.packet or r.flat)
+        and 0 < e - s <= FRAME
+        and s % FRAME == 0
+        and pictures(name)
+        and not any(s < a < e for a in r.internal)
+        and not addresses.within(r.f, s, e)
+    )
+
+
 def _mode(facts: Any, oid: str, s: int, e: int) -> str:
     """How the sprites of the table are shown: as a run showed them where they lie, else as the
     table's own header says (a program may copy them before it shows them)."""
@@ -83,7 +103,14 @@ def _mode(facts: Any, oid: str, s: int, e: int) -> str:
                 return seen
     rec = facts.semantics.get(oid) or {}
     said = " ".join(str(rec.get(k) or "") for k in ("purpose", "header", "section_header"))
-    return shapes.MULTI if re.search(r"multicolou?r", said, re.I) else "hires"
+    return shapes.MULTI if re.search(r"multicolou?r", said, re.I) else agreed(facts) or "hires"
+
+
+def agreed(facts: Any) -> str | None:
+    """The one mode all the sprites have that a run showed: those no run met are like them."""
+    got = {str(x.get("mode")) for d in facts.of("display_use") if d.data["what"] == "sprites"
+           for x in d.data.get("readings") or []} - {"unknown", "None"}  # fmt: skip
+    return got.pop() if len(got) == 1 else None
 
 
 def _place(r: Any, s: int, at: int, e: int) -> Iterator[Row]:
@@ -119,6 +146,8 @@ def modes(r: Any, oid: str) -> list[dict[str, Any]]:
         ),
         "unknown",
     )
+    if shown == "unknown" and not (r.packet or r.flat):
+        shown = agreed(r.f) or shown
     return [{**x, "mode": shown} if x["format"] == "sprite" and x.get("mode") == "unknown" else x
             for x in r.layouts[oid].rows]  # fmt: skip
 

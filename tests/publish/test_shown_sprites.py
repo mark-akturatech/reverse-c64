@@ -70,3 +70,13 @@ def test_a_sprite_table_is_drawn_whole_and_nothing_else_with_it() -> None:
     d.packed = {bytes(62) + b"\x07"}
     d.finish(ram)
     assert sorted(b for _base, b in d.near) == [128, 192, 194]
+
+
+def test_a_table_apart_from_the_shown_sprites_is_drawn_too() -> None:
+    """The bonus figures of later levels: in the VIC's memory, no run came to them."""
+    ram = bytearray(0x10000)
+    d = _run([])
+    d.homes = [(0x2800, 0x2840)]
+    ram[0x2800:0x283F] = SHAPES[2]
+    d.finish(ram)
+    assert d.near[0, 160] == SHAPES[2] and (0, 161) not in d.near

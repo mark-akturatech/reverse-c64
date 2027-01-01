@@ -69,7 +69,8 @@ wrote it by hand would have typed. Write its lines (`tables`) whenever that is n
   Use it for spacings, ramps, row addresses, curves. A rule with exceptions is no rule: write the lines.
 - **Names in a table**: `bytes` of a group is enough where every byte is such a value and the row stays one.
 - **Characters that make a picture together** (`pictures`): below.
-- **Other pictures, notes and measured data** stay (`kept`, with the reason), but give them rows as long as
+- **Music** (`scales` and `tunes`): below. A tune never stays a block of hex.
+- **Other pictures and measured data** stay (`kept`, with the reason), but give them rows as long as
   their records when you know the length.
 
 ## Pictures made of several characters
@@ -109,6 +110,30 @@ the count or one more); `bytes` how long the shape is unpacked (64 for a sprite)
 is `multicolor` when the sprite is shown so. One entry for each shape, up to the end of the table. Pictures packed another
 way (runs, columns of characters) are written in `tables`: a line for each column or row of the picture, every
 character and code by its name.
+
+## Music
+
+Nobody hears a tune in `$29,$14,$05,$2C`. The packet lists the music; the tables' headers and the player's code say
+how it is read. You describe that once and rc64 writes every event of it:
+`.byte PLAY_PULSE_48, NOTE_F2, PLAY_TRIANGLE_48, NOTE_F4`.
+
+- **`scales`**: each table of note frequencies. `{"at": "$A1F4", "high": null, "entries": 85, "what": "the notes, by
+  their number in data__note_frequency_list", "prefix": "NOTE", "first": 0, "step": 1}`. `high` is null for
+  words, or the address of the table of high bytes when `at` holds the low ones. Entry 0 has the number `first` in a
+  tune and the next is `step` more (2 when a tune holds twice the number). rc64 finds the notes by their pitch and
+  defines `NOTE_A0`, `NOTE_CS4` and so on; do not put them in a group.
+- **`tunes`**: `{"from": "$A656", "to": "$A8EE", "scale": "$A1F4", "events": [{"first": "PLAY_REST_*", "low": null,
+  "high": null, "then": ["number"]}, {"first": "PLAY_*", "low": null, "high": null, "then": ["note"]}, {"first":
+  "END_TUNE", "low": null, "high": null, "then": []}]}`, one for each tune or stretch that one reading fits, first and
+  last byte. An event is a first byte and what follows it. A field is `note`, `number` (a length, in decimal), `hex`
+  (a setting of the chip), `address` (two bytes, low one first, that lead to a place with a name), the name of a
+  constant, or `PREFIX_*` for every constant that begins so. `low` and `high` limit the first byte (`0` to `95` is a
+  note, `128` and up a length), else null. The first event whose fields all fit is taken, so put the narrow ones first.
+- **Commands, instruments and lengths** of a tune are constants of your groups, every one that occurs, and their
+  names say what one hears: `PLAY_SAWTOOTH_48`, `SET_TEMPO`, `REPEAT_TUNE`. A rest is its own event, as its note
+  byte means nothing.
+- A tune whose bytes are the frequencies themselves is written in `tables` or with a group's `bytes`. `scale` is null when no
+  field is a note. A label inside a tune goes into `labels`; the lines break there by themselves.
 
 ## Places in a table
 
@@ -160,7 +185,12 @@ One JSON object, nothing else in the file:
  "records": [{"at": "$0245", "what": "an entry of data__sprite_movement_record_list",
               "size": {"name": "SPRITE_RECORD_SIZE", "value": 16}, "entries": ["", "", "SPRITE_PLAYER"],
               "fields": [{"at": 0, "name": "MOVE_ANIMATION"}, {"at": 2, "name": "MOVE_CONTROL"}]}],
- "kept": [{"at": ["$9A00", "$9B20"], "why": "note tables: pitch values of the SID, tuned by ear"}],
+ "scales": [{"at": "$9A00", "high": "$9A60", "entries": 96, "what": "the notes, by their number in a tune",
+             "prefix": "NOTE", "first": 0, "step": 1}],
+ "tunes": [{"from": "$9B20", "to": "$9B7F", "scale": "$9A00", "events": [
+            {"first": "PLAY_*", "low": null, "high": null, "then": ["note", "number"]},
+            {"first": "END_TUNE", "low": null, "high": null, "then": []}]}],
+ "kept": [{"at": ["$9C00"], "why": "the random starts of the stars: no number means anything by itself"}],
  "left": [{"cell": "$0048", "why": "raster positions compared for distance only"}],
  "note": null}
 ```
@@ -183,7 +213,7 @@ One JSON object, nothing else in the file:
   stop (what is behind keeps its numbers). They may use labels without the module in front, constants of
   the source and of your groups, your functions, `+ - * / << >> & | ^`, `<`, `>` and parentheses. A label
   inside the table begins a line. Half of an address is written from its label. Not in `bytes` as well.
-- `pictures`, `strips`, `packed`, `labels`, `records`: as above; empty lists when there are none.
+- `pictures`, `strips`, `packed`, `labels`, `records`, `scales`, `tunes`: as above; empty lists when there are none.
 - `kept`: addresses of numbers in the code and first addresses of tables that stay plain, by reason.
 - `cells`: the cells and tables of the packet's list that hold these values. Each one on that list is in
   a group's `cells` or in `left` with a reason that says what its numbers are.

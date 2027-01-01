@@ -22,7 +22,8 @@ MOVING = {0xD012, 0xD019, 0xD01E, 0xD01F}  # registers that hold what happens, n
 VIC, SID, CIA1, CIA2 = (range(0xD000, 0xD02F), range(0xD400, 0xD419), range(0xDC00, 0xDC10),
                         range(0xDD00, 0xDD10))  # fmt: skip
 COLORS = range(0xD800, 0xDC00)
-CLOCKS = {0x8, 0x9, 0xA, 0xB, 0xC, 0xD}  # a CIA's time of day, shift register and interrupts
+CLOCKS = {0x8, 0x9, 0xA, 0xB, 0xD}  # a CIA's time of day and interrupts
+SHIFT = 0xC  # its shift register: a program may keep a value there
 LINE = b"\x0b\x08\x0a\x00\x9e2061\x00\x00\x00\x60"  # a BASIC line that starts nothing
 
 
@@ -62,6 +63,8 @@ def needed(
     for area in (VIC, SID, CIA1, CIA2):
         for a in area:
             if a in MOVING or area in (CIA1, CIA2) and a & 0xF in CLOCKS or early(a):
+                continue
+            if area in (CIA1, CIA2) and a & 0xF == SHIFT and use.io.get(a, ("",))[0] != "read":
                 continue
             if m.io[a - 0xD000] != r.io[a - 0xD000]:
                 chips[a] = m.io[a - 0xD000]

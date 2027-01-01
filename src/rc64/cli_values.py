@@ -54,7 +54,8 @@ def _carried(store: Any, desk: Any) -> tuple[dict[str, Any], list[str]] | None:
     """The last accepted answer when nothing in it is wrong now and something is only missing,
     and what that is."""
     from rc64.ai import answers  # noqa: PLC0415
-    from rc64.values import answer, packet  # noqa: PLC0415
+    from rc64.analyze.util import hx  # noqa: PLC0415
+    from rc64.values import answer, packet, tunes  # noqa: PLC0415
 
     if answers.mode() == "refresh":
         return None
@@ -66,7 +67,11 @@ def _carried(store: Any, desk: Any) -> tuple[dict[str, Any], list[str]] | None:
             found = answer.check(got, desk)
             if any(x.code != "not_answered" for x in found):
                 return None
-            return got, [x.text() for x in found]
+            music = tunes.missing(old["answer"], desk)
+            got = tunes.reopened(got, desk, music)
+            return got, [*(x.text() for x in found),
+                         *(f"{hx(a)} {desk.tunes[a][1]}: music in plain numbers" for a in music)
+                         ]  # fmt: skip
     return None
 
 
@@ -74,7 +79,7 @@ def _stored(c: dict[str, Any]) -> dict[str, Any] | None:
     """The answer for this packet, or the last accepted one that still passes every check: its
     places are addresses, and each is compared with the byte there."""
     from rc64.ai import answers  # noqa: PLC0415
-    from rc64.values import answer, packet  # noqa: PLC0415
+    from rc64.values import answer, packet, tunes  # noqa: PLC0415
 
     if answers.mode() == "refresh":
         return None
@@ -84,6 +89,8 @@ def _stored(c: dict[str, Any]) -> dict[str, Any] | None:
     for old in reversed(c["store"].records()):
         if old["task"] == packet.TASK and old["outcome"] == "accepted" \
                 and isinstance(old["answer"].get("kept"), list):  # fmt: skip
+            if tunes.missing(old["answer"], c["desk"]):
+                return None
             old = {**old, "answer": answer.whole(old["answer"])}
             return old if not answer.check(old["answer"], c["desk"]) else None
     return None

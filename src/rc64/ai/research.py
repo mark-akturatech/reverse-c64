@@ -167,14 +167,17 @@ def _against_overview(a: dict[str, Any], ov: dict[str, Any] | None, out: list[Fi
             )  # fmt: skip
 
 
+MORE = ("scores", "music", "archive")  # asked later than the rest, each with its own record
+
+
 def check(answer: Any, ov: dict[str, Any] | None, deny: list[str] | None = None) -> list[Finding]:
     """Every finding on `answer` against the workspace's overview record (empty: accepted).
     `deny`: the workspace's denied host patterns (`rc64.ai.deny`)."""
     out: list[Finding] = []
-    rows, tune = ((answer.get("scores"), answer.get("music")) if isinstance(answer, dict)
-                  else (None, None))  # fmt: skip
+    more = answer if isinstance(answer, dict) else {}
+    rows, tune, page = (more.get(k) for k in MORE)
     if isinstance(answer, dict):  # (an answer from before they were asked for has none)
-        answer = {k: v for k, v in answer.items() if k not in ("scores", "music")}
+        answer = {k: v for k, v in answer.items() if k not in MORE}
     schema_findings(answer, SCHEMA, "", out)
     if out:
         return out
@@ -186,6 +189,10 @@ def check(answer: Any, ov: dict[str, Any] | None, deny: list[str] | None = None)
         from rc64.ai import music  # noqa: PLC0415
 
         out += music.check(tune, ov, answer["match"]["status"])
+    if page is not None:
+        from rc64.ai import archive  # noqa: PLC0415
+
+        out += archive.check(page, ov, answer["match"]["status"])
     if deny:
         from rc64.ai import deny as deny_mod  # noqa: PLC0415
 

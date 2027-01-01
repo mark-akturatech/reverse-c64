@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from rc64 import restore
-from rc64.ai import music, scores
+from rc64.ai import archive, music, scores
 from rc64.publish import merge, standard
 from rc64.publish.pages import PAGES
 from rc64.publish.records import Book, guessed
@@ -344,7 +344,7 @@ def credits_(b: Book) -> list[str]:
         line += f" ({who['Year']})"
     out += [line + ". This directory holds its code and data, taken from the finished program; the "
             "names, comments and pages were added."]  # fmt: skip
-    return [*out, ""]
+    return [*out, "", *archive.lines(b.program)]
 
 
 def made(f: Facts) -> list[str]:

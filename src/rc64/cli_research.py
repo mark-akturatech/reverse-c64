@@ -273,11 +273,13 @@ def cmd_write(args: argparse.Namespace) -> int:  # noqa: PLR0911
 
 
 def cmd_add(args: argparse.Namespace) -> int:
-    """Scores and the music's credits for a program whose research is done: checked, logged and
-    written by themselves."""
+    """Scores, the music's credits and the archive's page for a program whose research is done:
+    checked, logged and written by themselves."""
     from rc64.ai import (  # noqa: PLC0415
+        archive,
         calls,
         music,
+        research,
         research_packet,
         research_write,
         scores,
@@ -288,14 +290,15 @@ def cmd_add(args: argparse.Namespace) -> int:
         ws = _ws(args.workspace)
         answer, err = _read_answer(args.answer)
         got = answer if isinstance(answer, dict) else {}
-        if err is not None or not got or set(got) - {"scores", "music"}:
-            why = err or "an object with `scores`, `music` or both"
+        if err is not None or not got or set(got) - set(research.MORE):
+            why = err or "an object with one or more of `scores`, `music` and `archive`"
             print(f"rc64 ai research add: refused: {why}", file=sys.stderr)
             return REFUSED
         ov = research_packet.overview(ws)
         match = ((research_write.current(ws) or {}).get("match") or {}).get("status")
         found = scores.check(got["scores"], ov, match) if "scores" in got else []
         found += music.check(got["music"], ov, match) if "music" in got else []
+        found += archive.check(got["archive"], ov, match) if "archive" in got else []
         if args.agent:
             use = transcripts.usage(transcripts.find_agent(args.agent))
             calls.append(calls.log_path(ws.root), calls.entry(
@@ -314,10 +317,19 @@ def cmd_add(args: argparse.Namespace) -> int:
         scores.write(ws, got["scores"])
     if "music" in got:
         music.write(ws, got["music"])
+    if "archive" in got:
+        archive.write(ws, got["archive"])
     program = ws.semantics().get("_program", {})
     print("the README says:")
-    print("\n".join([x for x in [*scores.lines(program), *music.lines(program)] if x]) or "nothing")
+    print("\n".join([x for x in said(program) if x]) or "nothing")
     return 0
+
+
+def said(program: dict[str, Any]) -> list[str]:
+    """The README's lines on what was recorded beside the research."""
+    from rc64.ai import archive, music, scores  # noqa: PLC0415
+
+    return [*scores.lines(program), *music.lines(program), *archive.lines(program)]
 
 
 def summary(rec: dict[str, Any]) -> list[str]:
@@ -349,10 +361,8 @@ def cmd_show(args: argparse.Namespace) -> int:
         return 1
     print(json.dumps(rec, indent=1, ensure_ascii=False) if args.json else "\n".join(summary(rec)))
     if not args.json:
-        from rc64.ai import music, scores  # noqa: PLC0415
-
         program = _ws(args.workspace).semantics().get("_program", {})
-        for x in [*scores.lines(program), *music.lines(program)]:
+        for x in said(program):
             print(x) if x else None
     return 0
 
@@ -393,8 +403,9 @@ def add(s: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     p.add_argument("--answer", metavar="FILE", help="default: the stored answer for the brief")
     p.add_argument("--run")
     p.set_defaults(func=cmd_write)
-    p = sub.add_parser("add", help="add review scores or the music's credits to research that is "
-                       'done, from a file with {"scores": [...], "music": {...}}')  # fmt: skip
+    p = sub.add_parser("add", help="add review scores, the music's credits or the archive's page "
+                       "to research that is done, from a file with "
+                       '{"scores": [...], "music": {...}, "archive": {...}}')  # fmt: skip
     p.add_argument("workspace", nargs="?")
     p.add_argument("--answer", required=True, metavar="FILE")
     p.add_argument("--agent", help="the subagent id (tokens from its transcript)")

@@ -4,8 +4,8 @@ A program may build its characters while it runs: mirrored, shifted or copied to
 so that the bytes in its file are not what a player sees. Here the program runs on rc64's own
 machine under the profile's input scripts, and every character the VIC put on the screen is kept as
 it looked: its bytes, its mode and its most frequent colors. `draw` makes one table per
-character set, every character at the place of its code; a place stays empty when that character
-was never on the screen.
+character set, every character at the place of its code. A character of the program's own
+tables that was never on the screen has the colors of its neighbor; any other place stays empty.
 """
 
 from __future__ import annotations
@@ -32,6 +32,9 @@ class Set:
     base: int  # where the VIC read it
     chars: dict[int, bytes]  # code -> 8 rows of 8 colors, one after the other
     shapes: dict[int, bytes]  # code -> its 8 bytes
+
+
+Homes = list[tuple[int, int]]  # where the program's character tables lie
 
 
 class Shown(display.Display):
@@ -87,6 +90,20 @@ def settled(looks: dict[int, dict[int, Counter[Look]]], font: bytes = b"") -> li
         if len(own(shapes) - known) >= FEWEST:
             out.append(Set(base, chars, shapes))
     return out
+
+
+def beside(s: Set, ram: bytes, homes: Homes, codes: dict[int, Counter[Look]]) -> None:
+    """Add the characters of the tables at `homes` that lie in the set and were not shown, each
+    with the mode and colors of the nearest one that was (`codes`: how those looked)."""
+    shown = sorted(s.chars)
+    for code in range(256):
+        at = s.base + 8 * code
+        shape = bytes(ram[at : at + 8])
+        if code in s.chars or not any(shape) or not any(a <= at and at + 8 <= e for a, e in homes):
+            continue
+        near = codes[min(shown, key=lambda c: (abs(c - code), c))]
+        _shape, mode, pal = max(near.items(), key=lambda t: (t[1], t[0]))[0]
+        s.chars[code], s.shapes[code] = pixels((shape, mode, pal)), shape
 
 
 def own(shapes: dict[int, bytes]) -> set[bytes]:
@@ -151,7 +168,7 @@ def builds(ws: Workspace) -> bool:
                for cs in (r.get("display") or {}).get("charsets") or [] for seg in cs)  # fmt: skip
 
 
-def sets(ws: Workspace, data: list[bytes]) -> list[Set]:
+def sets(ws: Workspace, data: list[bytes], homes: Homes | None = None) -> list[Set]:
     """The sets the workspace's program shows, when `data` (the character tables the release would
     draw from the file) does not hold them already; none when it cannot run here."""
     from rc64.load import roms  # noqa: PLC0415
@@ -159,17 +176,23 @@ def sets(ws: Workspace, data: list[bytes]) -> list[Set]:
     if not builds(ws):
         return []
     looks: dict[int, dict[int, Counter[Look]]] = {}
+    ram = b""
     for m in runs(ws, Shown):
-        shown = m.display
+        shown, ram = m.display, bytes(m.ram)
         assert isinstance(shown, Shown)
         for base, codes in shown.looks.items():
             for code, seen in codes.items():
                 looks.setdefault(base, {}).setdefault(code, Counter()).update(seen)
     got = settled(looks, roms.locate().images.get("chargen", b""))
-    return [] if all(stored(s, data) for s in got) else got
+    if all(stored(s, data) for s in got):
+        return []
+    for s in got:
+        beside(s, ram, homes or [], looks[s.base])
+    return got
 
 
 def caption(n: int) -> str:
     what = "The character set" if n == 1 else "The character sets"
     return (f"{what} as the program shows {'it' if n == 1 else 'them'} on the screen, every "
-            "character at the place of its code; a grey place was not seen in use.")  # fmt: skip
+            "character at the place of its code; one that did not appear in the runs has the "
+            "colors of its neighbor, and a grey place holds none.")  # fmt: skip

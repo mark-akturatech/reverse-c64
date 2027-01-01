@@ -37,7 +37,9 @@ def kind(facts: Any, o: Any, label: str) -> str | None:
     if o.data["class"] == "code" or not any(facts.image.read(a) for a in range(s, e)):
         return None  # (empty: space the program fills)
     said = settled.kind(facts.semantics, o.id, None)
-    if said == "charset" and e - s >= 2 * CHAR:
+    if (said == "charset" and e - s >= 2 * CHAR) or (
+        said is None and shapes.is_characters(facts, o.id)
+    ):
         return "charset"
     if (
         tables.is_joined(facts, o.id)

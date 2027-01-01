@@ -23,7 +23,7 @@ from rc64 import kickexpr
 from rc64.analyze.util import hx, parse_hex
 from rc64.kickexpr import Function
 from rc64.render import addresses, colours, layout
-from rc64.values import packed
+from rc64.values import packed, tunes
 
 COLOURS = {n: i for i, n in enumerate(colours.NAMES)}
 DATA = re.compile(r"^\.(byte|word) (.+)$")
@@ -177,6 +177,7 @@ def said(rec: dict[str, Any]) -> set[str]:
     out: set[str] = set()
     for x in rec.get("tables") or []:
         out |= {w for text in (*x["rows"], x.get("count") or "") for w in WORD.findall(text)}
+    out |= tunes.words(rec)
     return out | {w for f in rec.get("functions") or [] for w in WORD.findall(f["gives"])}
 
 
@@ -190,11 +191,14 @@ def _over(r: Any, s: int, e: int) -> Iterator[Table]:
     if r.constants is None:
         return
     for p in packed.over(r.f, s, e):
-        lines = tuple(Row(*x) for x in packed.rows(r.f.image.read, p))
-        if not any(lines[0].start < a < lines[-1].end for a in r.internal):
-            yield Table(lines[0].start, lines[-1].end, lines)
+        drawn = tuple(Row(*x) for x in packed.rows(r.f.image.read, p))
+        if not any(drawn[0].start < a < drawn[-1].end for a in r.internal):
+            yield Table(drawn[0].start, drawn[-1].end, drawn)
     labels = _labels(r)
     t = terms({**rec, "groups": []}, {**labels, **r.constants.values})
+    begins = {a for a in r.internal if a in r.named}
+    for lines in tunes.over(r.f, s, e, r.constants.values, r.names(), begins):
+        yield Table(lines[0][0], lines[-1][1], tuple(Row(*x) for x in lines))
     for x in sorted(rec.get("tables") or [], key=lambda x: parse_hex(x["at"])):
         if not s <= parse_hex(x["at"]) < e:
             continue

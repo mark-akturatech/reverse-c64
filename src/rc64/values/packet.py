@@ -16,11 +16,11 @@ from rc64.render import forms, settled, shapes, sprite_records
 from rc64.render.source import Renderer
 from rc64.semantics import tables
 from rc64.store.workspace import Workspace
-from rc64.values import pictures, places, strips
+from rc64.values import pictures, places, strips, tunes
 
 TASK = "values"
 SUBJECT = "program"
-PROMPT_VERSION = "values/6"
+PROMPT_VERSION = "values/7"
 FILES = ("main.asm", "src/io.asm", "src/const.asm", "src/layout.asm")
 PLAIN = {0x00, 0x01, 0xFF}  # clears, steps and minus one say what they are
 MASKS = {0x0F, 0xF0, 0x7F, 0x80}  # halves and the top bit of a byte
@@ -47,6 +47,7 @@ class Desk:
     strips: dict[int, strips.Table] = field(default_factory=dict)  # pictures in rows of bytes
     offsets: dict[int, dict[int, list[int]]] = field(default_factory=dict)  # `places.offsets`
     aims: dict[int, list[int]] = field(default_factory=dict)  # places in tables addresses lead to
+    tunes: dict[int, tuple[int, str]] = field(default_factory=dict)  # of them, the music
     must: set[int] = field(default_factory=set)  # numbers in the code an answer accounts for
     asked: dict[str, dict[str, Any]] = field(default_factory=dict)  # cell -> its numbers
     lines: list[str] = field(default_factory=list)
@@ -88,6 +89,7 @@ class Desk:
         d.must = {a for a in d.immediates if a not in at and _open(code, a)}
         d.tables = {s: x for s, x in d.tables.items()
                     if s >= LOW and x[0] - s > 1 and not data & set(range(s, x[0]))}  # fmt: skip
+        d.tunes = tunes.asked(facts, d.tables)
         return d
 
     def _plain(self, span: tuple[int, int, str | None]) -> None:
@@ -137,6 +139,7 @@ class Desk:
             "",
             f"## Not answered yet ({len(left)})",
             *(f"- {x}" for x in left),
+            *tunes.question(self),
             *places.question(self),
         ]
         return "\n".join([*out, *self.characters(), *self.rows()]) + "\n"
@@ -171,6 +174,7 @@ class Desk:
             f"## Numbers in the code to account for ({len(self.must)}): each is in a group's "
             "`uses`, in `also`, or in `kept` with the reason",
             ", ".join(hx(a) for a in sorted(self.must)),
+            *tunes.question(self),
             *places.question(self),
             *self.characters(),
             *self.rows(),

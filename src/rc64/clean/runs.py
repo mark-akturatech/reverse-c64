@@ -219,7 +219,7 @@ def telling(more: list[Forced], use: Use) -> list[Forced]:
             if (n := use.scenes.get(x.name, x.frames))]  # fmt: skip
 
 
-USE = 2  # the number of what `use` says
+USE = 3  # the number of what `use` says
 
 
 def kept_use(path: Path, data: bytes, fmt: str, rom: dict[str, bytes], todo: Scripts,

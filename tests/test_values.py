@@ -94,7 +94,7 @@ def _answer(r: Ran) -> dict[str, Any]:
         "uses": [{"at": _site(r, 13), "as": "KIND_SHIP"}],
         "bytes": [{"from": f"${k:04X}", "to": f"${k + 2:04X}"}], "cells": []}],
         "also": [], "functions": [], "letters": [], "tables": [], "pictures": [], "strips": [],
-        "packed": [], "labels": [], "records": [],
+        "packed": [], "labels": [], "records": [], "scales": [], "tunes": [],
         "kept": [], "left": [], "note": None}  # fmt: skip
 
 
@@ -157,6 +157,12 @@ def test_a_table_of_whole_sprites_shows_each_shape(monkeypatch: pytest.MonkeyPat
     assert len(got) == 2 * 22 and got[0][2] == ".byte %00011000,%00011000,%00011000"
     assert got[0][3].startswith("...##......##......##...") and "frame 1" in got[22][3]
     assert not sprite_records.pictures("data__sprite_x_pos_list")
+    # a sprite nothing shows, named by an answer alone, its empty end left out
+    said = SimpleNamespace(of=lambda _t: [], memo={}, semantics={})
+    one = SimpleNamespace(packet=False, flat=False, f=said, internal={0x1000},
+                          names=lambda: {0x1000: "data__unused_block_sprite"})  # fmt: skip
+    assert sprite_records.shape(one, "u:$1000", 0x1000, 0x1017)
+    assert not sprite_records.shape(one, "u:$1000", 0x1000, 0x1080)
     # another wide table is cut to lines a reader can see
     monkeypatch.setattr(addresses, "table", lambda r, s, e, w: iter(
         [(a, a + w, ".byte " + ",".join(["$18"] * w)) for a in range(s, e, w)]))  # fmt: skip

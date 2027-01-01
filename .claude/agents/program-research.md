@@ -93,6 +93,28 @@ Who wrote the music, and does it borrow a known tune (a folk song, a classical p
   plain words ("the title tune"), and the page. Song numbers differ between files: give a place only
   where the page or the program makes it sure. None: `[]`.
 
+## The archive's page
+
+Where can a reader get the original? One page that really has this publisher's version for the Commodore 64
+on it. Take the first of these that exists:
+
+1. **An original on the Internet Archive** (it can be played there in the browser): an item of media type
+   `software` in a collection `softwarelibrary_c64...`. Its search answers plain requests:
+   `https://archive.org/advancedsearch.php?q=title:("<Title>") AND mediatype:software AND
+   collection:softwarelibrary_c64*&fl[]=identifier&fl[]=title&rows=40&output=json`. Ids look like
+   `Title_Year_Publisher` or `d64_Title_Year_Publisher`; `https://archive.org/metadata/<id>` says what an item is
+   and lists its files (the id without `d64_` is sometimes only a manual). The address is
+   `https://archive.org/details/<id>`.
+2. **An original on c64g.com**: `https://c64g.com/games/<title-with-dashes>` lists its files, `CRT-original` or
+   `original` in a name marks one.
+3. **A cracked copy on the Internet Archive** (`[cr ...]`), without a trainer (`[t +N]`) when there is a choice.
+
+- `copy` is `original` or `cracked`. Title and publisher have to be this program's. A year that differs by one on
+  a page of the same publisher is no other version; say so in `version`, which tells how the page shows it.
+- No compilations, and no page that only describes the program (GameBase64, Lemon64): it has to be there.
+- Give the page, never the address of a file. Download nothing.
+- None of the three, or the match is not `confirmed`: `"archive": null`, which is a good answer.
+
 ## The answer
 
 Write one JSON object to the answer file, exactly these fields:
@@ -111,12 +133,15 @@ Write one JSON object to the answer file, exactly these fields:
  "music": {"composer": "...", "source": {"url": "https://...", "accessed": "YYYY-MM-DD", "says": "..."},
            "borrowed": [{"tune": "...", "by": null, "where": "the title tune", "url": "https://...",
                          "accessed": "YYYY-MM-DD", "says": "..."}]},
+ "archive": {"by": "the Internet Archive | c64g.com", "copy": "original | cracked",
+             "url": "https://archive.org/details/...",
+             "accessed": "YYYY-MM-DD", "version": "title, year and publisher as the page gives them"},
  "searched": "YYYY-MM-DD",
  "note": "two or three sentences: what was found, what was not"
 }
 ```
 
-`scores` and `music` have their own URLs and need no source. Every source must be cited by an item (drop the others); with no items, `sources` is `[]`.
+`scores`, `music` and `archive` have their own URLs and need no source. Every source must be cited by an item (drop the others); with no items, `sources` is `[]`.
 
 Before you finish, check your answer the way rc64 will:
 `rc64 ai research check --answer <answer file>` (from the workspace). Fix every finding, then end

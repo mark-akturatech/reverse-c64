@@ -87,6 +87,10 @@ def write(ws: Workspace, answer: Any, key: str) -> dict[str, Any]:
         from rc64.ai import music  # noqa: PLC0415
 
         music.write(ws, answer["music"])
+    if answer.get("archive") is not None:
+        from rc64.ai import archive  # noqa: PLC0415
+
+        archive.write(ws, answer["archive"])
     return rec
 
 

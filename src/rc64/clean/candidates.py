@@ -44,6 +44,8 @@ JOIN = 160  # bytes between two pieces of a crack's text that belong to the text
 FILL = 256  # so many bytes of one value end a message
 LETTERS = 8  # a line of a start screen this long is found again in memory
 LOW = 0x0400
+SYSTEM = 0x0200  # below it: the zero page and the stack
+MADE = ("padding", "buffer", "unused")  # no bytes of the program's own
 WHOLE = 255  # cells an index reaches that no instruction limits
 ROM = 0xA000  # from here on a ROM may lie over the program's RAM
 OPENERS = ("intro", "trainer")  # stages whose screens are a crack's
@@ -98,6 +100,10 @@ class Finder:
 
     # ---- the code that stays --------------------------------------------------------------------
 
+    def stored(self) -> set[int]:
+        """Every byte of the instructions that stay, operands as well, where the program has it."""
+        return {self._stored(a) + i for a in self.live for i in range(int(self.ins[a]["len"]))}
+
     def _live(self) -> set[int]:
         """Instructions a run ran or a path leads to from one that did."""
         to: dict[int, set[int]] = {}
@@ -130,6 +136,22 @@ class Finder:
     def _stored(self, a: int) -> int:
         d = self.ins[a]
         return parse_hex(d["stored_at"]) if d.get("stored_at") else a
+
+    def standing(self) -> set[int]:
+        """What stays of the memory below the program's usual place: the code there, and the tables
+        an answer named that code reads and nothing writes. A run reads the entries of the levels
+        it gets to; the others are as much the program's."""
+        out = self.stored()
+        reads, _writes, maybe = self.reach()
+        for s, e, o in self.objects:
+            cells = set(range(s, e))
+            rec = self.sem.get(o.id) or {}
+            if SYSTEM <= s < LOW and o.data["class"] == "data" and rec.get("label") \
+                    and settled.kind(self.sem, o.id, o.data.get("kind")) not in MADE \
+                    and not self._idle(o.id) and cells & (reads | maybe) \
+                    and not cells & self.use.written:  # fmt: skip
+                out |= cells
+        return out
 
     def reach(self) -> tuple[set[int], set[int], set[int]]:
         """(cells the live code reads or points at, cells it writes, cells an access with an index
@@ -360,6 +382,7 @@ class Finder:
         seen -= {a for a in seen if a & 0x3FF in range(1000, 1016) and a not in self.use.shown
                  and {a & ~0x3FF, a | 0x3FF} <= seen}  # fmt: skip
         low: set[int] = set()
+        stays = self.standing()
         # the object in front: a table read through a pointer may go on behind it
         before: tuple[int, int, Any] | None = None
         for s, e, o in self.objects:
@@ -370,7 +393,7 @@ class Finder:
             if not cells:
                 continue
             if s < LOW:
-                low |= {a for a in cells if a not in self.use.used
+                low |= {a for a in cells - stays if a not in self.use.used
                         and (a in self.use.written or a not in reads)}  # fmt: skip
                 continue
             if o.data["class"] == "code":
@@ -402,6 +425,8 @@ class Finder:
                 yield self._unset(wrote, "written before anything reads it")
             yield from self._readers(still)
             tail = self.names.get(before_[0], "the data") if aimed and before_ else ""
+            # (what an answer calls unused is shown only where a run showed it: the tests say)
+            lit = seen & self.use.shown if idle else seen
             for a, b in spans(cells - still - wrote):
                 span = set(range(a, b))
                 doubt = span & maybe
@@ -409,14 +434,14 @@ class Finder:
                     doubt -= {c for x, y in spans(doubt) if self._alone(x, y, took | span)
                               for c in range(x, y)}  # fmt: skip
                 for x, y in [
-                    *spans(span - doubt - seen),
-                    *spans(doubt - seen),
-                    *spans(span & seen),
+                    *spans(span - doubt - lit),
+                    *spans(doubt - lit),
+                    *spans(span & lit),
                 ]:
                     u = Unit(x, y, "filler" if blank else "unused" if idle else "unexplained",
                              self._text(x, y, o, blank), ["no run and no instruction touches it"],
                              self._names(x, y))  # fmt: skip
-                    if x in seen:
+                    if x in lit:
                         u.refused = "Part of the memory the video chip shows graphics from."
                     elif x in doubt and not idle:  # (an answer calls it unused: the tests say)
                         u.refused = (f"May be read by {self.reader(x, y)}, as the end of a table "

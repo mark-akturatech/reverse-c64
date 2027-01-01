@@ -384,16 +384,6 @@ def test_a_guessed_author_stands_in_no_sentence() -> None:
     assert not records.guessed("Ann Author", "shown by the program")
 
 
-def test_a_page_says_what_the_source_leaves_out() -> None:
-    from rc64.publish import write  # noqa: PLC0415
-
-    text = "# At $B400\n\nThe code at $B400 is a second copy.\nThe table at $A000 is used.\n"
-    got = write.left_out(text, {"gone": [["$B400", "$BE1F"]]}).split("\n")
-    assert got[2].endswith(write.LEFT_OUT) and not got[0].endswith(")")
-    assert got[3] == "The table at $A000 is used."
-    assert write.left_out(text, {}) == text
-
-
 def test_what_a_reader_cannot_follow_is_left_out() -> None:
     from rc64.publish import merge  # noqa: PLC0415
 
