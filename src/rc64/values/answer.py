@@ -15,7 +15,7 @@ from rc64.semantics.lock import locked
 from rc64.semantics.lock import write as write_semantics
 from rc64.store.workspace import Workspace
 from rc64.style import wording
-from rc64.values import packed, pictures, places, record, strips, tunes, written
+from rc64.values import drawn, packed, pictures, places, record, strips, tunes, written
 from rc64.values.packet import PROMPT_VERSION, Desk
 
 S = "str"
@@ -36,6 +36,8 @@ SCHEMA: dict[str, Any] = {
     "strips": [{"at": S, "what": S, "back": "int", "turned": ("enum?", ("v", "h", "vh"))}],
     "packed": [{"at": S, "what": S, "empty": "int", "bytes": "int", "wide": "int",
                 "pixels": ("enum?", ("hires", "multicolor"))}],
+    "drawn": [{"at": S, "what": S, "bytes": "int", "wide": "int", "cells": "bool", "back": "int",
+               "pixels": ("enum?", ("hires", "multicolor"))}],
     "labels": [{"at": S, "name": S}],
     "records": [{"at": S, "what": S, "size": {"name": S, "value": "int"}, "entries": [S],
                  "fields": [{"at": "int", "name": S}]}],
@@ -47,7 +49,7 @@ SCHEMA: dict[str, Any] = {
     "left": [{"cell": S, "why": S}],
     "note": SN,
 }  # fmt: skip
-LATER = ("pictures", "strips", "packed", "labels", "records", "scales", "tunes")
+LATER = ("pictures", "strips", "packed", "drawn", "labels", "records", "scales", "tunes")
 ADDRESS = re.compile(r"\$[0-9A-F]{4}")
 LOWER = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$")
 RESERVED = {written.FINDER, *written.STANDARD, "charset_bits", "sprite_shape"}
@@ -87,6 +89,7 @@ def check(answer: Any, d: Desk) -> list[Finding]:
     mine = {n["name"]: int(n["value"]) for g in answer["groups"] for n in g["names"]}
     out += tunes.check(answer, d, {**d.values, **mine}, taken | set(all_names), seen)
     out += _tables(answer, d, taken | set(all_names), seen)
+    out += drawn.check(answer, d, seen)
     out += places.check(answer, d, taken | set(all_names))
     out += _unsaid(answer, d, seen)
     out += pictures.check(answer, d.shapes)

@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from rc64.analyze.util import hx
+from rc64.facts import Facts
 from rc64.store.workspace import Workspace
 
 NAME = "restore.json"  # in the workspace's `.rc64/`
@@ -61,8 +62,6 @@ def apply(ws: Workspace) -> list[dict[str, Any]]:
     prov = dict(proj.get("provenance") or {"route": "as_is", "tool": "rc64 restore"})
     if not path.is_file() or prov.get("restored"):
         return []
-    if write.named(ws):
-        raise RestoreError("the workspace holds names already: they were given for what is there")
     if proj.get("container") or ws.program_format not in ("prg", "vsf", "crt"):
         raise RestoreError(f"a {proj['format']} input has no one program to put them into")
     data, fmt = ws.program_path.read_bytes(), ws.program_format
@@ -77,6 +76,9 @@ def apply(ws: Workspace) -> list[dict[str, Any]]:
             new |= {a + i: b for i, b in enumerate(x["put"])}
         rows.append({"what": x["what"], "source": x["source"], "at": [hx(a) for a in at],
                      "bytes": len(x["put"])})  # fmt: skip
+    if write.named(ws) and (at_code := sorted(_code(ws) & set(new))):
+        raise RestoreError(f"the workspace holds names already, and {hx(at_code[0])} is code: "
+                           "they were given for what is there")  # fmt: skip
     if "original" not in prov:
         from rc64 import boot_route  # noqa: PLC0415
 
@@ -87,6 +89,12 @@ def apply(ws: Workspace) -> list[dict[str, Any]]:
              "provenance": {**prov, "restored": rows}}  # fmt: skip
     ws.write_json(ws.project_path, proj, "project")
     return rows
+
+
+def _code(ws: Workspace) -> set[int]:
+    """The bytes of the instructions found so far. A text may change under names that were given
+    already (the questions about it move with its bytes and are asked again), code may not."""
+    return {a + i for a, x in Facts.load(ws).ins().items() for i in range(int(x["len"]))}
 
 
 def said(prov: dict[str, Any]) -> str:

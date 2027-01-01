@@ -111,6 +111,12 @@ on it. Take the first of these that exists:
 
 - `copy` is `original` or `cracked`. Title and publisher have to be this program's. A year that differs by one on
   a page of the same publisher is no other version; say so in `version`, which tells how the page shows it.
+- **A name is no proof of an original.** An item whose name has no `[cr ...]` is often a cracked copy all the
+  same. Look at its pictures (`https://archive.org/download/<id>/<id without d64_>_screenshot.gif`, the
+  `screenshot_NN.jpg` its metadata lists; save one under the scratch directory and read it): another name where
+  the publisher's should stand in the title or the copyright line, an intro, a trainer's question, or a `RUN`
+  followed by a screen of garbage and colored borders (somebody packed it into one file) make it `cracked`, and
+  then an original on c64g.com comes before it. What pictures cannot tell is not called an original either.
 - No compilations, and no page that only describes the program (GameBase64, Lemon64): it has to be there.
 - Give the page, never the address of a file. Download nothing.
 - None of the three, or the match is not `confirmed`: `"archive": null`, which is a good answer.

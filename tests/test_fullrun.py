@@ -670,10 +670,29 @@ def test_a_probe_that_refuses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     repo, cp = _repo(tmp_path, CORE[:3], {"re-deep": DEEP})
     _probe(monkeypatch, {"answer": "too_large", "why": "2,000,000 of 1,000,000"})
     fake = Fake()
-    assert _go(ws, repo, cp, fake, deep=True) == 0
-    assert not fake.prompts and dict(_kinds(ws))["finish"] == "done"
+    # no release without the stage that makes it one
+    assert _go(ws, repo, cp, fake, deep=True) == 1
+    assert not fake.prompts and "finish" not in dict(_kinds(ws))
     ev = [e for e in state.events(ws.root) if e["event"] == "skipped"]
-    assert [e["why"] for e in ev] == ["2,000,000 of 1,000,000"]
+    assert {e["why"] for e in ev} == {"2,000,000 of 1,000,000"}
+
+
+def test_a_stage_with_more_than_one_session_of_work_goes_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from rc64.fullrun import estimate  # noqa: PLC0415
+
+    ws = _ws(tmp_path)
+    repo, cp = _repo(tmp_path, CORE[:3], {"re-deep": DEEP})
+    fake = Fake()
+
+    def says(*_a: Any) -> dict[str, Any]:  # (each session answers 300)
+        left = 900 - 300 * len(fake.prompts)
+        return {"answer": "ask" if left else "written", "left": left}
+
+    monkeypatch.setattr(estimate, "probed", says)
+    assert _go(ws, repo, cp, fake, deep=True) == 0
+    assert len(fake.prompts) == 3 and dict(_kinds(ws))["deep-rewrite"] == "done"
 
 
 def test_a_flag_nobody_knows_is_refused(tmp_path: Path) -> None:

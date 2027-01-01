@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from rc64 import cli, restore
+from rc64 import cli, pipeline, restore
 from rc64.store.workspace import Workspace
 
 NOW, WAS = b"CHANGED BY US!", b"BY THE AUTHORS"
@@ -51,3 +51,15 @@ def test_a_file_about_another_copy_is_refused(ws: Workspace, tmp_path: Path) -> 
 
 def test_without_a_file_nothing_happens(ws: Workspace) -> None:
     assert cli.main(["restore", str(ws.root)]) == 0 and restore.said({}) == ""
+
+
+def test_names_stay_when_only_text_changes(ws: Workspace, tmp_path: Path) -> None:
+    code = b"\xee\x20\xd0\x60"  # inc $d020, rts
+    ws.program_path.write_bytes(b"\x00\x10" + code + NOW)
+    pipeline.analyze(ws)
+    ws.write_json(ws.semantics_path, ws.semantics() | {"r:$1000": {"label": "start"}}, "semantics")
+    other = _file(tmp_path, find=code.hex(), put="eaeaea60")
+    assert cli.main(["restore", str(ws.root), str(other)]) == 2  # code: named for what it does
+    assert ws.program_path.read_bytes().count(code) == 1
+    assert cli.main(["restore", str(ws.root), str(_file(tmp_path))]) == 0
+    assert WAS in ws.program_path.read_bytes() and "r:$1000" in ws.semantics()

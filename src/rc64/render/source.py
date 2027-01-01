@@ -471,7 +471,7 @@ class Renderer:
         if flat or self.drop:  # (a packet shows the bytes; a pruned tree may lack the label)
             self.halves = {}
         places.name(self)
-        self.imm_links = {**immediates.halves(self), **self.imm_links}
+        self.imm_links = immediates.links(self)
         self.bases = {**bases.before(self.f), **bases.high_bit(self.f), **self.bases}
         items = tree.plan(self.f, dict(self.named), not self.drop, not (flat or self.packet))
         if not self.drop:

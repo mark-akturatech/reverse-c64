@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from rc64.render import datafiles, graphics, shapes
-from rc64.values import pictures, strips
+from rc64.values import drawn, pictures, strips
 
 LEFT = [0b11000000, 0b01000000, 0, 0, 0, 0, 0, 0b10000000]
 RIGHT = [0b00000011, 0, 0, 0, 0, 0, 0, 0b00000001]
@@ -103,3 +103,63 @@ def test_a_picture_in_rows_is_answered_for() -> None:
     assert strips.check({"kept": [{"at": ["$2000"], "why": "edges"}], "strips": []}, table) == []
     codes = [f.code for f in strips.check({"kept": [], "strips": [{**ok, "at": "$3000"}]}, table)]
     assert codes == ["no_number", "not_answered"]
+
+
+def _drawn(**more: Any) -> dict[str, Any]:
+    return {"at": "$1000", "what": "a thing", "bytes": 6, "wide": 3, "cells": False, "back": 0,
+            "pixels": None, **more}  # fmt: skip
+
+
+def _bytes(*vals: int) -> Any:
+    return dict(enumerate(vals, 0x1000)).__getitem__
+
+
+def test_pictures_of_their_own_height_are_drawn_line_by_line() -> None:
+    f = SimpleNamespace(
+        semantics={"_program": {"values": {"drawn": [_drawn(), _drawn(at="$1006", bytes=3)]}}},
+        image=SimpleNamespace(read=_bytes(0x80, 0, 1, 0xFF, 0, 0, 0, 0x18, 0)),
+    )
+    r: Any = SimpleNamespace(f=f, strings={}, string_starts=[])
+    got = [x for p in drawn.over(f, 0x1000, 0x1009) for x in drawn.rows(r, p)]
+    assert [(a, e) for a, e, _t, _n in got] == [(0x1000, 0x1003), (0x1003, 0x1006),
+                                                (0x1006, 0x1009)]  # fmt: skip
+    assert got[0][2] == ".byte %10000000,%00000000,%00000001"
+    assert got[0][3] == "#" + "." * 22 + "#   a thing"
+    assert drawn.whole(f, 0x1000, 0x1009) and not drawn.whole(f, 0x1000, 0x100A)
+    assert not r.strings
+
+
+def test_a_picture_of_cells_stands_whole_above_them() -> None:
+    p = _drawn(bytes=16, wide=2, cells=True)
+    read = _bytes(*[0xFF, *[0] * 7, 0x0F, *[0] * 7])
+    assert drawn.draw(read, p)[0] == "#" * 8 + "    " + "#" * 4
+    r: Any = SimpleNamespace(
+        f=SimpleNamespace(image=SimpleNamespace(read=read)), strings={}, string_starts=[]
+    )
+    got = list(drawn.rows(r, p))
+    assert [n for _a, _e, _t, n in got] == ["cell 1", "cell 2"]
+    assert r.strings[0x1000].startswith("// a thing:\n//   ########    ####")
+
+
+def test_what_such_a_picture_is_refused_for() -> None:
+    def codes(*ps: dict[str, Any], kept: tuple[str, ...] = (), seen: Any = None) -> set[str]:
+        o = SimpleNamespace(data={"class": "unknown", "start": "$1000", "end": "$100C"})
+        d = SimpleNamespace(facts=SimpleNamespace(of=lambda _t: [o]), places={},
+                            drawn={0x1000: (0x100C, "data__a")})  # fmt: skip
+        told = {"kept": [{"at": list(kept), "why": "numbers"}], "drawn": list(ps)}
+        return {f.code for f in drawn.check(told, d, seen or {})}
+
+    assert codes(_drawn(), _drawn(at="$1006")) == set() == codes(kept=("$1000",))
+    assert codes(seen={0x1001: "tables[0]"}) == set()  # (its numbers have names: no picture)
+    assert codes() == {"not_answered"}
+    assert codes(_drawn()) == {"gap"}
+    assert codes(_drawn(bytes=12), _drawn(at="$1006")) == {"twice"}
+    assert codes(_drawn(bytes=12, cells=True)) == {"value"}
+
+
+def test_an_answer_from_before_is_asked_for_these_pictures() -> None:
+    table = {0x1000: (0x100C, "data__a")}
+    kept = [{"at": ["$1000", "$2000"], "why": "pictures"}]
+    assert drawn.missing({"kept": kept}, table) == [0x1000]
+    assert drawn.missing({"kept": kept, "drawn": []}, table) == []
+    assert drawn.reopened(kept, [0x1000]) == [{"at": ["$2000"], "why": "pictures"}]

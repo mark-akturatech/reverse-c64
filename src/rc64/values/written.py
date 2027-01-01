@@ -23,7 +23,7 @@ from rc64 import kickexpr
 from rc64.analyze.util import hx, parse_hex
 from rc64.kickexpr import Function
 from rc64.render import addresses, colours, layout
-from rc64.values import packed, tunes
+from rc64.values import drawn, packed, tunes
 
 COLOURS = {n: i for i, n in enumerate(colours.NAMES)}
 DATA = re.compile(r"^\.(byte|word) (.+)$")
@@ -191,9 +191,13 @@ def _over(r: Any, s: int, e: int) -> Iterator[Table]:
     if r.constants is None:
         return
     for p in packed.over(r.f, s, e):
-        drawn = tuple(Row(*x) for x in packed.rows(r.f.image.read, p))
-        if not any(drawn[0].start < a < drawn[-1].end for a in r.internal):
-            yield Table(drawn[0].start, drawn[-1].end, drawn)
+        rows = tuple(Row(*x) for x in packed.rows(r.f.image.read, p))
+        if not any(rows[0].start < a < rows[-1].end for a in r.internal):
+            yield Table(rows[0].start, rows[-1].end, rows)
+    for p in drawn.over(r.f, s, e):
+        at = parse_hex(p["at"])
+        if not any(at < a < drawn.end(p) and a in r.named for a in r.internal):
+            yield Table(at, drawn.end(p), tuple(Row(*x) for x in drawn.rows(r, p)))
     labels = _labels(r)
     t = terms({**rec, "groups": []}, {**labels, **r.constants.values})
     begins = {a for a in r.internal if a in r.named}

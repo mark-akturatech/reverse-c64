@@ -5,16 +5,20 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from conftest import needs_kickass
 from programs import run
 from rc64.ai import poke_tests, pokes, var_check, var_groups, var_packet, var_write
+from rc64.analyze.finish.cell_profiles import CellProfiles
+from rc64.analyze.finish.cell_shapes import CellUse
 from rc64.analyze.util import hx
 from rc64.facts import Facts
 from rc64.render import prose
 from rc64.semantics import naming
 from rc64.semantics.system_cells import system_cells
+from rc64.store.records import Record
 from rc64.store.workspace import Workspace, semantics_records
 
 
@@ -110,3 +114,28 @@ def test_a_carry_chain_is_one_group() -> None:
     cells = [r.sym(n) for n in ("f0", "f1", "f2")]
     assert {(cells[0], cells[1]), (cells[1], cells[2])} <= var_groups.carry_links(f)
     assert var_groups.group_of(f, hx(cells[0])).cells == tuple(cells)
+
+
+def test_neighbours_that_are_sums_of_their_own_are_no_pair() -> None:
+    r = run("cell_no_pairs")
+    of = {p.data["cell"]: p.data.get("partner") for p in r.of("cell_profile")}
+    assert {f"${r.sym(n):04X}" for n in ("x1", "x2", "x3")} <= set(of)
+    assert all(of[f"${r.sym(n):04X}"] is None for n in ("x1", "x2", "x3"))
+
+
+def test_a_picture_that_reads_as_an_undocumented_instruction_points_nowhere() -> None:
+    def pairs(writers: list[Any], authority: str, mn: str) -> bool:
+        p = CellProfiles()
+        p.ps = {0x12: CellUse(), 0x13: CellUse()}
+        ins = Record("ins:$2000", "ins", authority, {"addr": "$2000", "mn": mn})
+        p.chance = {0x2000} if p.guessed(ins) else set()
+        ptr = Record("pointer:$0012", "pointer", "inferred",
+                     {"lo": "$0012", "hi": "$0013", "uses": ["$2000"],
+                      "writers": writers})  # fmt: skip
+        view: Any = SimpleNamespace(of=lambda _t: [ptr])
+        p._pointers(view)
+        return p.ps[0x12].partner is not None
+
+    assert not pairs([], "inferred", "slo")
+    assert pairs([], "derived", "slo") and pairs([], "inferred", "lda")
+    assert pairs([{"lo_store": "$1000"}], "inferred", "slo")

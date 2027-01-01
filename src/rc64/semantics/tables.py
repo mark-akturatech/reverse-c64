@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
+from itertools import pairwise
 from typing import Any
 
 from rc64.analyze.util import hx, parse_hex
@@ -29,6 +30,7 @@ MEMO = "joined_tables"
 PLACES = "address_places"  # the labels `_places` took out: as `inside` has them
 KEYED = ("d:", "u:", "v:", "c:", "l:")
 WORD = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
+NO_DATA = (None, "code", "unknown")  # what an answer calls bytes that are no data
 OF_OBJECT = ("layout", "preview", "table_formula", "table_near", "text_value")
 
 
@@ -99,12 +101,37 @@ def names(facts: Facts) -> dict[str, str]:
 def joined(facts: Facts) -> Facts:
     """The facts with every table of their semantics as one object."""
     tabs = of(facts.semantics)
+    tabs = sorted([*tabs, *_pictures(facts, tabs)], key=lambda t: parse_hex(t["start"]))
     memo = facts.memo.get(MEMO)
     if memo is not None:
         if memo["keys"] <= facts.semantics.keys():
             return facts
         facts = memo["from"].with_semantics(facts.semantics)  # (joined, then given new semantics)
     return _places(_join(facts, tabs) if tabs else facts)
+
+
+def _pictures(facts: Facts, tabs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Bytes nothing runs that happen to read as instructions, which an answer calls data (a
+    picture of a few rows): one table for each place in them that has a name."""
+    sem, out = facts.semantics, []
+    for o in facts.of("object"):
+        kind = ((sem.get(o.id) or {}).get("asset") or {}).get("kind")
+        if o.data["class"] != "code" or not o.data.get("inferred_code") or kind in NO_DATA:
+            continue
+        s, e = parse_hex(o.data["start"]), parse_hex(o.data["end"]) or 0x10000
+        if any(a < e and s < b for a, b in map(span, tabs)):
+            continue
+        said = {a: r for a in range(s, e) for p in KEYED
+                if (r := sem.get(f"{p}{hx(a)}") or {}).get("label")}  # fmt: skip
+        if s not in said:
+            continue
+        for a, b in pairwise([*sorted(said), e]):
+            r = said[a]
+            out.append({"module": r.get("module"), "start": hx(a), "end": hx(b), "width": None,
+                        "label": r["label"], "purpose": r.get("purpose"),
+                        "header": r.get("header"),
+                        "kind": kind if a == s else "table"})  # fmt: skip
+    return out
 
 
 def inside_places(facts: Facts) -> dict[int, tuple[int, int]]:

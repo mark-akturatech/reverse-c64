@@ -11,11 +11,12 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from rc64 import kickexpr
+from rc64 import kbdata, kickexpr
 from rc64.analyze.util import parse_hex
 from rc64.facts import Facts
 
 WORD = re.compile(r"[A-Za-z_][\w.]*")
+ADDRESS = re.compile(r"\$[0-9A-Fa-f]{4}\b")
 WIDTH = 92  # of a `.byte` row of names
 
 
@@ -33,6 +34,21 @@ def value(text: str, names: dict[str, int]) -> int | None:
     return int(got) if got == int(got) else None
 
 
+def _rom(text: str, facts: Facts) -> tuple[str, dict[str, int]]:
+    """An address of the system's ROM by the routine's name: `<$EB48` is `<SHFLOG`."""
+    got: dict[str, int] = {}
+
+    def name(m: re.Match[str]) -> str:
+        a = parse_hex(m[0])
+        entry = kbdata.rom_entry(a)
+        if entry is None or entry[0] != a or facts.image.loaded(a):
+            return m[0]
+        got[entry[1]] = a
+        return entry[1]
+
+    return ADDRESS.sub(name, text), got
+
+
 def _also(out: Any, facts: Facts, labels: dict[str, int], written: dict[int, str]) -> None:
     """Places that hold an address of the program or one of its constants: by that name."""
     code = facts.ins()
@@ -43,14 +59,15 @@ def _also(out: Any, facts: Facts, labels: dict[str, int], written: dict[int, str
         text = WORD.sub(
             lambda m: written.get(labels[m[0]], m[0]) if m[0] in labels else m[0], u["as"]
         )
-        names = {**labels, **out.values, **{n: a for a, n in written.items()}}
+        text, rom = _rom(text, facts)
+        names = {**labels, **rom, **out.values, **{n: a for a, n in written.items()}}
         if value(text, names) != int(code[at]["op"]):
             continue
         used = {n: names[n] for n in WORD.findall(text) if n in names}
-        if all(n in out.values or n in labels or v in written for n, v in used.items()):
+        if all(n in out.values or n in labels or n in rom or v in written for n, v in used.items()):
             out.values.update({n: v for n, v in used.items() if n not in out.values})
             out.at[at] = text
-            out.refs[at] = {labels[n] for n in used if n in labels}
+            out.refs[at] = {(labels | rom)[n] for n in used if n in labels or n in rom}
 
 
 def _define(out: Any, what: str, defs: list[tuple[str, str, int]]) -> None:

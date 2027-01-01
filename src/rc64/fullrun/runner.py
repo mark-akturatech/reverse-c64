@@ -207,7 +207,7 @@ class Run:
                 if code is not None:
                     return code
                 left = sorted(state.failed_units(state.events(self.root), s.name))
-                if self.outcome.get(s.name) != "failed" and not left:
+                if self.outcome.get(s.name) not in ("failed", "skipped") and not left:
                     break
                 if turn < self.o.second_try:
                     self.say(f"== second try: {s.name}")
@@ -497,6 +497,7 @@ class Run:
             if left is not None and left <= 0:
                 return {"event": "stopped", "why": f"the session budget ({self.o.sessions}) "
                         "is spent"}  # fmt: skip
+            had = said.get("left")
             self.say(f"{s.name}: session ({tier.model_id} {tier.effort})")
             row = session.run(self.ws, s.name, text, list(s.run.get("tools") or []), tier,
                               self.rid, self.o.claude, self.o.settings, self.o.repo,
@@ -513,6 +514,11 @@ class Run:
             rec = s.run.get("writes")
             if row["stop"] is None and (not rec or self._program(rec)) and self._settled(s):
                 return self.owed(s, {"event": "done"})
+            if row["stop"] is None and isinstance(had, int):
+                said = estimate.probed(self.ws, s, self.o.repo)
+                if said.get("answer") == "ask" and int(said.get("left") or 0) < had:
+                    self.say(f"{s.name}: {had - int(said['left'])} done, {said['left']} left")
+                    continue  # (a program with more to answer than one session holds)
             errors += 1
             if errors >= s.run.get("tries", ERRORS):
                 why = (f"_program.{rec} was not finished" if row["stop"] is None

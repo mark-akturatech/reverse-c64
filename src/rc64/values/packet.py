@@ -16,11 +16,11 @@ from rc64.render import forms, settled, shapes, sprite_records
 from rc64.render.source import Renderer
 from rc64.semantics import tables
 from rc64.store.workspace import Workspace
-from rc64.values import pictures, places, strips, tunes
+from rc64.values import drawn, pictures, places, strips, tunes
 
 TASK = "values"
 SUBJECT = "program"
-PROMPT_VERSION = "values/7"
+PROMPT_VERSION = "values/8"
 FILES = ("main.asm", "src/io.asm", "src/const.asm", "src/layout.asm")
 PLAIN = {0x00, 0x01, 0xFF}  # clears, steps and minus one say what they are
 MASKS = {0x0F, 0xF0, 0x7F, 0x80}  # halves and the top bit of a byte
@@ -45,6 +45,7 @@ class Desk:
     tables: dict[int, tuple[int, str]] = field(default_factory=dict)  # plain data: end, name
     shapes: dict[int, tuple[int, str]] = field(default_factory=dict)  # characters: end, name
     strips: dict[int, strips.Table] = field(default_factory=dict)  # pictures in rows of bytes
+    drawn: dict[int, drawn.Table] = field(default_factory=dict)  # other pictures, as bytes
     offsets: dict[int, dict[int, list[int]]] = field(default_factory=dict)  # `places.offsets`
     aims: dict[int, list[int]] = field(default_factory=dict)  # places in tables addresses lead to
     tunes: dict[int, tuple[int, str]] = field(default_factory=dict)  # of them, the music
@@ -68,6 +69,7 @@ class Desk:
         d.values |= {n: a for a, n in {**r.labels, **r.named}.items()}
         d.shapes = dict(_shapes(facts, out.items, d.labels))
         d.strips = dict(_strips(facts, d.labels))
+        d.drawn = drawn.asked(facts, out.items, d.labels, {*d.shapes, *d.strips})
         d.offsets, d.aims = places.offsets(r, code), places.aims(facts, r)
         for file, rows in out.rows.items():
             if file in FILES:
@@ -142,7 +144,9 @@ class Desk:
             *tunes.question(self),
             *places.question(self),
         ]
-        return "\n".join([*out, *self.characters(), *self.rows()]) + "\n"
+        return (
+            "\n".join([*out, *self.characters(), *self.rows(), *drawn.question(self.drawn)]) + "\n"
+        )
 
     def rows(self) -> list[str]:
         if not self.strips:
@@ -178,6 +182,7 @@ class Desk:
             *places.question(self),
             *self.characters(),
             *self.rows(),
+            *drawn.question(self.drawn),
         ]
         return "\n".join([*out, *self.lines]) + "\n"
 
@@ -217,7 +222,7 @@ def _picture(d: Desk, o: Any) -> bool:
     a packed picture is a row of numbers like any other.)"""
     s, e = parse_hex(o.data["start"]), parse_hex(o.data["end"]) or 0x10000
     kind = settled.kind(d.facts.semantics, o.id, None)
-    if s in d.strips or s in d.shapes or kind in ("charset", "bitmap"):
+    if s in d.strips or s in d.shapes or s in d.drawn or kind in ("charset", "bitmap"):
         return True
     return (
         kind == "sprites" or sprite_records.pictures(d.labels.get(s, ""))

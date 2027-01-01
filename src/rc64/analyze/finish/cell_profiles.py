@@ -47,6 +47,8 @@ WRITE_OP = {
     "slo": "rmw_logic", "rla": "rmw_logic", "sre": "rmw_logic", "rra": "add", "dcp": "dec",
     "isc": "inc",
 }  # fmt: skip
+UNDOCUMENTED = {"slo", "rla", "sre", "rra", "dcp", "isc", "lax", "sax"}  # through a pointer
+LOADS_A = {"lda", "txa", "tya", "pla", "lax"}
 NARROW = 16  # an indexed store reaching more cells than this is counted, not listed
 STEP = {"inc": "+1", "isc": "+1", "dec": "-1", "dcp": "-1"}
 Regs = dict[str, Any]
@@ -85,6 +87,7 @@ class CellProfiles(ShapeRules, Pass):
         self.ps = {c: CellUse() for c in self.cells}
         self.blocks = {parse_hex(b.data["start"]): b.data for b in view.of("block")}
         self.ins = {parse_hex(r.data["addr"]): r.data for r in view.of("ins")}
+        self.chance = {parse_hex(r.data["addr"]) for r in view.of("ins") if self.guessed(r)}
         self.states = view.map("state")
         self.xref: dict[int, dict[str, Any]] = {}
         for x in view.of("xref"):
@@ -120,6 +123,11 @@ class CellProfiles(ShapeRules, Pass):
             p = self.ps[cell]
             yield self._record(cell, p, classes[cell], contexts, readers, calls)
 
+    @staticmethod
+    def guessed(ins: Record) -> bool:
+        """An undocumented instruction that nothing is proven to run."""
+        return ins.authority == "inferred" and ins.data["mn"] in UNDOCUMENTED
+
     # ---- the block scan ---------------------------------------------------------------------
 
     def _cell(self, site: int) -> int | None:
@@ -144,6 +152,7 @@ class CellProfiles(ShapeRules, Pass):
         rmw: tuple[str, int, str | None] | None = None  # (kind, cell, step)
         added: int | None = None  # the cell an ADC/SBC result went to, carry still from it
         a_add = False  # A holds an ADC/SBC result
+        fresh = False  # A was loaded since `added` was stored
         prev: dict[str, Any] | None = None
         for a in self.blocks[b]["ins"]:
             site = parse_hex(a)
@@ -226,9 +235,9 @@ class CellProfiles(ShapeRules, Pass):
                 elif mode in ("abs", "zp") and src[r] is not None and _chip(op):
                     self.ps[src[r]].copied.setdefault(op, set()).add(site)
                 if mn == "sta" and cell is not None and a_add:
-                    if added is not None and cell == added + 1:
+                    if added is not None and cell == added + 1 and fresh:
                         self._pair(added, cell, "add_carry", [site])
-                    added = cell
+                    added, fresh = cell, False
             elif p is not None and mn in WRITE_OP and mode in ("abs", "zp"):
                 p.op(WRITE_OP[mn], site)
                 if mn in STEP:
@@ -251,6 +260,8 @@ class CellProfiles(ShapeRules, Pass):
                 carry = None
             if mn not in CARRY_KEEP and mn not in ("adc", "sbc") or mn in ("clc", "sec"):
                 added = None
+            # (a sum stored twice, or added to again, is two values and no low and high half)
+            fresh = fresh or mn in LOADS_A
             a_add = mn in ("adc", "sbc") or (a_add and mn in KEEP_REGS)
             prev = i | {"site": site}
 
@@ -376,6 +387,10 @@ class CellProfiles(ShapeRules, Pass):
         self.ptr: dict[int, Record] = {}
         for pr in view.of("pointer"):
             lo, hi = parse_hex(pr.data["lo"]), parse_hex(pr.data["hi"])
+            at = {parse_hex(u) for u in pr.data.get("uses", [])}
+            if at and at <= self.chance and not pr.data.get("writers"):
+                # (a picture or a table that reads as an instruction points nowhere)
+                continue
             if lo in self.ps and pr.data.get("uses"):
                 self.ptr[lo] = pr
                 self.ps[lo].cites.add(pr.id)

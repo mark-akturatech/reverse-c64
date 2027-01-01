@@ -3,19 +3,41 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
-from rc64 import kickexpr
+from rc64 import kbdata, kickexpr
 from rc64.analyze.data import io_view
 from rc64.analyze.util import hx, parse_hex
 from rc64.render import addresses
 from rc64.render.tree import PlanError
+
+NUMBER = re.compile(r"(?:: a number)?,? (?:and )?not an? address(?:es)?\b")  # a comment's words
+NEAR = 8  # bytes between the loads of the two halves
 
 
 def halves(r: Any) -> dict[int, dict[str, Any]]:
     """The `address_half` records the source writes by name: for `render()` only, so that no
     question to a model changes with them."""
     return {parse_hex(x.data["site"]): x.data for x in r.f.of("address_half")}
+
+
+def links(r: Any) -> dict[int, dict[str, Any]]:
+    """What the immediates are half of, without the pairs a comment calls numbers: two small
+    numbers put in cells that are a pointer elsewhere look like the halves of an address."""
+    got = {**halves(r), **r.imm_links}
+    if r.packet:
+        return got
+    for a, said in list(r.prose.inline.items()):
+        if (a in got or r.ins.get(a, {}).get("mode") == "imm") and NUMBER.search(said):
+            r.prose.inline[a] = NUMBER.sub("", said)
+            if a not in got:
+                continue
+            to = got.pop(a)["target"]
+            for b in range(a - NEAR, a + NEAR + 1):  # (the other half)
+                if b in got and got[b]["target"] == to:
+                    del got[b]
+    return got
 
 
 def text(r: Any, site: int, value: int) -> str:
@@ -33,8 +55,10 @@ def text(r: Any, site: int, value: int) -> str:
         return f"#{half}"
     if r.constants is not None and (got := r.constants.operand(site, value)) is not None:
         for a in r.constants.refs.get(site, ()):
-            if a not in r.labels and (reg := io_view.register_name(a)) is not None:
-                r.labels[a] = reg[1]  # (a chip's register no instruction names)
+            if a in r.labels:
+                continue
+            if (reg := io_view.register_name(a) or kbdata.rom_entry(a)) is not None:
+                r.labels[a] = reg[1]  # (a chip's register or ROM routine no instruction names)
         r.used_external |= {a for a in r.constants.refs.get(site, ()) if a not in r.named}
         return f"#{got}"
     return f"#${value:02X}"

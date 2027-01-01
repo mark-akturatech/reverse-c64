@@ -382,10 +382,12 @@ uv run rc64 pipeline run game.t64 --deep --restore texts.json --detach   # in a 
 uv run rc64 restore work/game texts.json                                 # by hand, before `rc64 analyze`
 ```
 
+A workspace that holds names already takes a changed text too, as long as no instruction lies there: the
+names stay, and the questions about the text are asked again. Run `rc64 analyze` after it.
+
 `{"schema": 1, "items": [{"what": "the scrolling messages", "find": "4d 59 ...", "put": "43 4f ...",
 "source": "another copy of the program"}]}`: `find` is what the copy holds now, `put` as many bytes that
-replace it, everywhere it is found. An item found nowhere is refused, and so is a workspace that holds
-names. What was put back stands in the project's provenance and in the release's README.
+replace it, everywhere it is found. An item found nowhere is refused. What was put back stands in the project's provenance and in the release's README.
 
 ### Names, comments and proposals
 

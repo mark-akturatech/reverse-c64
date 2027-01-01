@@ -12,7 +12,8 @@ open: no question, no `???`, no "probably". The program is rewritten from your a
 
 The workspace, the packet part files, the file with the ids left to answer, the directory for your
 answer files, the house style files, the run name and how to run rc64 here. Read every packet part,
-in order, to the end, first. Read only these files, your answer files and the pictures you make. Of
+in order, to the end, first. The questions whose ids are in that file are yours; the packet may list more,
+which another session answers: read them, leave them. Read only these files, your answer files and the pictures you make. Of
 the shell you use only `rc64 show routine XXXX`, `rc64 xrefs XXXX`, `rc64 kb ...`, `rc64 ai look` and
 `rc64 ai questions`.
 

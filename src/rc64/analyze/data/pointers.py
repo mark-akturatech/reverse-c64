@@ -47,7 +47,9 @@ WRITES_REG = {
     "x": {"ldx", "tax", "tsx", "inx", "dex", "lax", "las", "sbx", "jsr"},
     "y": {"ldy", "tay", "iny", "dey", "jsr"},
 }
+ZERO_PAGE = {"indirect_y", "indirect_x"}
 HW_VECTORS = (0x0314, 0x0316, 0x0318, 0xFFFA, 0xFFFC, 0xFFFE)
+NOWHERE = ((0x0100, 0x0200), (0x0300, 0x0314))  # the stack, BASIC's vectors and SYS registers
 MAX_VALUES = 64
 PATCH_DEPTH = 4  # patch writers whose own immediates are patched, followed this deep
 
@@ -148,6 +150,8 @@ class Pointers(Pass):
                     if block_of.get(ls) is not block_of.get(hs) or not block_of.get(ls):
                         continue
                     target = hval << 8 | lval
+                    if p["kinds"] <= ZERO_PAGE and any(s <= target < e for s, e in NOWHERE):
+                        continue  # (two small numbers, in cells that are a pointer elsewhere)
                     writes.append({"lo_store": hx(ls), "hi_store": hx(hs), "target": hx(target)})
                     links.setdefault(li, []).append(("lo", target, lo))
                     links.setdefault(hi_site, []).append(("hi", target, lo))

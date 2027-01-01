@@ -333,6 +333,16 @@ def test_over_a_deep_rewrite_only_what_changed_is_read_again(
     assert set(tables.contexts(now)) == set(tables.contexts(sem))
 
 
+def test_what_does_not_fit_one_session_is_the_next_ones() -> None:
+    from rc64.ai import question_packet as qp  # noqa: PLC0415
+
+    text = "x" * 1_000_000
+    window = qp.needs(text, 300)
+    assert qp.share(text, 200, window) == 200 and qp.share(text, 516, window) == 258
+    assert qp.needs(text, qp.share(text, 516, window)) <= window
+    assert qp.share(text, 516, qp.needs(text, 0) - 1) == 0
+
+
 def test_a_program_with_nothing_open_says_so() -> None:
     sem: dict[str, Any] = {"_program": {"answers": {"complete": True, "questions": {}}}}
     assert questions.written(sem) and questions.answer_lines(sem) == []

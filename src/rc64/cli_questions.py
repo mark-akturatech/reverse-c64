@@ -119,10 +119,12 @@ def cmd_packet(args: argparse.Namespace) -> int:
     except (WorkspaceError, tiers.TierError, answers.AnswerError, OSError) as exc:
         return _error("packet", exc)
     answer, ask = state(c, args.again)
-    need, window, why = question_packet.needs(c["packet"], len(ask)), cfg.window(tier), None
+    window, why = cfg.window(tier), None
     if window is None:
         return _error("packet", ValueError(f"tiers.json gives no `window` for {tier.model}"))
-    if answer == "ask" and need > window:
+    now = ask[: question_packet.share(c["packet"], len(ask), window)]
+    need = question_packet.needs(c["packet"], len(now))
+    if answer == "ask" and not now:
         answer = "too_large"
         why = (f"the program needs about {need:,} tokens in one session and {tier.model_id} holds "
                f"{window:,}: it is not cut, so its questions are not answered")  # fmt: skip
@@ -130,8 +132,8 @@ def cmd_packet(args: argparse.Namespace) -> int:
     root.mkdir(parents=True, exist_ok=True)
     parts = [] if why else packet_files.write_parts(
         root / "packet.txt", c["packet"], deep_packet.READ_CHARS)  # fmt: skip
-    if ask and not why:
-        (root / "left.txt").write_text("\n".join(ask) + "\n", encoding="utf-8")
+    if now and not why:
+        (root / "left.txt").write_text("\n".join(now) + "\n", encoding="utf-8")
     info = {
         "answer": answer,
         "why": why,
@@ -140,11 +142,12 @@ def cmd_packet(args: argparse.Namespace) -> int:
         "places": sum(len(i.places) for i in c["items"]),
         "closed": len(c["closed"]),
         "left": len(ask),
+        "now": len(now),
         "left_file": str(root / "left.txt"),
         "packet_parts": [str(p) for p in parts],
         "answer_dir": str(root),
         "tokens_in": deep_packet.tokens(c["packet"]),
-        "tokens_out": question_packet.output(len(ask)),
+        "tokens_out": question_packet.output(len(now)),
         "needs": need,
         "window": window,
         "agent": AGENT,
@@ -158,8 +161,9 @@ def cmd_packet(args: argparse.Namespace) -> int:
         print(json.dumps(info, indent=1))
     else:
         print(f"{answer}" + (f": {why}" if why else ""))
+        some = f", {len(now)} of them in this session" if len(now) < len(ask) else ""
         print(f"{info['questions']} question(s) at {info['places']} places, {info['closed']} "
-              f"answered by a later record, {info['left']} to ask")  # fmt: skip
+              f"answered by a later record, {info['left']} to ask{some}")  # fmt: skip
         print(f"one session of {tier.model_id} at {tier.effort}: about {info['tokens_in']:,} "
               f"tokens to read, {info['tokens_out']:,} of answers; {need:,} of {window:,} with "
               "its work")  # fmt: skip

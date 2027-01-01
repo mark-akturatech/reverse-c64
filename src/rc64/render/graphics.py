@@ -31,7 +31,7 @@ PLAIN = {
 def kind(facts: Any, o: Any, label: str) -> str | None:
     """`sprites`, `charset` or `shapes` for an object that is written as a picture, else None."""
     from rc64.render import shapes, sprite_records  # noqa: PLC0415
-    from rc64.values import packed  # noqa: PLC0415
+    from rc64.values import drawn, packed  # noqa: PLC0415
 
     s, e = parse_hex(o.data["start"]), parse_hex(o.data["end"]) or 0x10000
     if o.data["class"] == "code" or not any(facts.image.read(a) for a in range(s, e)):
@@ -50,9 +50,13 @@ def kind(facts: Any, o: Any, label: str) -> str | None:
     if packed.whole(facts, s, e):
         sizes = {(p["wide"], p["bytes"]) for p in packed.over(facts, s, e)}
         return "sprites" if sizes == {SPRITE_ROWS} else "shapes"
+    if drawn.whole(facts, s, e):
+        mine = drawn.over(facts, s, e)
+        flat = all(p["wide"] == SPRITE_ROWS[0] and not p["cells"] for p in mine)
+        return "sprites" if flat and said in ("sprites", "sprite") else "shapes"
     # a picture in rows of the program's own (patterns for an edge stay with what draws them)
-    drawn = shapes.lines(facts, o.id, s, e) is not None and hx(s) not in _no_picture(facts)
-    return "shapes" if drawn else None
+    shown = shapes.lines(facts, o.id, s, e) is not None and hx(s) not in _no_picture(facts)
+    return "shapes" if shown else None
 
 
 def _no_picture(facts: Any) -> set[str]:
@@ -62,6 +66,8 @@ def _no_picture(facts: Any) -> set[str]:
 
 def own_files(facts: Any, items: list[Any], names: dict[int, str], resources: str) -> None:
     """Give the pictures in the plan `items` their files."""
+    from rc64.values import drawn  # noqa: PLC0415
+
     pins = [(parse_hex(p.data["start"]), parse_hex(p.data["end"]) or 0x10000)
             for p in facts.of("pin")]  # fmt: skip
     found: list[tuple[str, list[Any]]] = []
@@ -70,7 +76,13 @@ def own_files(facts: Any, items: list[Any], names: dict[int, str], resources: st
             what: str | None = "sprites"
         elif it.whole and (
             it.form == "inline"
-            or (it.form == "binary" and forms.few_characters(it.obj, facts.semantics))
+            or (
+                it.form == "binary"
+                and (
+                    forms.few_characters(it.obj, facts.semantics)
+                    or drawn.whole(facts, it.start, it.end)
+                )
+            )  # fmt: skip
         ):
             what = kind(facts, it.obj, names.get(it.start, ""))
         else:

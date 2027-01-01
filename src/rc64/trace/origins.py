@@ -26,11 +26,18 @@ from rc64.trace.shown import Span, Watching
 Tag = frozenset[int]
 NONE: Tag = frozenset()
 MOST = 12  # origins a value may carry: past it, it is a sum over many bytes and no address
+SUM: Tag = frozenset((-1,))  # such a sum: what is added to it next is no address either
 _LOAD = {"lda": "a", "ldx": "x", "ldy": "y", "lax": "ax"}
 _STORE = {"sta": "a", "stx": "x", "sty": "y"}
 _JOIN = ("adc", "sbc", "ora", "and", "eor")
 _COPY = {"tax": ("a", "x"), "tay": ("a", "y"), "txa": ("x", "a"), "tya": ("y", "a")}
 _COMPARE = {"cmp": "a", "cpx": "x", "cpy": "y"}
+
+
+def join(a: Tag, b: Tag) -> Tag:
+    """The origins of a value made from two."""
+    t = a | b
+    return SUM if len(t) > MOST or t >= SUM else t
 
 
 @dataclass
@@ -62,6 +69,7 @@ class Tracer(Watching):
         self.reg: dict[str, Tag] = {"a": NONE, "x": NONE, "y": NONE}
         self.uses: dict[tuple[str, int, Tag, Tag], Use] = {}
         self.compares: dict[tuple[int, Tag, Tag], Compare] = {}
+        self.again: set[int] = set()  # bytes added again to what holds them: a distance, no half
         self.shown: Counter[Span] = Counter()  # what the VIC read for its pictures: looks
 
     def showed(self, now: list[Span]) -> None:
@@ -84,6 +92,7 @@ class Tracer(Watching):
             self.tag[a] = t
 
     def _use(self, kind: str, site: int, lo: Tag, hi: Tag, base: int, at: int) -> None:
+        lo, hi = NONE if lo == SUM else lo, NONE if hi == SUM else hi
         if not lo and not hi:
             return
         if self.pages[base >> 12 & 15] not in ("ram", "roml", "romh"):
@@ -120,7 +129,7 @@ class Tracer(Watching):
         src = NONE  # the origins of what the instruction reads
         ea: int | None = None
         if mode == "imm":
-            src = self.origin(pc + 1)
+            src = NONE if mn == "and" else self.origin(pc + 1)  # (a mask is never half of one)
         elif mode in ("zp", "zpx", "zpy"):
             ea = op if mode == "zp" else op + (self.x if mode == "zpx" else self.y) & 0xFF
         elif mode in ("abs", "abx", "aby"):
@@ -141,7 +150,7 @@ class Tracer(Watching):
             src = self.origin(ea)
         if mn in _COMPARE:
             left = reg[_COMPARE[mn]]
-            if left and src and left != src:
+            if left and src and left != src and SUM not in (left, src):
                 c = self.compares.get((pc, left, src))
                 if c is None:
                     c = self.compares[pc, left, src] = Compare(pc, left, src)
@@ -158,8 +167,9 @@ class Tracer(Watching):
             assert ea is not None
             self._put(ea, reg[_STORE[mn]])
         elif mn in _JOIN:
-            t = reg["a"] | src
-            reg["a"] = t if len(t) <= MOST else NONE
+            if mn in ("adc", "sbc") and src != SUM and src <= reg["a"]:
+                self.again |= src
+            reg["a"] = join(reg["a"], src)
         elif mn in _COPY:
             a, b = _COPY[mn]
             reg[b] = reg[a]
@@ -176,5 +186,5 @@ class Tracer(Watching):
         elif mn == "rts" and sp < 0xFE:
             self._use("return", pc, lo, hi, self.pc - 1 & 0xFFFF, self.pc)
         elif mn == "sax" and ea is not None:
-            self._put(ea, reg["a"] | reg["x"])
+            self._put(ea, join(reg["a"], reg["x"]))
         return done

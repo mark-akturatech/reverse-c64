@@ -157,3 +157,10 @@ def test_status_counts_state_machines(capsys: pytest.CaptureFixture[str]) -> Non
     assert "state machines: 1 table (derived 0, inferred 1)\n" in capsys.readouterr().out
     assert main(["status", str(run("sm_compare_chain").ws.root)]) == 0
     assert "state machines: 1 compare_chain (derived 1, inferred 0)\n" in capsys.readouterr().out
+
+
+def test_a_jump_table_ends_where_the_code_it_leads_to_begins() -> None:
+    r = run("dispatch_loose_index")
+    (t,) = r.of("dispatch_table")
+    assert t.data["count"] == 3 and t.data["words"]
+    assert t.data["targets"] == [f"${r.sym(n):04X}" for n in ("one", "two", "three")]

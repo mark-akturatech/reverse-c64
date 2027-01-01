@@ -111,6 +111,17 @@ is `multicolor` when the sprite is shown so. One entry for each shape, up to the
 way (runs, columns of characters) are written in `tables`: a line for each column or row of the picture, every
 character and code by its name.
 
+**Other pictures written as plain bytes** (`drawn`): sprites kept without their empty lines, each as tall as it is, a
+platform of five bytes a line, a fire of bitmap cells. Each table on the packet's list is cut into its pictures, one
+behind the other up to the table's end:
+`{"at": "$B000", "what": "Sammy's body, facing left, first step", "bytes": 27, "wide": 3, "cells": false, "back": 0, "pixels": "multicolor"}`.
+`bytes` is how long the picture is and `wide` the bytes of one of its lines: the routine that draws it and the tables of
+lengths, widths and heights say so, for every picture. With `cells` true the bytes lie in bitmap cells of eight (the
+first byte's lines first, then the cell to the right) and `wide` is how many cells lie side by side. `back` is the pixel
+value to leave blank. The check draws each: a picture that looks torn or slanted has the wrong width, a wrong order or
+the wrong start. A table on the list that holds numbers about pictures, or line patterns that show no thing, goes into
+`kept` with the reason.
+
 ## Music
 
 Nobody hears a tune in `$29,$14,$05,$2C`. The packet lists the music; the tables' headers and the player's code say
@@ -181,6 +192,8 @@ One JSON object, nothing else in the file:
  "strips": [{"at": "$A300", "what": "the smallest mountain", "back": 0, "turned": "vh"}],
  "packed": [{"at": "$B000", "what": "the big invader facing right, first step", "empty": 16, "bytes": 64,
              "wide": 3, "pixels": null}],
+ "drawn": [{"at": "$B400", "what": "a lift", "bytes": 40, "wide": 5, "cells": false, "back": 0,
+            "pixels": "multicolor"}],
  "labels": [{"at": "$A316", "name": "data__player_animation_list"}],
  "records": [{"at": "$0245", "what": "an entry of data__sprite_movement_record_list",
               "size": {"name": "SPRITE_RECORD_SIZE", "value": 16}, "entries": ["", "", "SPRITE_PLAYER"],
@@ -213,7 +226,7 @@ One JSON object, nothing else in the file:
   stop (what is behind keeps its numbers). They may use labels without the module in front, constants of
   the source and of your groups, your functions, `+ - * / << >> & | ^`, `<`, `>` and parentheses. A label
   inside the table begins a line. Half of an address is written from its label. Not in `bytes` as well.
-- `pictures`, `strips`, `packed`, `labels`, `records`, `scales`, `tunes`: as above; empty lists when there are none.
+- `pictures`, `strips`, `packed`, `drawn`, `labels`, `records`, `scales`, `tunes`: as above; empty lists when there are none.
 - `kept`: addresses of numbers in the code and first addresses of tables that stay plain, by reason.
 - `cells`: the cells and tables of the packet's list that hold these values. Each one on that list is in
   a group's `cells` or in `left` with a reason that says what its numbers are.

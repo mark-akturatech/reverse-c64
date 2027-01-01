@@ -55,7 +55,7 @@ def _carried(store: Any, desk: Any) -> tuple[dict[str, Any], list[str]] | None:
     and what that is."""
     from rc64.ai import answers  # noqa: PLC0415
     from rc64.analyze.util import hx  # noqa: PLC0415
-    from rc64.values import answer, packet, tunes  # noqa: PLC0415
+    from rc64.values import answer, drawn, packet, tunes  # noqa: PLC0415
 
     if answers.mode() == "refresh":
         return None
@@ -68,9 +68,12 @@ def _carried(store: Any, desk: Any) -> tuple[dict[str, Any], list[str]] | None:
             if any(x.code != "not_answered" for x in found):
                 return None
             music = tunes.missing(old["answer"], desk)
+            shown = drawn.missing(old["answer"], desk.drawn)
             got = tunes.reopened(got, desk, music)
+            got["kept"] = drawn.reopened(got["kept"], shown)
             return got, [*(x.text() for x in found),
-                         *(f"{hx(a)} {desk.tunes[a][1]}: music in plain numbers" for a in music)
+                         *(f"{hx(a)} {desk.tunes[a][1]}: music in plain numbers" for a in music),
+                         *(f"{hx(a)} {desk.drawn[a][1]}: a picture in plain bytes" for a in shown)
                          ]  # fmt: skip
     return None
 
@@ -79,7 +82,7 @@ def _stored(c: dict[str, Any]) -> dict[str, Any] | None:
     """The answer for this packet, or the last accepted one that still passes every check: its
     places are addresses, and each is compared with the byte there."""
     from rc64.ai import answers  # noqa: PLC0415
-    from rc64.values import answer, packet, tunes  # noqa: PLC0415
+    from rc64.values import answer, drawn, packet, tunes  # noqa: PLC0415
 
     if answers.mode() == "refresh":
         return None
@@ -89,7 +92,8 @@ def _stored(c: dict[str, Any]) -> dict[str, Any] | None:
     for old in reversed(c["store"].records()):
         if old["task"] == packet.TASK and old["outcome"] == "accepted" \
                 and isinstance(old["answer"].get("kept"), list):  # fmt: skip
-            if tunes.missing(old["answer"], c["desk"]):
+            if tunes.missing(old["answer"], c["desk"]) \
+                    or drawn.missing(old["answer"], c["desk"].drawn):  # fmt: skip
                 return None
             old = {**old, "answer": answer.whole(old["answer"])}
             return old if not answer.check(old["answer"], c["desk"]) else None
@@ -164,7 +168,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 def _draw(desk: Any, answer: dict[str, Any]) -> None:
     from rc64.analyze.util import parse_hex  # noqa: PLC0415
     from rc64.render import shapes  # noqa: PLC0415
-    from rc64.values import pictures, strips  # noqa: PLC0415
+    from rc64.values import drawn, pictures, strips  # noqa: PLC0415
 
     ids = {parse_hex(o.data["start"]): o.id for o in desk.facts.of("object")}
     for p in answer["pictures"]:
@@ -177,6 +181,10 @@ def _draw(desk: Any, answer: dict[str, Any]) -> None:
         e, _name, wide, multi = desk.strips[s]
         print(f"{p['at']} {p['what']}:")
         for text in strips.draw(desk.facts.image.read, s, e, wide, multi, p):
+            print(f"  |{text}")
+    for p in answer["drawn"]:
+        print(f"{p['at']} {p['what']}:")
+        for text in drawn.draw(desk.facts.image.read, p):
             print(f"  |{text}")
 
 

@@ -153,6 +153,7 @@ def _pair(
     if lo[2] != hi[2]:
         return None
     reg = lo[2]
+    loose = False  # the index is known by its bits only, so it may pass the table's end
     idx: list[int] | None = loop_index.get(lo[0])
     basis = "loop counter"
     if idx is None:
@@ -167,6 +168,7 @@ def _pair(
         m = iv.members(256) if iv is not None and bounded else None
         if m is not None:
             idx, basis = sorted(m), "index values"
+            loose = iv is not None and iv.kind == "tnum"
     auth = "derived"
     if idx is None:
         spans = {
@@ -183,12 +185,20 @@ def _pair(
         else:
             idx = list(range(min(e - s for s, e in spans.items())))
         basis, auth = "table extent", "inferred"
-    targets = []
+    targets: list[int] = []
+    kept: list[int] = []
+    end = 0x10000
     for i in idx:
         la, ha = lo[1] + i, hi[1] + i
+        if loose and max(la, ha) >= end:
+            break
+        kept.append(i)
         if not (img.loaded(la) and img.loaded(ha)):
             continue
         targets.append(((img.read(ha) << 8 | img.read(la)) + plus) & 0xFFFF)
+        if targets[-1] > max(lo[1], hi[1]):  # (the code it leads to is no part of the table)
+            end = min(end, targets[-1])
+    idx = kept
     if not targets:
         return None
     # one table of words (the high bytes one after the low ones, the index stepping by two):

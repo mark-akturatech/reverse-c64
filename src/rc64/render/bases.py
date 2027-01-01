@@ -34,7 +34,8 @@ def operands(facts: Facts) -> dict[int, Named]:
     return out
 
 
-def _users(facts: Facts) -> dict[int, set[str]]:
+def routines_of(facts: Facts) -> dict[int, set[str]]:
+    """Instruction -> the routines it is part of."""
     blocks = {b.data["start"]: b.data["ins"] for b in facts.of("block")}
     out: dict[int, set[str]] = {}
     for r in facts.of("routine"):
@@ -51,7 +52,7 @@ def _operands(facts: Facts) -> dict[int, Named]:
     cells = {parse_hex(p.data["cell"]) for p in facts.of("cell_profile")}
     by: dict[int, list[int]] = {}
     used: Counter[int] = Counter()
-    users = _users(facts)
+    users = routines_of(facts)
     by_index: dict[int, set[tuple[str, str]]] = {}  # base -> (routine, index register)
     other: set[int] = set()  # bases an operand also names with no index
     for x in facts.of("xref"):
@@ -129,6 +130,12 @@ def before(facts: Facts) -> dict[int, Named]:
                   for o in facts.of("object") if o.data["class"] == "code")  # fmt: skip
     data = sorted(parse_hex(o.data["start"]) for o in facts.of("object")
                   if o.data["class"] != "code")  # fmt: skip
+    # (a named cell may have no object: memory the program fills, in a version cut to size)
+    spans = [(parse_hex(o.data["start"]), parse_hex(o.data["end"]) or 0x10000)
+             for o in facts.of("object")]  # fmt: skip
+    held = {a for s, e in spans for a in range(s, e)}
+    auto = {parse_hex(r.data["addr"]) for r in facts.of("label") if r.data.get("tier") == "auto"}
+    starts = sorted({*data, *(names.keys() - held - auto)})
     out: dict[int, Named] = {}
     plain: set[int] = set()
     for x in facts.of("xref"):
@@ -139,15 +146,17 @@ def before(facts: Facts) -> dict[int, Named]:
             plain.add(parse_hex(d["base"]))
     for x in facts.of("xref"):
         d = x.data
-        if d["mode"] not in ("abx", "aby") or d["kind"] != "read" or not d.get("base"):
+        if d["mode"] not in ("abx", "aby") or not d.get("base"):
             continue
         base = parse_hex(d["base"])
         first = min((parse_hex(lo) for lo, _hi in d.get("ranges") or []), default=base)
-        k = bisect.bisect_right(data, first) - 1
-        if d.get("bounded") and first > base and k >= 0 and base < data[k] <= base + NEAR \
-                and data[k] in names:  # fmt: skip
+        k = bisect.bisect_right(starts, first) - 1
+        if d.get("bounded") and first > base and k >= 0 and base < starts[k] <= base + NEAR \
+                and starts[k] in names:  # fmt: skip
             # (the index is known never to reach the thing the base lies in)
-            out[parse_hex(d["site"])] = (data[k], names[data[k]], base - data[k])
+            out[parse_hex(d["site"])] = (starts[k], names[starts[k]], base - starts[k])
+            continue
+        if d["kind"] != "read":
             continue
         i = bisect.bisect_right(code, (base, 0x10000)) - 1
         j = bisect.bisect_right(data, base)

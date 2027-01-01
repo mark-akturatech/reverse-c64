@@ -21,7 +21,8 @@ rc64 ai questions packet <workspace> --json
   until the user asks (`--again`). Nothing to do.
 - `hit`: the store answers all that is left, or nothing is: `rc64 ai questions write <workspace> --run
   $RUN`, then step 3.
-- `ask`: say the estimate (questions left, `tokens_in`, `tokens_out`, `model`, `effort`), then step 2. Under
+- `ask`: say the estimate (questions `left`, and `now`: how many of them this session has room for; the rest
+  are the next session's, `tokens_in`, `tokens_out`, `model`, `effort`), then step 2. Under
   `RC64_AI_MODE=replay` it exits 11: stop, never call a model.
 
 ## 2. One session
@@ -42,8 +43,8 @@ rc64 ai questions status <workspace>
 ```
 
 `session` exits 1 when a search held a word that may not go out or a denied page was opened: report it.
-Questions left (the session was cut off): what is recorded stands. Once more at most, `packet` again
-and a new session for the rest.
+Questions left: what is recorded stands. In an unattended run end here, the run starts the next session
+itself. Else `packet` again and a new session for the rest, as long as the last one recorded answers.
 
 ## 3. Build and check
 
@@ -62,7 +63,7 @@ were settled by a record, the code, a look or a source, how many are best guesse
 
 ## Rules
 
-- One session per program per run. The agent writes only its answer files.
+- One session at a time, each with the whole program in view. The agent writes only its answer files.
 - The deep rewrite does not start while a question has no end (`questions_open`).
 - With the answers written, no later pass may leave a question open: its answer is refused.
 - Written over a deep rewrite that was there before, the answers make `/re-deep` read again only what they

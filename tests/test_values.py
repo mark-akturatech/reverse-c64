@@ -94,7 +94,7 @@ def _answer(r: Ran) -> dict[str, Any]:
         "uses": [{"at": _site(r, 13), "as": "KIND_SHIP"}],
         "bytes": [{"from": f"${k:04X}", "to": f"${k + 2:04X}"}], "cells": []}],
         "also": [], "functions": [], "letters": [], "tables": [], "pictures": [], "strips": [],
-        "packed": [], "labels": [], "records": [], "scales": [], "tunes": [],
+        "packed": [], "drawn": [], "labels": [], "records": [], "scales": [], "tunes": [],
         "kept": [], "left": [], "note": None}  # fmt: skip
 
 
@@ -168,3 +168,15 @@ def test_a_table_of_whole_sprites_shows_each_shape(monkeypatch: pytest.MonkeyPat
         [(a, a + w, ".byte " + ",".join(["$18"] * w)) for a in range(s, e, w)]))  # fmt: skip
     monkeypatch.setattr(constants, "pieces", lambda c, s, e: [(s, e)])
     assert {b - a for a, b, _t, _n in rows("data__lane_list")} == {16}
+
+
+def test_a_rom_address_in_a_formula_is_written_by_its_name() -> None:
+    from types import SimpleNamespace
+
+    from rc64.values import record
+
+    f: Any = SimpleNamespace(image=SimpleNamespace(loaded=lambda a: a == 0xEB49))
+    assert record._rom("<$EB48", f) == ("<SHFLOG", {"SHFLOG": 0xEB48})
+    assert record._rom("<$EB4A", f) == ("<$EB4A", {})  # (inside the routine: no name of its own)
+    f.image.loaded = lambda a: True  # the program's own bytes lie there
+    assert record._rom("<$EB48", f) == ("<$EB48", {})

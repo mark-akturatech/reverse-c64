@@ -4,6 +4,7 @@ it was run with. `rc64 analyze` reads it (`address_bytes`)."""
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 from collections import Counter
@@ -20,6 +21,7 @@ from rc64.trace.origins import Tracer
 from rc64.trace.shown import STAYS, Span
 
 FORMAT = 1
+METHOD = 4  # how the tracer tells an address (4: a mask is none); more: trace again
 NAME = "origins.json"
 JOBS = 4  # scripts run side by side
 
@@ -68,6 +70,7 @@ def _one(job: tuple[bytes, str, dict[str, bytes], str, Script, int]) -> dict[str
         "run": {"script": name, "frames": min(m.frame, frames), "stop": reason, "pc": hx(pc),
                 **({"detail": detail} if detail else {})},
         "uses": m.uses, "compares": m.compares, "shown": m.shown,
+        "steps": m.again,
         "ran": set().union(*(ph.exec for ph in m.trace.phases)),
         "touched": set().union(*(ph.read | ph.write for ph in m.trace.phases)),
     }  # fmt: skip
@@ -87,6 +90,7 @@ def run(
     uses: dict[Any, Any] = {}
     compares: dict[Any, Any] = {}
     runs, ran, touched, shown = [], set[int](), set[int](), Counter[Span]()
+    steps: set[int] = set()
     for one in spread(_one, [(data, fmt, rom, name, script, frames) for name, script in scripts]):
         runs.append(one["run"])
         said(f"{runs[-1]['script']}: {runs[-1]['frames']} frames, {runs[-1]['stop']}")
@@ -100,9 +104,11 @@ def run(
                 old.count += u.count
         compares.update(one["compares"])
         shown += one["shown"]
+        steps |= one["steps"]
         ran |= one["ran"]
         touched |= one["touched"]
-    got = resolve.pairs(uses.values(), read, inside)
+    told = [dataclasses.replace(u, lo=u.lo - steps, hi=u.hi - steps) for u in uses.values()]
+    got = resolve.pairs([u for u in told if u.lo or u.hi], read, inside)
     pushed = {u.site for u in uses.values() if u.kind == "return"}  # (`rts` goes one further)
     ends = []
     for c, h in resolve.compared(compares.values(), got.halves):

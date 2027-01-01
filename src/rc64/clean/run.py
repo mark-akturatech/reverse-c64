@@ -27,7 +27,7 @@ from rc64.render import emitters, layout, manifest, registry
 from rc64.semantics import tables
 from rc64.store.workspace import Workspace
 
-FORMAT = 4
+FORMAT = 5
 USE, SIFTED = "use.json", "sifted.json"  # what the runs and the tests said, kept
 START = "start.json"  # looked at and nothing removed; what a snapshot needs at its start
 WATCHED = ("idle", "play 1")  # the scripts VICE runs too
@@ -97,7 +97,7 @@ def prepare(ws: Workspace, data: bytes, scripts: runs.Scripts, frames: int, say:
         say("running the program with its own bytes back")
         cli_profile.profile_workspace(c)
     got = evidence.load(c.dir / evidence.NAME)
-    key = [f"{n}:{frames}" for n, _s in scripts]
+    key = [f"method:{evidence.METHOD}", *(f"{n}:{frames}" for n, _s in scripts)]
     if got is None or got.get("input_sha256") != proj["sha256"] or got.get("key") != key:
         img = formats.load(c.input_path)
         got = evidence.run(data, ws.program_format, roms.locate().images, scripts, frames,

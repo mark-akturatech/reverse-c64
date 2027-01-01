@@ -9,6 +9,7 @@ Built from the state below the answers, so recording one moves nothing. It is ne
 
 from __future__ import annotations
 
+from math import ceil
 from typing import Any
 
 from rc64.ai import deep_packet, docs_packet, research_packet
@@ -28,6 +29,15 @@ def needs(text: str, left: int) -> int:
     """What the session has to hold: the packet, its answers written and corrected once, and what it
     looks at on the way."""
     return deep_packet.tokens(text) + 3 * output(left) + deep_packet.AROUND
+
+
+def share(text: str, left: int, window: int) -> int:
+    """How many of the questions one session has room to answer: all it reads is the same whole
+    program, so what does not fit beside it is the next session's, in even shares. 0: the program
+    alone is too large."""
+    room = window - needs(text, 0)
+    most = max(0, room // (3 * OUT_EACH))
+    return ceil(left / ceil(left / most)) if most and left else 0
 
 
 def item_lines(s: Scene, it: Item) -> list[str]:

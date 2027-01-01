@@ -70,11 +70,13 @@ def unnamed(r: Any) -> list[int]:
     """The tables that hold high bytes of addresses the source cannot name: for the scanner."""
     from rc64.render import addresses  # noqa: PLC0415 (it writes its rows with this module)
 
-    known = read(r)
+    known, numbers = read(r), _as_numbers(r.f)
     out = []
     for at, form in _read_as(r.f).items():
         o = r.obj_at(at)
-        if form == PAGE and at not in known and o is not None and o.data["class"] == "data" \
+        if at in known or at in numbers:
+            continue
+        if form == PAGE and o is not None and o.data["class"] == "data" \
                 and not addresses.within(r.f, at, at + 1) and at not in r.halves:  # fmt: skip
             out.append(at)
     return sorted(out)
@@ -125,6 +127,39 @@ def _read_as(facts: Any) -> dict[int, str]:
         at = held[site][0] if site in held else parse_hex(d["base"])
         out.setdefault(at, set()).add(_goes(facts, site, highs) or "")
     return {a: next(iter(k)) for a, k in out.items() if len(k) == 1 and "" not in k}
+
+
+def _as_numbers(facts: Any) -> set[int]:
+    """The tables whose entries a routine puts in a pointer's cell only to keep them there: it
+    reads the cell back as a number and points nowhere with it."""
+    uses = {parse_hex(p.data["hi"]): {parse_hex(a) for a in p.data.get("uses") or []}
+            for p in facts.of("pointer")}  # fmt: skip
+    of: dict[str, set[int]] = {}
+    at = bases.routines_of(facts)
+    for a, rs in at.items():
+        for rid in rs:
+            of.setdefault(rid, set()).add(a)
+    back: dict[int, set[int]] = {}
+    loads = []
+    for x in facts.of("xref"):
+        d = x.data
+        if not d.get("base"):
+            continue
+        site, base = parse_hex(d["site"]), parse_hex(d["base"])
+        if d["mode"] in ("abx", "aby") and d["mn"] == "lda":
+            loads.append((site, base))
+        elif d["mode"] in ("zp", "abs") and d["kind"] == "read" and base in uses:
+            back.setdefault(base, set()).add(site)
+    kept: dict[int, set[bool]] = {}
+    for site, base in loads:
+        ins = decode(facts.image.read, site)
+        ins = decode(facts.image.read, ins.addr + ins.length)
+        cell = ins.operand if ins.mnemonic == "sta" and ins.operand in uses else None
+        if cell is not None:
+            here, read_back = [of[rid] for rid in at.get(site, ())], back.get(cell, set())
+            only = all(read_back & code and not uses[cell] & code for code in here)
+            kept.setdefault(base, set()).add(bool(here) and only)
+    return {base for base, k in kept.items() if k == {True}}
 
 
 def _goes(facts: Any, site: int, highs: set[int]) -> str | None:

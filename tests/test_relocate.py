@@ -31,7 +31,7 @@ from rc64.render.layout import Piece
 from rc64.semantics import tables
 from rc64.store.records import Record
 from rc64.store.workspace import Workspace
-from rc64.trace import compare_vice, recorder, shown
+from rc64.trace import compare_vice, origins, recorder, shown
 from rc64.trace.compare import CompareError, State
 from rc64.trace.origins import Use
 from rc64.trace.profile import script
@@ -644,3 +644,33 @@ def test_code_above_the_chips_is_not_closed_up_to_below_them() -> None:
     gone = set(range(0xC000, 0xD800)) | set(range(0xE100, 0xE200))
     got = layout.close(ps, gone, set(range(0xD800, 0xE000)))
     assert layout.order(got, {}, {}) == {"A": 0xA000, "B": 0xE000, "C": 0xE100}
+
+
+def test_what_is_added_to_a_sum_of_many_bytes_is_no_address() -> None:
+    tag = origins.NONE
+    for i in range(origins.MOST):
+        tag = origins.join(tag, frozenset((0x1000 + i,)))
+    assert len(tag) == origins.MOST
+    for i in range(3):  # (each length adds to the sum and never stands for it)
+        tag = origins.join(tag, frozenset((0x2000 + i,)))
+        assert tag == origins.SUM
+
+
+@needs_kickass
+def test_a_step_added_row_after_row_is_no_half_of_an_address() -> None:
+    from rc64.load import roms
+
+    data, sym = assembled("row_table_step")
+    end = 0x801 + len(data) - 2
+    got = evidence.run(
+        data,
+        "prg",
+        roms.locate().images,
+        SCRIPTS[:1],
+        300,
+        lambda a: 0x801 <= a < end,
+        lambda a: data[2 + a - 0x801] if 0x801 <= a < end else 0,
+    )
+    halves = {x[k] for x in got["pairs"] for k in ("lo", "hi") if x[k]}
+    assert hx(sym["base"] + 1) in halves
+    assert not halves & {hx(sym[n] + 1) for n in ("steplo", "stephi", "mask")}
