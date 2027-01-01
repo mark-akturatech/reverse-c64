@@ -78,7 +78,16 @@ def write(ws: Workspace, answer: Any, key: str) -> dict[str, Any]:
         "searched": answer["searched"],
         "note": answer["note"],
     }
-    return _store(ws, body)
+    rec = _store(ws, body)
+    if answer.get("scores") is not None:
+        from rc64.ai import scores  # noqa: PLC0415
+
+        scores.write(ws, answer["scores"])
+    if answer.get("music") is not None:
+        from rc64.ai import music  # noqa: PLC0415
+
+        music.write(ws, answer["music"])
+    return rec
 
 
 def skip(ws: Workspace, reason: str) -> dict[str, Any]:

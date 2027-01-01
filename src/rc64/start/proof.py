@@ -4,6 +4,7 @@ with the earlier stages' memory cleared, reaches the screens the full path reach
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from typing import Any
 
 from rc64.analyze.util import hx
@@ -36,6 +37,12 @@ def snapshot(m: Scout, left: list[tuple[int, int]], cleared: bool, origin: dict[
     return snap + vsf.module(vsf.ORIGIN, 1, 0, json.dumps(body, sort_keys=True).encode())
 
 
+def display(s: Shot) -> Shot:
+    """A screen without its border: a program that never sets the border's colour shows the one
+    the machine had before it."""
+    return replace(s, pixels=[row[36:348] for row in s.pixels[40:230]])
+
+
 def alike(a: Shot, b: Shot) -> tuple[float, float]:
     """(share of equal pixels, share of equal text cells) of two screens."""
     total = same = 0
@@ -54,29 +61,37 @@ def blank(s: Shot) -> bool:
 
 
 def run(
-    route: Route, s: Start, left: list[tuple[int, int]], cleared: bool = True
-) -> dict[str, Any]:
-    """Start the saved machine and compare its screens with the path's, rest by rest."""
-    snap = snapshot(s.at, left, cleared, {})
-    m = open_machine(snap, "vsf", None, route.box)
-    m.drive.restore(s.at.drive.state())
-    m.player = _player(s.events, 0)
+    route: Route, s: Start, left: list[tuple[int, int]], cleared: bool = True,
+    machine: Scout | None = None, within: tuple[int, int] = (0, 0x10000),
+) -> dict[str, Any]:  # fmt: skip
+    """Start the saved machine and compare its screens with the path's, rest by rest. `machine`:
+    another one that stands at the same instruction, compared by its code in `within`."""
+    if machine is None:
+        m = open_machine(snapshot(s.at, left, cleared, {}), "vsf", None, route.box)
+        m.drive.restore(s.at.drive.state())
+    else:
+        m = machine
+    base = m.frame
+    m.player = _player([replace(e, frame=e.frame + base) for e in s.events], base)
     out: dict[str, Any] = {"entry": hx(s.at.pc), "cleared": cleared, "rests": [], "ok": False}
     stop = None
     for r in s.rests:
-        due = int(r["frame"]) - s.frame
+        due = int(r["frame"]) - s.frame + base
         want = s.shots[r["id"]]
+        empty = all(blank(w) for w in want)
+        if machine is not None:
+            want = [display(w) for w in want]
         best, near = 0.0, 0.0
         begun = max(m.frame, due - CLOSE)
         if m.frame < begun:
             stop = _go(m, begun)
         while stop is None:
-            pixels, text = max((alike(shot(m), w) for w in want), key=max)
+            now = shot(m) if machine is None else display(shot(m))
+            pixels, text = max((alike(now, w) for w in want), key=max)
             best, near = max(best, pixels), max(near, text)
             if best >= SAME or m.frame >= due + AROUND:
                 break
             stop = _go(m, m.frame + (1 if m.frame < due + CLOSE else SHOT))
-        empty = all(blank(w) for w in want)
         out["rests"].append({"rest": r["id"], "frame": m.frame, "picture": round(best, 4),
                              "text": round(near, 4), "blank": empty,
                              "same": not empty and _same(best, near)})  # fmt: skip
@@ -85,7 +100,8 @@ def run(
     if stop is not None:
         out["stop"] = stop
     ran = {a for a, f in enumerate(m.first) if f} | set(m.old)
-    path = {a for f, _l, _s, a, _sd in s.end.intervals() if f > s.step}
+    path = {a for f, _l, _s, a, _sd in s.end.intervals()
+            if f > s.step and within[0] <= a < within[1]}  # fmt: skip
     out["code_shared"] = round(len(ran & path) / len(path), 4) if path else 0.0
     shown = [r for r in out["rests"] if not r["blank"]]
     out["ok"] = stop is None and bool(shown) and shown[0]["same"] and out["code_shared"] >= 0.5

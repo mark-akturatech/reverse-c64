@@ -38,6 +38,8 @@ EXIT_OK, EXIT_FAILED, EXIT_INPUT, EXIT_UNITS, EXIT_LIMIT = 0, 1, 2, 3, 5
 FIX_ROUNDS = 3  # times a settled pass runs what it owes (`then`): its answers, one fix round
 DEEP_TIER = "RC64_DEEP_TIER"  # (read by `rc64 ai deep`)
 ERRORS = 3  # sessions in a row that fail before the run stops trying them
+GIVEN_UP = "given_up"  # a probe: the last attempt was refused, so another session can do nothing
+REFUSED = "every answer was refused and no attempt is left"
 
 
 class RunError(RuntimeError):
@@ -483,6 +485,8 @@ class Run:
             return {"event": "done", "why": f"nothing to do: {ans}"}
         if ans and ans in s.run.get("refuse", []):
             return {"event": "skipped", "why": said.get("why") or ans}
+        if ans == GIVEN_UP:
+            return {"event": "failed", "why": REFUSED}
         if ans == "hit" and s.run.get("hit"):
             got = self.steps(s.run["hit"])
             if got["event"] == "done" and self._program(s.run.get("writes", "")):
@@ -514,6 +518,9 @@ class Run:
                 why = (f"_program.{rec} was not finished" if row["stop"] is None
                        else "the session failed")  # fmt: skip
                 return {"event": "failed", "why": f"{why} ({errors} sessions): {row['result']}"}
+            if {"skip", "hit"} & set(s.run) and (
+                    estimate.probe(self.ws, s, self.o.repo) == GIVEN_UP):  # fmt: skip
+                return {"event": "failed", "why": REFUSED}
             if row["stop"] == "error":
                 self.back_off(s, errors)
 

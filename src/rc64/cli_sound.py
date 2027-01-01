@@ -157,6 +157,57 @@ def _carried(c: dict[str, Any], answer: Any, key: str) -> dict[str, Any]:
     raise answers.AnswerError(f"no accepted answer under {key}")
 
 
+def _on_vice(answer: dict[str, Any], facts: Any, data: bytes) -> list[dict[str, Any]]:
+    """The proof on VICE: every track without the waits, one that differs again with them."""
+    from rc64.sound import check, vice  # noqa: PLC0415
+
+    return check.proof(answer, facts, data, _rom(), lambda ts: vice.run_all(ts, print, wait=False),
+                       lambda ts: vice.run_all(ts, print))  # fmt: skip
+
+
+def _corrected(args: argparse.Namespace, c: dict[str, Any]) -> int:
+    """Another answer in place of the accepted one, which VICE refuted after it was recorded. The
+    ladder is closed by then, so VICE decides: the old one differs there, the new one does not."""
+    from rc64.ai import answers, calls, transcripts  # noqa: PLC0415
+    from rc64.sound import check  # noqa: PLC0415
+    from rc64.sound import packet as sound_packet  # noqa: PLC0415
+
+    def wrong(answer: Any, src: str | None) -> tuple[list[str], list[Any]]:
+        found, data, _rows = check.check(answer, c["facts"], src, _rom())
+        if found or data is None:
+            return [f.text() for f in found], []
+        rows = _on_vice(answer, c["facts"], data)
+        return [f.text() for f in check.proof_findings(answer, rows)], rows
+
+    old = answers.lookup(c["store"], c["key"])
+    if old is None or old["outcome"] != "accepted":
+        raise answers.AnswerError("no accepted answer to correct: record it without --corrected")
+    answer, src, err = _read(args.answer, args.converter)
+    bad = [err] if err else wrong(answer, src)[0]
+    if bad:
+        print("\n".join(bad) + "\nrefused: the new answer has to pass every check and VICE")
+        return REFUSED
+    why = wrong(old["answer"], old["answer"].get("converter_source"))[0]
+    if not why:
+        print("refused: the accepted answer passes on VICE too, so it stays")
+        return REFUSED
+    tokens = None
+    if args.agent:
+        tokens = transcripts.usage(transcripts.find_agent(args.agent))["tokens"]
+    rec = answers.make(sound_packet.TASK, sound_packet.SUBJECT, c["packet"], answer,
+                       prompt_version=sound_packet.PROMPT_VERSION,
+                       actions=[["ai", "sound", "write"]], model=old["model"], tier=old["tier"],
+                       effort=old["effort"], tokens=tokens, outcome="accepted")  # fmt: skip
+    rec["corrects"] = {"recorded": old["recorded"], "reasons": why[:6]}
+    c["store"].put(rec, c["packet"])
+    calls.append(calls.log_path(c["ws"].root),
+                 calls.entry(sound_packet.TASK, sound_packet.SUBJECT, run=args.run, key=c["key"],
+                             tier=old["tier"], model=old["model"], effort=old["effort"],
+                             tokens=tokens, source="live", agent=args.agent))  # fmt: skip
+    print(f"recorded in place of the answer of {old['recorded']}, which VICE refutes: {why[0]}")
+    return 0
+
+
 def cmd_record(args: argparse.Namespace) -> int:
     from rc64.ai import answers, calls, packet_archive, tiers, transcripts  # noqa: PLC0415
     from rc64.ai.overview import Finding  # noqa: PLC0415
@@ -167,6 +218,8 @@ def cmd_record(args: argparse.Namespace) -> int:
         if c is None:
             print(SILENT)
             return REFUSED
+        if args.corrected:
+            return _corrected(args, c)
         answer, src, err = _read(args.answer, args.converter)
         found = ([Finding("schema", "answer", err)] if err else
                  check.check(answer, c["facts"], src, _rom())[0])  # fmt: skip
@@ -308,8 +361,8 @@ def cmd_prove(args: argparse.Namespace) -> int:
         if data is None:
             print(f"rc64 ai sound prove: the converter failed: {why}", file=sys.stderr)
             return REFUSED
-        runner = (lambda ts: vice.run_all(ts, print)) if args.backend == "vice" else None
-        rows = check.proof(answer, c["facts"], data, _rom(), runner)
+        rows = (_on_vice(answer, c["facts"], data) if args.backend == "vice"
+                else check.proof(answer, c["facts"], data, _rom()))  # fmt: skip
     except (WorkspaceError, OSError, vice.ViceError) as exc:
         print(f"rc64 ai sound prove: {exc}", file=sys.stderr)
         return 2
@@ -494,6 +547,8 @@ def add(s: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
         metavar="KEY",
         help="no call: the accepted answer under KEY, checked on the moved packet",
     )
+    p.add_argument("--corrected", action="store_true", help="in place of the accepted answer "
+                   "that VICE refuted; VICE plays both")  # fmt: skip
     p.add_argument("--outcome", choices=("error", "unknown"))
     p.set_defaults(func=cmd_record)
     p = sub.add_parser("write", help="write the .sid and its files from an answer or the store")

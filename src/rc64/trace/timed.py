@@ -36,6 +36,7 @@ from rc64.trace.inputs import Player
 FRAME = 6000  # steps per 50 Hz frame (about 20,000 cycles at ~3 cycles a step)
 CYCLES = 19656  # of a frame
 LINES = 312
+INDEXED_STORES = (0x91, 0x99, 0x9D)  # STA (zp),Y / abs,Y / abs,X
 ROM_AREAS = {"basic": "basic", "kernal": "kernal", "charrom": "chargen"}  # layer -> image
 
 
@@ -196,6 +197,12 @@ class Timed(Core):
         op = self.mem[self.pc]
         return bool(op & 2) and op >> 5 not in (4, 5)
 
+    def _reads_first(self) -> bool:
+        """The running instruction reads the address it is about to write: a store with an index
+        does, for nothing, and so does one that changes what it finds. Of an interrupt register
+        (`STA $DC08,Y` over all of a CIA) that read clears what was waiting."""
+        return self.mem[self.pc] in INDEXED_STORES or self._modifies()
+
     def cia1_port(self, r: int) -> int:
         """`$DC00` (r 0) or `$DC01` (r 1), the pins: with no player, no key and no joystick
         (`$FF`). With one, what the port drives, pulled low by a joystick held on its port (2 on
@@ -227,6 +234,8 @@ class Timed(Core):
         elif addr < 0xDD00:
             r = off & 0x0F
             if r == 0x0D:
+                if self._reads_first():
+                    self.icr[1] = 0
                 self.cia1_mask = (
                     self.cia1_mask | value & 0x7F if value & 0x80 else (self.cia1_mask & ~value)
                 )
@@ -234,6 +243,8 @@ class Timed(Core):
             if r == 0x0F:
                 self.start_b()
         elif addr < 0xDE00:
+            if off & 0x0F == 0x0D and self._reads_first():
+                self.icr[2] = 0
             self.io[0xD00 + (off & 0x0F)] = value
         self.mem[addr] = value if layer(self.port, addr) == "io" else self.mem[addr]
 

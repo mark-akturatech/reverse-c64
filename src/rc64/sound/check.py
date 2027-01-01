@@ -9,6 +9,7 @@ import ast
 import subprocess
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,7 @@ ALLOWED_IMPORTS = frozenset({
 })  # fmt: skip
 FORBIDDEN_CALLS = frozenset({"eval", "exec", "__import__", "compile", "breakpoint", "input"})
 CONVERTER_SECONDS = 60
+AGAIN = 100  # frames behind a difference that a track is played again for
 IMAGE_SIZE = 0x10000
 
 
@@ -249,9 +251,9 @@ def image_bytes(facts: Facts) -> bytes:
 
 
 def proof(answer: dict[str, Any], facts: Facts, data: bytes, rom: dict[str, bytes],
-          runner: Any = None) -> list[dict[str, Any]]:  # fmt: skip
+          runner: Any = None, again: Any = None) -> list[dict[str, Any]]:  # fmt: skip
     """Per track the export against the reference; `runner` plays a list of tunes
-    (default rc64's machine, one tune at a time)."""
+    (default rc64's machine, one tune at a time), and `again` those of a track that differs."""
     img = facts.image
     pairs: list[tuple[int, tune.Tune, tune.Tune]] = []
     rows: list[dict[str, Any]] = []
@@ -269,8 +271,23 @@ def proof(answer: dict[str, Any], facts: Facts, data: bytes, rom: dict[str, byte
     runs = runner(tunes) if runner is not None else [machine.run(x, rom) for x in tunes]
     for i, (song, _e, _r) in enumerate(pairs):
         cmp = machine.compare(runs[2 * i], runs[2 * i + 1], _e.frames)
+        if again is not None and not cmp["match"]:
+            cmp = _again(_e, _r, cmp, again)
         rows.append({"song": song, **cmp})
     return sorted(rows, key=lambda r: int(r["song"]))
+
+
+def _again(e: tune.Tune, r: tune.Tune, cmp: dict[str, Any], play: Any) -> dict[str, Any]:
+    """A track that differs, played again the slow way: as far as a little behind the difference
+    first. When it differs there too, that is the verdict, and the rest need not be played."""
+    at = [int(d["frame"]) for d in cmp.get("differences") or []]
+    upto = min(e.frames, (min(at) if at else int(cmp["ran"])) + AGAIN)
+    a, b = play([replace(e, frames=upto), replace(r, frames=upto)])
+    if upto < e.frames and not machine.compare(a, b, upto)["match"]:
+        return cmp
+    if upto < e.frames:
+        a, b = play([e, r])
+    return machine.compare(a, b, e.frames)
 
 
 def excused(row: dict[str, Any], expect: Any) -> bool:

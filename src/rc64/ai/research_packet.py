@@ -54,6 +54,8 @@ _GENERIC_TEXT = """
     uk www html
     credit credits copyright publisher published company license licensed official year arcade
     gameplay features screenshot screenshots cover box advert archive scan pdf
+    hvsc sys reset fire stage stages chance points bonus extra continue speed hi hiscore highscore
+    beginner expert champion difficulty mechanics comments gamer longplay speedrun tas tasvideos
 """
 GENERIC = frozenset(_GENERIC_TEXT.split())
 NUMBER = re.compile(r"^\d{1,4}$")  # a year, a score or a count says nothing about the workspace

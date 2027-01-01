@@ -60,6 +60,39 @@ subject you search for is the brief's title or one of its alternatives.
   sources differ, what each says, else `null`.
 - No newlines, backquotes, `<` or `>` in any text. At most 60 items and 30 sources.
 
+## Scores
+
+What did reviewers and players give this program? Look for the magazines of the time first (for the
+Commodore 64 Zzap!64, then any other), then a site's review, then the players' vote of a game
+database. C64-Wiki's page of a game often has both, a table of magazine scores and its own votes: open
+the page itself (`https://www.c64-wiki.com/wiki/<Title>`, or `.de` for a game the English one lacks),
+never its search. A site that refuses you is left alone.
+
+- `score` as it is printed, on its own scale: `97%`, `8/10`, `4.5/5`. Never converted, averaged or
+  guessed. Nothing found: `"scores": []`, which is a good answer.
+- It is for this machine and this publisher's version, and `version` says how the page shows that. An
+  average over several machines is not one.
+- `by` the magazine or site; `kind` `magazine`, `site` or `players`; `when` the issue or month (a
+  magazine always has one; `null` for players); `votes` how many players voted, else `null`; `url` the
+  page you read it on (write ( and ) as %28 and %29); `accessed` today.
+- No scores when the basis is a guess or the match is not `confirmed`.
+
+## Music
+
+Who wrote the music, and does it borrow a known tune (a folk song, a classical piece, an arcade game's)?
+
+- For the Commodore 64 the High Voltage SID Collection knows most. A mirror answers plain requests:
+  `https://hafnium.prg.dtu.dk/HVSC/C64Music/DOCUMENTS/Songlengths.md5` lists every path (search it for
+  the title), the `.sid` at that path names its author (32 bytes at offset 54; `<?>` means nobody knows)
+  and its release (at 86), and `.../DOCUMENTS/STIL.txt` names borrowed tunes per file. C64-Wiki's page
+  of a game often has a musician. The program's own credits count as well.
+- It has to be this publisher's version: there may be a file for each.
+- `composer`: who a page names for the music, else `null` with `source` `null`. Never the programmer
+  because nobody else is named. `source.says`: how the page shows it and which version it means.
+- `borrowed`: `tune`, `by` (its composer, `null` for a folk tune), `where` it plays in the game in a few
+  plain words ("the title tune"), and the page. Song numbers differ between files: give a place only
+  where the page or the program makes it sure. None: `[]`.
+
 ## The answer
 
 Write one JSON object to the answer file, exactly these fields:
@@ -73,12 +106,17 @@ Write one JSON object to the answer file, exactly these fields:
  "sources": [{"id": "s1", "url": "https://...", "title": "page title", "kind": "manual | wiki | database | interview | postmortem | review | magazine | fan | cheats | forum | archive | other", "accessed": "YYYY-MM-DD"}],
  "items": [{"section": "controls_rules", "claim": "...", "quote": null, "term": null, "poke": null,
             "sources": ["s1"], "confidence": "medium", "disagreement": null}],
+ "scores": [{"by": "Zzap!64", "kind": "magazine", "score": "70%", "when": "June 1987", "votes": null,
+             "url": "https://...", "accessed": "YYYY-MM-DD", "version": "the review names the C64 cartridge"}],
+ "music": {"composer": "...", "source": {"url": "https://...", "accessed": "YYYY-MM-DD", "says": "..."},
+           "borrowed": [{"tune": "...", "by": null, "where": "the title tune", "url": "https://...",
+                         "accessed": "YYYY-MM-DD", "says": "..."}]},
  "searched": "YYYY-MM-DD",
  "note": "two or three sentences: what was found, what was not"
 }
 ```
 
-Every source must be cited by an item (drop the others); with no items, `sources` is `[]`.
+`scores` and `music` have their own URLs and need no source. Every source must be cited by an item (drop the others); with no items, `sources` is `[]`.
 
 Before you finish, check your answer the way rc64 will:
 `rc64 ai research check --answer <answer file>` (from the workspace). Fix every finding, then end

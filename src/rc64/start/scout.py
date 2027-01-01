@@ -37,6 +37,7 @@ from rc64.trace.timed import FRAME, ROM_AREAS, Timed
 LOW = 0x0400  # below: zero page, stack, the system's work areas
 KEY_CELLS = frozenset({0xC5, 0xC6, 0xCB, 0x0277, 0x028D})  # what the KERNAL's scan leaves
 LINE_WAIT = (0xE5CD, 0xE5D4)  # the KERNAL waits for a key of a typed line
+RAM_TEST = (0xFD6E, 0xFD86)  # the KERNAL tries every byte of RAM and puts it back
 GETIN_WAIT = 0xF142  # GETIN looks into the keyboard buffer
 JMPS = {0x4C: "jmp", 0x6C: "jmp_ind", 0x60: "rts", 0x40: "rti", 0x20: "jsr"}
 MANY = 400  # candidates after which a `jsr` is no longer noted (generated subroutines)
@@ -115,6 +116,8 @@ class Scout(Beam):
         a = addr & 0xFFFF
         v = Timed.read(self, a)
         page = self.pages[a >> 12]
+        if RAM_TEST[0] <= self.site < RAM_TEST[1] and self._ram_test():
+            return v
         if page == "ram":
             self.seen[a] = self.steps
             if self.stamp[a] < self.since:
@@ -134,6 +137,9 @@ class Scout(Beam):
                 self._bus(value)
             Timed.write(self, a, value)
             return
+        if RAM_TEST[0] <= self.site < RAM_TEST[1] and self._ram_test():
+            Timed.write(self, a, value)
+            return
         s = self.stamp[a]
         if s < self.epoch and a >= LOW:
             self.nb += 1
@@ -148,6 +154,13 @@ class Scout(Beam):
             self.ret_slots.pop(a, None)
             self.ret_slots.pop(a - 1, None)
         Timed.write(self, a, value)
+
+    def _ram_test(self) -> bool:
+        """The running code is the KERNAL's memory test, in the ROM or in a copy of it: what it
+        reads is not used, and what it writes is what was there."""
+        lo, hi = RAM_TEST
+        rom = self.rom.get("kernal") or b""
+        return self.mem[lo:hi] == rom[lo - 0xE000 : hi - 0xE000]
 
     def _bus(self, value: int) -> None:
         """A store that pulls the serial clock or data line outside the KERNAL."""

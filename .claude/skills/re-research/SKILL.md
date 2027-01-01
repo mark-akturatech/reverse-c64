@@ -22,6 +22,8 @@ and its `age_days`, and the task's `tier`, `agent_model`, `effort`, `attempts_le
 - `skip` (exit 3): no overview, or the program is unidentified. Run `rc64 ai research write`
   (it records `_program.research` as `skipped` with the reason and a `docs/research.md` saying
   so; no call) and report the reason. Never search for an unidentified program.
+- `given_up`: every attempt was refused. Stop and report the refusals; the run goes on without
+  research.
 - `hit`: an answer for exactly this brief is stored. Run `rc64 ai research write` (a `cache`
   call) and go to step 5. Tell the user how old it is; search again only if they ask
   (`RC64_AI_MODE=refresh`).
@@ -71,6 +73,13 @@ rc64 ai cost
 
 Report: the basis and match, items per section (the terms and pokes by name), the sources,
 anything the sources disagree on, and the calls and tokens from `rc64 ai cost`.
+
+## Scores or music alone
+
+For a workspace whose research is done but has no `_program.scores` or `_program.music`: start the same
+agent with the workspace, the brief (`packet` writes it again) and a file to write, and ask for these
+only (its page's sections "Scores" and "Music"), as `{"scores": [...], "music": {...}}` or one of them.
+Then `rc64 ai research add --answer <file> --agent <agent id>`.
 
 ## Rules
 

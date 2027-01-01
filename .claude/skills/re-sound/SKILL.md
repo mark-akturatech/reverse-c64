@@ -64,6 +64,12 @@ yourself) and reads the SID writes from the CPU history; per song the frames mat
 difference go to `.rc64/ai/sound/proof.json`, the track list and `docs/SOUND.md`. A difference is
 reported, never hidden.
 
+When a track differs that no `expect` explains, ask the same agent once to correct its answer (give it
+the rows), then
+`rc64 ai sound record --answer <answer_file> --agent <agent id> --corrected --run $RUN`, `write` and
+`prove` again. rc64 runs both answers on VICE and takes the new one only when it passes and the old one
+does not. Never prove an answer that is not the stored one and leave it at that.
+
 A proof shows that the song plays what its recipe plays. That the recipe is what the program
 does is checked by the program running on its own, no harness:
 

@@ -16,6 +16,11 @@ first.) The driver:
           the play steps                        (the frame mark is their first byte)
           JMP loop
 
+Without `wait` the loop is only the play steps and the jump. The two waits are nine tenths of what
+the processor does in a frame, and every instruction is read back; the play steps give the same
+stores whenever they are called, unless the player looks at the raster line or a timer. So a tune
+is compared without the waits first, and only one that differs is played again with them.
+
 The emulator advances in counted steps and its CPU history is folded by `SidFold`, the
 recorder's `ViceFold` keeping every store into `$D400-$D7FF` while I/O is visible (register =
 address & `$1F`, value from the registers the history gives) and counting frames at the mark.
@@ -31,6 +36,7 @@ from rc64.trace.vice import capture, history
 from rc64.trace.vice.monitor import JAM, STOPPED, Monitor, MonitorError, MonitorTimeout
 
 STALL_FRAMES = 200  # frames of the clock with no new play call before a run is given up
+IDLE = 20  # steps in a row in which no instruction ran: an interrupt that never lets go
 SIGNATURE = 0x8004  # `CBM80` here makes the KERNAL start the program at ($8000) at a reset
 
 
@@ -38,14 +44,15 @@ class ViceError(RuntimeError):
     pass
 
 
-def driver(tune: Tune, at: int) -> tuple[bytes, int]:
+def driver(tune: Tune, at: int, wait: bool = True) -> tuple[bytes, int]:
     """The driver's bytes at `at` and the address of its frame mark."""
     code = bytes.fromhex("78a97f8d0ddc8d0ddda9008d1ad0ad0ddcad0ddda9ff8d19d0")
     if tune.port is not None:
         code += bytes([0xA9, 0x2F, 0x85, 0x00, 0xA9, tune.port, 0x85, 0x01])
     code += steps_code(tune.init, at + len(code))
     loop = at + len(code)
-    code += bytes.fromhex("2c11d010fb2c11d030fb")
+    if wait:
+        code += bytes.fromhex("2c11d010fb2c11d030fb")
     mark = at + len(code)
     code += steps_code(tune.play, mark)
     code += bytes([0x4C, loop & 0xFF, loop >> 8])
@@ -93,10 +100,10 @@ def place(mon: Monitor, segments: list[tuple[int, bytes]], pc: int) -> None:
     mon.registers_set({names["PC"]: pc})
 
 
-def prepare(mon: Monitor, tune: Tune) -> int:
+def prepare(mon: Monitor, tune: Tune, wait: bool = True) -> int:
     """Place the tune and its driver, ready to run; the frame mark."""
     at = harness_of(tune)
-    code, mark = driver(tune, at)
+    code, mark = driver(tune, at, wait)
     place(mon, [*tune.segments, (at, code)], at)
     return mark
 
@@ -108,6 +115,7 @@ def record(mon: Monitor, tune: Tune, mark: int, cycles: int = capture.CYCLES) ->
     fold.clock0 = cap.fold.clock0
     cap.fold = fold
     out = Run()
+    idle = 0
     while not fold.done:
         mon.advance(cap.step)
         try:
@@ -116,9 +124,14 @@ def record(mon: Monitor, tune: Tune, mark: int, cycles: int = capture.CYCLES) ->
             raise ViceError(f"the emulator did not finish a step of {cap.step}") from exc
         jam = ev if ev.type == JAM else next((e for e in mon.events if e.type == JAM), None)
         mon.events.clear()
-        cap.feed(cap.poll(cap.step))
+        new = cap.poll(cap.step)
+        idle = 0 if new else idle + 1
+        cap.feed(new)
         if jam is not None:
             out.stop = f"the CPU jammed at ${jam.pc:04X}"
+            break
+        if idle >= IDLE:
+            out.stop = f"the emulator runs nothing more at ${fold.last_pc:04X}"
             break
         if not fold.mark_clock:
             fold.mark_clock = fold.clock
@@ -130,8 +143,9 @@ def record(mon: Monitor, tune: Tune, mark: int, cycles: int = capture.CYCLES) ->
     return out
 
 
-def run_all(tunes: list[Tune], note: Callable[[str], None] | None = None) -> list[Run]:
-    """Every tune on one hidden VICE session, in order."""
+def run_all(tunes: list[Tune], note: Callable[[str], None] | None = None,
+            wait: bool = True) -> list[Run]:  # fmt: skip
+    """Every tune on one hidden VICE session, in order (`wait`: one play call a frame)."""
     exe = capture.find()
     port = capture.free_port()
     argv = capture.command_line(exe, port)
@@ -139,7 +153,7 @@ def run_all(tunes: list[Tune], note: Callable[[str], None] | None = None) -> lis
     try:
         with capture.Session(argv, port, hidden=True) as mon:
             for t in tunes:
-                mark = prepare(mon, t)
+                mark = prepare(mon, t, wait)
                 out.append(record(mon, t, mark))
                 if note is not None:
                     r = out[-1]

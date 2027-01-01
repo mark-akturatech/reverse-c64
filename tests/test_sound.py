@@ -17,7 +17,7 @@ from conftest import needs_kickass
 from programs import Ran, run
 from rc64.facts import Facts
 from rc64.load import sid
-from rc64.sound import check, live, machine, packet, psid, tune, write
+from rc64.sound import check, live, machine, packet, psid, tune, vice, write
 from rc64.store.workspace import Workspace
 from rc64.trace import inputs
 
@@ -305,3 +305,44 @@ def test_live_lines_give_each_song_its_best_run() -> None:
     assert "- song 1: heard whole (b, rc64's machine, frame 7)" in text
     assert "- song 2: not heard" in text
     assert any("5 of 9 frames alike; then" in x for x in write.live_lines(runs[:1]))
+
+
+def test_a_track_that_differs_without_the_waits_is_played_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A player that looks at the raster line may differ at full speed: that is no verdict."""
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    t = tune.Tune([], [], [], 1)
+    monkeypatch.setattr(tune, "export_tune", lambda *_a: t)
+    monkeypatch.setattr(tune, "reference_tune", lambda *_a: t)
+    facts: Any = SimpleNamespace(image=SimpleNamespace(data=b"", mask=b""))
+    good, bad = [machine.Run([(1, 4, v)], "", 1) for v in (0x11, 0x21)]
+    asked: list[int] = []
+
+    def again(ts: list[tune.Tune]) -> list[machine.Run]:
+        asked.append(len(ts))
+        return [good, good]
+
+    answer: dict[str, Any] = {"tracks": [{"song": n, "frames": 1, "reference": {}} for n in (1, 2)]}
+    rows = check.proof(answer, facts, b"", {}, lambda _ts: [good, good, good, bad], again)
+    assert [r["match"] for r in rows] == [True, True] and asked == [2]
+
+
+def test_the_driver_waits_for_a_frame_only_when_asked() -> None:
+    t = tune.Tune([], [], [], 1)
+    slow, fast = vice.driver(t, 0xC000), vice.driver(t, 0xC000, wait=False)
+    assert bytes.fromhex("2c11d0") in slow[0] and bytes.fromhex("2c11d0") not in fast[0]
+
+
+def test_a_difference_that_stays_is_not_played_to_the_end() -> None:
+    good, bad = [machine.Run([(3, 4, v)], "", 9000) for v in (0x11, 0x21)]
+    t = tune.Tune([], [], [], 9000)
+    played: list[int] = []
+
+    def again(ts: list[tune.Tune]) -> list[machine.Run]:
+        played.append(ts[0].frames)
+        return [good, bad]
+
+    first = machine.compare(good, bad, 9000)
+    assert check._again(t, t, first, again) == first and played == [3 + check.AGAIN]

@@ -24,6 +24,7 @@ from rc64.start.search import Search
 from rc64.store.workspace import Workspace
 
 ROUTE = "program_start"
+CARTRIDGE = "cartridge"  # the file was a copy of one
 CANNOT_TELL = (
     "changes made to the program before it was packed: only the earlier stages' own writes can be "
     "seen, and there is no unchanged original to compare with"
@@ -98,7 +99,8 @@ def _files_at(path: dict[str, Any], step: int) -> int:
 
 
 def apply(s: Search, prov: dict[str, Any], got: dict[str, Any]) -> None:
-    """Swap the workspace's input for the machine at the start."""
+    """Swap the workspace's input for the machine at the start, or for the cartridge the file
+    was a copy of (`got["crt"]`)."""
     ws = s.ws
     proj = ws.project()
     old = proj.get("provenance") or {}
@@ -115,13 +117,15 @@ def apply(s: Search, prov: dict[str, Any], got: dict[str, Any]) -> None:
     origin = {"tool": "rc64 start", "route": ROUTE, "input": s.name, "entry": prov["entry"],
               "input_sha256": hashlib.sha256(s.data).hexdigest(),
               **({"changes": got["pokes"]} if got["pokes"] else {})}  # fmt: skip
-    snap = proof.snapshot(got["machine"], got["left"], False, origin)
-    name = f"{safe(Path(s.name).stem)}.vsf"
+    fmt = "crt" if "crt" in got else "vsf"
+    snap = got.get("crt") or proof.snapshot(got["machine"], got["left"], False, origin)
+    name = f"{safe(Path(s.name).stem)}.{fmt}"
     (ws.dir / "input" / name).write_bytes(snap)
     for k in ("container", "load_address"):
         proj.pop(k, None)
-    proj.update(input=f"input/{name}", format="vsf", sha256=hashlib.sha256(snap).hexdigest(),
-                size=len(snap), load_address=None, provenance=prov)  # fmt: skip
+    proj.update(input=f"input/{name}", format=fmt, sha256=hashlib.sha256(snap).hexdigest(),
+                size=len(snap), provenance=prov,
+                load_address="$8000" if fmt == "crt" else None)  # fmt: skip
     ws.write_json(ws.project_path, proj, "project")
     for p in (ws.dir / "input").iterdir():
         if p.is_file() and p.name != name:
@@ -172,9 +176,29 @@ def _runs(differs: list[dict[str, str]]) -> list[tuple[str, str, str, str]]:
     return [(a, b, g, o) for a, b, g, o in out]
 
 
+def _cartridge_md(rec: dict[str, Any], prov: dict[str, Any]) -> str:
+    c = prov["cartridge"]
+    out = ["# Where the program starts", "", f"{rec['why']}.", "",
+           f"The original file is `.rc64/{prov['original']['path']}` "
+           f"(SHA-256 `{prov['original']['sha256']}`).", ""]  # fmt: skip
+    if c["cold_start"]["found"] != c["cold_start"]["set"]:
+        out += [f"The cartridge's cold-start word at `$8000` held `{c['cold_start']['found']}`, "
+                f"where nothing starts; it is `{c['cold_start']['set']}` again, the first "
+                "instruction the file enters.", ""]  # fmt: skip
+    out += ["## The proof", "", "The cartridge was run from power-on. It showed:", ""]
+    return "\n".join([*out, *_shown(prov["proof"]), ""])
+
+
+def _shown(pr: dict[str, Any]) -> list[str]:
+    return [f"- {r['rest']} after {r['frame']} frames: {r['picture']:.1%} of the picture "
+            f"and {r['text']:.1%} of the text are the same" for r in pr["rests"]]  # fmt: skip
+
+
 def start_md(rec: dict[str, Any], prov: dict[str, Any]) -> str:
     """The search for people: where the program starts and what ran before it."""
     out = ["# Where the program starts", ""]
+    if prov.get("route") == CARTRIDGE:
+        return _cartridge_md(rec, prov)
     if prov.get("route") != ROUTE:
         return "\n".join([*out, f"No start was set: {rec['why']}.", ""])
     out += [
@@ -243,8 +267,5 @@ def start_md(rec: dict[str, Any], prov: dict[str, Any]) -> str:
         "The saved machine was run on its own with the same input. It showed:",
         "",
     ]
-    for r in prov["proof"]["rests"]:
-        out.append(f"- {r['rest']} after {r['frame']} frames: {r['picture']:.1%} of the picture "
-                   f"and {r['text']:.1%} of the text are the same")  # fmt: skip
-    out.append("")
+    out += [*_shown(prov["proof"]), ""]
     return "\n".join(out)

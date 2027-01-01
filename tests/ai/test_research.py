@@ -110,7 +110,7 @@ def test_a_good_answer_passes(tmp_path: Path) -> None:
 def test_ordinary_words_and_years_may_be_searched(tmp_path: Path) -> None:
     ws = _ws(_ran(), tmp_path, "w")
     a = good()
-    a["queries"] = ["Press Fire 1983 credits", "Press Fire 7 gameplay"]
+    a["queries"] = ["Press Fire 1983 credits", "Press Fire 7 gameplay", "Press Fire sid hvsc stage"]
     assert research.check(a, research_packet.overview(ws)) == []
     a["queries"] = ["Press Fire 123456"]  # (longer numbers may say something about a person)
     assert {f.code for f in research.check(a, research_packet.overview(ws))} == {"query_word"}
@@ -282,3 +282,18 @@ def test_record_and_replay(
     capsys.readouterr()
     assert main(["ai", "research", "packet", root]) == 0
     assert ": ask" in capsys.readouterr().out
+
+
+def test_scores_come_with_the_research_or_later_by_themselves(tmp_path: Path) -> None:
+    ws = _ws(_ran(), tmp_path, "w")
+    one = {"by": "Zzap!64", "kind": "magazine", "score": "70%", "when": "June 1987",
+           "votes": None, "url": "https://example.org/a", "accessed": "2026-12-12",
+           "version": "the disk"}  # fmt: skip
+    research_write.write(ws, {**good(), "scores": [one]}, "k")
+    assert ws.semantics()["_program"]["scores"]["rows"] == [one]
+    f = tmp_path / "s.json"
+    f.write_text(json.dumps({"scores": [{**one, "score": "71%"}]}))
+    assert main(["ai", "research", "add", str(ws.root), "--answer", str(f)]) == 0
+    assert ws.semantics()["_program"]["scores"]["rows"][0]["score"] == "71%"
+    f.write_text(json.dumps({"scores": [{**one, "score": "good"}]}))
+    assert main(["ai", "research", "add", str(ws.root), "--answer", str(f)]) == 1

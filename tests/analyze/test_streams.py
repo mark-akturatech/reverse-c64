@@ -279,3 +279,32 @@ def test_a_guessed_end_stops_where_the_program_enters_code(
     got = {c.source: hx(c.end) for c in candidates(view, [])}
     assert (got["acc:a"], got["sink:a"]) == (ends[0], ends[0])
     assert got.get("cand:a", "$2000") == ends[1]  # (not one whole shape before the code)
+
+
+@pytest.mark.parametrize(
+    ("evidence", "calls", "end"),
+    [("word_table", 1, "$2024"), ("counter", 2, "$2024"), ("counter", 1, "$20AC")],
+)
+def test_a_tables_reach_ends_at_proven_code(evidence: str, calls: int, end: str) -> None:
+    """A table of words as long as its index could reach ends at the first routine behind the
+    entries a dispatch read, and one sized by a counter at a routine called from two places."""
+    view = StoreView()
+    words = evidence == "word_table"
+    table = {"start": "$2000", "end": "$20AC", "kind": "word_table" if words else "table",
+             "size_evidence": evidence, "sites": ["$1002"]}  # fmt: skip
+    block = {"start": "$2024", "end": "$2030", "ins": ["$2024", "$2026", "$2028", "$202A"]}
+    rows = [
+        Record("acc:a", "accessor", "derived" if words else "inferred", table, ("x",)),
+        Record("block:$2024", "block", "derived", block, ("x",)),
+        Record("r:$2024", "routine", "derived",
+               {"entry": "$2024", "blocks": ["$2024"], "kind": "subroutine"}, ("x",)),
+        *(Record(f"edge:{n}", "edge", "derived",
+                 {"src": hx(0x1010 + n), "dst": "$2024", "kind": "call"}, ("x",))
+          for n in range(calls)),
+    ]  # fmt: skip
+    if words:
+        entries = {"lo": "$2000", "hi": "$2001", "count": 18, "words": True}
+        rows.append(Record("dispatch_table:t", "dispatch_table", "derived", entries, ("x",)))
+    for rec in rows:
+        view.replace(rec.type, {**view.map(rec.type), rec.id: rec})
+    assert next(hx(c.end) for c in candidates(view, []) if c.source == "acc:a") == end

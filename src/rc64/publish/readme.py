@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from rc64 import restore
+from rc64.ai import music, scores
 from rc64.publish import merge, standard
 from rc64.publish.pages import PAGES
 from rc64.publish.records import Book, guessed
@@ -151,8 +152,9 @@ def opening(b: Book, notes: Notes) -> list[str]:
 
 def identity(b: Book) -> list[str]:
     out = ["## The original", "", "| | | Where this comes from |", "| --- | --- | --- |"]
-    out += [f"| {what} | {value} | {source} |" for what, value, source in b.identity()
-            if value != "unknown"]  # fmt: skip
+    who = music.row(b.program)
+    out += [f"| {what} | {value} | {source} |" for what, value, source in
+            [*b.identity(), *([who] if who else [])] if value != "unknown"]  # fmt: skip
     return [*out, ""]
 
 
@@ -180,7 +182,13 @@ def origin(b: Book, f: Facts) -> list[str]:
                         "is no "
                     "unchanged original to compare with."]  # fmt: skip
     elif p.kind == "cartridge":
-        out.append(f"The source was made from a cartridge image of {f.size:,} bytes.")
+        text = f"The source was made from a cartridge image of {f.size:,} bytes."
+        if prov.get("route") == "cartridge":
+            text += " The cartridge was taken back out of a program file that held a copy of it."
+        out.append(text)
+        put = restore.said(prov)
+        if put:
+            out += ["", put]
     else:
         out.append(f"The source was made from a program file of {f.size:,} bytes that loads at "
                    f"`${p.load:04X}` and ends at `${p.end - 1:04X}`. It may differ from the "
@@ -321,6 +329,7 @@ def media(b: Book, f: Facts) -> list[str]:
         lengths = sid.removesuffix(".sid") + ".songlengths"
         more = f", with [the length of each]({lengths})" if lengths in f.files else ""
         out.append(f"- [{Path(sid).name}]({sid}): {what} for a SID player such as `vsid`{more}")
+        out += music.lines(b.program)
     return ["## Pictures and sound", "", *out, ""] if out else []
 
 
@@ -375,6 +384,7 @@ def build(b: Book, f: Facts) -> str:
     if f.lead:
         out += [f"![{f.lead[1]}]({f.lead[0]})", ""]
     out += opening(b, notes)
+    out += scores.lines(b.program)
     out += running(b, f, notes)
     out += building(f)
     out += layout(b, f)

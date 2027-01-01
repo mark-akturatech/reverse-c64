@@ -7,8 +7,8 @@ from collections.abc import Callable
 from typing import Any
 
 from rc64.analyze.util import hx
-from rc64.start import idle, proof, rule, write
-from rc64.start.path import PathError
+from rc64.start import cartridge, idle, proof, rule, write
+from rc64.start.path import PathError, Route
 from rc64.start.scout import Candidate
 from rc64.start.search import LOADED, Search
 
@@ -59,10 +59,34 @@ def start_at(s: Search, ref: str, by: str, why: str, say: Say, answer: dict[str,
     return None
 
 
+def as_cartridge(s: Search, route: Route, by: str, say: Say) -> bool:
+    """A file that is a copied cartridge gives the cartridge back."""
+    got = cartridge.take(route, s.name)
+    if got is None:
+        return False
+    c, pr = got
+    found, to = (hx(w) for w in c.cold)
+    kb = c.size // 1024
+    why = (f"the file is a copy of a {kb}K cartridge, and everything the program uses is in it: "
+           f"the cartridge alone, from power-on, shows the same")  # fmt: skip
+    prov = {"route": write.CARTRIDGE, "tool": "rc64 start", "why": why, "chosen_by": by,
+            "entry": hx(c.entry), "proof": pr,
+            "cartridge": {"size": c.size, "cold_start": {"found": found, "set": to}}}  # fmt: skip
+    write.apply(s, prov, {"crt": c.image, "pokes": []})
+    write.record(s.ws, write.body("started", by, why, entry=hx(c.entry), answers=0, proof=pr,
+                                  start="cartridge", path="start/path.json"))  # fmt: skip
+    say(f"{why} (entered at {hx(c.entry)})")
+    if found != to:
+        say(f"its cold-start word held {found} and is {to} again")
+    return True
+
+
 def by_rule(s: Search, say: Say, by: str, why: str, status: str = "clean") -> None:
     """What the free rule gives: the first hand-over the program is there at, or the file's own
     entry (nothing changes)."""
     first = s.follow([]) if s.answers else s.route
+    if as_cartridge(s, first, by, say):
+        return
     pick, _seen = rule.earliest(first)
     own = rule.own_entry(first)
     if first.stop is None and pick is None and first.fmt == "vsf" and first.box is not None:

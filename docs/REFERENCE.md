@@ -343,6 +343,10 @@ uv run rc64 ai start packet|check|record|write|show work/game   # what /re-start
 
 - **No model for the plain cases.** A program with nothing in front stays exactly as it is. One
   with only decrunchers in front, however many, starts at its own entry.
+- **A cartridge that was copied to a file is a cartridge again.** When the file only puts a cartridge's
+  memory at `$8000` and enters it, rc64 makes the `.crt`, runs it from power-on and compares its screens
+  with the file's. If they are the same, the cartridge is the workspace's input, and the copier (often with
+  a whole KERNAL in RAM) is no part of the source. If not, the file is followed as any other.
 - **Otherwise the model answers screen by screen**: which key passes this one, or where the real
   program started. Cheat questions are answered so that the program stays original. The answers
   are stored, so the same input replays with no call (`RC64_AI_MODE=replay`).
@@ -621,7 +625,18 @@ uv run rc64 ai research check work/demo --answer research.json # the free checks
 uv run rc64 ai research record work/demo --answer research.json --agent ID
 uv run rc64 ai research write work/demo           # from the store, or the skipped record
 uv run rc64 ai research show work/demo
+uv run rc64 ai research add work/demo --answer more.json   # only scores or the music, later on
 ```
+
+The research also looks for what reviewers and players gave the program (`_program.scores`). A score
+is copied as printed, with who gave it, when, the page and the day it was read, and only for this
+machine and this publisher's version. The release's README lists them, most important first: the
+machine's own magazine (Zzap!64 for the Commodore 64), the players' vote with its number of votes and
+the month it was read, other magazines, sites, and last a vote of under ten players. Nothing is said when none was found. 
+It also looks for who wrote the music and for known tunes the program borrows (`_program.music`), from
+a page that means this version of the program. The README names them in its table and beside the sound
+file; when nobody is named it says nothing. `research add` adds either to a program whose research is
+done already (`{"scores": [...], "music": {...}}`).
 
 ### Routines (`/re-routines`, `rc64 ai routines`)
 

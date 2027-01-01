@@ -70,6 +70,7 @@ def cmd_packet(args: argparse.Namespace) -> int:
               else f"skip: {c['skip']}")  # fmt: skip
         return research_packet.SKIP
     rec = answers.settled(c["store"], c["key"], c["task"]["attempts_left"])
+    used_up = rec is not None and rec.get("outcome") == "refused"  # (nothing of it can be written)
     if rec is None and mode != "refresh":
         # a moved brief keeps its research while the identification stands
         from rc64.ai import research_carry  # noqa: PLC0415
@@ -82,7 +83,8 @@ def cmd_packet(args: argparse.Namespace) -> int:
     searched, age = _age(rec) if rec else (None, None)
     info = {
         "brief": str(out), "chars": len(c["brief"]), "key": c["key"],
-        "prompt_version": research_packet.PROMPT_VERSION, "answer": "hit" if rec else "ask",
+        "prompt_version": research_packet.PROMPT_VERSION,
+        "answer": "given_up" if used_up else "hit" if rec else "ask",
         "mode": mode, "basis": c["overview"]["identification"]["status"],
         "searched": searched, "age_days": age, "tier": t["tier"], "model": t["model"],
         "agent_model": t["agent_model"], "effort": t["effort"], "agent": t["agent"],
@@ -270,6 +272,54 @@ def cmd_write(args: argparse.Namespace) -> int:  # noqa: PLR0911
     return 0
 
 
+def cmd_add(args: argparse.Namespace) -> int:
+    """Scores and the music's credits for a program whose research is done: checked, logged and
+    written by themselves."""
+    from rc64.ai import (  # noqa: PLC0415
+        calls,
+        music,
+        research_packet,
+        research_write,
+        scores,
+        transcripts,
+    )
+
+    try:
+        ws = _ws(args.workspace)
+        answer, err = _read_answer(args.answer)
+        got = answer if isinstance(answer, dict) else {}
+        if err is not None or not got or set(got) - {"scores", "music"}:
+            why = err or "an object with `scores`, `music` or both"
+            print(f"rc64 ai research add: refused: {why}", file=sys.stderr)
+            return REFUSED
+        ov = research_packet.overview(ws)
+        match = ((research_write.current(ws) or {}).get("match") or {}).get("status")
+        found = scores.check(got["scores"], ov, match) if "scores" in got else []
+        found += music.check(got["music"], ov, match) if "music" in got else []
+        if args.agent:
+            use = transcripts.usage(transcripts.find_agent(args.agent))
+            calls.append(calls.log_path(ws.root), calls.entry(
+                "research-add", research_packet.SUBJECT, run=args.run,
+                model=next(iter(use["models"]), None), tokens=use["tokens"],
+                outcome="refused" if found else "accepted", source="live",
+                agent=args.agent))  # fmt: skip
+    except (WorkspaceError, OSError, transcripts.TranscriptError) as exc:
+        print(f"rc64 ai research add: {exc}", file=sys.stderr)
+        return 2
+    for f in found:
+        print(f.text())
+    if found:
+        return REFUSED
+    if "scores" in got:
+        scores.write(ws, got["scores"])
+    if "music" in got:
+        music.write(ws, got["music"])
+    program = ws.semantics().get("_program", {})
+    print("the README says:")
+    print("\n".join([x for x in [*scores.lines(program), *music.lines(program)] if x]) or "nothing")
+    return 0
+
+
 def summary(rec: dict[str, Any]) -> list[str]:
     head = f"research version {rec['version']} ({rec['status']}, {len(rec['history'])} earlier)"
     if rec["status"] == "skipped":
@@ -298,6 +348,12 @@ def cmd_show(args: argparse.Namespace) -> int:
         print("no research yet: run /re-research (rc64 ai research packet)")
         return 1
     print(json.dumps(rec, indent=1, ensure_ascii=False) if args.json else "\n".join(summary(rec)))
+    if not args.json:
+        from rc64.ai import music, scores  # noqa: PLC0415
+
+        program = _ws(args.workspace).semantics().get("_program", {})
+        for x in [*scores.lines(program), *music.lines(program)]:
+            print(x) if x else None
     return 0
 
 
@@ -337,6 +393,13 @@ def add(s: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     p.add_argument("--answer", metavar="FILE", help="default: the stored answer for the brief")
     p.add_argument("--run")
     p.set_defaults(func=cmd_write)
+    p = sub.add_parser("add", help="add review scores or the music's credits to research that is "
+                       'done, from a file with {"scores": [...], "music": {...}}')  # fmt: skip
+    p.add_argument("workspace", nargs="?")
+    p.add_argument("--answer", required=True, metavar="FILE")
+    p.add_argument("--agent", help="the subagent id (tokens from its transcript)")
+    p.add_argument("--run")
+    p.set_defaults(func=cmd_add)
     p = sub.add_parser("show", help="the current research record")
     p.add_argument("workspace", nargs="?")
     p.add_argument("--json", action="store_true")

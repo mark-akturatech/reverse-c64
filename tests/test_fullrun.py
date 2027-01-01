@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from rc64.ai import batch
-from rc64.fullrun import runner, stages, state
+from rc64.fullrun import estimate, runner, stages, state
 from rc64.store.workspace import Workspace
 
 REAL_REPO = Path(__file__).resolve().parents[1]
@@ -471,6 +471,23 @@ def test_a_session_that_writes_nothing_is_not_done(tmp_path: Path) -> None:
     )
     assert _go(ws, repo, cp, fake2) == 0
     assert dict(_kinds(ws))["overview"] == "done"
+
+
+def test_a_question_with_no_attempt_left_starts_no_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ws = _ws(tmp_path)
+    ws.semantics_path.write_text("{}")
+    d = _st("overview", "A2", needs=["facts"], makes=["overview"],
+            run={"session": "/re-a {ws}", "writes": "overview", "probe": ["x"],
+                 "skip": ["skip"]})  # fmt: skip
+    repo, cp = _repo(tmp_path, CORE, {"re-a": d, "re-b": SKILLS["re-b"]})
+    said = ["ask", "ask", "given_up"]
+    monkeypatch.setattr(estimate, "probed", lambda *_a: {
+        "answer": said.pop(0) if len(said) > 1 else said[0]})  # fmt: skip
+    fake = Fake()
+    assert _go(ws, repo, cp, fake) == runner.EXIT_FAILED
+    assert dict(_kinds(ws))["overview"] == "failed" and len(fake.prompts) < 3
 
 
 def test_an_outage_blames_no_unit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

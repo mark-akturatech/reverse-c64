@@ -83,7 +83,9 @@ every track on rc64's own machine against your reference recipe, frame by frame.
    2 8580), start page 0, page length 0, two zero bytes. The data part must not cover
    `$D000-$DFFF`; it may lie under the ROMs ($A000-$BFFF, $E000-$FFFF): init and play then run
    with `$01 = $35`.
-4. **The header** (`sid`): `title` (the program's own title), `author`, `released` (year and
+4. **The header** (`sid`): `title` (the program's own title), `author` (who wrote the music, which is
+   what a SID player shows there: `rc64 ai research show` ends with it when a source names somebody;
+   else the program's author), `released` (year and
    publisher as the overview gives them, `<?>` when unknown), `clock` (`PAL` unless the program
    is NTSC), `model` (`6581` unless the program says otherwise), `rsid` false.
 5. **The player** (`player`): `kind` (`own`, `tracker:<name>` when it is a known tracker's

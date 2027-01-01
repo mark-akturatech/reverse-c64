@@ -154,7 +154,8 @@
       "as_is",
       "unpack",
       "boot_run",
-      "program_start"
+      "program_start",
+      "cartridge"
      ]
     }
    }
