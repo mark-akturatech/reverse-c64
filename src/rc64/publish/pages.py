@@ -24,7 +24,8 @@ from rc64.publish.source import Tree
 PAGES = (
     ("docs/WORKINGS.md", "WORKINGS.md", "how the program works, system by system, with its sound "
                                         "and data formats"),
-    ("docs/INTERESTING.md", "INTERESTING.md", "tricks, tables worth changing, unused content"),
+    ("docs/INTERESTING.md", "INTERESTING.md", "developer characteristics, tricks, tables worth "
+                                              "changing, unused content"),
     ("docs/BUGS.md", "BUGS.md", "bugs in the original program and how each was tested"),
     ("docs/CHEATS.md", "CHEATS.md", "memory changes that change the program, tested on an "
                                     "emulator"),

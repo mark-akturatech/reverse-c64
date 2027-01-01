@@ -26,7 +26,23 @@ read-only rc64 commands (`rc64 show routine XXXX`, `rc64 show program`, `rc64 xr
   plain words, the order things happen in a frame or a turn, the rules of the game as the code
   has them (the numbers from the code: speeds, timers, scores, limits), how any computer
   opponent decides. rc64 puts the module table at the top itself.
-- **INTERESTING.md**: what a reader would be surprised by or would want to change: tricks and
+- **INTERESTING.md**: it opens with the section `Developer characteristics`: what the code shows
+  of the way its developer worked. Short paragraphs, one idea each: the problem the machine or the
+  design sets, what the code does about it, and what that costs or saves (memory, time, looks,
+  feel). The big idea of the program comes first, the one that explains most of the code. Then
+  the habits that run through it, from the counts under `habits` (give the numbers that tell,
+  look at the places before you say what they mean, do not read out the list), and traces of the
+  work: leftovers, things done in two ways, signs of a change or of more than one hand. Nobody can
+  know what the developer thought: describe the code and what it achieves, never what somebody
+  wanted, believed, felt or planned. A likely reason may be given as a possibility ("this may
+  be", "one effect is"), and a motive only from the developer's own published words, cited
+  (`research:N`) and said to be theirs. Say nothing of the person beyond the work, no praise in
+  place of a reason, and call nothing rare or new unless a source does. For a port or a team, say
+  whose idea is whose only when a source tells. Code that a crack added or cut away is not the
+  developer's: leave it out and do not speak of it. A slip that is a bug belongs to BUGS.md. Later
+  sections do not tell the same trick again.
+  After it, what a reader
+  would be surprised by or would want to change: tricks and
   techniques worth knowing, tunable tables (what the entries mean, the original values: name
   the table in `shows` and rc64 prints its bytes; the safe limits where the code shows them;
   what goes wrong past them), unused or cut features (and how to turn them on when the code

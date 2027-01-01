@@ -41,6 +41,12 @@ TOOL_WORDS = re.compile(
     r"the computed ABI|cites?|the overview|the brief|tool names?)\b",
     re.I,
 )
+# what somebody had in mind: no code shows it
+MIND = re.compile(
+    r"\b(?:developers?|authors?|programmers?|coders?|designers?|he|she)\s+(?:\w+ly\s+)?"
+    r"(?:thought|believed|wanted|felt|knew|intended|hoped|decided|planned|preferred|cared|liked)\b",
+    re.I,
+)
 BAD_TEXT = re.compile(r"[\r\x00-\x08]|\n\s*#")
 SHOWS_MAX = 256
 
@@ -225,6 +231,14 @@ def _settled(rows: list[dict[str, Any]], sem: dict[str, Any]) -> list[Finding]:
     return out
 
 
+def _minds(answer: dict[str, Any]) -> list[Finding]:
+    """Claims that say what the developer had in mind with no published words to show it."""
+    return [Finding("mind", path, f"{m.group(0)!r}: say what the code does; a motive needs the "
+                    "developer's published words (`research:N`)")
+            for path, c in claims_of(answer) if (m := MIND.search(c["text"]))
+            and not any(x.startswith("research:") for x in c["cites"])]  # fmt: skip
+
+
 def prose(rows: list[tuple[str, str]], ws: Workspace, facts: Facts) -> list[Finding]:
     """What is wrong with the words of an answer (path, text): tool names, ids and words, names
     that name nothing now, words the house style bans."""
@@ -283,6 +297,14 @@ def check(answer: Any, ws: Workspace, facts: Facts, doc: str) -> list[Finding]: 
                                    f"{x!r} is not an id the packet holds"))  # fmt: skip
     out += questions.refuse_open(facts.semantics, answer["open_questions"], "open_questions")
     out += prose(texts(answer), ws, facts)
+    if doc == "interesting" and not (
+        answer["sections"] and answer["sections"][0]["title"] == docs_packet.DEVELOPER
+        and answer["sections"][0]["claims"]
+    ):  # fmt: skip
+        out.append(Finding("developer", "sections[0]", f"the page opens with the section "
+                           f"{docs_packet.DEVELOPER!r}"))  # fmt: skip
+    if doc == "interesting":
+        out += _minds(answer)
     if doc == "readme":
         out += _settled(answer.get("settled") or [], facts.semantics)
     if doc == "bugs":

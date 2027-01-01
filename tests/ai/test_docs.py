@@ -24,6 +24,7 @@ from rc64.ai import (
     docs_static,
     docs_write,
     findings,
+    habits,
     poke_tests,
     pokes,
     program_triage,
@@ -244,7 +245,9 @@ def test_a_page_with_nothing_open_names_the_page_that_has(
     asks = {**_answer(ins, lives), "open_questions": [
         {"question": "Does anything add a life?", "cites": [ins]}]}  # fmt: skip
     docs_write.write(ws, Facts.load(ws), "workings", asks, KEY, KEY)
-    docs_write.write(ws, Facts.load(ws), "interesting", _answer(ins, lives), KEY, KEY)
+    answer = _answer(ins, lives)
+    answer["sections"][0]["title"] = docs_packet.DEVELOPER
+    docs_write.write(ws, Facts.load(ws), "interesting", answer, KEY, KEY)
     still = docs_write.path_of(ws, "interesting").read_text().split("## Still open")[1]
     assert "The open questions are in WORKINGS.md." in still and "Nothing open" not in still
 
@@ -480,3 +483,21 @@ def test_the_call_log_survives_a_torn_tail(tmp_path: Path) -> None:
     calls.append(p, {"n": 3})
     assert p.read_bytes().startswith(before)
     assert calls.read(p) == [{"n": 1}, {"n": 2}, {"n": 3}]
+
+
+def test_interesting_opens_with_the_developer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ws, lives = _ws(_ran(), tmp_path, monkeypatch)
+    f = Facts.load(ws)
+    text = docs_packet.build(ws, f, "interesting")
+    assert "## habits" in text and "most used instructions: " in text
+    assert "## habits" not in docs_packet.build(ws, f, "workings")
+    cited = set(re.findall(r"\bins:\$[0-9A-F]{4}", "\n".join(habits.lines(f))))
+    assert cited and cited <= set(f.by_id())  # (every place named can be cited)
+    a = _answer(_ins(ws), lives)
+    assert {x.code for x in docs.check(a, ws, f, "interesting")} == {"developer"}
+    a["sections"][0]["title"] = docs_packet.DEVELOPER
+    assert docs.check(a, ws, f, "interesting") == []
+    a["sections"][0]["claims"][1]["text"] = "The developer wanted one cell for the lives."
+    assert {x.code for x in docs.check(a, ws, f, "interesting")} == {"mind"}

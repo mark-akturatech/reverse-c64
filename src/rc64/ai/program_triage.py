@@ -41,7 +41,8 @@ OWN: dict[str, tuple[str, ...]] = {
     "architect": ("routines", "state machines", "dispatch tables"),
     # a doc: a finding of its kinds that came, went or changed; the other docs'
     # claims for the readme; a fix round's refuted tests (a new round, never carried)
-    **{f"doc-{d}": ("findings", "fix round") for d in ("workings", "interesting", "bugs")},
+    **{f"doc-{d}": ("findings", "fix round") for d in ("workings", "bugs")},
+    "doc-interesting": ("findings", "habits", "fix round"),
     "doc-readme": ("written", "open on the pages", "fix round"),
     # a routine's bugs: its signals, code and earlier bug findings
     "bugs": ("signals", "listing", "earlier findings", "fix round"),

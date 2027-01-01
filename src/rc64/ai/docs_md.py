@@ -24,7 +24,7 @@ from rc64.store.workspace import Workspace
 
 INDEX = (  # (file under docs/ or the workspace root, what it holds)
     ("WORKINGS.md", "how the program works, system by system"),
-    ("INTERESTING.md", "tricks, tunable tables and unused features"),
+    ("INTERESTING.md", "developer characteristics, tricks, tunable tables and unused features"),
     ("BUGS.md", "bugs in the original program and how each was tested"),
     ("CHEATS.md", "memory changes that change the game, and which were tested on VICE"),
     ("TERMINOLOGY.md", "the words the source and the docs use"),
@@ -119,8 +119,8 @@ def page(ws: Workspace, facts: Facts, doc: str, rec: dict[str, Any], sh: Shown) 
                 *module_table(facts, sh)]  # fmt: skip
         out += _sections(rec, sh, notes, facts)
     elif doc == "interesting":
-        out += [f"Surprises, tricks and things worth changing. {ORIGINAL} Tables show the "
-                "original bytes."]  # fmt: skip
+        out += [f"What the code shows of its developer, surprises, tricks and things "
+                f"worth changing. {ORIGINAL} Tables show the original bytes."]  # fmt: skip
         out += _sections(rec, sh, notes, facts)
     elif doc == "bugs":
         out += bug_lines(rec, sh, notes)

@@ -25,6 +25,8 @@ The goal is source you can read, understand and change:
   the VICE emulator, and one that cannot be reproduced is listed as suspected.
 - **Cheats.** Lives, time, levels and stranger ones, worked out from the code, as pokes you can type in.
   Each is tested in VICE and marked with the result.
+- **Developer characteristics.** The approach the program is built on, its tricks and the problem each one
+  solves, and the coding habits that run through it, as far as the finished code shows them.
 - **Interesting facts.** Clever tricks, oddities, unused graphics and features that were cut, collected
   along the way.
 - **The story of how it works.** A guide to the whole program, a glossary of its terms, screenshots,

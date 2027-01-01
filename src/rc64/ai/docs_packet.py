@@ -37,6 +37,7 @@ KINDS = {
     "readme": (),
 }
 SUBJECT = "program"
+DEVELOPER = "Developer characteristics"  # INTERESTING.md opens with it
 TABLE_BYTES = 256  # a tunable table shown whole up to this many bytes, else its start
 HEADS = {
     "workings": (
@@ -47,7 +48,11 @@ HEADS = {
         "Common utilities first, then the flow from start-up through play."
     ),
     "interesting": (
-        "Write INTERESTING.md: what a reader would find surprising or useful. Sections such as "
+        "Write INTERESTING.md: what a reader would find surprising or useful. Its first section is "
+        f"titled '{DEVELOPER}': the approach the program is built on, the tricks and the "
+        "problem each one solves, what is traded for what, and the habits of the code (the counts "
+        "under `habits`): what the code shows, never what somebody thought. "
+        "Then sections such as "
         "the program's tricks (techniques worth knowing), tunable tables (each with its "
         "address, what its entries mean and the original values: give the table's address in "
         "`shows` and rc64 prints its bytes; safe limits where the code shows them), unused or "
@@ -404,7 +409,9 @@ def base(ws: Workspace, facts: Facts, doc: str) -> str:
               *research_lines(seen), "", *terminology_lines(ws, seen), "",
               *finding_lines(rows, KINDS[doc]), ""]  # fmt: skip
     if doc == "interesting":
-        lines += [*cut_lines(seen), "", *table_lines(facts, seen), ""]
+        from rc64.ai import habits  # noqa: PLC0415
+
+        lines += [*habits.lines(facts), "", *cut_lines(seen), "", *table_lines(facts, seen), ""]
     if doc in ("interesting", "workings"):
         lines += [*poke_lines(seen), ""]
     lines += [*earlier.program_lines(facts), *routine_lines(bare, seen, tool), "",

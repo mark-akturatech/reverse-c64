@@ -42,7 +42,7 @@ it. A step that needs somebody to know about it is a fault in the skill.
 │
 ├── docs/                   these five and nothing else
 │   ├── WORKINGS.md         how it works, with sound, track names and data formats
-│   ├── INTERESTING.md      tricks, oddities, cut content
+│   ├── INTERESTING.md      developer characteristics, tricks, oddities, cut content
 │   ├── BUGS.md
 │   ├── CHEATS.md
 │   └── TERMINOLOGY.md
