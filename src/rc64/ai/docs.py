@@ -15,7 +15,7 @@ import copy
 import re
 from typing import Any
 
-from rc64.ai import claim_tests, docs_packet, findings, questions
+from rc64.ai import claim_tests, docs_code, docs_packet, findings, questions
 from rc64.ai.overview import Finding, schema_findings
 from rc64.analyze.util import parse_hex
 from rc64.facts import Facts
@@ -23,7 +23,7 @@ from rc64.store.workspace import Workspace
 
 S, SN = "str", "str?"
 CLAIM: dict[str, Any] = {"text": S, "kind": ("enum", ("behaviour", "structure")), "cites": [S]}
-OPTIONAL_CLAIM = ("test", "untested", "shows")
+OPTIONAL_CLAIM = ("test", "untested", "shows", "code")
 BUG: dict[str, Any] = {
     "finding": SN, "verdict": ("enum", ("kept", "dismissed")), "title": S,
     "visible": ("enum?", ("yes", "no")), "what": S, "why": S, "where": [S], "cites": [S],
@@ -37,8 +37,8 @@ TOOL_NAME = re.compile(r"\b(?:sub|lbl|dat|zp|u|unused|snd|irq)_[0-9a-fA-F]{2,4}\
 TOOL_ID = re.compile(r"\b(?:r|v|d|l|u|ins|xref|cell_profile|cell|data|finding|poke|claim)"
                      r":\$?[0-9A-Za-z]")  # fmt: skip
 TOOL_WORDS = re.compile(
-    r"\b(?:packets?|rc64|findings?|fact ids?|answer store|semantics|"
-    r"the computed ABI|cites?|the overview|the brief|tool names?)\b",
+    r"\b(?:packets?|rc64|findings|(?:an?|the|this|that|each) finding|fact ids?|"
+    r"answer store|semantics|the computed ABI|cites?|the overview|the brief|tool names?)\b",
     re.I,
 )
 # what somebody had in mind: no code shows it
@@ -208,6 +208,20 @@ def _shows(c: dict[str, Any], facts: Facts, path: str, out: list[Finding]) -> No
                            "program's image"))  # fmt: skip
 
 
+def _excerpts(answer: dict[str, Any], ws: Workspace, facts: Facts, doc: str) -> list[Finding]:
+    """The lines of source the claims ask for can be shown, and the page about what is interesting
+    tells its tricks with them."""
+    files = docs_code.source(ws.root)
+    asked = [(path, c) for path, c in claims_of(answer) if c.get("code") is not None]
+    out = [Finding("code", f"{path}.code", why) for path, c in asked
+           if (why := docs_code.problem(c, facts, files))]  # fmt: skip
+    least = docs_code.LEAST if len(facts.of("routine")) >= docs_code.SMALL else 0
+    if doc == "interesting" and len(asked) < least:
+        out.append(Finding("no_code", "sections", f"{len(asked)} of the tricks show their code: at "
+                           f"least {least} do (`code`), the best ones first"))  # fmt: skip
+    return out
+
+
 def _settled(rows: list[dict[str, Any]], sem: dict[str, Any]) -> list[Finding]:
     """An open question or claim is closed only by a claim a VICE run confirmed or the code
     itself shows."""
@@ -303,6 +317,7 @@ def check(answer: Any, ws: Workspace, facts: Facts, doc: str) -> list[Finding]: 
     ):  # fmt: skip
         out.append(Finding("developer", "sections[0]", f"the page opens with the section "
                            f"{docs_packet.DEVELOPER!r}"))  # fmt: skip
+    out += _excerpts(answer, ws, facts, doc)
     if doc == "interesting":
         out += _minds(answer)
     if doc == "readme":

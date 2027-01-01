@@ -53,7 +53,7 @@ rc64 ai docs record <doc> <answer_file> --agent <agent id> --run $RUN
 
 Free checks: schema; every cite resolves; a behaviour claim has a test or the reason none can
 show it; each test names a packet script, sane frames and an expectation that can fail (no
-override of what it reads); INTERESTING opens with `Developer characteristics`; no tool name, id or word about the reverse in any text; no banned
+override of what it reads); INTERESTING opens with `Developer characteristics` and shows the code of its best finds; the lines a claim shows are in the source; no tool name, id or word about the reverse in any text; no banned
 term; the bugs doc answers every bug finding. Exit 1 prints the findings: ask once more with
 them, record again; refused twice: report it. Then:
 

@@ -51,7 +51,7 @@ from rc64.store.records import Record, weakest
 
 class Resolve(Pass):
     name = "resolve"
-    needs = frozenset({"ins", "block", "routine", "basic_program", "pinned", "image"})
+    needs = frozenset({"ins", "block", "edge", "routine", "basic_program", "pinned", "image"})
     uses = frozenset(
         {
             "accessor",

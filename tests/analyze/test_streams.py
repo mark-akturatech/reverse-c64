@@ -241,3 +241,41 @@ def test_a_copy_to_the_sid_ends_where_a_routine_follows_its_registers(
     assert got == {("$2000", end)}
     assert [hx(b) for b in boundaries(view)] == ["$2000", end]
     assert [hx(e) for _s, e, _k in sinks(view)] == [end]
+
+
+@pytest.mark.parametrize(
+    ("how", "length", "ends"),
+    [
+        ("handler", 6, ("$2024", "$2000")),  # a vector leads there
+        ("called", 6, ("$2024", "$2000")),
+        ("island", 6, ("$20AC", "$2080")),  # only looks like code: no better than the guess
+        ("called", 1, ("$20AC", "$2080")),  # a call into memory that is filled later
+    ],
+)
+def test_a_guessed_end_stops_where_the_program_enters_code(
+    how: str, length: int, ends: tuple[str, str]
+) -> None:
+    """A table nothing bounds, its sink and a shape the detectors guess do not swallow the
+    interrupt handler that follows the table's last entry."""
+    view = StoreView()
+    span = {"start": "$2000", "end": "$20AC"}
+    table = {**span, "kind": "table", "size_evidence": "fallback", "sites": ["$1002"]}
+    block = {"start": "$2024", "end": "$2040", "ins": [hx(0x2024 + n) for n in range(length)]}
+    rows = [
+        Record("acc:a", "accessor", "inferred", table, ("x",)),
+        Record("sink:a", "sink", "inferred", {**span, "kind": "bitmap", "evidence": ["flow"]},
+               ("acc:a",)),
+        Record("cand:a", "cand", "inferred", {"start": "$2000", "end": "$2080", "kind": "sprites"}),
+        Record("block:$2024", "block", "inferred", block, ("x",)),
+        Record("r:$2024", "routine", "inferred", {
+            "entry": "$2024", "blocks": ["$2024"],
+            "kind": "handler" if how == "handler" else "subroutine"}, ("x",)),
+    ]  # fmt: skip
+    if how == "called":
+        call = {"src": "$1010", "dst": "$2024", "kind": "call"}
+        rows.append(Record("edge:c", "edge", "inferred", call, ("x",)))
+    for rec in rows:
+        view.replace(rec.type, {rec.id: rec})
+    got = {c.source: hx(c.end) for c in candidates(view, [])}
+    assert (got["acc:a"], got["sink:a"]) == (ends[0], ends[0])
+    assert got.get("cand:a", "$2000") == ends[1]  # (not one whole shape before the code)

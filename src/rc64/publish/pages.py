@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from rc64.ai import docs_code
 from rc64.analyze.util import parse_hex
 from rc64.clean.scrub import Scrub
 from rc64.clean.view import Clean
@@ -24,8 +25,9 @@ from rc64.publish.source import Tree
 PAGES = (
     ("docs/WORKINGS.md", "WORKINGS.md", "how the program works, system by system, with its sound "
                                         "and data formats"),
-    ("docs/INTERESTING.md", "INTERESTING.md", "developer characteristics, tricks, tables worth "
-                                              "changing, unused content"),
+    ("docs/INTERESTING.md", "INTERESTING.md", "the clever parts and their code, how its "
+                                              "developer worked, tables worth changing, unused "
+                                              "content"),
     ("docs/BUGS.md", "BUGS.md", "bugs in the original program and how each was tested"),
     ("docs/CHEATS.md", "CHEATS.md", "memory changes that change the program, tested on an "
                                     "emulator"),
@@ -292,9 +294,10 @@ def count_open(text: str) -> int:
     return sum(ln.startswith("- ") for ln in head.split("\n"))
 
 
-def _page(b: Book, src: str, name: str, out: Pages) -> str:
+def _page(b: Book, src: str, name: str, out: Pages, files: dict[str, str]) -> str:
     p = b.ws.root / src
     text = p.read_text(encoding="utf-8") if p.is_file() else ""
+    text = docs_code.refresh(text, b.facts, files)
     if isinstance(b.ws, Clean):  # (the words' page is the workspace's, whatever was removed)
         text = Scrub(b.ws.state).text(text)
     return take(text, name, out) if text else ""
@@ -305,8 +308,9 @@ def build(b: Book, tree: Tree, sid: str | None, tracks: list[dict[str, Any]]) ->
     from rc64.style import wording  # noqa: PLC0415
 
     out = Pages()
-    got = {name: _page(b, src, name, out) for src, name, _what in PAGES}
-    sound = merge.sound(_page(b, "docs/SOUND.md", "SOUND.md", out), tracks, sid)
+    files = {f: t.decode("utf-8") for f, t in tree.files.items() if f.endswith(".asm")}
+    got = {name: _page(b, src, name, out, files) for src, name, _what in PAGES}
+    sound = merge.sound(_page(b, "docs/SOUND.md", "SOUND.md", out, files), tracks, sid)
     for name, title, text in (
         ("WORKINGS.md", merge.SOUND, sound),
         ("INTERESTING.md", merge.UNUSED, cut(b, tree) or ""),

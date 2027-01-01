@@ -48,14 +48,17 @@ HEADS = {
         "Common utilities first, then the flow from start-up through play."
     ),
     "interesting": (
-        "Write INTERESTING.md: what a reader would find surprising or useful. Its first section is "
-        f"titled '{DEVELOPER}': the approach the program is built on, the tricks and the "
-        "problem each one solves, what is traded for what, and the habits of the code (the counts "
-        "under `habits`): what the code shows, never what somebody thought. "
-        "Then sections such as "
-        "the program's tricks (techniques worth knowing), tunable tables (each with its "
+        "Write INTERESTING.md: the cool things in this program, for somebody who codes the C64 or "
+        "wants to know how smart the coders of its day were. They will never see this source "
+        "otherwise: show them what is clever, and the code that does it. Its first section is "
+        f"titled '{DEVELOPER}': the big idea the program stands on and how its developer worked, "
+        "as the code shows it, never what somebody thought (the counts under `habits` are leads to "
+        "look at, not text). Then the best finds, each a section of its own, the one most worth "
+        "telling first: the problem, what the plain way would have cost, what the code does "
+        "in its place, its lines (`code`), and what that wins. Last, sections such as "
+        "tunable tables (each with its "
         "address, what its entries mean and the original values: give the table's address in "
-        "`shows` and rc64 prints its bytes; safe limits where the code shows them), unused or "
+        "`shows` and its bytes are printed; safe limits where the code shows them), unused or "
         "cut features (with how to enable them when the code shows a way), and oddities."
     ),
     "bugs": (

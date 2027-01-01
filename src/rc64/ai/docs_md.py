@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from rc64.ai import docs_packet
+from rc64.ai import docs_code, docs_packet
 from rc64.ai.docs_write import (
     NOTHING,
     ORIGINAL,
@@ -24,7 +24,10 @@ from rc64.store.workspace import Workspace
 
 INDEX = (  # (file under docs/ or the workspace root, what it holds)
     ("WORKINGS.md", "how the program works, system by system"),
-    ("INTERESTING.md", "developer characteristics, tricks, tunable tables and unused features"),
+    (
+        "INTERESTING.md",
+        "the clever parts with their code, how its developer worked, unused features",
+    ),
     ("BUGS.md", "bugs in the original program and how each was tested"),
     ("CHEATS.md", "memory changes that change the game, and which were tested on VICE"),
     ("TERMINOLOGY.md", "the words the source and the docs use"),
@@ -72,6 +75,7 @@ def _picture(c: dict[str, Any], seen: set[str], ws: Workspace) -> list[str]:
 
 def _sections(rec: dict[str, Any], sh: Shown, notes: Notes, facts: Facts) -> list[str]:
     out = []
+    files = docs_code.source(sh.ws.root)
     for sec in rec.get("sections") or []:
         shown = [c for c in sec.get("claims") or [] if not _out(c)]
         if not shown:
@@ -82,8 +86,8 @@ def _sections(rec: dict[str, Any], sh: Shown, notes: Notes, facts: Facts) -> lis
         for c in shown:
             # (a readme line sums up claims that carry their own notes in their docs)
             mark = "" if c["id"].startswith("readme-") else notes.mark(c)
-            out += ["", f"{sh.text(c['text'])}{mark}", *shows_block(c, facts),
-                    *_picture(c, notes.seen, notes.sh.ws)]  # fmt: skip
+            out += ["", f"{sh.text(c['text'])}{mark}", *docs_code.block(c, facts, files),
+                    *shows_block(c, facts), *_picture(c, notes.seen, notes.sh.ws)]  # fmt: skip
     return out
 
 
@@ -119,8 +123,9 @@ def page(ws: Workspace, facts: Facts, doc: str, rec: dict[str, Any], sh: Shown) 
                 *module_table(facts, sh)]  # fmt: skip
         out += _sections(rec, sh, notes, facts)
     elif doc == "interesting":
-        out += [f"What the code shows of its developer, surprises, tricks and things "
-                f"worth changing. {ORIGINAL} Tables show the original bytes."]  # fmt: skip
+        out += [f"The clever parts of the program and how they work, how its developer worked as "
+                f"far as the code shows it, and things worth changing. {ORIGINAL} Code is from the "
+                "source here; tables show the original bytes."]  # fmt: skip
         out += _sections(rec, sh, notes, facts)
     elif doc == "bugs":
         out += bug_lines(rec, sh, notes)

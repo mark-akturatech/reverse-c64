@@ -26,27 +26,42 @@ read-only rc64 commands (`rc64 show routine XXXX`, `rc64 show program`, `rc64 xr
   plain words, the order things happen in a frame or a turn, the rules of the game as the code
   has them (the numbers from the code: speeds, timers, scores, limits), how any computer
   opponent decides. rc64 puts the module table at the top itself.
-- **INTERESTING.md**: it opens with the section `Developer characteristics`: what the code shows
-  of the way its developer worked. Short paragraphs, one idea each: the problem the machine or the
-  design sets, what the code does about it, and what that costs or saves (memory, time, looks,
-  feel). The big idea of the program comes first, the one that explains most of the code. Then
-  the habits that run through it, from the counts under `habits` (give the numbers that tell,
-  look at the places before you say what they mean, do not read out the list), and traces of the
-  work: leftovers, things done in two ways, signs of a change or of more than one hand. Nobody can
-  know what the developer thought: describe the code and what it achieves, never what somebody
-  wanted, believed, felt or planned. A likely reason may be given as a possibility ("this may
-  be", "one effect is"), and a motive only from the developer's own published words, cited
-  (`research:N`) and said to be theirs. Say nothing of the person beyond the work, no praise in
-  place of a reason, and call nothing rare or new unless a source does. For a port or a team, say
-  whose idea is whose only when a source tells. Code that a crack added or cut away is not the
-  developer's: leave it out and do not speak of it. A slip that is a bug belongs to BUGS.md. Later
-  sections do not tell the same trick again.
-  After it, what a reader
-  would be surprised by or would want to change: tricks and
-  techniques worth knowing, tunable tables (what the entries mean, the original values: name
-  the table in `shows` and rc64 prints its bytes; the safe limits where the code shows them;
-  what goes wrong past them), unused or cut features (and how to turn them on when the code
-  shows a way), oddities. Sections by area of the program.
+- **INTERESTING.md**: the page people come for. Its reader codes the C64, or just likes old games
+  and wants to see how smart the coders of the day were. It is there to preserve the techniques,
+  the tricks and the experience of the people who wrote the program, not just the program: find
+  what is clever, explain it so that the reader gets it, and show the lines that do it. Measure it
+  against the machine: 1 MHz, some 20,000 cycles in a frame, and about 50 KB that usually has to
+  hold the code, graphics and sound all at once, because loading while you play is too slow. In
+  this order:
+  1. The section `Developer characteristics`, four to seven short paragraphs. First the big idea
+     the whole program stands on, the one that explains most of the code. Then how its developer
+     worked, as far as the code shows it: what is traded for what, the habits that run through it,
+     traces of the work (leftovers, a thing done in two ways, signs of a change or of more than
+     one hand). The counts under `habits` tell you where to look. A number goes in the text only
+     when it makes the point ("only one of 203 calls goes to the ROM"), never a list of them.
+  2. The best finds, three to eight sections, one find each, the one most worth telling first. Look
+     for what the machine should not be able to do, a job done with almost nothing, one thing used
+     for two, a rule of the game that hangs on something a player would never guess, a trick you
+     would want to use yourself. The title says what it is about so that it makes sense in a list
+     ("How the river is made from four bytes", "You can only catch him while the music plays"),
+     never a topic ("Display and sprite tricks"). In the section: what you see when you play, or
+     the problem; what the plain way would have cost on this machine; what the code does in its
+     place, step by step, with its lines in `code`; what that wins and what it costs. The common
+     way to do something on a C64 is worth a section only for what this program makes of it, and
+     you say that it is common. Fewer good ones beat many thin ones.
+  3. What a reader would want to change or look up: tunable tables (what the entries mean, the
+     original values: name the table in `shows` and its bytes are printed; the safe limits where the
+     code shows them; what goes wrong past them), unused or cut features (and how to turn them
+     on when the code shows a way), smaller tricks and oddities, a sentence or two each.
+
+  Nobody can know what the developer thought: describe the code and what it achieves, never what
+  somebody wanted, believed, felt or planned. A likely reason may be given as a possibility
+  ("this may be", "one effect is"), and a motive only from the developer's own published words,
+  cited (`research:N`) and said to be theirs. Say why a thing is clever by what it saves or makes
+  possible, with the numbers, not by praise, and call nothing rare or new unless a source does.
+  For a port or a team, say whose idea is whose only when a source tells. Code that a crack added
+  or cut away is not the developer's: leave it out and do not speak of it. A slip that is a bug
+  belongs to BUGS.md. No trick is told twice.
 - **BUGS.md**: every bug finding of the packet answered in `bugs`: `kept` (a real bug: `what`
   happens, `why` the code does it, `where` the original addresses, `visible` yes when a player
   would see it, and a test that reproduces it) or `dismissed` (not a bug: `why`, with cites).
@@ -75,6 +90,16 @@ read-only rc64 commands (`rc64 show routine XXXX`, `rc64 show program`, `rc64 xr
   `zp_`, `u_`...), never an id in the text (`r:$1234`, `ins:$...`: ids go in `cites`), never a
   word about the reverse itself (packet, findings, cites, rc64, the overview, the brief).
 - Use the words of the terminology section; never one it bans.
+- Write like somebody who likes these programs telling another coder about one: short ordinary
+  words, the fact in the first sentence, sentences joined with "and", "so", "but" or "because".
+  Explain a technical word the first time. No teaser before the fact, no slogan ("the music is the
+  clock"), no twist at the end, no closing line for effect, no words such as fascinating, ingenious
+  or elegant. Say each sentence aloud: if it sounds like an advert or a report, write it again.
+- `code` on a claim prints lines of the program's own source, with its names and comments, under
+  the text: `{"from": "$XXXX", "to": "$XXXX"}`, the first and the last instruction, at most 32 and
+  with only code between them. Pick the few lines that do the trick (`rc64 show routine XXXX` has
+  the addresses), one excerpt per idea. The text says what to look at in them; do not copy code
+  into the text. INTERESTING.md has at least three, one for each of its best finds.
 - Every claim cites what the packet holds: fact ids (`ins:`, `xref:`, `cell_profile:`,
   `state_machine:`...), routine, variable and data ids (`r:`, `v:`, `d:`), `finding:ID`,
   `poke:ID`, `research:N`, `overview`, `architecture`, `brief`, `terminology` or `kb:` entries.
@@ -120,7 +145,9 @@ read-only rc64 commands (`rc64 show routine XXXX`, `rc64 show program`, `rc64 xr
     {"text": "...", "kind": "behaviour", "cites": ["finding:1a2b3c4d"],
      "untested": "needs a second joystick, which no script gives"},
     {"text": "The heading table ...", "kind": "structure", "cites": ["d:$1234"],
-     "shows": {"addr": "$1234", "count": 16}}
+     "shows": {"addr": "$1234", "count": 16}},
+    {"text": "The score is added up in ...", "kind": "structure", "cites": ["ins:$2510"],
+     "code": {"from": "$2510", "to": "$252A"}}
    ]}
  ],
  "bugs": [

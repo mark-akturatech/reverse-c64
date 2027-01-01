@@ -920,7 +920,8 @@ skill runs it before it finishes.
 
 After the whole-program pass, one `doc-writer` call per prose doc turns the findings log and the
 AI records into `docs/WORKINGS.md` (each system in plain words, the order a frame runs, the rules
-as the code has them), `docs/INTERESTING.md` (developer characteristics, tricks, tunable tables with their original bytes,
+as the code has them), `docs/INTERESTING.md` (the cleverest parts with the lines of source that do them, what the code
+shows of its developer, tunable tables with their original bytes,
 unused features), `docs/BUGS.md` (bugs a player sees, ones they probably won't, suspected ones
 and findings dismissed) and, last, `docs/README.md` (what the program is and the list of docs).
 Every claim cites; every behaviour claim and bug carries a test that rc64 runs on VICE through

@@ -20,6 +20,7 @@ from rc64.ai import (
     answers,
     claim_tests,
     docs,
+    docs_code,
     docs_packet,
     docs_static,
     docs_write,
@@ -501,3 +502,7 @@ def test_interesting_opens_with_the_developer(
     assert docs.check(a, ws, f, "interesting") == []
     a["sections"][0]["claims"][1]["text"] = "The developer wanted one cell for the lives."
     assert {x.code for x in docs.check(a, ws, f, "interesting")} == {"mind"}
+    # a program of some size tells its tricks with their code
+    monkeypatch.setattr(docs_code, "SMALL", 1)
+    a["sections"][0]["claims"][1]["text"] = "One cell holds the lives."
+    assert {x.code for x in docs.check(a, ws, f, "interesting")} == {"no_code"}
